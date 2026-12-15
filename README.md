@@ -1,5 +1,7 @@
 # Nightwalk
 
+**[Play Nightwalk in your browser](https://jazzonaut.github.io/nightwalk-web/)**
+
 A first-person game about crossing a rain-soaked city and routing light between rooftops. This is the Three.js and TypeScript port of the original Godot game.
 
 ![Nightwalk in Chrome](docs/media/street.jpg)
