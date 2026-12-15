@@ -21,6 +21,30 @@ try {
     const site = g.world.sites.find((q) => q.id === '0/-1/1')
     g.yaw = 0
     g.flight = true
+    // Sweep across the glass just above the roof with animation time fixed.
+    window.beaconSweep = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 960
+      canvas.height = 540
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      const yaw = g.yaw
+      let previous,
+        maxJump = 0
+      for (let i = -12; i <= 12; i++) {
+        g.yaw = yaw + i * 0.002
+        view.draw(g, 0, 4, 'game', true)
+        ctx.drawImage(view.renderer.domElement, 0, 0, 960, 540)
+        const data = ctx.getImageData(470, 352, 20, 16).data
+        let green = 0
+        for (let n = 1; n < data.length; n += 4) green += data[n]
+        green /= data.length / 4
+        if (previous !== undefined) maxJump = Math.max(maxJump, Math.abs(green - previous))
+        previous = green
+      }
+      g.yaw = yaw
+      view.draw(g, 0, 4, 'game', true)
+      return maxJump
+    }
     window.pose = (name) => {
       let t = 4
       if (name === 'gem') g.p.set(26.75, 0, -24.1)
@@ -99,6 +123,9 @@ try {
     if (name === 'beacon') {
       assert.ok(stats.gold > 8000)
       assert.equal(stats.bolts, 0)
+      const jump = await page.evaluate(() => window.beaconSweep())
+      console.log('Beacon maximum brightness step', jump)
+      assert.ok(jump < 4, 'Beacon glass flickered against the roof during camera rotation')
     }
     if (name === 'pov' || name === 'sky') {
       assert.equal(stats.glass, 1)

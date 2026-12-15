@@ -1,10 +1,14 @@
-import { Pavement, pavementVertex, pavementConstants } from './pavement.ts'
+import { Pavement, pavementVertex, pavementConstants, lampConstants } from './pavement.ts'
 import { uploadInstances } from './batch.ts'
 import { ObjectLights, objectLightShader } from './objectLights.ts'
 import { CraftLights, craftLightShader } from './craftLights.ts'
 import { SkyMap, distantCity } from './sky.ts'
+import windowShader from './shaders/windows.glsl?raw'
 import noise from './shaders/noise.glsl?raw'
+import mistVolume from './ground-mist.bin?url&inline'
 import atmosphere from './shaders/atmosphere.glsl?raw'
+import { hash } from '../core/seed.ts'
+import streetLight from './shaders/street-light.glsl?raw'
 import wetSurface from './shaders/wet.glsl?raw'
 import { Street } from './street.ts'
 import { Signage } from './signage.ts'
@@ -22,6 +26,8 @@ const float torchRange=${tools.spotlight.range.toFixed(2)},torchCutoff=${Math.co
 varying vec3 P;
 ${noise}
 ` + atmosphere
+const litSurface = shared + lampConstants + streetLight
+const variants = cfg.materials.building_variants
 const wallVertex = `
 attribute vec4 facade;
 attribute vec4 panel0,panel1,panel2;
@@ -41,12 +47,16 @@ towerSeed=uint(facade.x)|(uint(facade.y)<<16u);
 P=(instanceMatrix*vec4(position,1.)).xyz;
 gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
 const silhouettes = aliveness.silhouettes
+const windows = cfg.windows.variation
+const blinds = windows.blinds_closed_chance + windows.blinds_half_chance
 const wallFragment =
-  shared +
+  litSurface +
   craftLightShader +
   objectLightShader +
+  windowShader +
   `
 uniform sampler2D windowMasks;
+uniform vec4 wallMaterials[${variants.length}];
 flat in vec4 detail;
 flat in vec4 blockers[3];
 flat in vec3 spill[3];
@@ -87,13 +97,18 @@ vec3 c=mix(vec3(.001,.0016,.005),vec3(.009,.011,.025),seed*stain);
 c*=ambientScale*(.32+.22*abs(N.x)+.25*step(.46,q.y));
 c+=flashPower*flash*boltLight*.011*max(0.,dot(N,stormDirection));
 vec2 a=max(fwidth(grid),vec2(.004));
-vec2 mask=1.-smoothstep(windowHalf-a*.5,windowHalf+a*.5,abs(q));
+// Integrate the window rectangle over the projected pixel footprint.
+vec2 lo=max(q-.5*a,-windowHalf), hi=min(q+.5*a,windowHalf);
+vec2 mask=clamp((hi-lo)/a,0.,1.);
+vec4 material=wallMaterials[int(detail.w)];
+vec3 direct=lampLight(N,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
 if(abs(N.y)>.5){
-vec2 t=fract(P.xz*.4);
-c=ambientScale*vec3(.009,.012,.026)*(.4+noise(P.xz*3.)+.3*noise(P.xz*28.));
-c*=.55+.45*step(.01,min(t.x,t.y));c+=flash*flashPower*boltLight*.012;}
+// Roofs share the tower's material. Ground grime fades over the first 60 m.
+float grime=(1.-smoothstep(0.,60.,P.y))*noise(P.xz*.1)*.4;
+c=material.rgb*ambientScale*vec3(.1,.12,.22)*(1.-grime);
+c+=flash*flashPower*boltLight*.012;}
 else{
-if(detail.z<0.){gl_FragColor=vec4(fog(c+craftLight(N)+objectLight(N)),1.);return;}
+if(detail.z<0.){gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 bool blocked=false;
 // Signs suppress whole overlapping windows, including the visible edges.
 vec2 windowCenter=vec2((abs(N.x)>.5?P.z:P.x)-q.x*spacingX,P.y-q.y*floorHeight);
@@ -111,9 +126,9 @@ float windowTop=ground+(cell.y+.5+windowHalf.y)*floorHeight;
 if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
 float lit=floorRand<darkChance?float(r<.1):floorRand<fullChance?1.:
 floorRand<checkerChance?float((level+index)%2u==0u):float(r<detail.z);
-vec3 col=mix(vec3(.71,.84,1.21),vec3(1.28,.9,.54),step(.54,hash(cell+seed)));
-if(hash(cell+seed*4.)<.03)col=vec3(.2,1.,1.1);
-if(r>.04&&r<.07&&q.y>0.)col*=.25;
+uint face=(abs(N.x)>.5?2u:0u)+(index&1u);
+float variation=unitFloat(combine(maskHash(level,index),face));
+vec3 col=windowLight(detail.x/65535.,variation);
 // Match SilhouetteState.Generate. Only cats can drift in the original atlas.
 if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.toFixed(1)}&&
    unitFloat(combine(maskHash(level,index),100u))<${(silhouettes.enabled ? silhouettes.density : 0).toFixed(4)}){
@@ -130,13 +145,11 @@ if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.
  float fade=1.-smoothstep(${(silhouettes.visibility_range - silhouettes.visibility_margin).toFixed(1)},${silhouettes.visibility_range.toFixed(1)},distance(P,cameraPosition));
  col*=1.-shadow*fade*${silhouettes.opacity.toFixed(3)};
 }
-// Area coverage suppresses subpixel window shimmer over distant districts.
-float coverage=min(1.,1./max(a.x*a.y,.001));
-c=mix(c,col*(.72+.55*hash(cell+seed*22.))*lit*coverage+vec3(.001,.002,.006),mask.x*mask.y);
+c=mix(c,col*lit+vec3(.001,.002,.006),mask.x*mask.y);
 }
 
 }
-gl_FragColor=vec4(fog(c+craftLight(N)+objectLight(N)),1.);
+gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
 }`
 const skyFragment =
   shared +
@@ -145,7 +158,7 @@ void main(){
 vec3 v=normalize(P-cameraPosition);
 gl_FragColor=vec4(air(v),1.);}`
 const groundFragment =
-  shared +
+  litSurface +
   craftLightShader +
   objectLightShader +
   `
@@ -171,6 +184,19 @@ ${wetSurface}`
 const gfx = core.graphics,
   storm = core.sky_effects
 const surface = cfg.wet_surface
+// R8 slices from the original RainSystem's NoiseTexture3D, in Z order.
+function groundMistTexture() {
+  const raw = atob(mistVolume.slice(mistVolume.indexOf(',') + 1))
+  const voxels = Uint8Array.from(raw, (c) => c.charCodeAt(0))
+  const texture = new T.Data3DTexture(voxels, 64, 16, 64)
+  texture.wrapS = texture.wrapR = T.MirroredRepeatWrapping
+  texture.format = T.RedFormat
+  texture.generateMipmaps = true
+  texture.minFilter = T.LinearMipmapLinearFilter
+  texture.magFilter = T.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
 export class City {
   wetness = cfg.wet_surface.wetness
   mirror = new T.WebGLRenderTarget(512, 288, {
@@ -184,6 +210,24 @@ export class City {
   uniforms = {
     ...this.craftLights.uniforms,
     ...this.objectLights.uniforms,
+    wallMaterials: {
+      value: variants.map(
+        ({ color, roughness }) => new T.Vector4(...new T.Color(color).toArray(), roughness),
+      ),
+    },
+    windowWarm: { value: new T.Color(windows.warm_color) },
+    windowCool: { value: new T.Color(windows.cool_color) },
+    accentPink: { value: new T.Color(windows.accent_magenta) },
+    accentCyan: { value: new T.Color(windows.accent_cyan) },
+    windowEmission: { value: cfg.windows.emission_strength },
+    windowChances: {
+      value: new T.Vector4(
+        windows.blinds_closed_chance,
+        blinds,
+        blinds + windows.curtain_chance,
+        windows.accent_chance,
+      ),
+    },
     windowMasks: { value: new T.TextureLoader().load('window-masks.png') },
     skyMap: { value: this.skyMap.target.texture },
     skyTop: { value: new T.Color(gfx.sky_top_color).multiplyScalar(gfx.sky_energy) },
@@ -210,6 +254,11 @@ export class City {
         gfx.volumetric_fog_emission_energy,
       ),
     },
+    mistVolume: { value: groundMistTexture() },
+    mistDensity: { value: gfx.ground_mist_density },
+    mistFalloff: { value: gfx.ground_mist_height_falloff },
+    mistAmbient: { value: gfx.ground_mist_ambient },
+    mistEmission: { value: gfx.ground_mist_emission },
     mistHeight: { value: gfx.ground_mist_height },
     mistLight: { value: new T.Color(gfx.ground_mist_color) },
     boltLight: {
@@ -272,17 +321,22 @@ export class City {
     new T.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: `
-      varying vec3 P, tint;
+      varying vec3 P,tint,N;
       void main(){
         P=(instanceMatrix*vec4(position,1.)).xyz;
+        N=normal;
         tint=instanceColor;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
       fragmentShader:
-        shared +
+        litSurface +
         `
-      varying vec3 tint;
-      void main(){gl_FragColor=vec4(fog(tint*ambientScale),1.);}`,
+      varying vec3 tint,N;
+      void main(){
+        vec3 albedo=vec3(${new T.Color(cfg.materials.ledge.color).toArray().join(',')});
+        vec3 direct=lampLight(N,normalize(cameraPosition-P),albedo,${cfg.materials.ledge.roughness.toFixed(3)},.5);
+        gl_FragColor=vec4(fog(tint*ambientScale+direct),1.);
+      }`,
     }),
     24000,
   )
@@ -316,7 +370,8 @@ export class City {
       scene,
       new T.ShaderMaterial({ ...ground, defines: { SIDEWALK: 1 } }),
     )
-    this.ground = new T.Mesh(new T.PlaneGeometry(2000, 2000), new T.ShaderMaterial(ground))
+    // Shorter triangles keep interpolated pavement coordinates stable at grazing angles.
+    this.ground = new T.Mesh(new T.PlaneGeometry(2000, 2000, 32, 32), new T.ShaderMaterial(ground))
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
     scene.add(distantCity(shared, this.uniforms))
@@ -364,7 +419,13 @@ export class City {
     for (const cell of cells)
       for (const { box: bounds, id, seed, roof, lit, panels } of cell.blocks) {
         const tint = (seed & 65535) / 65535
-        this.facade.setXYZW(count, seed & 65535, seed >>> 16, roof ? -1 : lit, 0)
+        this.facade.setXYZW(
+          count,
+          seed & 65535,
+          seed >>> 16,
+          roof ? -1 : lit,
+          hash(seed, 0) % variants.length,
+        )
         // Encode face normal and axis in the signs of the two half extents.
         for (let i = 0; i < 3; i++) {
           const panel = panels?.[i]

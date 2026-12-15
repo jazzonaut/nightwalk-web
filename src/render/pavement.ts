@@ -2,13 +2,18 @@ import * as T from 'three'
 import type { World } from '../core/world.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { systemRandom } from '../core/seed.ts'
-import { worldgen as cfg } from '../core/config.ts'
+import { core, worldgen as cfg } from '../core/config.ts'
 import { uploadInstances } from './batch.ts'
 
 const { roads, street_lights: lights, road_markings: paint } = cfg
 export const sidewalkTop = roads.sidewalk_height + roads.curb_height
 const tile = 16,
-  span = 2 * Math.ceil((lights.lod_light_distance + lights.light_range + chunkSize) / tile)
+  span =
+    2 *
+    Math.ceil(
+      (lights.lod_light_distance + lights.lod_light_fade_length + lights.light_range + chunkSize) /
+        tile,
+    )
 const capacity = 32
 const tableSize = 32
 const grid = 48
@@ -130,20 +135,26 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
 const color = (hex: string) => 'vec3(' + new T.Color(hex).toArray().join(',') + ')'
-export const pavementConstants = `
+export const lampConstants = `
 const float tileSize=${tile}.;
 const int capacity=${capacity};
 const float lampHeight=${lights.light_height.toFixed(3)}, lampRange=${lights.light_range.toFixed(3)};
+const float anisotropy=${core.graphics.volumetric_fog_anisotropy.toFixed(3)};
+const float diffuseAndFogGain=${lights.diffuse_and_fog_gain.toFixed(3)};
 const float attenuation=${lights.omni_attenuation.toFixed(3)};
 const vec3 lampPower=${color(lights.light_color)}*${lights.light_energy.toFixed(3)};
-const float fadeEnd=${lights.lod_light_distance.toFixed(3)},fadeLength=${lights.lod_light_fade_length.toFixed(3)};
+const float fadeStart=${lights.lod_light_distance.toFixed(3)},fadeLength=${lights.lod_light_fade_length.toFixed(3)};
+`
+export const pavementConstants = `
 const float curbWidth=${cfg.materials.curb.width.toFixed(3)};
 const vec3 curbColor=${color(cfg.materials.curb.color)},paintColor=${color(cfg.materials.road_marking.color)};
 const float curbRoughness=${cfg.materials.curb.roughness.toFixed(3)},paintRoughness=${cfg.materials.road_marking.roughness.toFixed(3)};
 #ifdef SIDEWALK
+const float ambientScaleRoad=1.;
 const vec3 albedo=${color(cfg.materials.sidewalk.color)};
 const float dryRoughness=${cfg.materials.sidewalk.roughness.toFixed(3)};
 #else
+const float ambientScaleRoad=${cfg.materials.road.ambient_scale.toFixed(3)};
 const vec3 albedo=${color(cfg.materials.road.color)};
 const float dryRoughness=${cfg.materials.road.roughness.toFixed(3)};
 #endif

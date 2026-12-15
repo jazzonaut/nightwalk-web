@@ -20,12 +20,12 @@ try {
     v.resize(0.85)
     v.renderer.domElement.style.cssText = 'display:block;width:100vw;height:100vh'
     window.view = v
-    window.pose = ([x, y, z, yaw, pitch]) => {
+    window.pose = ([x, y, z, yaw, pitch], wet = true) => {
       g.p.set(x, y - g.eyeHeight, z)
       g.yaw = yaw
       g.pitch = pitch
       g.world.update(g.p)
-      v.draw(g, 0, 4, 'game', true)
+      v.draw(g, 0, 4, 'game', wet)
     }
     window.pose([1, 3.4, 8, -0.25, -0.21])
   })
@@ -34,6 +34,78 @@ try {
       window.view.city.uniforms.puddleNoise.value.image?.complete &&
       window.view.city.uniforms.windowMasks.value.image?.complete,
   )
+  // The first corner lamp is at (11.9,10,11.9). Isolate direct light without
+  // changing lamp geometry, emissive materials or the background.
+  const spill = await page.evaluate(() => {
+    const v = window.view
+    const canvas = document.createElement('canvas')
+    canvas.width = 960
+    canvas.height = 540
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    v.resize(1)
+    v.bloom.enabled = false
+    const grid = v.city.uniforms.lampGrid.value
+    const positions = grid.image.data.slice()
+    const sample = (pose) => {
+      window.pose(pose, false)
+      ctx.drawImage(v.renderer.domElement, 0, 0)
+      const pixels = ctx.getImageData(450, 240, 60, 60).data
+      const rgb = [0, 0, 0]
+      for (let i = 0; i < pixels.length; i += 4)
+        for (let j = 0; j < 3; j++) rgb[j] += pixels[i + j] / 3600
+      return rgb
+    }
+    const measure = (pose) => {
+      const lit = sample(pose)
+      grid.image.data.fill(0)
+      grid.needsUpdate = true
+      const dark = sample(pose)
+      grid.image.data.set(positions)
+      grid.needsUpdate = true
+      return lit.map((x, i) => +(x - dark[i]).toFixed(2))
+    }
+    const result = {
+      wall: measure([6, 10, 16, -Math.PI / 2, 0]),
+      sidewalk: measure([12.8, 3.45, 19, 0, -Math.atan2(3, 6.2)]),
+      road: measure([9, 3.05, 19, 0, -Math.atan2(3, 7)]),
+      upperFloor: measure([6, 56, 16, -Math.PI / 2, 0]),
+    }
+    v.bloom.enabled = true
+    v.resize(1.5)
+    window.pose([2, 6, 20, -1.05, 0.03])
+    // These strips cross the former billboard intersections without crossing
+    // a window, ledge or curb. Average parallel to each edge to suppress grain.
+    ctx.drawImage(v.renderer.domElement, 0, 0, 960, 540)
+    function steepest(x, y, w, h, vertical) {
+      const pixels = ctx.getImageData(x, y, w, h).data
+      const means = new Float64Array(vertical ? w : h)
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++)
+          means[vertical ? i : j] += pixels[(j * w + i) * 4] / (vertical ? h : w)
+      let jump = 0
+      for (let k = 4; k < means.length; k++)
+        jump = Math.max(jump, Math.abs(means[k] - means[k - 4]))
+      return jump
+    }
+    return {
+      ...result,
+      wallJump: steepest(544, 110, 56, 55, true),
+      groundJump: steepest(440, 422, 62, 18, false),
+    }
+  })
+  console.log('Street lamp contribution', spill)
+  assert.ok(spill.wallJump < 5, 'Abrupt lamp cutoff on the wall')
+  assert.ok(spill.groundJump < 3, 'Abrupt lamp cutoff on the pavement')
+  for (const surface of ['wall', 'sidewalk', 'road']) {
+    assert.ok(spill[surface][0] > 2, surface + ' must receive light with reflections and bloom off')
+  }
+  assert.ok(spill.sidewalk[0] > spill.sidewalk[2], 'Sidewalk should receive warm light')
+  assert.deepEqual(spill.upperFloor, [0, 0, 0], 'Lamp reached beyond its 40 m range')
+  await page.screenshot({
+    path: 'artifacts/' + (process.env.CAPTURE ?? 'web') + '-lamps.jpg',
+    quality: 96,
+  })
+  await page.evaluate(() => window.view.resize(0.85))
   const poses = [
     [7, 3.4, -18, -0.85, -0.47],
     [1, 3.4, 8, -0.25, -0.21],
@@ -91,6 +163,145 @@ try {
     window.pose([1, 3.4, 8, -0.25, -0.21])
   })
   await page.screenshot({ path: 'artifacts/street-150.jpg', quality: 96 })
+  // Follow fixed pavement points under the reflected windows. Compare the
+  // same frame with window emission disabled only in the mirror pass.
+  const reflections = await page.evaluate(() => {
+    const v = window.view,
+      { walls, uniforms } = v.city
+    const canvas = document.createElement('canvas')
+    const { width, height } = v.renderer.domElement
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const points = []
+    for (let x = -5; x <= -3; x += 0.1)
+      for (let z = -7; z <= -4; z += 0.1)
+        points.push(v.camera.position.clone().set(x, v.city.ground.position.y, z))
+    const emission = uniforms.windowEmission
+    const power = emission.value
+    const original = walls.onBeforeRender
+    let hide = false
+    walls.onBeforeRender = (_renderer, _scene, camera) => {
+      emission.value = hide && camera === v.mirror ? 0 : power
+    }
+    // Bilinear samples of the green channel avoid rounding motion to whole pixels.
+    function sample(point, data) {
+      const q = point.clone().project(v.camera)
+      const x = (q.x + 1) * width * 0.5 - 0.5,
+        y = (1 - q.y) * height * 0.5 - 0.5
+      const u = x - Math.floor(x),
+        w = y - Math.floor(y)
+      const offset = 4 * (Math.floor(y) * width + Math.floor(x)) + 1
+      const row = (i) => data[i] * (1 - u) + data[i + 4] * u
+      return row(offset) * (1 - w) + row(offset + 4 * width) * w
+    }
+    try {
+      return ['turn', 'walk'].map((motion) => {
+        const frames = []
+        for (let i = -8; i <= 8; i++) {
+          const pose = [
+            1,
+            3.4,
+            8 + (motion === 'walk' ? i * 0.015 : 0),
+            -0.25 + (motion === 'turn' ? i * 0.002 : 0),
+            -0.21,
+          ]
+          const [off, on] = [true, false].map((disabled) => {
+            hide = disabled
+            window.pose(pose)
+            ctx.drawImage(v.renderer.domElement, 0, 0)
+            const data = ctx.getImageData(0, 0, width, height).data
+            return points.map((point) => sample(point, data))
+          })
+          frames.push(on.map((n, j) => n - off[j]))
+        }
+        const ranges = points.map((_, j) => {
+          const levels = frames.map((f) => f[j])
+          return Math.max(...levels) - Math.min(...levels)
+        })
+        return { motion, peak: Math.max(...frames[8]), range: Math.max(...ranges) }
+      })
+    } finally {
+      walls.onBeforeRender = original
+      emission.value = power
+    }
+  })
+  console.log('Window reflections', reflections)
+  for (const { motion, peak, range } of reflections) {
+    assert.ok(peak >= 9, 'Reflected windows lost contrast')
+    assert.ok(range < (motion === 'turn' ? 5 : 7), 'Reflected windows shimmer during ' + motion)
+  }
+  const mist = await page.evaluate(() => {
+    const v = window.view
+    const canvas = document.createElement('canvas')
+    canvas.width = 960
+    canvas.height = 540
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const radius = v.city.uniforms.mistRadius
+    const coverage = radius.value
+    function capture(pose) {
+      window.pose(pose)
+      ctx.drawImage(v.renderer.domElement, 0, 0, 960, 540)
+    }
+    function median(region, blue = false) {
+      const data = ctx.getImageData(...region).data
+      const values = []
+      for (let i = 0; i < data.length; i += 4) {
+        values.push(
+          blue ? data[i + 2] : 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2],
+        )
+      }
+      return values.sort((a, b) => a - b)[values.length >> 1]
+    }
+
+    // At this pitch, rows 290–310 span approximately 60–30 m.
+    // Track the road between reflections as the camera moves forward.
+    const streetProfile = [8, 4, 0, -4].map((z) => {
+      capture([0, 3.4, z, 0, 0])
+      const road = [290, 294, 298, 302, 306, 310].map((y) => median([471, y - 2, 18, 5]))
+      return { z, sky: median([471, 215, 18, 10]), rise: Math.max(...road) - road[0] }
+    })
+    function sample() {
+      capture([7, 3.4, -18, -0.85, -0.47])
+      const closeBlue = median([415, 407, 241, 105], true)
+      capture([0, 3.4, 8, 0, 0])
+      const street = median([50, 360, 860, 160])
+      const distant = median([354, 312, 333, 43])
+      capture([0, 65, 8, 0, 0.25])
+      const above = median([400, 120, 160, 60])
+      capture([1, 45, 2, 0, -1.470796])
+      const intersection = median([410, 236, 123, 101])
+      return { closeBlue, street, distant, above, intersection }
+    }
+    const on = sample()
+    radius.value = 0
+    const off = sample()
+    radius.value = coverage
+    capture([-27, 166, 34, 0, -1.06])
+    const roofBlue = median([350, 320, 260, 120], true)
+    capture([1, 320, 8, 0.9, -0.3])
+    const aurora = median([385, 56, 395, 66])
+    return { on, off, streetProfile, roofBlue, aurora }
+  })
+  console.log('Ground mist', mist)
+  // Same camera and vertical FOV as the Godot aerial comparisons.
+  assert.ok(Math.abs(mist.on.intersection - 14) < 5, 'Overhead road is too dark or washed out')
+  assert.ok(mist.on.intersection > mist.off.intersection + 0.5, 'Mist missing from downward rays')
+  assert.ok(mist.roofBlue < 7, 'Rooftop material is too bright')
+  assert.ok(
+    Math.abs(mist.aurora - 62) < 15,
+    'Aurora brightness differs from the high skyline reference',
+  )
+  for (const { sky, rise } of mist.streetProfile) {
+    assert.ok(Math.abs(sky - 77) < 9, 'Low sky between the towers should match Godot')
+    assert.ok(rise < 4, 'Ground mist formed a bright band near 40 m')
+  }
+  // Matched Godot captures measure 6, 8 and 18 on the same 0–255 scales.
+  assert.ok(Math.abs(mist.on.closeBlue - 6) <= 4, 'Unlit asphalt should remain near black')
+  assert.ok(Math.abs(mist.on.street - 8) < 3)
+  assert.ok(Math.abs(mist.on.distant - 18) < 5)
+  assert.ok(mist.on.distant > mist.off.distant + 3, 'Low mist should soften the distant road')
+  assert.ok(Math.abs(mist.on.above - mist.off.above) < 1, 'Ground mist leaked above its volume')
   await page.evaluate(() => window.view.resize(0.85))
   const heights = await page.evaluate(async () => {
     const { Raycaster, Vector3 } = await import('/tests/fixtures/three.mjs')

@@ -16,13 +16,33 @@ function lampGeometry() {
     ring(0.425, 0.175, h - 0.45),
     ...[0.25, 0.5, 0.75].map((t) => ring(0.16, 0.02, h * t)),
   ]
+  // The bulb stays fixed relative to each ring. Bake its diffuse contribution
+  // into the shared mesh once, alongside the material's own emission.
+  const albedoLight = lampColor.clone().multiply(lampColor)
+  const bulb = new T.Vector3(0, h, 0)
+  const direction = new T.Vector3(),
+    normal = new T.Vector3(),
+    reflected = new T.Color()
   for (const part of parts) {
     const tint =
       part === tube
         ? new T.Color(0.15, 0.15, 0.18).convertSRGBToLinear().multiplyScalar(0.18)
         : lampColor.clone().multiplyScalar(2)
     const colors = new T.BufferAttribute(new Float32Array(part.attributes.position.count * 3), 3)
-    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, tint.r, tint.g, tint.b)
+    for (let i = 0; i < colors.count; i++) {
+      reflected.copy(tint)
+      if (part !== tube) {
+        direction.fromBufferAttribute(part.attributes.position, i).sub(bulb).negate()
+        normal.fromBufferAttribute(part.attributes.normal, i)
+        const distance = direction.length()
+        const cosine = Math.max(0, normal.dot(direction.normalize()))
+        const falloff = Math.max(0, 1 - (distance / c.light_range) ** 4) ** 2
+        const power =
+          (c.light_energy * cosine * falloff) / Math.max(1, distance) ** c.omni_attenuation
+        reflected.copy(albedoLight).multiplyScalar(power).add(tint)
+      }
+      colors.setXYZ(i, reflected.r, reflected.g, reflected.b)
+    }
     part.setAttribute('color', colors)
   }
   return mergeGeometries(parts)
@@ -41,7 +61,6 @@ void main(){
 export class Street {
   lamps: T.InstancedMesh
   covers: T.InstancedMesh
-  halos: T.InstancedMesh
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
     this.lamps = new T.InstancedMesh(
       lampGeometry(),
@@ -73,34 +92,7 @@ export class Street {
       }),
       1024,
     )
-    const glow = { transparent: true, depthWrite: false, blending: T.AdditiveBlending }
-    this.halos = new T.InstancedMesh(
-      new T.PlaneGeometry(),
-      new T.ShaderMaterial({
-        ...glow,
-        vertexShader: `
- varying vec2 offset;
- varying float fade;
- void main(){
- vec4 center=viewMatrix*vec4(instanceMatrix[3].xyz+vec3(0.,${(h - 0.45).toFixed(3)},0.),1.);
- fade=smoothstep(1.,9.,length(center.xyz))*(1.-smoothstep(20.,135.,length(center.xyz)));
- offset=position.xy*2.;
- center.xy+=position.xy*31.;
- gl_Position=projectionMatrix*center;
- }`,
-        fragmentShader: `
- varying vec2 offset;
- varying float fade;
- void main(){
- float r=length(offset);
- float glow=(1.-smoothstep(.1,1.,r))/(1.+19.*r*r);
- gl_FragColor=vec4(.083,.070,.069,fade*glow);
- }`,
-      }),
-      1024,
-    )
-    this.halos.instanceMatrix = this.lamps.instanceMatrix
-    for (const mesh of [this.lamps, this.covers, this.halos]) {
+    for (const mesh of [this.lamps, this.covers]) {
       mesh.frustumCulled = false
       scene.add(mesh)
     }
@@ -121,7 +113,7 @@ export class Street {
             m.makeTranslation(x, cfg.roads.road_height + cover.cover_depth, z),
           )
     }
-    this.halos.count = this.lamps.count = lights
+    this.lamps.count = lights
     this.covers.count = covers
     this.lamps.instanceMatrix.needsUpdate = this.covers.instanceMatrix.needsUpdate = true
   }

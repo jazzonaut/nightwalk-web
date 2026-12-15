@@ -79,7 +79,9 @@ export class View {
     this.menu.material.uniforms.resolution.value.set(w, h)
     this.camera.aspect = w / h
     const reflection = core.graphics.reflection_scale
-    this.city.mirror.setSize(Math.round(width * reflection), Math.round(height * reflection))
+    // Keep the first four mip reductions exact 2:1 averages on both axes.
+    const mirrorSize = (pixels: number) => Math.max(1, Math.round((pixels * reflection) / 16)) * 16
+    this.city.mirror.setSize(mirrorSize(width), mirrorSize(height))
     this.city.uniforms.resolution.value.set(w, h)
   }
   draw(g: Game, dt: number, t: number, screen: 'title' | 'tour' | 'game', wet: boolean) {

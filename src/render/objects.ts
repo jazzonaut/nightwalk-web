@@ -77,7 +77,8 @@ export class Objects {
     for (const shape of this.shapes) shape.edges.renderOrder = 1
     this.halo = batch(new T.PlaneGeometry(), 512, haloMaterial())
     this.halo.renderOrder = 2
-    const pyramid = new T.ConeGeometry(b.base_radius, b.height, 6, 1, false, Math.PI / 2)
+    // The roof closes the beacon. A coplanar glass cap would fight it for depth.
+    const pyramid = new T.ConeGeometry(b.base_radius, b.height, 6, 1, true, Math.PI / 2)
     this.pyramid = batch(pyramid, 512, glassMaterial(b.tint_color, b.transparency, true))
     this.rim = batch(frame(pyramid, b.edge_thickness), 512)
     const lens = new T.CylinderGeometry(p.radius, p.radius, p.length, 6).rotateX(Math.PI / 2)

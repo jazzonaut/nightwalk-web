@@ -8,7 +8,10 @@ void main(){
     // Blend thin neon and window highlights through the threshold as their coverage changes.
     float luma=dot(hdr,vec3(.2126,.7152,.0722));
     float knee=max(.01,luminosityThreshold*.2);
-    float weight=smoothstep(luminosityThreshold-knee,luminosityThreshold+knee,luma);
+    // Scatter excess energy with a quadratic transition at the threshold.
+    float excess=luma-luminosityThreshold;
+    float soft=clamp(excess+knee,0.,2.*knee);
+    float weight=max(excess,soft*soft/(4.*knee))/max(luma,.0001);
 
     // Only attenuate the extra border, never the visible frame. Otherwise the last
     // bright texel can be repeated over a whole blur kernel as it leaves the target.

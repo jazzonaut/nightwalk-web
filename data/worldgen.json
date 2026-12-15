@@ -75,6 +75,7 @@
     "rooftop_feature_chance": 0.5
   },
   "windows": {
+    "emission_strength": 2.0,
     "lit_percentage": 0.15,
     "variation": {
       "dark_floor_chance": 0.12,
@@ -91,7 +92,16 @@
     }
   },
   "materials": {
-    "road": { "color": "#454550", "roughness": 0.75 },
+    "building_variants": [
+      { "color": "#080C10", "roughness": 0.9 },
+      { "color": "#0E1018", "roughness": 0.85 },
+      { "color": "#1A2535", "roughness": 0.85 },
+      { "color": "#251E30", "roughness": 0.85 },
+      { "color": "#282018", "roughness": 0.88 },
+      { "color": "#1C1C1C", "roughness": 0.95 }
+    ],
+    "ledge": { "color": "#303048", "roughness": 0.8 },
+    "road": { "color": "#454550", "roughness": 0.75, "ambient_scale": 0.35 },
     "sidewalk": { "color": "#4A4A55", "roughness": 0.75 },
     "curb": { "color": "#524D47", "roughness": 0.25, "width": 0.5 },
     "road_marking": { "color": "#686860", "roughness": 0.55 }
@@ -171,6 +181,7 @@
     "enabled": true,
     "light_color": "#FFE8C0",
     "light_energy": 4.0,
+    "diffuse_and_fog_gain": 2.35,
     "light_range": 40.0,
     "light_height": 10.0,
     "max_per_chunk": 6,

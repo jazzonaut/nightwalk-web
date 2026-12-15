@@ -2,7 +2,8 @@ uniform float fogDensity, aerial, volumeDensity, volumeRange, mistHeight, flashP
 uniform vec3 fogTint, volumeLight, mistLight, boltLight;
 uniform sampler2D skyMap;
 uniform vec3 stormDirection,skyTop,skyHorizon,groundHorizon,groundBottom;
-uniform float skyCurve,mistRadius;
+uniform float skyCurve,mistRadius,mistDensity,mistFalloff,mistEmission,mistAmbient;
+uniform highp sampler3D mistVolume;
 
 vec3 horizonGradient(float y){
     // Join the two power curves over roughly five degrees either side of
@@ -18,7 +19,7 @@ vec3 horizonGradient(float y){
 }
 
 // Wrap the angular lookup in azimuth so lightning spans the longitude seam.
-vec3 air(vec3 ray){
+vec3 air(vec3 ray,float domeVisibility){
     float elevation=asin(clamp(ray.y,-1.,1.))/3.14159265;
     vec2 uv=vec2(atan(ray.x,-ray.z)/6.2831853,elevation)+.5;
     vec3 curtains=texture2D(skyMap,uv).rgb;
@@ -29,21 +30,58 @@ vec3 air(vec3 ray){
     tint*=mix(.65+.53*horizon,1.02+.06*horizon-.28*max(ray.y,0.),altitude);
     tint+=vec3(.013,.014,.024)*smoothstep(.1,.85,-ray.y)*(1.-altitude);
     float halo=max(dot(ray,normalize(vec3(.24,.1,-1.))),0.);
-    vec3 glow=mix(.155,.04,altitude)*vec3(.44,.6,1.)*(pow(halo,9.)*.38+pow(halo,42.)*.62);
+    vec3 glow=mix(.155,.022,altitude)*vec3(.44,.6,1.)*(pow(halo,9.)*.38+pow(halo,42.)*.62);
+    // City light scattered into the low sky between towers.
+    float band=(ray.y-.125)*12.;
+    vec3 skylight=vec3(.023,.025,.042)*smoothstep(-.08,.28,ray.y);
+    skylight+=vec3(.022,.031,.027)*exp(-band*band);
+    glow+=skylight*(1.-altitude);
+    // Less atmospheric absorption above the towers reveals the aurora.
+    vec3 dome=mix(vec3(.027,.016,.054),vec3(.18,.124,.39),altitude*domeVisibility);
+    tint+=altitude*mix(vec3(-.002,-.001,-.035),vec3(.009,.011,.002),smoothstep(-.6,.08,ray.y));
     float distanceToFlash=length(ray-stormDirection);
     vec3 lightning=boltLight*flash*flashPower*vec3(.57,.71,1.)*(.009+.52*exp(-distanceToFlash*4.5));
     // Blue volumetric haze absorbs most of the dome emission. Backlight
     // reveals the folds during a stroke without brightening the entire sky.
     float backlight=flash*exp(-distanceToFlash*1.8);
-    return mix(tint,base,.15)+curtains*vec3(.027,.016,.054)*(1.+backlight*16.)+glow+lightning;
+    return mix(tint,base,.15)+curtains*(dome+backlight*vec3(.43,.26,.86))+glow+lightning;
 }
 
-// Average exp(-height/H) along the segment rather than evaluating it at
-// the hit point. A downward view crosses only a short stretch of ground mist.
-float layerWeight(float start, float end){
-    float delta=abs(end-start)/mistHeight;
-    float nearDensity=exp(-min(start,end)/mistHeight);
-    return nearDensity*(delta<.001?1.:(1.-exp(-delta))/delta);
+vec3 air(vec3 ray){return air(ray,1.);}
+
+// Clip the camera ray to the vertical extent of the mist, including reflected
+// views starting below ground. Integrate only the segment before the surface.
+float groundOpticalDepth(vec3 ray,float distanceToSurface){
+    if(min(P.y,cameraPosition.y)>=mistHeight||mistRadius<=0.||mistDensity<=0.)return 0.;
+    float dy=abs(ray.y)<1e-6?1e-6:ray.y;
+    vec2 bounds=(vec2(0.,mistHeight)-cameraPosition.y)/dy;
+    float start=max(0.,min(bounds.x,bounds.y));
+    // Fade radially before the integration limit, independent of street direction.
+    float radialRate=length(ray.xz)/mistRadius;
+    float limit=2./max(radialRate,1e-6);
+    float end=min(min(limit,distanceToSurface),max(bounds.x,bounds.y));
+    if(end<=start)return 0.;
+    const int steps=4;
+    float stride=(end-start)/float(steps);
+    vec3 direction=ray/vec3(2.*mistRadius,mistHeight,2.*mistRadius);
+    vec3 uv=vec3(.5,cameraPosition.y/mistHeight,.5)+direction*(start+.5*stride);
+    // Equal steps in height give a geometric progression of density weights.
+    float weight=exp(-mistFalloff*uv.y);
+    float ratio=exp(-mistFalloff*direction.y*stride);
+    // Filter the cellular field over the footprint of each integration step.
+    float lod=log2(max(1.,radialRate*stride*32.));
+    float radius=radialRate*(start+.5*stride);
+    float density=0.;
+    for(int i=0;i<steps;i++){
+        float top=1.-smoothstep(.9,1.,uv.y);
+        float envelope=1.-smoothstep(.35,1.18,radius);
+        float noise=textureLod(mistVolume,uv,lod).r;
+        density+=noise*weight*top*envelope;
+        radius+=radialRate*stride;
+        weight*=ratio;
+        uv+=direction*stride;
+    }
+    return density*stride*mistDensity;
 }
 
 vec3 fog(vec3 c){
@@ -51,20 +89,25 @@ vec3 fog(vec3 c){
     float d=max(length(v),.001);
     vec3 ray=v/d;
     float travel=max(0.,d-2.);
-    float low=layerWeight(abs(cameraPosition.y),max(P.y,0.));
-    vec2 samplePoint=mix(cameraPosition.xz,P.xz,.55);
-    float drift=noise(samplePoint*.036+vec2(time*.023,-time*.014));
-    float localDepth=volumeDensity*min(travel,volumeRange);
-    float groundDepth=volumeDensity*min(travel,mistRadius)*low*(.6+1.45*drift);
+    float groundDepth=groundOpticalDepth(ray,d);
+    // Above the street layer, thinner air preserves distant window light.
+    float upperAir=smoothstep(60.,180.,min(P.y,cameraPosition.y));
+    float localDepth=volumeDensity*min(travel,volumeRange)*(1.-.2*upperAir);
     float farDepth=fogDensity*travel;
-    float visibility=exp(-farDepth-localDepth-groundDepth);
-    vec3 sky=air(ray);
+    float visibility=exp(-farDepth-localDepth);
+    // A surface occludes the sky dome. Only diffuse sky light enters the haze.
+    vec3 sky=air(ray,0.);
     vec3 haze=mix(fogTint,sky,aerial);
-    vec3 scatter=volumeLight+sky*.73+mistLight*(.018+.055*low);
-    float cloud=1.-exp(-localDepth-groundDepth);
+    vec3 scatter=volumeLight+sky*.73+mistLight*.018;
+    float cloud=1.-exp(-localDepth);
     vec3 veil=mix(haze,scatter,cloud*.8);
     // Keep the dark bases of nearby towers distinct from the distant glow.
     veil*=mix(.7,1.,smoothstep(15.,85.,d));
+    // Downward rays pick up diffuse city light in the street canyon.
+    float canyon=(1.-smoothstep(mistHeight,60.,P.y))*smoothstep(mistHeight,13.,cameraPosition.y);
+    // Limit the scattering path to the portion inside the lower city.
+    float path=inversesqrt(1.+d*d/(30.*30.));
+    veil+=vec3(.029,.029,.027)*canyon*path*smoothstep(.15,.85,-ray.y);
     c*=exp(-.0014*travel*(1.-smoothstep(80.,200.,abs(cameraPosition.y))));
     if(lightOn>0.){
         vec3 toSurface=P-torchOrigin;
@@ -73,5 +116,8 @@ vec3 fog(vec3 c){
         float fade=max(0.,1.-pow(dist/torchRange,4.));
         c+=torchPower*cone*fade*fade/pow(max(1.,dist),torchFalloff);
     }
-    return mix(veil,c,visibility);
+    vec3 distant=mix(veil,c,visibility);
+    // Ambient scattering is lit by the blue sky. Local emission stays neutral.
+    vec3 groundLight=mistLight*(mistEmission+mistAmbient*ambientScale*vec3(.62,.86,1.32));
+    return mix(groundLight,distant,exp(-groundDepth));
 }

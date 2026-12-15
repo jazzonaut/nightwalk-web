@@ -1,5 +1,4 @@
-uniform sampler2D puddleNoise, lampGrid, crossings;
-uniform vec2 tileOrigin;
+uniform sampler2D puddleNoise, crossings;
 uniform mat4 mirrorVP;
 uniform float baseWetness;
 uniform vec3 puddleSettings;
@@ -46,34 +45,6 @@ float markings(vec2 p){
     return paint*(1.-smoothstep(markingRange-markingMargin,markingRange,distance(P,cameraPosition)));
 }
 
-// Evaluate a finite-range omni light with the GGX distribution and Smith visibility.
-vec3 lampLight(vec3 N,vec3 V,vec3 diffuse,float rough,float spec){
-    ivec2 tile=ivec2(floor((P.xz-tileOrigin)/tileSize));
-    tile.x*=capacity;
-    if(any(lessThan(tile,ivec2(0)))||any(greaterThanEqual(tile,textureSize(lampGrid,0))))return vec3(0.);
-    int count=int(texelFetch(lampGrid,tile,0).x);
-    float nv=max(.001,dot(N,V)),a=rough*rough,a2=a*a;
-    vec3 total=vec3(0.);
-    for(int i=1;i<=count;i++){
-        vec2 xz=texelFetch(lampGrid,tile+ivec2(i,0),0).xy;
-        vec3 lamp=vec3(xz.x,lampHeight,xz.y);
-        vec3 L=lamp-P;
-        float d=length(L);
-        if(d>=lampRange)continue;
-        L/=d;
-        float nl=max(dot(N,L),0.);
-        vec3 H=normalize(V+L);
-        float nh=max(dot(N,H),0.),lh=max(dot(L,H),0.);
-        float b=nh*nh*(a2-1.)+1.;
-        float D=a2/(3.14159*b*b);
-        float vis=.5/max(.0001,nl*mix(nv,1.,a)+nv*mix(nl,1.,a));
-        float F=mix(.16*spec*spec,1.,pow(1.-min(lh,1.),5.));
-        float fade=1.-smoothstep(fadeEnd-fadeLength,fadeEnd,distance(lamp,cameraPosition));
-        float falloff=1.-pow(d/lampRange,4.);
-        total+=lampPower*nl*fade*falloff*falloff*pow(max(d,1.),-attenuation)*(diffuse*.31831+vec3(3.14159*D*vis*F));
-    }
-    return total;
-}
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
     float variation=.4*grain(tex*.1)+.35*grain(tex*.4+vec2(.33,.66))+.25*grain(tex*1.5+vec2(.77,.22));
@@ -89,25 +60,33 @@ void main(){
     float moisture=clamp(baseWetness+(grain(p*wetNoise.x+.5)-.5)*2.*wetNoise.y,0.,1.);
     float water=puddleMask(p);
     float rough=mix(mix(dryRoughness,asphalt.w,moisture),asphalt.w*.7,water);
-    base*=mix(1.-asphalt.z*moisture*.7,.5,water);
-    base=mix(mix(base,curbColor*(.95+.1*grain(p*.3)),curb),paintColor,paint);
+    // Wet paint shares the same film of water as the road beneath it.
+    base=mix(base,paintColor,paint)*mix(1.-asphalt.z*moisture*.7,.5,water);
+    base=mix(base,curbColor*(.95+.1*grain(p*.3)),curb);
     rough=mix(mix(rough,curbRoughness,curb),paintRoughness,paint);
     float spec=mix(mix(mix(.5,.8,moisture),.9,water),.6,curb);
     vec3 V=normalize(cameraPosition-P),N=surfaceNormal;
-    vec3 color=base*ambientScale*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
-    color+=lampLight(N,V,base,rough,spec)+craftLight(N)+objectLight(N);
+    vec3 color=base*ambientScale*ambientScaleRoad*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
+    // Wet aggregate spreads near-normal lamp highlights across the asphalt.
+    float overhead=smoothstep(.45,.95,V.y);
+    color+=lampLight(N,V,base,rough*(1.+.12*overhead),spec*(1.+.3*overhead))+craftLight(N)+objectLight(N);
     if(wet>0.&&N.y>.5){
         vec4 clip=mirrorVP*vec4(P,1.);
         vec2 uv=clip.xy/clip.w*.5+.5;
         vec2 slope=vec2(grain(p*.24),grain(p*.32+8.))-.5;
         uv+=slope*rough*vec2(.013,.052);
-        vec2 spread=vec2(0.,.04*rough);
-        float lod=max(0.,log2(float(textureSize(reflection,0).y)*.027*rough));
+        // Cover a narrow vertical ellipse with a centre and four symmetric taps.
+        // A finer mip retains window detail as the taps cross mip texel boundaries.
+        vec2 size=vec2(textureSize(reflection,0));
+        float radius=size.y*rough;
+        vec2 spread=radius*vec2(.011,.04)/size;
+        vec2 opposite=vec2(-spread.x,spread.y);
+        float lod=log2(max(1.,radius*.017));
         vec3 ref=.4*textureLod(reflection,uv,lod).rgb;
-        ref+=.24*textureLod(reflection,uv-spread,lod).rgb;
-        ref+=.24*textureLod(reflection,uv+spread,lod).rgb;
-        ref+=.06*textureLod(reflection,uv-2.*spread,lod).rgb;
-        ref+=.06*textureLod(reflection,uv+2.*spread,lod).rgb;
+        ref+=.15*textureLod(reflection,uv-spread,lod).rgb;
+        ref+=.15*textureLod(reflection,uv+spread,lod).rgb;
+        ref+=.15*textureLod(reflection,uv-opposite,lod).rgb;
+        ref+=.15*textureLod(reflection,uv+opposite,lod).rgb;
         float fresnel=pow(1.-abs(V.y),4.);
         color+=min(ref,vec3(3.))*(.018+.23*fresnel)*spec*wet*(.45+.55*water);
     }

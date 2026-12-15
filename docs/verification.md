@@ -19,7 +19,7 @@ Without GAME_URL the browser test uses the development server on port 5181.
 - **player.test.mjs** replays a 60 Hz Godot 4.6.3 Observer run along the starting road at yaw zero. The rows in `fixtures/player.json` contain tick, camera Y, position Z, velocity Y, velocity Z and vertical FOV in degrees. Hold W from tick 0, sprint at 30, tap jump at 60, set pitch to 0.5 radians and toggle flight at 100, release W at 150, then toggle overhead at 170 and 200. The test compares the simulation before render interpolation. It skips the original overhead height reset and checks smooth zoom separately.
 - **audio.test.mjs** checks the length and RMS level of successive 100 ms windows for each generated cue against `fixtures/audio.json`. The reference runs the original C# SfxSynth sample equations with NextDouble fixed at 0.375 and converts to signed 16-bit PCM. Each row begins with the total sample count. The test allows 0.0001 absolute RMS error for floating-point differences.
 - **audio.mjs** runs with `pnpm test:audio` against the development server. Chrome samples the effects bus to check pickup, thrust, falling wind, silence after release, optional ambience and mute. The test seeks near the end of the MP3 to exercise crossfade and handoff.
-- **pavement.mjs** runs with `pnpm test:pavement` on the development server. It checks road and plot heights with raycasts, compares warm highlights over an 80-frame walk through a streaming boundary and checks display alpha, brightness and WebGL errors for supported MSAA levels with and without temporal accumulation.
+- **pavement.mjs** runs with `pnpm test:pavement` on the development server. It compares the first street corner with and without lamp energy, keeping the fixtures visible and disabling bloom and planar reflections. It checks that the wall, sidewalk and road brighten while the upper floor stays unchanged. At 150% scale it measures the light gradient across a wall and sidewalk to catch straight cutoffs from intersecting glow geometry. It also checks road and plot heights with raycasts, compares warm highlights over an 80-frame walk through a streaming boundary and checks display alpha, brightness and WebGL errors for supported MSAA levels with and without temporal accumulation.
 - **objects.mjs** runs with `pnpm test:objects` against the Vite development server on localhost port 5181. It saves six 960 × 540 Chrome captures in `artifacts/web-*.jpg` and checks color coverage, plasma segment count and expiry, prism entry and re-entry, marker visibility and browser errors.
 
 - **menus.mjs** runs with `pnpm test:menus` against the development server or GAME_URL. It captures the title, difficulty cards, settings and expanded mode selector, tests reset, and checks the four settings tabs at 375 × 667, 960 × 540 and 1280 × 720.
@@ -57,9 +57,31 @@ pnpm benchmark artifacts/godot-bench.log
 
 Both runs use a 1920 × 1080 window, 75° vertical FOV and a slow yaw sweep. The browser benchmark now uses 150% resolution scale. The Godot reference and earlier browser measurements used 85%. Allow 600 warm-up frames on the street and 240 for each subsequent view. Each sample covers 600 frames. Traversal moves the player 599 m across ten chunk boundaries at 260 m altitude, one metre per frame. This stresses streaming and exceeds ordinary flight speed. Each row reports mean, median, p95, p99 and maximum milliseconds. Lower is faster.
 
+### Asphalt and ground mist
+
+The pavement suite compares 960 × 540 captures with a 75° field of view. In the dark foreground patch of the downward view, the median blue channel is 6 in Godot and 9 in Chrome. Looking down the street, the median foreground road luma is 8.0 in Godot and 6.4 in Chrome, measured on a 0–255 scale. A more distant road patch measures 18.0 and 16.5 respectively. The sky between the towers measures 76.6 in Godot and 75.9 in Chrome. At four positions along the street, the test checks sky brightness and looks for a bright band on the road between 30 and 60 m. The test also disables the ground volume and checks that an upward view above the layer stays unchanged. These measurements describe the displayed result. The browser uses a different balance of ambient light and fog scattering.
+
+### Reflected windows in motion
+
+At 150% scale, `pnpm test:pavement` tracks points on the road over 17 frames of a slow turn and 17 frames of forward travel. It renders each pose twice, disabling window emission in the mirror only for the control frame. The difference in green-channel values isolates reflected windows. The test bounds the largest variation at any tracked point and checks peak brightness so a missing reflection fails.
+
+On the Radeon RX 9060 XT, the largest range during the turn fell from 11.8 to 3.7 on a 0–255 scale. During forward travel it fell from 12.4 to 6.6. Translation also changes the physical viewing angle. An alternating comparison at 2880 × 1620 measured median GPU times of 3.98 ms for both versions over 300 frames each, looking toward the wet street at pitch −0.21 radians.
+
+### Views from above
+
+The [paired captures](screenshots.md#views-from-above) use the same world seed and camera angles. The pavement test measures the corresponding central regions at 960 × 540. It checks that disabling the ground layer changes the downward view but leaves the upward view alone. It also checks the unlit roof below the green beacon and the brightness of the aurora.
+
+| Eye position in metres | Yaw and pitch in radians | Measurement              | Godot | Chrome |
+| ---------------------- | ------------------------ | ------------------------ | ----: | -----: |
+| (1, 45, 2)             | (0, −1.471)              | Median intersection luma |  14.0 |   12.2 |
+| (−27, 166, 34)         | (0, −1.06)               | Median roof blue channel |     1 |      0 |
+| (1, 320, 8)            | (0.9, −0.3)              | Median sky luma          |  61.9 |   62.3 |
+
+These values use 800 × 576 captures on a 0–255 scale. Luma in a small patch varies with weather, bloom and the visible skyline.
+
 ### 150% resolution and viewport edges
 
-Chrome on the Radeon RX 9060 XT rendered a 2880 × 1620 canvas with 97 additional pixels per side for bloom and reflections. The mean interval between callbacks was 6.06 ms in all four scenes. The 95th percentile was 6.20 ms. GPU medians were 3.99 ms on the street, 3.68 ms at the skyline, 2.96 ms facing the sky and 3.90 ms during traversal. The higher scale increases GPU work even when frame pacing stays display-limited.
+Chrome on the Radeon RX 9060 XT rendered a 2880 × 1620 canvas with 97 additional pixels per side for bloom and reflections. The mean interval between callbacks was 6.06 ms in all four scenes. The 95th percentile was 6.20 ms. GPU medians were 4.02 ms on the street, 3.70 ms at the skyline, 2.95 ms facing the sky and 3.97 ms during traversal. The higher scale increases GPU work even when frame pacing stays display-limited.
 
 The pavement regression test isolates an HDR emitter and pans it across the right edge at one pixel per frame. A 20 × 32 pixel patch beside the edge measures the remaining glow. At 85% scale the maximum change in average red intensity dropped from 36.78 to 6.52 on a 0–255 scale. At the new 150% default the maximum change was 6.03.
 

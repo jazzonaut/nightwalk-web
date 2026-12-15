@@ -4,11 +4,38 @@
 
 ![The same intersection with each of the nine number-row presets](media/presets.jpg)
 
+## Views from above
+
+Both engines use the same camera positions, a 75° vertical field of view and 150% rendering at 800 × 576. The HUD is hidden. Weather and traffic follow separate clocks.
+
+| View                 | Godot                                               | Three.js                                            |
+| -------------------- | --------------------------------------------------- | --------------------------------------------------- |
+| Intersection at 45 m | ![ref Intersection at 45 m](media/ref-overhead.png) | ![web Intersection at 45 m](media/web-overhead.png) |
+| Beacon roof at 166 m | ![ref Beacon roof at 166 m](media/ref-rooftop.png)  | ![web Beacon roof at 166 m](media/web-rooftop.png)  |
+| Skyline at 320 m     | ![ref Skyline at 320 m](media/ref-high-city.png)    | ![web Skyline at 320 m](media/web-high-city.png)    |
+
 ## Pavement and lighting
 
 ![Street lighting with the new 150% scale and overscan](media/street-150.jpg)
 
 The current default renders this 960 × 540 street view at 1440 × 810. Bloom and wet reflections include lights just outside the visible frame.
+
+### Ground mist
+
+The camera is 3.4 m above the ground in both pairs. The upper row looks along the street. The lower row shows the unlit asphalt between reflections.
+
+| Godot                                         | Three.js                                         |
+| --------------------------------------------- | ------------------------------------------------ |
+| ![Godot street haze](media/ref-mist.png)      | ![Three.js street haze](media/web-mist.png)      |
+| ![Godot close asphalt](media/ref-asphalt.png) | ![Three.js close asphalt](media/web-asphalt.png) |
+
+### Street lighting
+
+At the first corner, the same lamp illuminates the lower facade, sidewalk and asphalt. Both cameras are at (2, 6, 20) with a 75° vertical field of view. The browser uses 150% resolution scale. Window emission, bloom and fog differ between renderers.
+
+| Godot                                                  | Three.js                                                  |
+| ------------------------------------------------------ | --------------------------------------------------------- |
+| ![Streetlamp and facade in Godot](media/ref-lamps.jpg) | ![Streetlamp and facade in Three.js](media/web-lamps.jpg) |
 
 Matched cameras at the starting intersection. The Godot captures include the HUD. These browser captures used 4× MSAA and FXAA at the previous 85% render scale. Weather and traffic timing differ.
 
