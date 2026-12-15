@@ -6,7 +6,11 @@
 
 ## Pavement and lighting
 
-Matched cameras at the starting intersection. The Godot captures include the HUD. The browser uses the default 4× MSAA and FXAA at 85% render scale. Weather and traffic timing differ.
+![Street lighting with the new 150% scale and overscan](media/street-150.jpg)
+
+The current default renders this 960 × 540 street view at 1440 × 810. Bloom and wet reflections include lights just outside the visible frame.
+
+Matched cameras at the starting intersection. The Godot captures include the HUD. These browser captures used 4× MSAA and FXAA at the previous 85% render scale. Weather and traffic timing differ.
 
 | Godot                                             | Three.js                                             |
 | ------------------------------------------------- | ---------------------------------------------------- |
@@ -40,7 +44,17 @@ Captured at 1280 × 720 in Godot and Chrome. The animated background is at a dif
 
 [Compare the earlier city layouts with Godot](media/layout.jpg). The two browser columns use identical locations and camera angles. The reference views come from the supplied Godot gallery and use different camera positions.
 
+## Zipline anchors
+
+| Placed anchor                                          | Targeted for removal                                    |
+| ------------------------------------------------------ | ------------------------------------------------------- |
+| ![Cyan anchor on a building](media/zipline-placed.jpg) | ![Orange cable and anchor](media/zipline-highlight.jpg) |
+
 ## Skycraft and city activity
+
+The first drifter approaches the starting intersection at 1.2 seconds. The camera faces along the road. The simulation controls the vehicle position.
+
+![Drifter approaching just above street level](media/street-flight.jpg)
 
 The aircraft close-ups use controlled poses after a minute of simulated traffic. The street and window captures show the area around the first tower after a climb. Collecting the rooftop pickup adds the beam and particles.
 

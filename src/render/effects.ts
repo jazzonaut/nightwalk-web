@@ -23,14 +23,13 @@ export class Effects {
     this.activity = new Aliveness(scene)
     this.objects = new Objects(scene, lights)
     this.batches = [
-      new Batch(scene, new T.CylinderGeometry(1, 1, 1, 8)),
       new Batch(scene, new T.ConeGeometry(1, 1, 20), 0.16),
       new Batch(scene, new T.TetrahedronGeometry()),
       new Batch(scene, new T.OctahedronGeometry()),
       new Batch(scene, new T.TorusGeometry(1, 0.07, 6, 24)),
     ]
-    // Preserve the faceted shading on the Warden, anchors and tool tips.
-    for (const mesh of this.batches.slice(1, 4)) {
+    // Preserve the faceted shading on the Warden and its shards.
+    for (const mesh of this.batches.slice(0, 3)) {
       const material = mesh.material as T.MeshBasicMaterial
       material.onBeforeCompile = (shader) => {
         shader.vertexShader =
@@ -53,7 +52,7 @@ export class Effects {
   }
   draw(g: Game, camera: T.Camera, t: number, dt: number, playing: boolean, flash: number) {
     for (const b of this.batches) b.count = 0
-    const [rod, cone, shard, core, ring] = this.batches
+    const [cone, shard, core, ring] = this.batches
     const c = gameplay.collectibles,
       cyan = bright('#00faff'),
       red = bright('#ff2244'),
@@ -62,27 +61,6 @@ export class Effects {
       new T.Euler(t * 0.3, t * T.MathUtils.degToRad(c.spin_speed), 0.25),
     )
     this.objects.draw(g, camera, t, playing)
-    const path = (points: T.Vector3[], r: number, col: T.Color) =>
-      points.forEach((p, i) => {
-        if (
-          i &&
-          new T.Line3(points[i - 1], p)
-            .closestPointToPoint(camera.position, true, new V())
-            .distanceTo(camera.position) >
-            r * 4
-        )
-          rod.link(points[i - 1], p, r, col)
-      })
-    for (const line of g.lines) {
-      path(line, 0.055, cyan)
-      for (const p of [line[0], line.at(-1)!]) shard.put(p, new V().setScalar(0.45), cyan)
-    }
-    if (playing && !g.bird && !g.flyby && (g.tool === 1 || g.tool === 3)) {
-      const { point, valid, path: preview } = g.preview()
-      const color = valid ? bright('#00ff88') : red
-      shard.put(point, new V().setScalar(0.22), color, rot)
-      path(preview, 0.04, color)
-    }
     const mode = g.mode
     if (mode?.warden) {
       const w = resonance.warden,

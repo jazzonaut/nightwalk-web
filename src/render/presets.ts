@@ -7,6 +7,7 @@ import type { View } from './view.ts'
 export function gradingPass() {
   return new ShaderPass({
     uniforms: {
+      crop: { value: new T.Vector2(1, 1) },
       tDiffuse: { value: null },
       time: { value: 0 },
       speed: { value: 0 },
@@ -33,10 +34,10 @@ export function setPreset(view: View, index: number) {
   const u = view.grade.uniforms
   u.shadowTint.value.fromArray(p.shadow_tint)
   u.highlightTint.value.fromArray(p.highlight_tint)
-  u.grading.value = p.color_grading_strength
-  u.contrast.value = p.contrast
-  u.saturation.value = p.saturation
-  u.chromatic.value = p.chromatic_strength
+  u.grading.value = gfx.color_grading_enabled ? p.color_grading_strength : 0
+  u.contrast.value = gfx.color_grading_enabled ? p.contrast : 1
+  u.saturation.value = gfx.color_grading_enabled ? p.saturation : 1
+  u.chromatic.value = gfx.chromatic_aberration_enabled ? p.chromatic_strength : -1
   u.vignetteColor.value.fromArray(p.vignette_color)
   u.softness.value = p.vignette_softness
   u.vignette.value = gfx.vignette_enabled ? p.vignette_intensity : 0

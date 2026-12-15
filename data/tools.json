@@ -1,10 +1,32 @@
 {
+  "spotlight": {
+    "color": "#FFFFFF",
+    "energy": 30,
+    "range": 100,
+    "spot_angle": 20,
+    "attenuation": 1.2,
+    "offset_z": -0.3
+  },
   "zipline": {
     "max_ziplines": 10,
     "placement_cost": 15,
     "max_distance": 50.0,
     "min_cable_length": 5.0,
     "highlight_distance": 50.0,
+    "highlight_color": "#FF8800",
+    "preview_dot_radius": 0.4,
+    "preview_emission": 2,
+    "valid_placement_color": "#00FF88",
+    "obstructed_placement_color": "#FF8800",
+    "invalid_placement_color": "#FF4444",
+    "anchor_radius": 0.4,
+    "anchor_height": 1,
+    "anchor_color": "#00DADA",
+    "anchor_emission": 3,
+    "anchor_light_energy": 1.5,
+    "anchor_light_range": 3,
+    "cable_emission": 3,
+    "cable_thickness": 0.12,
     "cable_sag": 3.0,
     "attachment_distance": 2.0,
     "transfer_distance": 8.0,
@@ -22,6 +44,10 @@
   },
   "decoy": {
     "range": 50.0,
-    "charge_time": 2.0
+    "charge_time": 2.0,
+    "aim_tolerance": 1.5,
+    "dot_radius": 0.25,
+    "dot_color": "#FF8020",
+    "dot_emission": 8
   }
 }

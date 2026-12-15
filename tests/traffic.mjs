@@ -20,7 +20,13 @@ try {
     view.resize(1)
     view.draw(g, 0, 0, 'game', true)
     const traffic = view.effects.traffic
-    for (let i = 0; i < 600; i++) traffic.update(g.p, 0.1, g.world)
+    for (let i = 0; i < 12; i++) traffic.update(g.p, 0.1, g.world)
+    g.yaw = 0
+    g.pitch = 0.27
+    view.draw(g, 0, 1.2, 'game', true)
+    window.warmup = () => {
+      for (let i = 12; i < 600; i++) traffic.update(g.p, 0.1, g.world)
+    }
     const canvas = document.createElement('canvas')
     canvas.width = 480
     canvas.height = 270
@@ -60,6 +66,8 @@ try {
       return { change, count: traffic.pool.length }
     }
   })
+  await page.screenshot({ path: 'artifacts/street-flight.jpg', quality: 94 })
+  await page.evaluate(() => window.warmup())
   for (const name of ['express', 'commuter', 'drifter', 'windows', 'trails', 'roof']) {
     await page.evaluate((n) => window.snapshot(n, false), name)
     const result = await page.evaluate((n) => window.snapshot(n, true), name)

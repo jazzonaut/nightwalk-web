@@ -1,0 +1,18 @@
+uniform sampler2D tDiffuse;
+uniform float luminosityThreshold;
+uniform vec2 crop;
+varying vec2 vUv;
+
+void main(){
+    vec3 hdr=texture2D(tDiffuse,vUv).rgb;
+    // Blend thin neon and window highlights through the threshold as their coverage changes.
+    float luma=dot(hdr,vec3(.2126,.7152,.0722));
+    float knee=max(.01,luminosityThreshold*.2);
+    float weight=smoothstep(luminosityThreshold-knee,luminosityThreshold+knee,luma);
+
+    // Only attenuate the extra border, never the visible frame. Otherwise the last
+    // bright texel can be repeated over a whole blur kernel as it leaves the target.
+    vec2 border=(1.-abs(vUv*2.-1.))/max(1.-crop,vec2(.00001));
+    float support=smoothstep(0.,1.,min(border.x,border.y));
+    gl_FragColor=vec4(hdr*weight*support,1.);
+}

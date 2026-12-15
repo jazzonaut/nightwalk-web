@@ -4,31 +4,31 @@ Use Node.js 24 and locally installed Google Chrome. The Playwright scripts launc
 
 ## Automated checks
 
-Run `npm ci`, then `npm test` and `npm run build`. Start `npm run dev` in a separate terminal. Run `npm run test:scenes` against that server. For the production browser test start `npm run preview` in another terminal and use the following PowerShell commands.
+Run `pnpm install --frozen-lockfile`, then `pnpm test` and `pnpm build`. Start `pnpm dev` in a separate terminal. Run `pnpm test:scenes` against that server. For the production browser test start `pnpm preview` in another terminal and use the following PowerShell commands.
 
 ```powershell
 $env:GAME_URL = 'http://localhost:4181'
-npm run test:browser
+pnpm test:browser
 ```
 
 Without GAME_URL the browser test uses the development server on port 5181.
 
-- **game.test.mjs** checks signed cell coordinates, regeneration, pickup idempotence, four difficulty curves, thrust, falling, collision, cables, refunds, beam snapping and obstruction, a multi-cell sync driven by aiming and clicking, Warden counterplay, and skycraft landing cycles.
+- **game.test.mjs** checks signed cell coordinates, regeneration, pickup idempotence, four difficulty curves, thrust, falling, collision, cable targeting, prism costs, wall offsets, beam snapping and obstruction, a seeded multi-cell sync, a second link driven by clicking and dragging, decoy charging and recall, Warden counterplay, and skycraft landing cycles.
 - **world.test.mjs** compares eight exported Godot chunks with the browser generator, including distant and negative coordinates. The JSON fixture records road directions (0 east-west, 1 north-south), centerlines and half widths, plot bounds, vacant plot indices, seeds and building dimensions. Each section contains width, depth, bottom, top, X offset and Z offset in metres. The geometry tolerance is 1 mm. The fixture comes from running Nightwalk.Core's RoadGenerator and BuildingGenerator with the original worldgen.toml values, seed 12345, ClusterInfluenceProvider and StableHash.Combine(seed, x, z). Godot adds rooftop features later, so a separate test checks the first roof and offscreen collision.
 - **details.test.mjs** checks two chunks from the original NeonPlacementGenerator and the position collectors in StreetLampRenderer and ManholeRenderer. The fixture covers all nine neon shapes, layer parameters, colors and placement. The tests also check two known beacon rooftops and replay frequency conflicts in a crowded district. The larger development comparison covered 364 chunks around (0, 0), (−51, 28), (100, −105) and (226, 211). It matched 6,950 neon elements, 1,293 lamps, 291 covers and 160 beacon candidates. Candidate channels are compared before neighbor conflicts.
 - **player.test.mjs** replays a 60 Hz Godot 4.6.3 Observer run along the starting road at yaw zero. The rows in `fixtures/player.json` contain tick, camera Y, position Z, velocity Y, velocity Z and vertical FOV in degrees. Hold W from tick 0, sprint at 30, tap jump at 60, set pitch to 0.5 radians and toggle flight at 100, release W at 150, then toggle overhead at 170 and 200. The test compares the simulation before render interpolation. It skips the original overhead height reset and checks smooth zoom separately.
 - **audio.test.mjs** checks the length and RMS level of successive 100 ms windows for each generated cue against `fixtures/audio.json`. The reference runs the original C# SfxSynth sample equations with NextDouble fixed at 0.375 and converts to signed 16-bit PCM. Each row begins with the total sample count. The test allows 0.0001 absolute RMS error for floating-point differences.
-- **audio.mjs** runs with `npm run test:audio` against the development server. Chrome samples the effects bus to check pickup, thrust, falling wind, silence after release, optional ambience and mute. The test seeks near the end of the MP3 to exercise crossfade and handoff.
-- **pavement.mjs** runs with `npm run test:pavement` on the development server. It checks road and plot heights with raycasts, compares warm highlights over an 80-frame walk through a streaming boundary and checks display alpha, brightness and WebGL errors for supported MSAA levels with and without temporal accumulation.
-- **objects.mjs** runs with `npm run test:objects` against the Vite development server on localhost port 5181. It saves six 960 × 540 Chrome captures in `artifacts/web-*.jpg` and checks color coverage, plasma segment count and expiry, prism entry and re-entry, marker visibility and browser errors.
+- **audio.mjs** runs with `pnpm test:audio` against the development server. Chrome samples the effects bus to check pickup, thrust, falling wind, silence after release, optional ambience and mute. The test seeks near the end of the MP3 to exercise crossfade and handoff.
+- **pavement.mjs** runs with `pnpm test:pavement` on the development server. It checks road and plot heights with raycasts, compares warm highlights over an 80-frame walk through a streaming boundary and checks display alpha, brightness and WebGL errors for supported MSAA levels with and without temporal accumulation.
+- **objects.mjs** runs with `pnpm test:objects` against the Vite development server on localhost port 5181. It saves six 960 × 540 Chrome captures in `artifacts/web-*.jpg` and checks color coverage, plasma segment count and expiry, prism entry and re-entry, marker visibility and browser errors.
 
-- **menus.mjs** runs with `npm run test:menus` against the development server or GAME_URL. It captures the title, difficulty cards, settings and expanded mode selector, tests reset, and checks the four settings tabs at 375 × 667, 960 × 540 and 1280 × 720.
+- **menus.mjs** runs with `pnpm test:menus` against the development server or GAME_URL. It captures the title, difficulty cards, settings and expanded mode selector, tests reset, and checks the four settings tabs at 375 × 667, 960 × 540 and 1280 × 720.
 - **browser.mjs** uses menu and keyboard input, checks music looping, verifies both motion processors and a pickup buffer during play, switches cameras, exercises pause and session replacement, selects Observer with Resonance, changes tools and verifies saved controls on reload. It reports a 30-frame street sample. This sample includes browser scheduling and does not predict performance on other hardware.
 - **traffic.test.mjs** checks the starting chunk against the C# registry sequence, population budgets, recycling, turn continuity, both landing types and activation across road and chunk boundaries. A larger C# comparison matched 2,259 destinations across 364 chunks within 1 mm per coordinate.
-- **traffic.mjs** runs with `npm run test:traffic` against the development server. It advances traffic for a minute and checks six controlled before-and-after views for visual changes, shader failures and browser errors.
+- **traffic.mjs** runs with `pnpm test:traffic` against the development server. It captures a natural low flyby at 1.2 seconds, advances traffic to one minute and checks six controlled before-and-after views for visual changes, shader failures and browser errors.
 - **weather.test.mjs** checks the four lightning curves and verifies that pausing, seeking and changing frame rate preserve the multi-stroke sequence.
-- **graphics.mjs** runs with `npm run test:graphics` against the development server. It captures sixteen fixed camera and time combinations without the HUD, checks for browser errors, tests broad color bounds and checks that lightning actually brightens the skyline. A separate pixel comparison toggles reflections at street level and at 90 m. Only the low view should change. It also checks that rain changes the image at a fixed time and that the sky moves with rain disabled. Set `CAPTURE` to change the output filename prefix. The [layout comparison](media/layout.jpg) uses crossing, storm and above.
-- **scenes.mjs** imports the application modules through Vite into a temporary page. It renders a beacon, an active prism and a vulnerable Warden. Bright and dark pixel counts catch blank or entirely overexposed frames. The scripts fail on console errors and uncaught page exceptions.
+- **graphics.mjs** runs with `pnpm test:graphics` against the development server. It captures seventeen fixed camera and time combinations without the HUD, checks for browser errors, tests broad color bounds and checks that lightning actually brightens the skyline. A separate pixel comparison toggles reflections at street level and at 90 m. Only the low view should change. It also checks that rain changes the image at a fixed time and that the sky moves with rain disabled. Set `CAPTURE` to change the output filename prefix. The [layout comparison](media/layout.jpg) uses crossing, storm and above.
+- **scenes.mjs** imports the application modules through Vite into a temporary page. It renders a beacon, a pulsing decoy, an active prism and a vulnerable Warden. Bright and dark pixel counts catch blank or entirely overexposed frames. The scripts fail on console errors and uncaught page exceptions.
 
 ## Visual and interaction checks
 
@@ -40,7 +40,7 @@ For a longer session, fly across multiple districts and return to a collected it
 
 ### Full game comparison
 
-Run `npm run benchmark` with Chrome installed. It builds a separate production bundle under `artifacts/benchmark-dist`, serves it on loopback port 4185 and drives the real menu, simulation, HUD, renderer and audio. Timing hooks exist only in this build. Raw browser timings go to `artifacts/web-bench.json`.
+Run `pnpm benchmark` with Chrome installed. It builds a separate production bundle under `artifacts/benchmark-dist`, serves it on loopback port 4185 and drives the real menu, simulation, HUD, renderer and audio. Timing hooks exist only in this build. Raw browser timings go to `artifacts/web-bench.json`.
 
 For the reference, run the following from the browser project root with the original C# project already built. Set `GODOT_EXE` to the Godot Mono executable and `NIGHTWALK_GODOT` to the directory containing the original `project.godot`. The Godot script opens an offscreen window, enters Observer and exits after the four views. Run one engine at a time on an otherwise idle machine.
 
@@ -52,10 +52,22 @@ New-Item -ItemType Directory -Force artifacts | Out-Null
 Start-Process -FilePath $exe -WindowStyle Hidden -Wait -ArgumentList @(
     '--path', "`"$project`"", '--script', "`"$script`"", '--windowed', '--position', '-3000,0'
 ) -RedirectStandardOutput "$pwd\artifacts\godot-bench.log" -RedirectStandardError "$pwd\artifacts\godot-err.log"
-npm run benchmark -- artifacts/godot-bench.log
+pnpm benchmark artifacts/godot-bench.log
 ```
 
-Both runs use a 1920 × 1080 window, 85% 3D scale, 75° vertical FOV and a slow yaw sweep. Allow 600 warm-up frames on the street and 240 for each subsequent view. Each sample covers 600 frames. Traversal moves the player 599 m across ten chunk boundaries at 260 m altitude, one metre per frame. This stresses streaming and exceeds ordinary flight speed. Each row reports mean, median, p95, p99 and maximum milliseconds. Lower is faster.
+Both runs use a 1920 × 1080 window, 75° vertical FOV and a slow yaw sweep. The browser benchmark now uses 150% resolution scale. The Godot reference and earlier browser measurements used 85%. Allow 600 warm-up frames on the street and 240 for each subsequent view. Each sample covers 600 frames. Traversal moves the player 599 m across ten chunk boundaries at 260 m altitude, one metre per frame. This stresses streaming and exceeds ordinary flight speed. Each row reports mean, median, p95, p99 and maximum milliseconds. Lower is faster.
+
+### 150% resolution and viewport edges
+
+Chrome on the Radeon RX 9060 XT rendered a 2880 × 1620 canvas with 97 additional pixels per side for bloom and reflections. The mean interval between callbacks was 6.06 ms in all four scenes. The 95th percentile was 6.20 ms. GPU medians were 3.99 ms on the street, 3.68 ms at the skyline, 2.96 ms facing the sky and 3.90 ms during traversal. The higher scale increases GPU work even when frame pacing stays display-limited.
+
+The pavement regression test isolates an HDR emitter and pans it across the right edge at one pixel per frame. A 20 × 32 pixel patch beside the edge measures the remaining glow. At 85% scale the maximum change in average red intensity dropped from 36.78 to 6.52 on a 0–255 scale. At the new 150% default the maximum change was 6.03.
+
+### Local traffic and tools
+
+On the Radeon RX 9060 XT, the production benchmark at 1632 × 918 internal resolution recorded 6.06 ms mean and 6.20 ms p95 callback intervals across all four scenes. Each scene has 600 samples. GPU medians were 1.76 ms for street, 1.22 ms for skyline, 0.89 ms for sky and 1.27 ms for traversal. The street median increased by 0.32 ms relative to the previous recorded run. These runs do not isolate the cost of individual changes.
+
+The default fleet still has 60 vehicles. In a six-minute simulation with the camera at the starting junction, the nearest drifter at 30 seconds was 60 m away, down from 218 m with ring-only spawning. At every 30-second sample at least one drifter was within 120 m. This measures proximity, including parked craft, without testing visibility behind buildings.
 
 ### Raised sidewalks and anti-aliasing
 
@@ -78,4 +90,4 @@ GPU timers cover different work. Godot times the viewport, while WebGL timer que
 
 ### Rendering-only diagnostic
 
-With the development server running, use `npm run test:performance`. The script warms up each view for 30 frames, then collects 90 frames at 1920 × 1080 and 85% internal scale. Each pair reports median and 95th percentile milliseconds. GPU time uses WebGL timer queries when available. Missing or disjoint samples may yield null. Set `UNCAPPED=1` to inspect submission timing without Chrome's frame limiter. Those intervals can be shorter than GPU execution and do not measure displayed FPS.
+With the development server running, use `pnpm test:performance`. The script warms up each view for 30 frames, then collects 90 frames at 1920 × 1080 and the configured default scale. Each pair reports median and 95th percentile milliseconds. GPU time uses WebGL timer queries when available. Missing or disjoint samples may yield null. Set `UNCAPPED=1` to inspect submission timing without Chrome's frame limiter. Those intervals can be shorter than GPU execution and do not measure displayed FPS.

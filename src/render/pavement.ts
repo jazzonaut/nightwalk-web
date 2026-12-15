@@ -39,7 +39,7 @@ export class Pavement {
     const noise = new T.TextureLoader().load('puddle.png')
     noise.wrapS = noise.wrapT = T.RepeatWrapping
     noise.flipY = false
-    noise.anisotropy = 4
+    noise.anisotropy = 8
     Object.assign(material.uniforms, {
       puddleNoise: { value: noise },
       lampGrid: { value: this.lamps },

@@ -71,7 +71,9 @@ export class Destinations {
     drifter: [],
     roof: [],
   }
-  update(world: World) {
+  private center = new V()
+  update(world: World, center?: V) {
+    if (center) this.center.copy(center).setY(0)
     if (world.cells === this.last) return
     this.last = world.cells
     for (const list of Object.values(this.points)) list.length = 0
@@ -88,7 +90,13 @@ export class Destinations {
         if (roof.point.y < cfg.commuter.altitude_min - 5) this.points.roof.push(roof)
     }
   }
-  pick(profile: Profile, r: () => number) {
+  pick(profile: Profile, r: () => number, local = false) {
+    if (local) {
+      const nearby = this.points.drifter.filter(
+        (d) => d.point.distanceToSquared(this.center) <= cfg.drifter.local_radius ** 2,
+      )
+      if (nearby.length) return nearby[Math.floor(r() * nearby.length)]
+    }
     const list =
       profile === 'commuter' && r() >= 0.6 && this.points.roof.length
         ? this.points.roof

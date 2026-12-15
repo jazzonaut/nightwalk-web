@@ -21,6 +21,39 @@ try {
     window.rain = view.effects.rain
     const { setPreset } = await import('/src/render/presets.ts')
     window.preset = (i) => setPreset(view, i)
+    // A level camera places the horizon exactly between the two center rows.
+    // Use the median change across columns to reject isolated windows and spires.
+    window.horizon = () => {
+      const row = document.createElement('canvas')
+      row.width = 960
+      row.height = 10
+      const ctx = row.getContext('2d', { willReadFrequently: true })
+      const jumps = []
+      const rain = window.rain.visible
+      window.rain.visible = false
+      for (let i = 0; i < 9; i++) {
+        window.preset(i)
+        window.frame([0, 260, 0, -0.25, 0, 4])
+        ctx.drawImage(view.renderer.domElement, 0, -265)
+        const pixels = ctx.getImageData(0, 0, row.width, row.height).data
+        let peak = 0
+        for (let y = 1; y < row.height; y++) {
+          for (let c = 0; c < 3; c++) {
+            const changes = []
+            for (let x = 0; x < row.width; x++) {
+              const k = (y * row.width + x) * 4 + c
+              changes.push(pixels[k] - pixels[k - 4 * row.width])
+            }
+            changes.sort((a, b) => a - b)
+            peak = Math.max(peak, Math.abs(changes[row.width / 2]))
+          }
+        }
+        jumps.push(peak)
+      }
+      window.preset(0)
+      window.rain.visible = rain
+      return jumps
+    }
     window.activateRoof = () => {
       const { walls, props } = view.city
       const matrixVersions = () => [
@@ -61,8 +94,15 @@ try {
       return mean.map(Math.round)
     }
   })
+  const jumps = await page.evaluate(() => window.horizon())
+  console.log('Horizon peak row changes', jumps)
+  assert.ok(
+    jumps.every((jump) => jump <= 1),
+    'visible seam across the horizon',
+  )
   const frames = {}
   for (const [name, pose] of Object.entries({
+    horizon: [0, 260, 0, -0.25, 0, 4],
     nativeStreet: [0, 2, 0, -0.25, 0.12, 4],
     nativeSkyline: [0, 260, 0, -0.25, -0.2, 4],
     nativeSky: [0, 300, 0, -0.25, 0.75, 4],

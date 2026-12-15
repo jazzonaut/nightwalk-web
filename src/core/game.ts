@@ -1,10 +1,18 @@
 import type { Cue } from '../audio/synth.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
 import { move } from './movement.ts'
-import { Vector3 as V, Line3, Euler, MathUtils } from 'three'
-import { resonance, physics, gameplay as cfg, tools, beacons as b, difficulties } from './config.ts'
+import { Vector3 as V, Line3, Ray, Euler, MathUtils } from 'three'
+import { physics, gameplay as cfg, tools, beacons as b, difficulties } from './config.ts'
 import { World, pickup, type Site } from './world.ts'
-import { cable, blocked, closest, route, type Prism } from './routing.ts'
+import {
+  cable,
+  blocked,
+  prismPlacement,
+  pickPrism,
+  sightDistance,
+  route,
+  type Prism,
+} from './routing.ts'
 import { Resonance } from './resonance.ts'
 const { flight: f } = physics,
   { zipline: z } = tools
@@ -12,6 +20,9 @@ const { scoring: s } = cfg
 const { clamp } = MathUtils
 const pitchLimit = Math.PI / 2 - physics.movement.pitch_margin
 const timestep = 1 / 60
+const baseTools = ['', 'Spotlight', 'Prism', 'Zipline'] as const
+const resonanceTools = [...baseTools, 'Decoy'] as const
+type Tool = (typeof resonanceTools)[number]
 export class Game {
   world = new World()
   readonly cues: Cue[] = []
@@ -42,11 +53,15 @@ export class Game {
   climbed = new Set<string>()
   difficulty = difficulties[1]
   mode?: Resonance
-  tool = 0
-  light = false
+  tool: Tool = ''
+  rotating?: Prism
+  private chargePoint?: V
+  get light() {
+    return this.tool === 'Spotlight' && !this.pov && !this.bird
+  }
   held = false
   charge = 0
-  anchor?: V
+  anchor?: { point: V; normal: V }
   lines: V[][] = []
   ride?: V[]
   index = 0
@@ -82,29 +97,69 @@ export class Game {
       this.pov?.dir.clone() ?? new V(0, 0, -1).applyEuler(new Euler(this.pitch, this.yaw, 0, 'YXZ'))
     )
   }
-  get toolName() {
-    return ['Spotlight', 'Zipline', 'Prism', 'Decoy'][this.tool]
-  }
   get nearby() {
-    return this.world.sites.find(
-      (q) =>
-        q.frequency >= 0 &&
-        !this.synced.has(q.id) &&
-        q.p.distanceTo(this.p) < b.interaction.activation_distance,
-    )
+    let nearest: Site | undefined,
+      range = b.interaction.activation_distance
+    for (const site of this.world.sites) {
+      if (site.frequency < 0 || this.synced.has(site.id)) continue
+      const distance = site.p.distanceTo(this.p)
+      if (distance < range) {
+        range = distance
+        nearest = site
+      }
+    }
+    return nearest
+  }
+  get hoveredDecoy() {
+    if (this.tool !== 'Decoy' || !this.mode || this.pov || !this.mode.pings.length) return
+    const ray = new Ray(this.eye, this.dir)
+    let reach = this.world.hit(ray.origin, ray.direction, tools.decoy.range).distanceTo(ray.origin)
+    let selected: Resonance['pings'][number] | undefined
+    for (const ping of this.mode.pings) {
+      if (!ping.lure || ray.distanceToPoint(ping.p) > 1.2) continue
+      const distance = ray.origin.distanceTo(ping.p)
+      if (distance <= reach) {
+        reach = distance
+        selected = ping
+      }
+    }
+    return selected
   }
   get hovered() {
-    return this.aimedLens(false)
-  }
-  aimedLens(removing: boolean) {
-    if (!this.prisms.length) return undefined
+    if (this.pov || !this.prisms.length) return
     const eye = this.eye,
-      ray = new Line3(eye, this.world.hit(eye, this.dir, b.prism.max_placement_distance))
-    return this.prisms
-      .filter(
-        (q, i) => (!removing || i !== 0) && closest(ray, q.p).distanceTo(q.p) < b.prism.radius,
-      )
-      .sort((a, b) => a.p.distanceTo(eye) - b.p.distanceTo(eye))[0]
+      d = this.dir
+    return pickPrism(
+      this.prisms,
+      eye,
+      d,
+      this.world.hit(eye, d, b.prism.max_placement_distance).distanceTo(eye),
+    )
+  }
+  get hoveredCable() {
+    if (this.tool !== 'Zipline' || this.pov || !this.lines.length) return
+    const ray = new Ray(this.eye, this.dir),
+      point = new V(),
+      segment = new Line3()
+    const range = this.world
+      .hit(ray.origin, ray.direction, z.highlight_distance)
+      .distanceTo(ray.origin)
+    let nearest = Infinity,
+      selected: V[] | undefined
+    for (const line of this.lines)
+      for (let i = 1; i < line.length; i++) {
+        segment.set(line[i - 1], line[i])
+        if (sightDistance(ray, range, segment, point) > 0.4) continue
+        const dist = point.distanceToSquared(ray.origin)
+        if (dist < nearest) {
+          nearest = dist
+          selected = line
+        }
+      }
+    return selected
+  }
+  private get prismAvailable() {
+    return !this.difficulty.cost || this.prisms.length < b.prism.max_prisms
   }
   say(text: string) {
     this.message = text
@@ -125,8 +180,11 @@ export class Game {
       this.say((n > 0 ? '+' : '') + n)
     }
   }
+  private cost(base: number) {
+    return Math.trunc(base * this.difficulty.cost)
+  }
   pay(cost: number) {
-    const amount = Math.round(cost * this.difficulty.cost)
+    const amount = this.cost(cost)
     if (this.score < amount) {
       this.say('Need ' + amount + ' points')
       return false
@@ -135,8 +193,9 @@ export class Game {
     return true
   }
   look(dx: number, dy: number) {
-    if (this.pov) {
-      const d = this.pov.dir
+    const lens = this.pov ?? this.rotating
+    if (lens) {
+      const d = lens.dir
       const yaw = Math.atan2(-d.x, -d.z) - dx,
         pitch = clamp(Math.asin(d.y) - dy, -pitchLimit, pitchLimit)
       d.set(0, 0, -1).applyEuler(new Euler(pitch, yaw, 0, 'YXZ'))
@@ -155,10 +214,9 @@ export class Game {
       )
     else if (this.bird) this.camera.zoom(step)
     else {
-      const options = [0, 1, ...(this.source ? [2] : []), ...(this.mode ? [3] : [])]
+      const options: readonly Tool[] = this.mode ? resonanceTools : baseTools
       this.tool = options[(options.indexOf(this.tool) + step + options.length) % options.length]
       this.anchor = undefined
-      this.light = false
       this.release()
     }
   }
@@ -168,7 +226,7 @@ export class Game {
       return
     }
     if (this.pov) {
-      if (key === 'KeyE') this.pov = undefined
+      if (key === 'KeyE' || key === 'Escape') this.pov = undefined
       return
     }
     if (key === 'KeyQ' || (this.bird && key === 'Tab')) {
@@ -176,6 +234,7 @@ export class Game {
       this.flight = false
       this.ride = undefined
       this.velocity.setScalar(0)
+      this.release()
       this.camera.toggle(this.yaw, this.pitch)
       return
     }
@@ -186,7 +245,7 @@ export class Game {
     }
     if (key === 'Space' && !this.flight) {
       const line = this.ride
-      const next = this.tool === 1 ? this.findCable(z.transfer_distance, true) : undefined
+      const next = this.tool === 'Zipline' ? this.findCable(z.transfer_distance, true) : undefined
       if (line || next) {
         this.ride = next
         if (!next && line) {
@@ -205,70 +264,85 @@ export class Game {
     }
     if (key === 'KeyE') {
       const site = this.nearby
-      if (this.hovered) {
-        this.pov = this.hovered
+      const lens = this.hovered
+      if (lens) {
+        this.release()
+        this.pov = lens
         this.prismFov = this.zoom = this.camera.fov
-      } else if (this.tool === 1 && this.transferCable()) {
+      } else if (this.tool === 'Zipline' && this.transferCable()) {
         return
       } else if (site) {
-        if (this.source) {
-          this.endSync()
-          return
-        }
+        if (this.source?.id === site.id) return this.endSync()
+        if (!this.prismAvailable) return this.say('Prism limit')
+        if (!this.pay(b.prism.placement_cost)) return
+        this.release()
         this.cues.push('BeaconActivated')
         this.source = site
-        this.tool = 2
-        this.light = false
+        this.tool = 'Prism'
         this.anchor = undefined
-        this.pov = { p: site.p.clone().add(new V(0, b.prism.spawn_height, 0)), dir: this.dir }
-        this.prisms = [this.pov]
+        const dir = site.p.clone().sub(this.p).setY(0)
+        if (dir.lengthSq() <= 0.01) dir.set(0, 0, -1)
+        else dir.normalize()
+        this.pov = { p: site.p.clone().add(new V(0, b.prism.spawn_height, 0)), dir }
+        this.prisms.push(this.pov)
         this.prismFov = this.zoom = this.camera.fov
+        this.beam = route(this.world, site, this.prisms, this.synced).points
       }
     }
   }
   endSync() {
     this.source = undefined
-    this.prisms = []
     this.beam = []
     this.pov = undefined
-    this.tool = 0
+    this.release()
   }
   preview() {
     const range =
-      this.tool === 1 ? z.max_distance * this.difficulty.range : b.prism.max_placement_distance
+      this.tool === 'Zipline'
+        ? z.max_distance * this.difficulty.range
+        : this.tool === 'Prism'
+          ? b.prism.max_placement_distance
+          : tools.decoy.range
     const eye = this.eye,
-      d = this.dir
-    let point = this.world.hit(eye, d, range)
-    const surface = point.distanceTo(eye) < range - 0.001
-    if (surface) {
-      point.addScaledVector(d, this.tool === 1 ? -0.65 : -b.prism.wall_offset)
-      if (this.tool === 1) point.y = Math.max(point.y, 1.65)
-    }
-    let direction = d
-    if (this.tool === 2) {
-      if (this.pov && !surface) point = eye.clone().addScaledVector(d, range - 0.1)
-      for (let i = 1; i < this.beam.length; i++) {
-        const snap = closest(new Line3(this.beam[i - 1], this.beam[i]), point)
-        if (snap.distanceTo(point) < b.prism.placement_snap_threshold) {
-          point = snap
-          if (!this.pov)
-            direction = this.beam[i]
-              .clone()
-              .sub(this.beam[i - 1])
-              .normalize()
-        }
+      d = this.dir,
+      normal = new V()
+    const point = this.world.hit(eye, d, range, normal)
+    if (this.tool === 'Prism') {
+      const placement = prismPlacement(eye, d, point, normal, this.beam)
+      return {
+        ...placement,
+        path: [],
+        normal,
+        obstructed: false,
+        valid:
+          placement.valid &&
+          this.prismAvailable &&
+          this.score >= this.cost(b.prism.placement_cost) &&
+          !this.prisms.some((q) => q.p.distanceTo(placement.point) < 2),
       }
     }
-    const path = this.anchor ? cable(this.anchor, point) : []
-    const valid =
-      this.tool === 1
-        ? surface &&
-          (!this.anchor ||
-            (point.distanceTo(this.anchor) >= z.min_cable_length &&
-              point.distanceTo(this.anchor) <= range &&
-              !blocked(this.world, path)))
-        : point.distanceTo(eye) > 2 && !this.prisms.some((q) => q.p.distanceTo(point) < 2)
-    return { point, path, valid, direction }
+    if (this.tool !== 'Zipline') {
+      point.addScaledVector(normal, 0.1)
+      return {
+        point,
+        normal,
+        path: [],
+        valid: normal.lengthSq() > 0,
+        obstructed: false,
+        direction: d,
+      }
+    }
+    const anchor = this.anchor
+    const span = anchor?.point.distanceTo(point) ?? 0
+    const eligible =
+      normal.lengthSq() > 0 &&
+      this.lines.length < this.difficulty.lines &&
+      this.score >= this.cost(z.placement_cost) &&
+      (!anchor || (span >= z.min_cable_length && span <= range))
+    const path = eligible && anchor ? cable(anchor.point, point) : []
+    // Keep the markers on the actual surface. Only clearance probes start outside it.
+    const obstructed = !!anchor && eligible && blocked(this.world, path, anchor.normal, normal)
+    return { point, normal, path, valid: eligible && !obstructed, obstructed, direction: d }
   }
   clearInput() {
     this.keys.clear()
@@ -280,64 +354,63 @@ export class Game {
   }
   release() {
     this.held = false
+    this.rotating = undefined
+    this.chargePoint = undefined
     this.charge = 0
   }
   click(right = false) {
     if (this.bird || this.flyby) return
-    if (right) {
-      if (this.pov) {
-        this.pov = undefined
-        return
-      }
-      if (this.tool === 1) {
-        if (this.anchor) this.anchor = undefined
-        else {
-          const ray = new Line3(this.eye, this.eye.addScaledVector(this.dir, z.highlight_distance))
-          this.lines = this.lines.filter(
-            (line) => !line.some((p) => closest(ray, p).distanceTo(p) < 1),
-          )
-          if (this.ride && !this.lines.includes(this.ride)) this.ride = undefined
-        }
-      }
-      if (this.tool === 2) {
-        const q = this.aimedLens(true)
-        if (q && q !== this.prisms[0]) {
-          this.prisms.splice(this.prisms.indexOf(q), 1)
-          this.score += Math.round(b.prism.placement_cost * this.difficulty.cost)
-        }
-      }
+    if (this.pov) {
+      if (right) this.pov = undefined
       return
     }
-    this.held = true
-    if (this.tool === 0) {
-      this.light = !this.light
-      return
-    }
-    const { point, path, valid, direction } = this.preview()
-    if (!valid) return
-    if (this.tool === 1) {
-      if (this.lines.length >= this.difficulty.lines) {
-        this.say('Cable limit')
+    if (this.tool === 'Zipline') {
+      const line = this.hoveredCable
+      if (right) {
+        if (line) {
+          this.lines.splice(this.lines.indexOf(line), 1)
+          if (this.ride === line) this.ride = undefined
+        } else this.anchor = undefined
         return
       }
+      if (line) return
+      if (this.lines.length >= this.difficulty.lines) return this.say('Cable limit')
+      const { point, normal, path, valid } = this.preview()
+      if (this.score < this.cost(z.placement_cost))
+        return this.say('Need ' + this.cost(z.placement_cost) + ' points')
+      if (!valid) return
       if (!this.anchor) {
-        this.anchor = point
+        this.anchor = { point, normal }
         this.cues.push('AnchorPlace')
       } else if (this.pay(z.placement_cost)) {
-        this.cues.push('AnchorPlace', 'CableCreated')
         this.lines.push(path)
+        this.cues.push('AnchorPlace', 'CableCreated')
         this.anchor = undefined
       }
-    }
-    if (
-      this.tool === 2 &&
-      (!this.difficulty.cost || this.prisms.length < b.prism.max_prisms) &&
-      this.pay(b.prism.placement_cost)
-    ) {
-      const lens = { p: point, dir: direction }
-      this.cues.push('PrismPlace')
-      this.prisms.push(lens)
-      if (this.pov) this.pov = lens
+    } else if (this.tool === 'Prism') {
+      const lens = this.hovered
+      if (lens) {
+        if (right) {
+          this.release()
+          this.prisms.splice(this.prisms.indexOf(lens), 1)
+        } else this.rotating = lens
+        return
+      }
+      if (right) return
+      if (!this.prismAvailable) return this.say('Prism limit')
+      if (this.score < this.cost(b.prism.placement_cost))
+        return this.say('Need ' + this.cost(b.prism.placement_cost) + ' points')
+      const { point, direction, valid } = this.preview()
+      if (valid && this.pay(b.prism.placement_cost)) {
+        this.cues.push('PrismPlace')
+        this.prisms.push({ p: point, dir: direction })
+      }
+    } else if (this.mode && this.tool === 'Decoy') {
+      const ping = this.hoveredDecoy
+      if (right) {
+        this.release()
+        if (ping) this.mode.pings.splice(this.mode.pings.indexOf(ping), 1)
+      } else if (!ping) this.held = true
     }
   }
   private transferCable() {
@@ -349,15 +422,13 @@ export class Game {
   findCable(range: number, aimed = false) {
     if (!this.lines.length) return
     const eye = this.eye
-    const aim = aimed
-      ? new Line3(eye, eye.clone().addScaledVector(this.dir, z.highlight_distance))
-      : undefined
+    const aim = aimed ? this.hoveredCable : undefined
     const segment = new Line3(),
       point = new V()
     let best: V[] | undefined
     for (const line of this.lines) {
       if (line === this.ride || (!aimed && this.cooldown > 0 && line === this.lastCable)) continue
-      if (aim && !line.some((p) => closest(aim, p).distanceTo(p) < 1)) continue
+      if (aimed && aim !== line) continue
       for (let i = 0; i < line.length - 1; i++) {
         segment.set(line[i], line[i + 1])
         const t = segment.closestPointToPointParameter(eye, true)
@@ -462,21 +533,24 @@ export class Game {
           frequency: this.source.frequency,
           lenses: [...result.used],
         })
+        this.prisms = this.prisms.filter((q) => !result.used.has(q))
         this.flyby = this.beam
         this.progress = 0
         this.endSync()
       }
     }
     if (this.mode) {
-      if (this.held && (this.tool === 3 || (this.tool === 0 && this.light))) {
-        this.charge += dt
+      if (this.held && this.tool === 'Decoy' && !this.pov && !this.bird) {
+        const { point, valid } = this.preview()
         if (
-          this.charge >=
-          (this.tool === 3
-            ? tools.decoy.charge_time
-            : resonance.counterplay.spotlight_lure_charge_time)
-        ) {
-          this.mode.ping(this.world.hit(this.eye, this.dir, tools.decoy.range), true)
+          !valid ||
+          (this.chargePoint && this.chargePoint.distanceTo(point) > tools.decoy.aim_tolerance)
+        )
+          this.charge = 0
+        this.chargePoint = valid ? point : undefined
+        if (valid) this.charge += dt
+        if (this.charge >= tools.decoy.charge_time) {
+          this.mode.ping(point, true)
           this.say('Decoy active')
           this.release()
         }

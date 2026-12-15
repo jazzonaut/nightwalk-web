@@ -14,7 +14,8 @@ try {
     const { View } = await import('/src/render/view.ts')
     const g = new Game(0),
       view = new View()
-    view.resize(0.85)
+    const { core } = await import('/src/core/config.ts')
+    view.resize(core.graphics.render_scale)
     g.world.update(g.p)
     view.draw(g, 0, 0, 'game', true)
     for (let i = 0; i < 600; i++) view.effects.traffic.update(g.p, 0.1, g.world)

@@ -159,9 +159,10 @@ try {
   await page.keyboard.up('i')
   await capture('resonance')
   assert.equal(await page.locator('#score').textContent(), '')
-  await page.mouse.wheel(0, 50)
-  await page.waitForTimeout(300)
-  assert.match(await page.locator('#gear').textContent(), /Zipline/)
+  for (const tool of ['Spotlight', 'Prism', 'Zipline', 'Decoy', '']) {
+    await page.mouse.wheel(0, 50)
+    await page.waitForFunction((name) => document.querySelector('#gear').textContent === name, tool)
+  }
   await page.keyboard.press('Escape')
   await selectPreset(8)
   await page.reload()

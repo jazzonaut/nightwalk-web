@@ -1,10 +1,14 @@
 {
   "ui": { "show_fps": true, "show_mode_cards": false },
   "graphics": {
-    "render_scale": 0.85,
+    "render_scale": 1.5,
+    "reflection_scale": 0.6,
+    "overscan_fraction": 0.06,
     "msaa": 4,
     "fxaa": true,
     "taa": false,
+    "color_grading_enabled": true,
+    "chromatic_aberration_enabled": true,
     "film_grain_enabled": false,
     "vignette_enabled": false,
     "fog_density": 0.004,

@@ -1,8 +1,9 @@
+import { Ziplines } from './ziplines.ts'
 import * as T from 'three'
 import type { Game } from '../core/game.ts'
 import type { Prism } from '../core/routing.ts'
 import { pickup, type Site } from '../core/world.ts'
-import { gameplay, beacons } from '../core/config.ts'
+import { gameplay, beacons, resonance, tools } from '../core/config.ts'
 import { Batch } from './batch.ts'
 import type { ObjectLights } from './objectLights.ts'
 import {
@@ -42,6 +43,7 @@ function floating(site: Site, time: number) {
 /** One batch per geometry and material, independent of the number of active sites. */
 export class Objects {
   private visible = new Set<string>()
+  private ziplines: Ziplines
   private lights: ObjectLights
   private batches: Batch[] = []
   private shapes: { body: Batch; edges: Batch }[]
@@ -51,11 +53,15 @@ export class Objects {
   private lens: Batch
   private pov: Batch
   private cage: Batch
+  private dot: Batch
+  private marker: Batch
+  private pillar: Batch
   private preview: Batch
   private rays: Batch
   private joints: Batch
   private bolts: Batch
   constructor(scene: T.Scene, lights: ObjectLights) {
+    this.ziplines = new Ziplines(scene)
     this.lights = lights
     const batch = (geometry: T.BufferGeometry, capacity: number, material?: T.Material) => {
       const mesh = new Batch(scene, geometry, 1, capacity, material)
@@ -89,6 +95,10 @@ export class Objects {
       depthWrite: false,
       blending: T.AdditiveBlending,
     })
+    const capacity = resonance.counterplay.max_active_decoys
+    this.dot = batch(new T.SphereGeometry(tools.decoy.dot_radius, 12, 8), 1)
+    this.marker = batch(new T.TorusGeometry(0.9, 0.1, 8, 32), capacity, additive)
+    this.pillar = batch(new T.CylinderGeometry(0.05, 0.1, 5, 8), capacity, additive)
     this.rays = batch(new T.CylinderGeometry(1, 1, 1, 12), 2048, additive)
     this.joints = batch(new T.SphereGeometry(1, 8, 6), 1024, additive)
     this.bolts = batch(new T.CylinderGeometry(1, 1, 1, 4, 1, true), 1024, additive)
@@ -215,18 +225,42 @@ export class Objects {
       this.path(sync.path, color, false)
       for (const lens of sync.lenses) this.prism(lens, color, false, false)
     }
-    if (g.source) {
-      const color = colors[g.source.frequency]
+    if (g.source || g.prisms.length || g.tool === 'Prism') {
+      const color = g.source ? colors[g.source.frequency] : white
       this.path(g.beam, color, true)
       const hover = g.pov ? undefined : g.hovered
       for (const lens of g.prisms)
         this.prism(lens, g.beam.includes(lens.p) ? color : white, lens === g.pov, lens === hover)
-      if (playing && g.tool === 2 && !hover && !g.bird && !g.pov && !g.flyby) {
+      if (playing && g.tool === 'Prism' && !hover && !g.rotating && !g.bird && !g.pov && !g.flyby) {
         const { point, valid, direction } = g.preview()
         const tint = new T.Color((valid ? p.preview_color : p.invalid_color).slice(0, 7))
         this.preview.put(point, unit, gain(tint, 2), aim(direction))
       }
     }
+    if (g.mode) {
+      const hover = g.hoveredDecoy,
+        orange = new T.Color(tools.decoy.dot_color)
+      if (playing && !g.bird && !g.flyby && !g.pov && g.tool === 'Decoy' && !hover) {
+        const { point, valid } = g.preview()
+        if (valid) {
+          this.dot.put(point, unit, gain(orange, tools.decoy.dot_emission))
+          this.lights.add(point, orange, 1, 2)
+        }
+      }
+      for (const ping of g.mode.pings) {
+        if (!ping.lure) continue
+        const age = resonance.counterplay.decoy_duration - ping.life
+        const energy =
+          ((2 * ping.life) / resonance.counterplay.decoy_duration) *
+          (0.7 + 0.3 * Math.sin(age * Math.PI * 8))
+        const color = ping === hover ? new T.Color('#ffcc4d') : orange
+        const tint = gain(color, energy)
+        this.marker.put(ping.p, unit, tint)
+        this.pillar.put(ping.p.clone().addScaledVector(up, 2.5), unit, tint)
+        this.lights.add(ping.p.clone().add(up), color, energy, 5)
+      }
+    }
+    this.ziplines.draw(g, camera, playing, this.lights)
     this.lights.finish()
     for (const batch of this.batches) batch.flush()
   }

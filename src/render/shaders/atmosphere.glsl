@@ -4,14 +4,25 @@ uniform sampler2D skyMap;
 uniform vec3 stormDirection,skyTop,skyHorizon,groundHorizon,groundBottom;
 uniform float skyCurve,mistRadius;
 
-// The additive dome is seen through the blue night fog. The angular lookup
-// wraps in azimuth so a lightning stroke never splits at the longitude seam.
+vec3 horizonGradient(float y){
+    // Join the two power curves over roughly five degrees either side of
+    // horizontal. Cubic Hermite interpolation matches both values and slopes.
+    const float band=.08;
+    float slope=pow(max(abs(y),band),skyCurve);
+    vec3 below=mix(groundHorizon,groundBottom,slope);
+    vec3 above=mix(skyHorizon,skyTop,slope);
+    float t=smoothstep(-band,band,y);
+    float u=clamp(.5+.5*y/band,0.,1.);
+    vec3 tangent=mix(groundHorizon-groundBottom,skyHorizon-skyTop,u);
+    return mix(below,above,t)+2.*skyCurve*slope*u*(1.-u)*tangent;
+}
+
+// Wrap the angular lookup in azimuth so lightning spans the longitude seam.
 vec3 air(vec3 ray){
     float elevation=asin(clamp(ray.y,-1.,1.))/3.14159265;
     vec2 uv=vec2(atan(ray.x,-ray.z)/6.2831853,elevation)+.5;
     vec3 curtains=texture2D(skyMap,uv).rgb;
-    float slope=pow(abs(ray.y),skyCurve);
-    vec3 base=ray.y>0.?mix(skyHorizon,skyTop,slope):mix(groundHorizon,groundBottom,slope);
+    vec3 base=horizonGradient(ray.y);
     float altitude=smoothstep(12.,120.,abs(cameraPosition.y));
     float horizon=exp(-abs(ray.y-.08)*4.);
     vec3 tint=mix(vec3(.016,.017,.106),vec3(.032,.037,.137),altitude);
@@ -55,7 +66,12 @@ vec3 fog(vec3 c){
     // Keep the dark bases of nearby towers distinct from the distant glow.
     veil*=mix(.7,1.,smoothstep(15.,85.,d));
     c*=exp(-.0014*travel*(1.-smoothstep(80.,200.,abs(cameraPosition.y))));
-    float cone=smoothstep(.935,.96,dot(ray,facing))*lightOn;
-    c+=cone*vec3(.45,.5,.63)/(1.+.003*d*d);
+    if(lightOn>0.){
+        vec3 toSurface=P-torchOrigin;
+        float dist=max(length(toSurface),.01);
+        float cone=smoothstep(torchCutoff,1.,dot(toSurface/dist,facing));
+        float fade=max(0.,1.-pow(dist/torchRange,4.));
+        c+=torchPower*cone*fade*fade/pow(max(1.,dist),torchFalloff);
+    }
     return mix(veil,c,visibility);
 }

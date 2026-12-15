@@ -103,3 +103,17 @@ test('a climb activates adjacent streets in both directions across the chunk bou
   roads.update(w, climbed)
   assert.deepEqual([...roads.values], first)
 })
+
+test('street traffic reaches the starting junction without a warmup', () => {
+  const w = new World(),
+    p = new V(),
+    traffic = new Traffic()
+  w.update(p)
+  for (let i = 0; i < 20; i++) traffic.update(p, 0.05, w)
+  const local = traffic.pool.filter((c) => c.profile === 'drifter' && c.p.distanceTo(p) < 80)
+  assert.equal(local.length, 4)
+  for (const c of local) assert.ok(c.p.y >= 7 && c.p.y <= 20)
+  const closest = local.reduce((a, b) => (a.p.length() < b.p.length() ? a : b))
+  for (let i = 0; i < 46; i++) traffic.update(p, 0.05, w)
+  assert.ok(Math.hypot(closest.p.x, closest.p.z) < 5)
+})

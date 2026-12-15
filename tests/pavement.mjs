@@ -46,6 +46,52 @@ try {
       quality: 95,
     })
   }
+  // Pan a single HDR emitter through the right edge with weather and traffic isolated.
+  for (const scale of [0.85, 1.5]) {
+    const edge = await page.evaluate(async (scale) => {
+      const { Mesh, MeshBasicMaterial, SphereGeometry } = await import('/tests/fixtures/three.mjs')
+      const v = window.view
+      v.resize(scale)
+      const lamp = new Mesh(
+        new SphereGeometry(0.28, 32, 24),
+        new MeshBasicMaterial({ color: 0xffffff }),
+      )
+      lamp.material.color.multiplyScalar(8)
+      lamp.position.set(0, 3.4, -20)
+      lamp.layers.set(1)
+      v.scene.add(lamp)
+      v.camera.layers.set(1)
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      const { width, height } = v.renderer.domElement
+      const focal = height / (2 * Math.tan((v.camera.fov * Math.PI) / 360))
+      const values = []
+      for (let x = -Math.round(height * 0.04); x <= Math.round(height * 0.1); x++) {
+        window.pose([0, 3.4, 0, Math.atan((width / 2 + x) / focal), 0])
+        ctx.drawImage(v.renderer.domElement, width - 34, height / 2 - 16, 20, 32, 0, 0, 20, 32)
+        const data = ctx.getImageData(0, 0, 20, 32).data
+        let sum = 0
+        for (let i = 0; i < data.length; i += 4) sum += data[i]
+        values.push(+(sum / 640).toFixed(2))
+      }
+      v.camera.layers.set(0)
+      v.scene.remove(lamp)
+      lamp.geometry.dispose()
+      lamp.material.dispose()
+      return values
+    }, scale)
+    const steps = edge.slice(1).map((v, i) => v - edge[i])
+    const maxStep = Math.max(...steps.map(Math.abs))
+    console.log('Lamp leaving viewport, scale and maximum brightness step', scale, maxStep)
+    assert.ok(edge[0] > 150 && edge.at(-1) < 3, 'Light must pass completely out of frame')
+    assert.ok(maxStep < 12 && Math.max(...steps) < 2, 'Glow should fade without a flash or cutoff')
+  }
+  await page.evaluate(() => {
+    window.view.resize(1.5)
+    window.pose([1, 3.4, 8, -0.25, -0.21])
+  })
+  await page.screenshot({ path: 'artifacts/street-150.jpg', quality: 96 })
+  await page.evaluate(() => window.view.resize(0.85))
   const heights = await page.evaluate(async () => {
     const { Raycaster, Vector3 } = await import('/tests/fixtures/three.mjs')
     const { ground, pavement } = window.view.city

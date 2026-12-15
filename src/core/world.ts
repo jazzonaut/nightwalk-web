@@ -115,10 +115,11 @@ export class World {
     this.cells = next
     return true
   }
-  hit(origin: V, dir: V, range: number) {
+  hit(origin: V, dir: V, range: number, normal?: V) {
     const ray = new Ray(origin, dir),
       point = new V()
     let distance = dir.y < 0 ? Math.min(range, -origin.y / dir.y) : range
+    normal?.set(0, distance < range ? 1 : 0, 0)
     // A 150 m beam crosses only a few cells. Reconstruct distant geometry
     // for older links when a prism camera moves beyond the streaming window.
     const end = ray.at(distance, new V())
@@ -130,7 +131,24 @@ export class World {
       for (let z = minZ; z <= maxZ; z++) {
         const cell = this.cells.get(x + ',' + z) ?? generate(x, z)
         for (const { box } of cell.blocks)
-          if (ray.intersectBox(box, point)) distance = Math.min(distance, point.distanceTo(origin))
+          if (ray.intersectBox(box, point)) {
+            const d = point.distanceTo(origin)
+            if (d >= distance) continue
+            distance = d
+            if (normal) {
+              const { min, max } = box
+              const sides = [
+                point.x - min.x,
+                max.x - point.x,
+                point.y - min.y,
+                max.y - point.y,
+                point.z - min.z,
+                max.z - point.z,
+              ]
+              const face = sides.indexOf(Math.min(...sides))
+              normal.setScalar(0).setComponent(Math.floor(face / 2), face % 2 ? 1 : -1)
+            }
+          }
       }
     return ray.at(distance, point)
   }

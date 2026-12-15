@@ -1,4 +1,5 @@
 import { gradingPass, setPreset } from './presets.ts'
+import bloomFragment from './shaders/bloom.glsl?raw'
 import menuFragment from './menu.frag?raw'
 import { Lightning } from '../core/lightning.ts'
 import * as T from 'three'
@@ -10,7 +11,7 @@ import { Mist } from './mist.ts'
 import { Tour } from './tour.ts'
 import { City } from './city.ts'
 import { Effects } from './effects.ts'
-import { worldgen, beacons, core, physics, gameplay } from '../core/config.ts'
+import { worldgen, beacons, tools, core, physics, gameplay } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 const V = T.Vector3
 export class View {
@@ -36,6 +37,7 @@ export class View {
   mirror = this.camera.clone()
   aa = new AntiAlias(this.renderer)
   grade = gradingPass()
+  private crop = new T.Vector2(1, 1)
   composer = new EffectComposer(this.renderer)
   bloom = new UnrealBloomPass(new T.Vector2(), 0.68, 0.62, core.graphics.bloom_threshold)
   flight?: T.CatmullRomCurve3
@@ -51,6 +53,9 @@ export class View {
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = core.graphics.tonemap_exposure
     this.scene.fog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
+    const filter = this.bloom.materialHighPassFilter
+    filter.uniforms.crop = { value: this.crop }
+    filter.fragmentShader = bloomFragment
     this.composer.addPass(this.aa.input)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
@@ -62,11 +67,19 @@ export class View {
     const w = Math.round(innerWidth * scale),
       h = Math.round(innerHeight * scale)
     this.renderer.setSize(w, h, false)
-    this.composer.setSize(w, h)
-    this.aa.resize(w, h)
+    // Bloom and rough reflections need scene samples just outside the display.
+    // Add pixels on both sides so the visible image retains its original density.
+    const pad = Math.round(Math.min(w, h) * core.graphics.overscan_fraction)
+    const width = w + 2 * pad,
+      height = h + 2 * pad
+    this.crop.set(w / width, h / height)
+    this.grade.uniforms.crop.value.copy(this.crop)
+    this.composer.setSize(width, height)
+    this.aa.resize(width, height)
     this.menu.material.uniforms.resolution.value.set(w, h)
     this.camera.aspect = w / h
-    this.city.mirror.setSize(Math.round(w * 0.45), Math.round(h * 0.45))
+    const reflection = core.graphics.reflection_scale
+    this.city.mirror.setSize(Math.round(width * reflection), Math.round(height * reflection))
     this.city.uniforms.resolution.value.set(w, h)
   }
   draw(g: Game, dt: number, t: number, screen: 'title' | 'tour' | 'game', wet: boolean) {
@@ -114,7 +127,11 @@ export class View {
       )
       c.fov = g.camera.fov
     } else if (g.pov) {
-      const offset = g.dir.multiplyScalar(-beacons.prism.pov_camera_offset)
+      const index = g.beam.indexOf(g.pov.p)
+      const next = index >= 0 ? g.beam[index + 1] : undefined
+      const direction =
+        next && g.prisms.some((q) => q.p === next) ? next.clone().sub(g.pov.p).normalize() : g.dir
+      const offset = direction.clone().multiplyScalar(-beacons.prism.pov_camera_offset)
       offset.y += beacons.prism.pov_camera_vertical_offset
       const origin = g.eye,
         back = g.world.hit(origin, offset.clone().normalize(), offset.length())
@@ -123,7 +140,7 @@ export class View {
         back,
         back.distanceTo(origin) < offset.length() - 0.001 ? 0.96 : 1,
       )
-      const target = origin.addScaledVector(g.dir, 50)
+      const target = origin.addScaledVector(direction, 50)
       if (Math.abs(target.y - c.position.y) > 0.99 * target.distanceTo(c.position))
         c.up.set(0, 0, -1)
       c.lookAt(target)
@@ -142,6 +159,9 @@ export class View {
       c.quaternion.slerp(this.blendRotation, remaining)
     }
     c.updateProjectionMatrix()
+    c.projectionMatrix.elements[0] *= this.crop.x
+    c.projectionMatrix.elements[5] *= this.crop.y
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
     this.aa.jitter(c)
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
     this.city.update(g)
@@ -150,7 +170,11 @@ export class View {
     this.city.ground.position.set(c.position.x, worldgen.roads.road_height, c.position.z)
     u.time.value = t
     u.facing.value.copy(g.dir)
-    u.lightOn.value = Number(g.light)
+    u.lightOn.value = Number(g.light && player)
+    if (g.light)
+      u.torchOrigin.value
+        .copy(c.position)
+        .addScaledVector(u.facing.value, -tools.spotlight.offset_z)
     this.city.skyMap.update(this.renderer, t)
     u.flash.value = this.lightning.sample(t)
     const azimuth = (this.lightning.x - 0.5) * Math.PI * 2,
@@ -193,5 +217,7 @@ export class View {
     }
     this.aa.render(this.renderer, this.scene, c)
     this.composer.render(dt)
+    // Keep world-to-screen queries in the displayed field of view.
+    c.updateProjectionMatrix()
   }
 }

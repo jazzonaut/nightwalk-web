@@ -124,8 +124,8 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
     text(mode, 'Mode: ' + view)
   }
   mode.style.opacity = String(Math.max(0, Math.min(1, modeUntil - g.time)))
-  text(el('gear'), g.tool || g.light ? g.toolName : '')
-  el('reticle').hidden = g.bird || (!g.tool && !g.light && !g.pov)
+  text(el('gear'), g.tool)
+  el('reticle').hidden = g.bird || (!g.tool && !g.pov)
   text(el('notice'), g.time < g.until && !/^[+-]\d/.test(g.message) ? g.message : '')
   const interact = keyName('KeyE')
   text(
@@ -135,11 +135,15 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
       : g.charge
         ? 'Charging ' + g.charge.toFixed(1)
         : g.pov
-          ? interact + '   Exit view     •     Click   Extend beam'
+          ? interact + '   Exit view     •     Wheel   Zoom'
           : g.hovered
-            ? interact + '   Aim prism'
+            ? interact +
+              '   Aim prism' +
+              (g.tool === 'Prism' ? '     •     Drag   Rotate     •     Right click   Remove' : '')
             : g.nearby
-              ? interact + '   ' + (g.source ? 'Cancel sync' : 'Activate beacon')
+              ? interact +
+                '   ' +
+                (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
               : g.anchor
                 ? 'Click   Set second anchor'
                 : r?.vulnerable

@@ -1,1 +1,1 @@
-export { Raycaster, Vector3 } from 'three'
+export { Raycaster, Vector3, Mesh, MeshBasicMaterial, SphereGeometry } from 'three'

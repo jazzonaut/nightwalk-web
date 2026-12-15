@@ -221,6 +221,10 @@ function settings(
     setting('fxaa', 'FXAA', 'Smooth high-contrast edges in the final image')
     setting('taa', 'TAA', 'Combine frames to reduce shimmer. Fast motion may leave trails.')
     setting('bloom', 'Bloom', 'Glow around bright lights')
+    setting('grading', 'Color Grading', 'Apply the preset contrast, saturation and color tint')
+    setting('chromatic', 'Chromatic Aberration', 'Separate colors near the edges of the screen')
+    setting('grain', 'Film Grain', 'Add fine moving noise')
+    setting('vignette', 'Vignette', 'Shade the corners of the screen')
     setting('rain', 'Rain', 'Show rain and enable rain ambience when selected')
     setting('wet', 'Street Reflections', 'Reflect the city on wet streets')
   } else if (tab === 'Gameplay') {
@@ -242,7 +246,7 @@ function settings(
     controls(root, save)
     root.insertAdjacentHTML(
       'beforeend',
-      '<small>Select a binding and press a key. Escape cancels. Keys 1–9 switch visual presets.</small><p>Wheel　 Select tool or zoom<br>Left click　 Use tool<br>Right click　 Cancel or remove<br>Escape　 Pause or resume</p>',
+      '<small>Select a binding and press a key. Escape cancels. Keys 1–9 switch visual presets.</small><p>Wheel　 Equip tool or zoom in prism view<br>Left click　 Place a prism or anchor, drag a prism to rotate, or hold to charge a decoy<br>Right click　 Cancel or remove<br>Escape　 Pause or resume</p>',
     )
   }
 }

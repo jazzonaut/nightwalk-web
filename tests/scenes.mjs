@@ -23,7 +23,39 @@ try {
     g.p.z += 4
     g.yaw = 0
     g.pitch = -0.2
+    const zip = new Game(0)
+    zip.p.set(0, 6.3, 24)
+    zip.tool = 'Zipline'
+    zip.yaw = -Math.PI / 2
+    window.zipline = (stage) => {
+      if (stage === 'pending') {
+        zip.click()
+        zip.yaw = Math.PI / 2
+      }
+      if (stage === 'placed') {
+        zip.click()
+        zip.tool = ''
+        zip.p.set(11, 6.3, 27)
+        zip.yaw = -Math.atan2(3.5, 3)
+      }
+      if (stage === 'highlight') zip.tool = 'Zipline'
+      view.draw(zip, 0, 4, 'game', true)
+      const { anchors, preview, spans } = view.effects.objects.ziplines
+      if (stage === 'placed' || stage === 'highlight') {
+        const surface = document.createElement('canvas')
+        const ctx = surface.getContext('2d')
+        ctx.drawImage(view.renderer.domElement, 0, 0, 300, 150)
+        const { data } = ctx.getImageData(150, 75, 1, 1)
+        const [r, , b] = data
+        if (!(stage === 'placed' ? b > r : r > b)) throw Error('Unexpected anchor color ' + data)
+      }
+      return [anchors.count, preview.count, spans.count, !!zip.hoveredCable]
+    }
     window.scene = (kind) => {
+      if (kind === 'decoy') {
+        g.tool = 'Decoy'
+        g.mode.ping(origin.p.clone().set(origin.p.x + 1.8, origin.p.y + 0.1, origin.p.z), true)
+      }
       if (kind === 'pov') {
         g.p.copy(origin.p)
         g.key('KeyE')
@@ -56,10 +88,19 @@ try {
       return { dark, lit }
     }
   })
-  for (const name of ['beacon', 'pov', 'warden']) {
+  for (const name of ['beacon', 'decoy', 'pov', 'warden']) {
     const { dark, lit } = await page.evaluate((n) => window.scene(n), name)
     assert.ok(dark > 4500 && lit > 30, name + ' contrast ' + dark + ' / ' + lit)
     await page.screenshot({ path: 'artifacts/' + name + '.jpg', quality: 92 })
+  }
+  for (const [stage, expected] of Object.entries({
+    preview: [0, 1, 0, false],
+    pending: [1, 1, 0, false],
+    placed: [2, 0, 24, false],
+    highlight: [2, 0, 24, true],
+  })) {
+    assert.deepEqual(await page.evaluate((n) => window.zipline(n), stage), expected, stage)
+    await page.screenshot({ path: 'artifacts/zipline-' + stage + '.jpg', quality: 94 })
   }
   assert.deepEqual(errors, [])
 } finally {

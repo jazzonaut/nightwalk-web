@@ -30,6 +30,8 @@
     "base_scale": 1.0
   },
   "drifter": {
+    "local_radius": 130,
+    "local_routes": 4,
     "altitude_min": 7.0,
     "altitude_max": 20.0,
     "speed": 10.0,

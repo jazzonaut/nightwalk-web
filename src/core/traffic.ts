@@ -46,10 +46,28 @@ export class Craft {
   private lane?: Lane
   private goal = new V()
   private bend?: { center: V; from: V; to: V; radius: number; angle: number; next: Lane }
-  constructor(index: number, profile: Profile, center: V, points: Destinations) {
+  private local = false
+  constructor(index: number, profile: Profile, center: V, points: Destinations, slot = Infinity) {
     this.profile = profile
     this.rng = random(index, 813)
     this.spawn(center, points)
+    // Populate both directions at the starting junction before distant traffic arrives.
+    if (profile === 'drifter' && slot < cfg.drifter.local_routes) {
+      this.local = true
+      this.speed = cfg.drifter.speed
+      const axis = slot % 2 ? 'x' : 'z',
+        perp = across(axis),
+        direction = [1, -1, -1, 1][slot % 4]
+      const lane: Lane = { axis, ...nearestRoad(center[perp]), direction }
+      this.lane = lane
+      this.p[axis] = center[axis] - direction * (32 + slot * 14)
+      this.p[perp] = offset(lane)
+      this.goal.copy(this.p)
+      this.goal[axis] = center[axis] + direction * (35 + this.rng() * 50)
+      this.phase = 'cruise'
+      this.destination = { point: this.goal.clone(), landing: false }
+      this.yaw = Math.atan2(this.goal.x - this.p.x, this.goal.z - this.p.z)
+    }
   }
   profile: Profile
   spawn(center: V, points: Destinations) {
@@ -70,7 +88,7 @@ export class Craft {
     this.yaw = Math.atan2(this.goal.x - this.p.x, this.goal.z - this.p.z)
   }
   private pick(points: Destinations, join = false) {
-    const d = points.pick(this.profile, this.rng)
+    const d = points.pick(this.profile, this.rng, this.local)
     if (!d) return
     this.destination = d
     this.phase = 'cruise'
@@ -243,20 +261,22 @@ export class Traffic {
     this.elapsed += dt
     if (this.elapsed >= pool.spawn_check_interval) {
       this.elapsed %= pool.spawn_check_interval
-      this.points.update(world)
+      this.points.update(world, center)
       const count = Math.round(MathUtils.clamp(cfg.density / 100, 0, 1) * pool.max_pool_size)
       for (const profile of profiles) {
         const budget = Math.round(count * cfg.mix[profile])
         let active = 0
-        for (let k = this.pool.length - 1; k >= 0; k--) {
+        for (let k = 0; k < this.pool.length; k++) {
           if (this.pool[k].profile !== profile) continue
-          if (active >= budget) this.recycle(k)
+          if (active >= budget) this.recycle(k--)
           else active++
         }
         for (let i = 0; i < Math.min(4, budget - active) && this.pool.length < count; i++) {
           const reused = this.reserve[profile].pop()
           if (reused) reused.spawn(center, this.points)
-          this.pool.push(reused ?? new Craft(this.sequence++, profile, center, this.points))
+          this.pool.push(
+            reused ?? new Craft(this.sequence++, profile, center, this.points, active + i),
+          )
         }
       }
     }

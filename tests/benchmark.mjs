@@ -131,7 +131,7 @@ try {
     return result
   })
   assert.deepEqual(errors, [])
-  assert.deepEqual(results.size, [1632, 918])
+  assert.deepEqual(results.size, [2880, 1620])
   writeFileSync('artifacts/web-bench.json', JSON.stringify(results))
   const { rows, ...info } = results
   console.log(info)

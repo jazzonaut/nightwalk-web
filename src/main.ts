@@ -27,6 +27,10 @@ const defaults = {
   taa: core.graphics.taa,
   wet: true,
   bloom: core.graphics.bloom_enabled,
+  grading: core.graphics.color_grading_enabled,
+  chromatic: core.graphics.chromatic_aberration_enabled,
+  vignette: core.graphics.vignette_enabled,
+  grain: core.graphics.film_grain_enabled,
   rain: core.weather.rain_enabled,
   sensitivity: physics.movement.mouse_sensitivity,
   music: audio.music.master_volume,
@@ -52,6 +56,10 @@ function apply() {
   prefs.msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
   view.resize(prefs.scale)
   view.bloom.enabled = prefs.bloom
+  core.graphics.color_grading_enabled = prefs.grading
+  core.graphics.chromatic_aberration_enabled = prefs.chromatic
+  core.graphics.vignette_enabled = prefs.vignette
+  core.graphics.film_grain_enabled = prefs.grain
   core.weather.rain_enabled = prefs.rain
   view.effects.rain.visible = prefs.rain
   setPreset(view, prefs.preset)
@@ -140,7 +148,8 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (e.code === 'Escape') {
-    if (playing) pause()
+    if (playing && game.pov) game.key('Escape')
+    else if (playing) pause()
     else if (main.classList.contains('pause')) resume()
     else menu(session ? 'pause' : 'title')
     return
@@ -163,7 +172,8 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => game.keys.delete(action(e.code)))
 canvas.onmousemove = (e) => {
   if (playing && !tour && (document.pointerLockElement || e.buttons)) {
-    const scale = game.pov ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
+    const scale =
+      game.pov || game.rotating ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
     game.look(e.movementX * scale, e.movementY * scale)
   }
 }

@@ -1,11 +1,15 @@
 // Display-space post-processing, after the HDR and anti-aliasing passes.
 uniform sampler2D tDiffuse;
+uniform vec2 crop;
 uniform vec3 shadowTint, highlightTint, vignetteColor;
 uniform float grading, contrast, saturation, chromatic;
 uniform float vignette, softness, filmGrain, time, speed;
 varying vec2 vUv;
 
 
+vec3 sampleScene(vec2 uv) {
+    return texture2D(tDiffuse,(uv-.5)*crop+.5).rgb;
+}
 float grain(vec2 p) {
     vec3 h=fract(p.xyx*.1031);
     h+=dot(h,h.yzx+33.33);
@@ -16,17 +20,19 @@ void main(){
     float radius=length(offset);
     vec2 direction=offset/max(radius,.00001);
     vec2 shift=direction*(chromatic+.008*speed)*pow(radius,1.2);
-    vec3 color=texture2D(tDiffuse,vUv).rgb;
-    if(speed>.4){
+    vec3 color=sampleScene(vUv).rgb;
+    if(speed>.4 && chromatic>=0.){
         float green=0.;
         for(int i=0;i<5;i++){
             float t=float(i)*.25-.5;
-            green+=texture2D(tDiffuse,vUv+offset*t*.015*speed*speed).g*(1.-abs(t)*.5);
+            green+=sampleScene(vUv+offset*t*.015*speed*speed).g*(1.-abs(t)*.5);
         }
         color.g=green/4.25;
     }
-    color.r=texture2D(tDiffuse,vUv+shift).r;
-    color.b=texture2D(tDiffuse,vUv-shift).b;
+    if(chromatic>=0.){
+        color.r=sampleScene(vUv+shift).r;
+        color.b=sampleScene(vUv-shift).b;
+    }
     float lum=luminance(color);
     color*=mix(vec3(1.),shadowTint,grading*(1.-smoothstep(0.,.5,lum)));
     color*=mix(vec3(1.),highlightTint,grading*smoothstep(.5,1.,lum));

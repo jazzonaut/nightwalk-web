@@ -6,7 +6,7 @@ The ten files under `data/` are browser defaults derived from the original TOML.
 | -------------- | ----------------------------------------------------------------------------------------------- |
 | physics.json   | Walk and run speeds, acceleration, gravity, jump impulse, jet cost, flight speed, FOV and drain |
 | gameplay.json  | Energy, fall threshold, combo, pickup values, overhead limits, tour and flyby speed             |
-| tools.json     | Cable costs, spans, sag, ride speed, transfers and decoy timing                                 |
+| tools.json     | Spotlight cone, cable costs, spans, sag, ride speed, transfers and decoy timing                 |
 | beacons.json   | Frequencies, activation distance, snap radius, prism placement, zoom, beam range and reward     |
 | resonance.json | Alert, detection, Warden, Seekers, decoys and repel                                             |
 | worldgen.json  | Seed, streaming, roads, clusters, facades, windows, neon, lamps, manholes and wetness           |
@@ -42,16 +42,28 @@ Each roof without a beacon has a shape worth 30 plus half its height. Empty plot
 | Wanderer   | 1.5×      | 1.2×     | 0.75×  | 4           | 42.5 m      |
 | Architect  | 2×        | 1.5×     | 0.5×   | 2           | 35 m        |
 
-## Cables and light
+## Tools
 
-Aim at a wall, street or roof twice. The endpoints must be at least 5 m apart and the sagging path must clear buildings. Explorer charges 15 points on completion. Approach within 2 m to ride. W and S drive relative to your view, Shift boosts speed and gravity slides you downhill. With the zipline tool selected, aim at another cable within 8 m and press E or Space to transfer. Attachment takes 0.4 seconds. Jumping off carries your speed along the cable and adds a 5 m/s upward impulse.
+Start empty-handed. Scroll down for Spotlight, Prism, Zipline and, in Resonance, Decoy. Scroll up to reverse the order. The spotlight illuminates a 20° cone up to 100 m while equipped. Changing tools cancels a pending anchor, rotation or decoy charge.
+
+### Cables
+
+Click two points on walls, streets or roofs. The translucent dot turns green for a valid point, orange for a blocked path and red for other invalid placements. Each placed anchor glows cyan. Aiming at the cable with Zipline equipped highlights the cable and both anchors in orange. Right-click a highlighted cable to remove it, or right-click empty space to cancel a pending anchor. The endpoints must be at least 5 m apart and the sagging path must clear buildings. Explorer charges 15 points on completion. Approach within 2 m to ride. W and S drive relative to your view, Shift boosts speed and gravity slides you downhill. With the zipline tool selected, aim at another cable within 8 m and press E or Space to transfer. Attachment takes 0.4 seconds. Jumping off carries your speed along the cable and adds a 5 m/s upward impulse.
+
+### Cameras
 
 Q locks the body and moves the camera to 120 m above the body origin over 0.35 seconds. Wheel steps change the target height by 10 m, with a zoom speed of 120 m/s. Q or Tab restores the original aim and returns to walking. Prism views blend over 0.3 seconds and have separate rotation sensitivity in beacons.json.
 
-Approach a pyramid within 3 m and press E. The first prism is free. Rotate with the mouse and use the wheel for fine aiming. Click to extend by up to 50 m for 10 points. A wall shortens placement range. Exit the prism view before removing an editable prism. Each outgoing ray travels up to 150 m and snaps within 2 m. Match the source frequency to complete a route. Explorer pays 200 plus the integer beam distance plus 10 per unused prism. Beams connect at pyramid tips. The active frequency tints prism glass and edges. Glass opacity drops from 40% to 15% in prism view. Completed routes stay illuminated with dimmed endpoints. Their sky markers disappear and the endpoints leave the pool of available targets. A key skips the flyby.
+### Beacons and prisms
+
+Approach a pyramid within 3 m and press E. Its prism appears 3 m above the base and faces horizontally away from you. Each prism, including this one, costs 0, 10, 15 or 20 points in ascending difficulty order. Removal gives no refund. Move the mouse to aim and use the wheel to zoom. Press E to return to your body.
+
+With Prism equipped, click a surface within 50 m. The lens floats 3 m above a roof or road, or 1.5 m out from a wall. A candidate within 2 m of a beam snaps to it. For a suspended lens, look across the beam against open sky. The preview snaps where the sight line passes closest to the beam. A red preview means placement is unavailable. Drag a lens to rotate, press E over it for the zoom view, or right-click to remove it.
+
+Press E near the source while looking away from a prism to cancel. Loose prisms remain editable. Only lenses carrying a completed link lock in place. Each outgoing ray travels up to 150 m and snaps within 2 m. Match the source frequency to complete a route. Explorer pays 200 plus the integer beam distance plus 10 per unused prism. Beams connect at pyramid tips. The active frequency tints prism glass and edges. Glass opacity drops from 40% to 15% in prism view. Completed routes stay illuminated with dimmed endpoints. Their sky markers disappear and the endpoints leave the pool of available targets. A key skips the flyby.
 
 ## Resonance
 
-Each pickup adds 0.08 alert and creates a noise ping. Alert decays by 0.02 per second after three quiet seconds. At 0.30 the Warden appears and dispatches Seekers. Break sight behind a building or hold the decoy tool for two seconds. Holding an enabled spotlight also charges a lure over 2.5 seconds. Exposure rises under sustained scans. Score drains in proportion to exposure. Full exposure costs 500 points and adds 0.2 alert, with a reset threshold before another penalty.
+Each pickup adds 0.08 alert and creates a noise ping. Alert decays by 0.02 per second after three quiet seconds. At 0.30 the Warden appears and dispatches Seekers. Break sight behind a building or hold the decoy tool steady on a surface within 50 m for two seconds. An orange ring and pillar pulse for eight seconds. Right-click a highlighted decoy to recall it. Exposure rises under sustained scans. Score drains in proportion to exposure. Full exposure costs 500 points and adds 0.2 alert, with a reset threshold before another penalty.
 
 Cross 0.80 alert to expose the orange core for ten seconds. Aim a beam through the core for four seconds to earn 500 points, lower alert by 0.5 and start a twenty-second calm interval. Interrupted contact decays over time.

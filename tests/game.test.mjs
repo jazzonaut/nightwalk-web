@@ -91,11 +91,15 @@ test('zipline rejects obstructed path, attaches and detaches', () => {
   assert.equal(g.ride, undefined)
   assert.ok(g.velocity.y > 0)
 })
-test('placement charges and refunds, POV changes direction, zoom clamps', () => {
+test('activation charges once, POV only aims and zooms, drag edits and removal does not refund', () => {
   const g = new Game()
   g.p.copy(sourceRoof(g).p)
   g.key('KeyE')
-  assert.ok(g.pov)
+  assert.equal(g.source, undefined)
+  g.score = 40
+  g.key('KeyE')
+  assert.equal(g.score, 30)
+  const prism = g.pov
   const old = g.dir
   g.look(0.5, -0.4)
   assert.ok(old.distanceTo(g.dir) > 0.2)
@@ -103,16 +107,20 @@ test('placement charges and refunds, POV changes direction, zoom clamps', () => 
   assert.equal(g.zoom, 20)
   g.click()
   assert.equal(g.prisms.length, 1)
-  g.score = 40
+  g.key('KeyE')
+  g.p.z += 2
+  g.yaw = 0
+  g.pitch = Math.atan2(3 - g.eyeHeight, 2)
+  assert.equal(g.hovered, prism)
   g.click()
-  assert.equal(g.prisms.length, 2)
-  assert.deepEqual(g.cues, ['BeaconActivated', 'PrismPlace'])
+  assert.equal(g.rotating, prism)
+  const prior = prism.dir.clone()
+  g.look(0.25, 0)
+  assert.ok(prior.distanceTo(prism.dir) > 0.1)
+  g.release()
+  g.click(true)
+  assert.equal(g.prisms.length, 0)
   assert.equal(g.score, 30)
-  g.click(true)
-  g.yaw = -Math.PI / 4 - 0.5
-  g.pitch = 0.4
-  g.click(true)
-  assert.equal(g.score, 40)
 })
 test('real seeded sync follows bent path, rewards and starts flyby', () => {
   const g = new Game()
@@ -120,6 +128,7 @@ test('real seeded sync follows bent path, rewards and starts flyby', () => {
   const target = targetRoof(g)
   assert.equal(target.frequency, source.frequency)
   assert.ok(target)
+  g.score = 50
   g.p.copy(source.p)
   g.key('KeyE')
   const first = g.pov
@@ -144,7 +153,7 @@ test('real seeded sync follows bent path, rewards and starts flyby', () => {
 })
 test('obstruction stops a beam and a loop terminates', () => {
   const w = new World(),
-    source = generate(0, 0).sites[0]
+    source = { ...generate(0, 0).sites[0], p: new V(0, -1, 0) }
   const a = { p: new V(0, 2, 0), dir: new V(1, 0, 0) },
     b = { p: new V(10, 2, 0), dir: new V(-1, 0, 0) }
   assert.equal(route(w, source, [a, b]).used.size, 2)
@@ -187,51 +196,64 @@ test('traffic retains pool and cycles through landing and takeoff', () => {
   for (const phase of ['rest', 'rise', 'return']) assert.ok(phases.has(phase))
 })
 
-test('clicks alone can route a sync across streamed cells from the first roof', () => {
-  const game = new Game(0)
-  game.p.copy(sourceRoof(game).p)
-  game.key('KeyE')
-  function aim(dir) {
-    const before = game.dir
-    game.look(
-      Math.atan2(-before.x, -before.z) - Math.atan2(-dir.x, -dir.z),
-      Math.asin(before.y) - Math.asin(dir.normalize().y),
-    )
-    game.tick(0.01)
-  }
-  function place() {
-    const count = game.prisms.length
-    game.click()
-    game.release()
-    assert.equal(game.prisms.length, count + 1)
-    game.tick(0.01)
-  }
-  aim(new V(0, 1, 0))
-  for (let i = 0; i < 6; i++) place()
-  const destination = crystal(targetRoof(game))
-  while (
-    game.eye.y > destination.y &&
-    // Start descending one prism earlier to stay within the Godot pitch limit.
-    game.eye.clone().setY(0).distanceTo(destination.clone().setY(0)) > 75
-  ) {
-    aim(destination.clone().sub(game.eye).setY(0))
-    place()
-    assert.ok(game.prisms.length < 20)
-  }
-  while (!game.flyby) {
-    aim(destination.clone().sub(game.eye))
-    if (game.flyby) break
-    place()
-    assert.ok(game.prisms.length < 25)
-  }
-  assert.equal(game.cues.at(-1), 'BeaconSync')
-  assert.equal(game.completed.length, 1)
-  assert.deepEqual(game.flyby.at(-1), destination)
+test('free prism placement requires a surface or a visible beam within reach', () => {
+  const g = new Game(0)
+  g.wheel(1)
+  assert.ok(g.light)
+  g.wheel(1)
+  assert.equal(g.tool, 'Prism')
+  assert.ok(!g.light)
+  g.p.set(0, 0, 0)
+  g.yaw = 0
+  g.pitch = -0.3
+  g.click()
+  assert.equal(g.prisms[0].p.y, 3)
+  g.p.set(0, 420, 0)
+  g.pitch = 0
+  g.click()
+  assert.equal(g.prisms.length, 1)
+  const start = new V(-10, g.eye.y + 1, -32)
+  g.beam = [start, start.clone().setX(10)]
+  g.click()
+  assert.equal(g.prisms.length, 2)
+  assert.ok(g.prisms[1].p.distanceTo(new V(0, start.y, -32)) < 1e-5)
+  assert.deepEqual(g.prisms[1].dir, new V(1, 0, 0))
+})
+test('oblique wall placement uses the surface normal', () => {
+  const g = new Game(0)
+  g.tool = 'Prism'
+  g.yaw = -0.25
+  g.pitch = 0
+  g.p.set(4, 5, 20)
+  g.world.cells.set('0,0', {
+    blocks: [{ box: new Box3(new V(2, 0, 5), new V(15, 10, 10)) }],
+    sites: [],
+  })
+  const hit = g.world.hit(g.eye, g.dir, 50)
+  const { point, valid } = g.preview()
+  assert.ok(valid)
+  assert.equal(point.z, 11.5)
+  assert.equal(point.x, hit.x)
+})
+test('decoy needs steady surface aim and can be recalled', () => {
+  const g = new Game(0, true)
+  g.wheel(-1)
+  g.p.set(0, 0, 0)
+  g.pitch = 0.4
+  g.yaw = 0
+  g.click()
+  for (let i = 0; i < 130; i++) g.tick(1 / 60)
+  assert.equal(g.charge, 0)
+  g.pitch = -0.3
+  for (let i = 0; i < 130; i++) g.tick(1 / 60)
+  assert.ok(g.mode.pings.some((p) => p.lure))
+  g.click(true)
+  assert.ok(!g.mode.pings.some((p) => p.lure))
 })
 test('two surface clicks create a paid cable and cancel removes it', () => {
   const game = new Game()
   game.score = 30
-  game.wheel(1)
+  game.wheel(-1)
   game.yaw = 0
   game.pitch = -0.65
   game.click()
@@ -245,4 +267,50 @@ test('two surface clicks create a paid cable and cancel removes it', () => {
   assert.equal(game.score, 15)
   game.click(true)
   assert.equal(game.lines.length, 0)
+})
+
+test('activate, snap a second prism from the side, drag it to a matching beacon and lock only the route', () => {
+  const g = new Game(0)
+  const source = { ...sourceRoof(g), p: new V(0, 420, 40) }
+  const target = { ...targetRoof(g), p: new V(35, 421, 10) }
+  g.world.sites = [source, target]
+  const unused = { p: new V(20, 420, 55), dir: new V(1, 0, 0) }
+  g.prisms.push(unused)
+  g.p.copy(source.p)
+  g.flight = true
+  g.key('KeyE')
+  assert.ok(g.pov)
+  g.key('KeyE')
+  g.p.set(8, 423 - g.eyeHeight, 10)
+  g.yaw = Math.PI / 2
+  g.pitch = 0
+  g.click()
+  assert.equal(g.prisms.length, 3)
+  const second = g.prisms[2]
+  assert.ok(second.p.distanceTo(new V(0, 423, 10)) < 1e-5)
+  g.click()
+  assert.equal(g.rotating, second)
+  g.look(Math.PI / 2, 0)
+  g.release()
+  g.tick(0.02)
+  assert.equal(g.completed.length, 1)
+  assert.equal(g.completed[0].lenses.length, 2)
+  assert.deepEqual(g.prisms, [unused])
+})
+test('cancel leaves an editable lens and the zipline tool removes only the targeted cable', () => {
+  const g = new Game(0)
+  g.p.copy(sourceRoof(g).p)
+  g.key('KeyE')
+  g.key('KeyE')
+  g.key('KeyE')
+  assert.equal(g.source, undefined)
+  assert.equal(g.prisms.length, 1)
+  g.wheel(1)
+  g.p.set(0, 420, 0)
+  g.yaw = g.pitch = 0
+  const span = (z) => cable(new V(-10, g.eye.y + 2.4, z), new V(10, g.eye.y + 2.4, z))
+  const far = span(-35)
+  g.lines = [far, span(-10)]
+  g.click(true)
+  assert.deepEqual(g.lines, [far])
 })

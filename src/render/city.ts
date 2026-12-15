@@ -9,7 +9,7 @@ import wetSurface from './shaders/wet.glsl?raw'
 import { Street } from './street.ts'
 import { Signage } from './signage.ts'
 import * as T from 'three'
-import { worldgen as cfg, core, aliveness } from '../core/config.ts'
+import { worldgen as cfg, core, tools, aliveness } from '../core/config.ts'
 import { chunkSize, clearance } from '../core/roads.ts'
 import { random } from '../core/world.ts'
 import type { Game } from '../core/game.ts'
@@ -17,7 +17,8 @@ import type { Game } from '../core/game.ts'
 const shared =
   `
 uniform float time,flash,lightOn;
-uniform vec3 facing,ambientScale;
+uniform vec3 facing,ambientScale,torchOrigin,torchPower;
+const float torchRange=${tools.spotlight.range.toFixed(2)},torchCutoff=${Math.cos(T.MathUtils.degToRad(tools.spotlight.spot_angle)).toFixed(6)},torchFalloff=${tools.spotlight.attenuation.toFixed(2)};
 varying vec3 P;
 ${noise}
 ` + atmosphere
@@ -200,7 +201,7 @@ export class City {
     mistRadius: { value: core.weather.ground_mist_coverage_radius },
     fogDensity: { value: gfx.fog_density },
     aerial: { value: gfx.fog_aerial_perspective },
-    ambientScale:{value:new T.Vector3(1,1,1)},
+    ambientScale: { value: new T.Vector3(1, 1, 1) },
     fogTint: { value: new T.Color(gfx.fog_color) },
     volumeDensity: { value: gfx.volumetric_fog_density },
     volumeRange: { value: gfx.volumetric_fog_length },
@@ -236,6 +237,10 @@ export class City {
     time: { value: 0 },
     flash: { value: 0 },
     lightOn: { value: 0 },
+    torchOrigin: { value: new T.Vector3() },
+    torchPower: {
+      value: new T.Color(tools.spotlight.color).multiplyScalar(tools.spotlight.energy),
+    },
     facing: { value: new T.Vector3() },
     resolution: { value: new T.Vector2() },
     mirrorVP: { value: new T.Matrix4() },

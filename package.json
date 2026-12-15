@@ -1,6 +1,7 @@
 {
   "name": "nightwalk",
   "version": "0.1.0",
+  "packageManager": "pnpm@10.6.5",
   "description": "First-person exploration and beam-routing puzzles in a procedural city",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
