@@ -1,0 +1,151 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+try {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.route('**/fixture.html', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }),
+  )
+  await page.goto('http://localhost:5181/fixture.html')
+  await page.evaluate(async () => {
+    const { Game } = await import('/src/core/game.ts')
+    const { View } = await import('/src/render/view.ts')
+    const g = new Game(0),
+      view = new View()
+    view.resize(1)
+    window.rain = view.effects.rain
+    window.activateRoof = () => {
+      const { walls, props } = view.city
+      const matrixVersions = () => [
+        walls.instanceMatrix.version,
+        props.instanceMatrix.version,
+        view.mist.mesh.instanceMatrix.version,
+      ]
+      const before = matrixVersions()
+      const blocks = Array.from(g.world.cells.values()).flatMap((cell) => cell.blocks)
+      const { id } = blocks.find((block) => !block.roof)
+      g.climbed.add(id)
+      view.draw(g, 0, 4, 'game', true)
+      const active = Array.from({ length: walls.count }, (_, i) => walls.instanceColor.getY(i))
+      return {
+        before,
+        after: matrixVersions(),
+        active: active.filter(Boolean).length,
+        expected: blocks.filter((block) => block.id === id).length,
+      }
+    }
+    window.frame = ([x, y, z, yaw, pitch, time], wet = true) => {
+      g.p.set(x, y - g.eyeHeight, z)
+      g.yaw = yaw
+      g.pitch = pitch
+      g.world.update(g.p)
+      view.draw(g, 0, time, 'game', wet)
+      const surface = document.createElement('canvas')
+      surface.width = 240
+      surface.height = 135
+      const ctx = surface.getContext('2d')
+      ctx.drawImage(view.renderer.domElement, 0, 0, 240, 135)
+      const data = ctx.getImageData(0, 0, 240, 135).data
+      window.pixels = data
+      window.pavement = data.slice(240 * 92 * 4)
+      const mean = [0, 0, 0]
+      for (let i = 0; i < data.length; i += 4)
+        for (let j = 0; j < 3; j++) mean[j] += data[i + j] / (data.length / 4)
+      return mean.map(Math.round)
+    }
+  })
+  const frames = {}
+  for (const [name, pose] of Object.entries({
+    nativeStreet: [0, 2, 0, -0.25, 0.12, 4],
+    nativeSkyline: [0, 260, 0, -0.25, -0.2, 4],
+    nativeSky: [0, 300, 0, -0.25, 0.75, 4],
+    aurora: [0, 350, 0, -0.25, 0.41, 4],
+    cloudflash: [0, 350, 0, 0.2, 0.41, 23.08],
+    glyphs: [48, 27.988, 25, Math.PI / 2, 0, 4],
+    billboard: [21.75, 63.125, 47, 0, 0, 4],
+    corner: [48, 2, 31, 2.58, 0.18, 4],
+    crossing: [0, 2, 0, -0.785, 0, 4],
+    avenue: [0, 2, 10, -0.14, 0.16, 4],
+    alley: [48, 3, -10, 0.05, 0.04, 4],
+    skyline: [0, 158, 0, -0.22, -0.16, 4],
+    storm: [0, 158, 0, -0.22, -0.16, 23.22],
+    district: [0, 260, 0, 0, -0.21, 23.22],
+    high: [0, 362, 0, -0.75, -1.28, 4],
+    above: [0, 302, 0, -0.75, -1.28, 4],
+  })) {
+    const color = await page.evaluate((pose) => window.frame(pose), pose)
+    frames[name] = color
+    console.log(name, color)
+    assert.deepEqual(errors, [])
+    await page.screenshot({
+      path: 'artifacts/' + (process.env.CAPTURE ?? 'current') + '-' + name + '.jpg',
+      quality: 95,
+    })
+  }
+  // Isolate the reflection pass with the same eye, clock and weather in both frames.
+  const difference = await page.evaluate(() => {
+    function compare(pose) {
+      window.frame(pose, true)
+      const wet = window.pavement
+      window.frame(pose, false)
+      return (
+        wet.reduce((sum, value, i) => sum + Math.abs(value - window.pavement[i]), 0) / wet.length
+      )
+    }
+    return [compare([0, 2, 10, -0.14, 0.16, 4]), compare([0, 90, 0, -0.14, -1.25, 4])]
+  })
+  console.log('Reflection change at street level and above fade range', difference)
+  assert.ok(difference[0] > 0.8 && difference[1] < 0.1, 'check reflection pass and altitude fade')
+  assert.deepEqual(errors, [])
+  const weather = await page.evaluate(() => {
+    const pose = [0, 350, 0, -0.25, 0.41, 4]
+    window.frame(pose, false)
+    const rainy = window.pixels
+    window.rain.visible = false
+    window.frame(pose, false)
+    const dry = window.pixels
+    pose[5] = 12
+    window.frame(pose, false)
+    const later = window.pixels
+    const changed = (a, b) => a.reduce((count, value, i) => count + Number(value !== b[i]), 0)
+    return { rain: changed(rainy, dry), sky: changed(dry, later) }
+  })
+  console.log('Changed color channels', weather)
+  assert.ok(weather.rain > 20 && weather.sky > 500, 'weather must affect the rendered sky')
+  assert.deepEqual(errors, [])
+  // Broad bounds flag lost fog, blown highlights or a missing lightning pass.
+  for (const [name, [r, g, b]] of Object.entries(frames)) {
+    if (name === 'cloudflash') {
+      assert.ok(
+        b > g && g > r && b > frames.aurora[2] + 20 && b < 155,
+        'cloud flash lost its blue falloff',
+      )
+      continue
+    }
+    if (name === 'glyphs') {
+      assert.ok(g > r * 1.55 && b > r * 1.55 && g > 32, 'cyan glyphs missing')
+      continue
+    }
+    if (name === 'corner') {
+      assert.ok(b > r && b > g && r > 15 && b < 90, 'lamp corner lost its warm highlights')
+      continue
+    }
+    assert.ok(b > r * 1.5 && b > g * 1.35 && b > 30 && b < 100, name + ' lost the night palette')
+  }
+  const roof = await page.evaluate(() => {
+    window.frame([0, 2, 0, -0.25, 0.12, 4])
+    return window.activateRoof()
+  })
+  assert.ok(roof.active > 0)
+  assert.equal(roof.active, roof.expected)
+  assert.deepEqual(roof.after, roof.before, 'activating a roof rebuilt static instances')
+  assert.deepEqual(errors, [])
+  assert.ok(frames.storm[0] > frames.skyline[0] + 4, 'lightning should lift the skyline')
+} finally {
+  await browser.close()
+}

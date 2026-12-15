@@ -1,0 +1,86 @@
+{
+  "energy": {
+    "max_energy": 50.0,
+    "regen_rate": 20.0
+  },
+  "buildings": {
+    "beam_height": 500.0,
+    "highlight_beam": true,
+    "beam_color": "#88a8ffff",
+    "beam_intensity": 1.0,
+    "beam_width": 0.4,
+    "beam_start_offset": 5.0,
+    "highlight_particles": true,
+    "particle_start_offset": 5.0,
+    "particle_spawn_radius": 1.0,
+    "particle_rise_speed": 10.0,
+    "particle_lifetime": 20.0,
+    "particle_count": 100,
+    "particle_size": 0.6,
+    "particle_color": "",
+    "particle_visibility_range": 100.0,
+    "particle_visibility_margin": 40.0
+  },
+  "scoring": {
+    "combo_max_multiplier": 4.0,
+    "combo_increment": 0.25,
+    "combo_decay_rate": 0.5,
+    "combo_decay_delay": 2.0
+  },
+  "fall_damage": {
+    "velocity_threshold": 20.0,
+    "points_per_velocity": 5.0,
+    "max_penalty": 500,
+    "min_penalty": 10
+  },
+  "view_modes": {
+    "birds_eye_transition_duration": 0.35,
+    "birds_eye_zoom_speed": 120,
+    "birds_eye_look_sensitivity": 0.7,
+    "birds_eye_height": 120.0,
+    "birds_eye_min_height": 40.0,
+    "birds_eye_max_height": 400.0,
+    "birds_eye_zoom_step": 10.0,
+    "birds_eye_pitch_degrees": -80.0,
+    "birds_eye_pitch_min_degrees": -88.0,
+    "birds_eye_pitch_max_degrees": -20.0
+  },
+  "collectibles": {
+    "size": 0.5,
+    "float_height": 2.0,
+    "spin_speed": 45.0,
+    "bob_amplitude": 0.2,
+    "bob_speed": 1.0,
+    "glow_color": "#ff66ff",
+    "glow_intensity": 8.0,
+    "visibility_distance": 75.0,
+    "base_points": 30,
+    "height_bonus_multiplier": 0.5,
+    "empty_plot_points": 150,
+    "empty_plot_float_height": 3.0,
+    "particle_count": 16,
+    "edge_color": "#220022",
+    "edge_thickness": 0.02,
+    "light_range": 8.0,
+    "light_energy": 1.5,
+    "visibility_fade_margin": 20.0,
+    "particle_speed": 15.0,
+    "particle_duration": 1.0,
+    "effect_color": "#a866ffff",
+    "effect_thickness": 0.01,
+    "effect_alpha": 0.4,
+    "effect_grow_duration": 0.2
+  },
+  "flyby_camera": {
+    "base_speed": 30.0
+  },
+  "screensaver": {
+    "waypoints_ahead": 12,
+    "turn_chance": 0.5,
+    "low_altitude_min": 4.0,
+    "low_altitude_max": 40.0,
+    "altitude_change_chance": 0.3,
+    "base_speed": 18.0,
+    "look_ahead_t": 0.05
+  }
+}

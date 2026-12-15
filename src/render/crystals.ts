@@ -1,0 +1,142 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { beacons, gameplay } from '../core/config.ts'
+const V = T.Vector3,
+  up = new V(0, 1, 0)
+
+/** Merge edge tubes once per solid. Coplanar triangle diagonals are excluded. */
+export function frame(geometry: T.BufferGeometry, radius: number) {
+  const edges = new T.EdgesGeometry(geometry)
+  const ends = edges.getAttribute('position'),
+    parts: T.BufferGeometry[] = []
+  for (let i = 0; i < ends.count; i += 2) {
+    const a = new V().fromBufferAttribute(ends, i),
+      b = new V().fromBufferAttribute(ends, i + 1)
+    const segment = new T.CylinderGeometry(radius, radius, a.distanceTo(b), 6, 1, true)
+    segment.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, b.clone().sub(a).normalize()))
+    segment.translate(...a.lerp(b, 0.5).toArray())
+    parts.push(segment)
+  }
+  edges.dispose()
+  return mergeGeometries(parts)
+}
+
+export function solids() {
+  const side = 2 / Math.sqrt(3)
+  return [
+    new T.TetrahedronGeometry(),
+    new T.BoxGeometry(side, side, side),
+    new T.OctahedronGeometry(),
+    new T.DodecahedronGeometry(),
+    new T.IcosahedronGeometry(),
+  ].map((geometry) => {
+    const v = new V().fromBufferAttribute(geometry.getAttribute('position'), 0).normalize()
+    return geometry.applyQuaternion(new T.Quaternion().setFromUnitVectors(v, up))
+  })
+}
+
+export function pickupMaterial() {
+  const c = gameplay.collectibles
+  return new T.ShaderMaterial({
+    uniforms: { glow: { value: new T.Color(c.glow_color) }, strength: { value: c.glow_intensity } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec3 N,E;
+    varying vec2 state;
+    void main(){
+      mat4 view=modelViewMatrix*instanceMatrix;
+      vec4 pos=view*vec4(position,1.);
+      E=-pos.xyz;
+      N=normalize(mat3(view)*normal);
+      state=instanceColor.rg;
+      gl_Position=projectionMatrix*pos;
+    }`,
+    fragmentShader: `uniform vec3 glow;
+    uniform float strength;
+    varying vec3 N,E;
+    varying vec2 state;
+    void main(){
+      float rim=pow(max(0.,1.-abs(dot(normalize(N),normalize(E)))),3.);
+      vec3 base=glow*(.9-.3*rim);
+      vec3 emission=glow*strength*state.y*(.3+2.*rim);
+      // Compress the rim for the browser bloom pass, keeping the dark wires legible.
+      gl_FragColor=vec4(base*.15+emission/(1.65+1.18*strength*state.y*rim),state.x);
+    }`,
+  })
+}
+
+/** A two-sided tinted shell, lit from the inside by the source or refracted beam. */
+export function glassMaterial(tint: string, opacity: number, pyramid: boolean) {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    uniforms: { tint: { value: new T.Color(tint) }, opacity: { value: opacity } },
+    vertexShader: `varying vec3 local,N,E,lightColor;
+    void main(){
+      mat4 view=modelViewMatrix*instanceMatrix;
+      vec4 pos=view*vec4(position,1.);
+      local=position;
+      lightColor=instanceColor;
+      N=normalize(mat3(view)*normal);
+      E=-pos.xyz;
+      gl_Position=projectionMatrix*pos;
+    }`,
+    fragmentShader: `uniform vec3 tint;
+    uniform float opacity;
+    varying vec3 local,N,E,lightColor;
+    void main(){
+      float rim=pow(1.-clamp(abs(dot(normalize(N),normalize(E))),0.,1.),3.);
+      vec3 d=local-vec3(0.,0.,${pyramid ? '0.' : (-beacons.prism.length / 2 - 0.2).toFixed(4)});
+      float falloff=1./(.35+dot(d,d));
+      vec3 lit=tint*(.002+.035*rim)+lightColor*falloff*(.72+.28*abs(dot(normalize(N),normalize(E))));
+      // Use stronger reflections on the narrow side faces of the lens.
+      ${pyramid ? '' : 'lit*=1.+2.4*(1.-step(' + (beacons.prism.length * 0.499).toFixed(4) + ',abs(local.z)));'}
+      gl_FragColor=vec4(lit,opacity);
+    }`,
+  })
+}
+
+/** Keep the far struts faintly visible through the glowing face. */
+export function wireMaterial() {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying float alpha;
+     varying vec3 colorWire;
+     void main(){
+       mat4 m=modelViewMatrix*instanceMatrix;
+       vec4 pos=m*vec4(position,1.);
+       float facing=dot(normalize(mat3(m)*position),normalize(-pos.xyz));
+       alpha=mix(.57,.955,smoothstep(-.22,.14,facing));
+       colorWire=instanceColor;
+       gl_Position=projectionMatrix*pos;
+     }`,
+    fragmentShader: `varying float alpha;
+     varying vec3 colorWire;
+     void main(){gl_FragColor=vec4(colorWire,alpha);}`,
+  })
+}
+
+export function haloMaterial() {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `varying vec2 disk;
+      varying vec3 power;
+      void main(){
+        vec4 center=modelViewMatrix*instanceMatrix[3];
+        center.xy+=position.xy*instanceMatrix[0].x;
+        disk=position.xy*2.;
+        power=instanceColor;
+        gl_Position=projectionMatrix*center;
+      }`,
+    fragmentShader: `varying vec2 disk;
+      varying vec3 power;
+      void main(){
+        float r=dot(disk,disk);
+        gl_FragColor=vec4(power,exp(-6.*r)*(1.-smoothstep(.6,1.,r)));
+      }`,
+  })
+}

@@ -1,0 +1,74 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.route('**/fixture.html', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }),
+  )
+  await page.goto('http://localhost:5181/fixture.html')
+  await page.evaluate(async () => {
+    const { Game } = await import('/src/core/game.ts')
+    const { View } = await import('/src/render/view.ts')
+    const g = new Game(0),
+      view = new View()
+    view.resize(1)
+    view.draw(g, 0, 0, 'game', true)
+    const traffic = view.effects.traffic
+    for (let i = 0; i < 600; i++) traffic.update(g.p, 0.1, g.world)
+    const canvas = document.createElement('canvas')
+    canvas.width = 480
+    canvas.height = 270
+    const ctx = canvas.getContext('2d')
+    window.snapshot = (name, awake = true, time = 4) => {
+      g.climbed.clear()
+      g.collected.clear()
+      if (awake) g.climbed.add('0/0/0')
+      if (awake && name === 'roof') g.collected.add('0/0/0')
+      const pose = {
+        express: [0, 266, 10, 0, -0.22],
+        commuter: [0, 150, 8, 0, -0.21],
+        drifter: [0, 14, 9, 0, -0.2],
+        trails: [0, 10, 50, 0, -0.4],
+        windows: [26.75, 13, 49, 0, 0],
+        roof: [26.75, 207, 47, 0, -0.1],
+      }[name]
+      const [x, y, z, yaw, pitch] = pose
+      g.p.set(x, y - g.eyeHeight, z)
+      g.yaw = yaw
+      g.pitch = pitch
+      const craft = traffic.pool.find((c) => c.profile === name)
+      if (craft) {
+        craft.p.set(awake ? 0 : 110, y - 2, 1)
+        craft.yaw = name === 'commuter' ? 2.6 : 0.83
+        craft.pitch = 0
+        craft.phase = 'cruise'
+      }
+      view.draw(g, 0, time, 'game', true)
+      ctx.drawImage(view.renderer.domElement, 0, 0, 480, 270)
+      const pixels = ctx.getImageData(0, 0, 480, 270).data
+      let change = 0
+      if (window.last)
+        for (let i = 0; i < pixels.length; i += 4)
+          if (Math.abs(pixels[i] - window.last[i]) > 5) change++
+      window.last = pixels
+      return { change, count: traffic.pool.length }
+    }
+  })
+  for (const name of ['express', 'commuter', 'drifter', 'windows', 'trails', 'roof']) {
+    await page.evaluate((n) => window.snapshot(n, false), name)
+    const result = await page.evaluate((n) => window.snapshot(n, true), name)
+    assert.deepEqual(errors, [])
+    assert.equal(result.count, 60)
+    console.log(name, result)
+    await page.screenshot({ path: 'artifacts/' + name + '.jpg', quality: 94 })
+    assert.ok(result.change > 10)
+  }
+} finally {
+  await browser.close()
+}

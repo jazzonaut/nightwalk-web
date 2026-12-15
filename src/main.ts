@@ -1,0 +1,190 @@
+import './ui/style.css'
+import { updateHud } from './ui/hud.ts'
+import { createMenus } from './ui/menus.ts'
+import { action, bindings } from './ui/controls.ts'
+import { Game } from './core/game.ts'
+import { skycraft, core, audio, physics, beacons } from './core/config.ts'
+import { View } from './render/view.ts'
+import { Sound } from './audio.ts'
+const el = (selector: string) => document.querySelector<HTMLElement>(selector)!
+const main = el('main'),
+  panel = el('#panel'),
+  hud = el('#hud'),
+  sound = new Sound()
+const view = new View(),
+  canvas = view.renderer.domElement
+const defaults = {
+  bindings: { ...bindings },
+  showFps: core.ui.show_fps,
+  showModes: core.ui.show_mode_cards,
+  musicEnabled: audio.music.enabled,
+  sfxEnabled: audio.sfx.enabled,
+  density: skycraft.density,
+  scale: core.graphics.render_scale,
+  wet: true,
+  bloom: core.graphics.bloom_enabled,
+  rain: core.weather.rain_enabled,
+  sensitivity: physics.movement.mouse_sensitivity,
+  music: audio.music.master_volume,
+  sfx: audio.sfx.master_volume,
+  ambience: audio.sfx.extra_ambience,
+  loop: audio.music.loop_enabled,
+  level: 1,
+  mode: 0,
+}
+export type Preferences = typeof defaults
+const prefs = { ...defaults, bindings }
+try {
+  Object.assign(prefs, JSON.parse(localStorage.getItem('nightwalk') ?? '{}'))
+} catch {}
+for (const code of Object.keys(bindings)) {
+  if (prefs.bindings?.[code]) bindings[code] = prefs.bindings[code]
+}
+prefs.bindings = bindings
+function apply() {
+  skycraft.density = prefs.density
+  view.resize(prefs.scale)
+  view.bloom.enabled = prefs.bloom
+  core.weather.rain_enabled = prefs.rain
+  view.effects.rain.visible = prefs.rain
+  try {
+    localStorage.setItem('nightwalk', JSON.stringify(prefs))
+  } catch {}
+}
+apply()
+window.addEventListener('resize', apply)
+// Browsers require a gesture before the title music can start.
+window.addEventListener('pointerdown', () => sound.start(prefs), { once: true })
+window.addEventListener('keydown', () => sound.start(prefs), { once: true })
+let game = new Game(),
+  playing = false,
+  tour = false,
+  session = false,
+  time = 0,
+  last = performance.now()
+const menu = createMenus(panel, prefs, defaults, {
+  apply,
+  resume,
+  start() {
+    game = new Game(prefs.level, !!prefs.mode)
+    session = true
+    resume()
+  },
+  quit() {
+    session = false
+    game = new Game()
+  },
+  tour() {
+    tour = true
+    main.hidden = true
+    sound.start(prefs)
+  },
+  inSession: () => session,
+})
+function resume() {
+  playing = true
+  tour = false
+  main.hidden = true
+  hud.hidden = false
+  sound.start(prefs)
+  canvas.requestPointerLock()?.catch(() => game.say('Click to capture mouse'))
+}
+function pause() {
+  playing = false
+  tour = false
+  game.clearInput()
+  document.exitPointerLock()
+  menu('pause')
+}
+function leaveTour() {
+  tour = false
+  game.world.update(game.p)
+  if (session) hud.hidden = false
+  else menu('title')
+}
+document.addEventListener('pointerlockchange', () => {
+  if (playing && !document.pointerLockElement) pause()
+})
+window.addEventListener('blur', () => {
+  if (playing) pause()
+})
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return
+  if (tour) {
+    leaveTour()
+    return
+  }
+  if (e.code === 'Escape') {
+    if (playing) pause()
+    else if (main.classList.contains('pause')) resume()
+    else menu(session ? 'pause' : 'title')
+    return
+  }
+  if (!playing) {
+    if (main.classList.contains('title') && e.code === 'KeyN') menu('tour')
+    return
+  }
+  e.preventDefault()
+  const code = action(e.code)
+  if (code === 'KeyN') {
+    tour = true
+    hud.hidden = true
+    game.clearInput()
+    return
+  }
+  game.keys.add(code)
+  game.key(code)
+})
+window.addEventListener('keyup', (e) => game.keys.delete(action(e.code)))
+canvas.onmousemove = (e) => {
+  if (playing && !tour && (document.pointerLockElement || e.buttons)) {
+    const scale = game.pov ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
+    game.look(e.movementX * scale, e.movementY * scale)
+  }
+}
+canvas.onmousedown = (e) => {
+  if (tour) {
+    leaveTour()
+    return
+  }
+  if (!playing) return
+  if (!document.pointerLockElement) {
+    canvas.requestPointerLock()?.catch(() => {})
+    return
+  }
+  game.click(e.button === 2)
+}
+window.onmouseup = () => game.release()
+canvas.oncontextmenu = (e) => e.preventDefault()
+canvas.onwheel = (e) => {
+  if (playing && !tour) game.wheel(Math.sign(e.deltaY))
+}
+function frame(now: number) {
+  const dt = Math.min(0.1, (now - last) / 1000)
+  last = now
+  if (playing && !tour) {
+    game.advance(dt)
+    updateHud(game, prefs.showFps, now)
+  }
+  if (playing || !session || tour) time += dt
+  view.draw(
+    game,
+    session && !playing ? 0 : dt,
+    time,
+    tour ? 'tour' : session ? 'game' : 'title',
+    prefs.wet,
+  )
+  sound.update(game, playing && !tour, prefs)
+  requestAnimationFrame(frame)
+}
+menu('title')
+requestAnimationFrame(frame)
+// Prepare the city once behind the menu so the first jump into play stays responsive.
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    if (!session && !tour) {
+      view.draw(game, 0, time, 'game', prefs.wet)
+      view.draw(game, 0, time, 'title', prefs.wet)
+    }
+  }),
+)

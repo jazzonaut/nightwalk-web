@@ -1,0 +1,153 @@
+#hud {
+  pointer-events: none;
+  font-size: 16px;
+  text-shadow: 1px 1px #000b;
+  color: cyan;
+}
+#hud > * {
+  position: absolute;
+}
+#hud aside {
+  left: 16px;
+  top: 16px;
+}
+#hud aside:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -16px;
+  left: -16px;
+  width: 170px;
+  height: 150px;
+  background: linear-gradient(105deg, #070e168c, #05091166 64%, #0cc4 64.4%, transparent 65%)
+    center/100% 100%;
+  clip-path: polygon(0 0, 100% 0, 90% 23%, 83% 33%, 68% 79%, 56% 85%, 40% 83%, 0 100%);
+}
+#hud aside:after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 103px;
+  width: 8px;
+  height: 3px;
+  background: #0885;
+  box-shadow:
+    18px 0 #0885,
+    36px 0 #0885;
+}
+#points {
+  height: 53px;
+}
+#score {
+  color: #39f;
+  font-size: 20px;
+  line-height: 28px;
+}
+#combo {
+  color: #ff8000;
+}
+.segments {
+  display: flex;
+  gap: 3px;
+}
+.segments i {
+  width: 10px;
+  height: 14px;
+  border-radius: 2px;
+  background: #26262666;
+  border: 1px solid #4d4d4d4d;
+}
+.segments .lit {
+  background: currentColor;
+  border-color: color-mix(in srgb, currentColor 65%, white);
+  box-shadow: 0 0 5px color-mix(in srgb, currentColor 35%, transparent);
+}
+.pulse .lit {
+  animation: warn 1.05s ease-in-out infinite;
+}
+#danger.pulse .lit {
+  animation-duration: 1.57s;
+}
+@keyframes warn {
+  50% {
+    opacity: 0.4;
+  }
+}
+#alert {
+  margin-top: 2px;
+  color: #ff991ab3;
+  font-size: 14px;
+}
+#alert span {
+  color: #ff3333b3;
+}
+#alert .segments {
+  margin: 4px 0;
+  color: #f33;
+}
+#alert #danger {
+  color: #ff991a;
+}
+#gear {
+  margin-top: 8px;
+}
+#fps {
+  top: 16px;
+  right: 16px;
+  color: #fff9;
+}
+#mode,
+#notice,
+#hint {
+  left: 0;
+  right: 0;
+  text-align: center;
+  top: 40px;
+  font-size: 20px;
+}
+#notice {
+  top: 16px;
+}
+#hint {
+  top: 72%;
+  color: #fffe;
+  font-size: 15px;
+}
+#reticle {
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  transform: translate(-50%, -50%);
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 0 5px cyan;
+}
+#popups b {
+  position: absolute;
+  font-size: 20px;
+  font-weight: 550;
+  color: #3f6;
+  animation:
+    float 5s linear forwards,
+    glitch 0.73s steps(1) infinite;
+}
+#popups .loss {
+  color: #ff3380;
+}
+@keyframes float {
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-60px);
+    opacity: 0;
+  }
+}
+@keyframes glitch {
+  93% {
+    text-shadow:
+      -3px 0 #f558,
+      3px 0 #55f8;
+  }
+}

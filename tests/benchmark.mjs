@@ -1,0 +1,142 @@
+import { build, preview } from 'vite'
+import { chromium } from 'playwright'
+import { readFileSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+
+function report({ scene, frame, gpu }) {
+  assert.equal(frame.length, 600)
+  const stats = (a) => {
+    a.sort((a, b) => a - b)
+    return [
+      a.reduce((x, y) => x + y, 0) / a.length,
+      ...[0.5, 0.95, 0.99].map((p) => a[Math.floor(p * a.length)]),
+      a.at(-1),
+    ]
+      .map((x) => x.toFixed(2))
+      .join(' ')
+  }
+  console.log(scene, 'frame', stats(frame), 'gpu', gpu.length ? stats(gpu) : 'unavailable')
+}
+console.log('Milliseconds: mean median p95 p99 max')
+if (process.argv[2]) {
+  const lines = readFileSync(process.argv[2], 'utf8').split(/\r?\n/)
+  const rows = lines.filter((l) => l.startsWith('RESULT '))
+  assert.equal(rows.length, 4)
+  for (const line of rows) report(JSON.parse(line.slice(7)))
+  process.exit(0)
+}
+// Inject timing hooks only into a separate production build.
+const config = { build: { outDir: 'artifacts/benchmark-dist' } }
+await build({
+  ...config,
+  plugins: [
+    {
+      name: 'benchmark',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!id.endsWith('/src/main.ts')) return
+        return code
+          .replace('game.advance(dt)', 'window.measureStart?.(game,view);game.advance(dt)')
+          .replace(
+            'sound.update(game, playing && !tour, prefs)',
+            'sound.update(game, playing && !tour, prefs); window.measureEnd?.()',
+          )
+      },
+    },
+  ],
+})
+const server = await preview({ ...config, preview: { port: 4185, host: '127.0.0.1' } })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: process.env.UNCAPPED ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [],
+})
+try {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(server.resolvedUrls.local[0])
+  for (const name of ['Enter', 'Observer'])
+    await page.getByRole('button', { name, exact: true }).click()
+  await page.waitForTimeout(1800)
+  const results = await page.evaluate(async () => {
+    const gl = document.querySelector('canvas').getContext('webgl2')
+    const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+    const debug = gl.getExtension('WEBGL_debug_renderer_info')
+    const result = {
+      device: debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+      size: [gl.drawingBufferWidth, gl.drawingBufferHeight],
+      rows: [],
+    }
+    for (const [scene, y, pitch] of [
+      ['street', 3, 0.12],
+      ['skyline', 260, -0.2],
+      ['sky', 300, 0.75],
+      ['traversal', 260, -0.45],
+    ]) {
+      const frame = [],
+        gpu = [],
+        queries = []
+      let i = scene === 'street' ? -600 : -240,
+        last = 0
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(Error('No active session')), 90000)
+        let camera
+        window.measureStart = (g, view) => {
+          camera = view.camera
+          const now = performance.now()
+          if (i >= 0) {
+            frame.push(now - last)
+            if (ext) {
+              const q = gl.createQuery()
+              gl.beginQuery(ext.TIME_ELAPSED_EXT, q)
+              queries.push(q)
+            }
+          }
+          last = now
+          g.flight = true
+          g.velocity.setScalar(0)
+          g.p.set(1, y - g.eyeHeight, 8 - (scene === 'traversal' ? Math.max(i, 0) : 0))
+          g.pitch = pitch
+          g.yaw = -0.25 + Math.max(i, 0) * 0.00025
+          g.renderOffset.setScalar(0)
+          g.world.update(g.p)
+        }
+        window.measureEnd = () => {
+          if (i >= 0 && ext) gl.endQuery(ext.TIME_ELAPSED_EXT)
+          if (++i === 600) {
+            result[scene] = [...camera.position.toArray(), camera.fov]
+            clearTimeout(timeout)
+            delete window.measureStart
+            delete window.measureEnd
+            resolve()
+          }
+        }
+      })
+      if (queries.length) {
+        for (
+          let j = 0;
+          j < 60 && !gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE);
+          j++
+        )
+          await new Promise(requestAnimationFrame)
+        if (
+          gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE) &&
+          !gl.getParameter(ext.GPU_DISJOINT_EXT)
+        )
+          for (const q of queries) gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6)
+        for (const q of queries) gl.deleteQuery(q)
+      }
+      result.rows.push({ scene, frame, gpu })
+    }
+    return result
+  })
+  assert.deepEqual(errors, [])
+  assert.deepEqual(results.size, [1632, 918])
+  writeFileSync('artifacts/web-bench.json', JSON.stringify(results))
+  const { rows, ...info } = results
+  console.log(info)
+  rows.forEach(report)
+} finally {
+  await browser.close()
+  await server.close()
+}

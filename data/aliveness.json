@@ -1,0 +1,27 @@
+{
+  "car_trails": {
+    "enabled": true,
+    "adjacency_margin": 20.0,
+    "lanes_per_direction": 2,
+    "scroll_speed": 10.0,
+    "scroll_speed_variation": 3.0,
+    "streak_color": "#FFCC66",
+    "streak_color_oncoming": "#FF4444",
+    "emission_strength": 1.5,
+    "trail_width": 0.02,
+    "fuzziness": 0.5,
+    "height_offset": 0.08,
+    "visibility_range": 150.0,
+    "visibility_margin": 20.0,
+    "motion_blur_strength": 0.3,
+    "bloom_boost": 0.0
+  },
+  "silhouettes": {
+    "enabled": true,
+    "density": 0.4,
+    "blur_radius": 0.05,
+    "opacity": 0.7,
+    "visibility_range": 80.0,
+    "visibility_margin": 20.0
+  }
+}

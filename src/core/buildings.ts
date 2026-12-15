@@ -1,0 +1,177 @@
+import { streetFurniture } from './street.ts'
+import { towerNeons, type Neon } from './neon.ts'
+import { Box3, Vector3 as V } from 'three'
+import { worldgen as cfg, beacons } from './config.ts'
+import { hash, fraction, Rng } from './seed.ts'
+import { influence } from './clusters.ts'
+import { spans } from './roads.ts'
+const b = cfg.buildings,
+  o = b.clusters.origin,
+  f = Math.fround
+export type Block = {
+  id: string
+  box: Box3
+  seed: number
+  roof: boolean
+  lit: number
+  neon: number
+  panels?: Neon[]
+}
+export type Site = { id: string; p: V; frequency: number; shape: number }
+type Plot = [number, number, number, number]
+
+function frequency(seed: number, p: V, height: number) {
+  const config = beacons.beacon
+  if (height < config.min_building_height || fraction(seed, 0xbeac0001) >= config.spawn_chance)
+    return -1
+  const grid = config.frequency_grid_size
+  const offset =
+    grid > 0
+      ? Math.imul(Math.floor(p.x / grid), 73856093) ^ Math.imul(Math.floor(p.z / grid), 19349663)
+      : 0
+  const n = config.frequencies.length
+  return (((hash(seed, 0xbeac0002) + offset) % n) + n) % n
+}
+
+/** Plot order and conditional draws follow BuildingGenerator.GenerateBuildings.
+ * Even an unbuildable plot consumes its empty-plot draw. */
+export function generate(i: number, j: number, decorate = false) {
+  const chunkSeed = hash(cfg.seed, i, j),
+    rng = new Rng(chunkSeed)
+  const neons: Neon[] = []
+  const blocks: Block[] = [],
+    sites: Site[] = [],
+    plots: Plot[] = [],
+    empty: number[] = []
+  let index = 0
+  function tower(left: number, front: number, right: number, back: number) {
+    const first = blocks.length
+    const x = (left + right) / 2,
+      z = (front + back) / 2
+    let width = right - left,
+      depth = back - front
+    const { height: factor, scale, originWeight } = influence(x, z)
+    const height = f(rng.range(b.min_height, b.max_height) * factor)
+    const seed = rng.int(),
+      id = [i, j, index++].join('/')
+    const lit =
+      cfg.windows.lit_percentage * (scale + originWeight * (o.window_lit_percentage_multiplier - 1))
+    const neon =
+      cfg.neon.density_multiplier * (scale + originWeight * (o.neon_density_multiplier - 1))
+    let cx = x,
+      cz = z,
+      y = 0
+    function section(h: number, roof = false) {
+      const top = f(y + h)
+      const box = new Box3(
+        new V(cx - width / 2, y, cz - depth / 2),
+        new V(cx + width / 2, top, cz + depth / 2),
+      )
+      blocks.push({ box, id, seed, roof, lit, neon })
+      y = top
+    }
+    const chance =
+      b.stepped_building_chance *
+      (scale + originWeight * (o.stepped_building_chance_multiplier - 1))
+    if (height >= b.stepped_min_height && rng.double() < f(chance)) {
+      const count =
+        b.stepped_min_sections + rng.int(b.stepped_max_sections - b.stepped_min_sections + 1)
+      const heights: number[] = []
+      let remaining = height
+      for (let k = 0; k < count - 1; k++) {
+        const min = b.stepped_section_min_height,
+          max = f(remaining - (count - k - 1) * min)
+        const h = f(min + f(f(f(rng.double()) * f(max - min)) * f(0.6)))
+        heights.push(h)
+        remaining = f(remaining - h)
+      }
+      heights.push(remaining)
+      const asymmetric = rng.double() < f(b.stepped_asymmetric_chance * scale),
+        dir = rng.int(4)
+      let offset = 0
+      for (let k = 0; k < count; k++) {
+        if (k) {
+          const ratio = rng.range(b.stepped_setback_min, b.stepped_setback_max)
+          const reduction = f(width * ratio)
+          width = Math.max(4, f(width - reduction))
+          depth = Math.max(4, f(depth - f(depth * ratio)))
+          // The original also uses the width reduction for Z setbacks.
+          if (asymmetric) {
+            offset = f(offset + f(reduction * f(0.3)) * (dir % 2 ? -1 : 1))
+            if (dir < 2) cx = x + offset
+            else cz = z + offset
+          }
+        }
+        section(heights[k])
+      }
+    } else section(height)
+    if (decorate) {
+      const sections = blocks.slice(first)
+      const signs = towerNeons(chunkSeed, sections, height)
+      const panels = signs.filter(
+        (s) => s.kind === 'Billboard' || s.kind === 'KanjiSign' || s.kind === 'LargeSign',
+      )
+      for (const section of sections) section.panels = panels
+      neons.push(...signs)
+    }
+    if (fraction(seed, 1) < cfg.facades.rooftop_feature_chance) {
+      width *= 0.5 + 0.5 * fraction(seed, 2)
+      depth *= 0.5 + 0.5 * fraction(seed, 3)
+      section(2 + 7 * fraction(seed, 4), true)
+    }
+    const p = new V(cx, y, cz)
+    sites.push({
+      id,
+      p,
+      frequency: frequency(seed, p, height),
+      shape: hash(chunkSeed, index - 1) % 5,
+    })
+  }
+  const xs = spans(i),
+    zs = spans(j)
+  for (const x of xs)
+    for (const z of zs) {
+      const plot = plots.length
+      plots.push([x.min, z.min, x.max, z.max])
+      const center = new V((x.min + x.max) / 2, 0, (z.min + z.max) / 2)
+      const { scale, originWeight } = influence(center.x, center.z)
+      if (
+        rng.double() <
+        f(b.empty_plot_chance * (scale + originWeight * (o.empty_plot_chance_multiplier - 1)))
+      ) {
+        empty.push(plot)
+        sites.push({
+          id: [i, j, 'park' + plot].join('/'),
+          p: center,
+          frequency: -1,
+          shape: hash(chunkSeed, plot + 0x10000) % 5,
+        })
+        continue
+      }
+      const w = x.to - x.from,
+        d = z.to - z.from
+      if (w < 4 || d < 4) continue
+      if (rng.double() < f(b.two_building_chance * scale) && Math.max(w, d) >= 16) {
+        if (w >= d) {
+          const mid = (x.from + x.to) / 2
+          tower(x.from, z.from, mid - 2, z.to)
+          tower(mid + 2, z.from, x.to, z.to)
+        } else {
+          const mid = (z.from + z.to) / 2
+          tower(x.from, z.from, x.to, mid - 2)
+          tower(x.from, mid + 2, x.to, z.to)
+        }
+      } else tower(x.from, z.from, x.to, z.to)
+    }
+  return {
+    i,
+    j,
+    chunkSeed,
+    street: decorate ? streetFurniture(i, j) : undefined,
+    neons,
+    blocks,
+    plots,
+    empty,
+    sites,
+  }
+}

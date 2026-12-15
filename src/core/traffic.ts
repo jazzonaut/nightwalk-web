@@ -1,0 +1,270 @@
+import { MathUtils, Vector3 as V } from 'three'
+import { skycraft as cfg } from './config.ts'
+import { nearestRoad, nextRoad } from './roads.ts'
+import { random, type World } from './world.ts'
+import { Destinations, type Destination, type Profile } from './destinations.ts'
+
+const { pool, landing, turn } = cfg
+const profiles: Profile[] = ['express', 'commuter', 'drifter']
+type Phase = 'cruise' | 'approach' | 'land' | 'rest' | 'rise' | 'return'
+type Axis = 'x' | 'z'
+const across = (axis: Axis) => (axis === 'x' ? 'z' : 'x')
+const sign = (n: number) => (n >= 0 ? 1 : -1)
+function roadAt(p: V) {
+  const x = nearestRoad(p.x),
+    z = nearestRoad(p.z)
+  return Math.abs(p.z - z.position) <= Math.abs(p.x - x.position)
+    ? { axis: 'x' as const, ...z }
+    : { axis: 'z' as const, ...x }
+}
+type Lane = ReturnType<typeof roadAt> & { direction: number }
+function offset(lane: Lane) {
+  return (
+    lane.position +
+    (lane.axis === 'x' ? -1 : 1) *
+      lane.direction *
+      Math.min(turn.lane_offset_magnitude, lane.half - 0.5)
+  )
+}
+function heading(lane: Lane) {
+  return new V().setComponent(lane.axis === 'x' ? 0 : 2, lane.direction)
+}
+const delta = new V()
+export class Craft {
+  p = new V()
+  phase: Phase = 'cruise'
+  speed = 0
+  yaw = 0
+  pitch = 0
+  scale = 1
+  hue = 0
+  altitude = 0
+  private wait = 0
+  private rng: () => number
+  private immunity = false
+  private destination!: Destination
+  private lane?: Lane
+  private goal = new V()
+  private bend?: { center: V; from: V; to: V; radius: number; angle: number; next: Lane }
+  constructor(index: number, profile: Profile, center: V, points: Destinations) {
+    this.profile = profile
+    this.rng = random(index, 813)
+    this.spawn(center, points)
+  }
+  profile: Profile
+  spawn(center: V, points: Destinations) {
+    const r = this.rng,
+      tier = cfg[this.profile]
+    const angle = r() * 2 * Math.PI
+    this.scale = tier.base_scale * (1 + (r() * 2 - 1) * cfg.render.scale_jitter)
+    this.hue = ((r() * 2 - 1) * cfg.render.accent_hue_jitter) / 360
+    this.altitude = MathUtils.lerp(tier.altitude_min, tier.altitude_max, r())
+    this.p.set(
+      center.x + pool.spawn_radius * Math.cos(angle),
+      this.altitude,
+      center.z + pool.spawn_radius * Math.sin(angle),
+    )
+    this.speed = this.pitch = 0
+    this.immunity = false
+    this.pick(points, true)
+    this.yaw = Math.atan2(this.goal.x - this.p.x, this.goal.z - this.p.z)
+  }
+  private pick(points: Destinations, join = false) {
+    const d = points.pick(this.profile, this.rng)
+    if (!d) return
+    this.destination = d
+    this.phase = 'cruise'
+    this.bend = undefined
+    if (this.profile === 'express') {
+      this.goal.copy(d.point)
+      return
+    }
+    if (join || !this.lane) {
+      const road = roadAt(this.p)
+      this.lane = { ...road, direction: sign(d.point[road.axis] - this.p[road.axis]) }
+      this.goal.copy(this.p)
+      this.goal[across(road.axis)] = offset(this.lane)
+      this.goal.y = this.altitude
+      this.phase = 'return'
+    } else this.plan()
+  }
+  // Follow a road until the next connecting street. A target behind the
+  // aircraft requires going around the block instead of reversing in place.
+  private plan() {
+    const lane = this.lane!,
+      axis = lane.axis,
+      perp = across(axis),
+      target = this.destination.point
+    const end = roadAt(target)
+    this.goal.copy(this.p)
+    this.goal.y = this.altitude
+    if (
+      end.axis === axis &&
+      end.position === lane.position &&
+      (target[axis] - this.p[axis]) * lane.direction >= 0
+    ) {
+      this.goal[axis] = target[axis]
+      return
+    }
+    const minimum = turn.radius + turn.lane_offset_magnitude
+    let cross = end.axis === perp ? end.position : nearestRoad(target[axis]).position
+    if ((cross - this.p[axis]) * lane.direction <= minimum)
+      cross = nextRoad(this.p[axis] + minimum * lane.direction, lane.direction)
+    const next: Lane = {
+      axis: perp,
+      ...nearestRoad(cross),
+      direction: sign(target[perp] - lane.position),
+    }
+    const from = heading(lane),
+      to = heading(next)
+    const radius = turn.radius
+    this.goal[axis] = offset(next) - radius * lane.direction
+    this.goal[perp] = offset(lane)
+    this.bend = {
+      center: this.goal.clone().addScaledVector(to, radius),
+      from,
+      to,
+      radius,
+      angle: 0,
+      next,
+    }
+  }
+  private accelerate(desired: number, dt: number) {
+    const cap = dt * cfg[this.profile].acceleration
+    this.speed += MathUtils.clamp(desired - this.speed, -cap, cap)
+  }
+  private fly(dt: number, speed: number) {
+    const d = delta.subVectors(this.goal, this.p),
+      length = d.length()
+    this.accelerate(speed, dt)
+    if (d.x * d.x + d.z * d.z > 0.001) this.yaw = Math.atan2(d.x, d.z)
+    this.pitch = this.profile === 'express' ? Math.atan2(d.y, Math.hypot(d.x, d.z)) : 0
+    if (length > 0) this.p.addScaledVector(d, Math.min(1, (this.speed * dt) / length))
+    return this.p.distanceToSquared(this.goal) < 0.001
+  }
+  advance(dt: number, points: Destinations) {
+    if (!this.destination || dt <= 0) return
+    const tier = cfg[this.profile],
+      r = this.rng,
+      target = this.destination.point
+    switch (this.phase) {
+      case 'return':
+        if (this.fly(dt, tier.speed)) {
+          this.phase = 'cruise'
+          this.plan()
+        }
+        break
+      case 'cruise': {
+        const arc = this.bend
+        if (arc) {
+          const slow = tier.speed * turn.curve_speed_factor
+          // Spend a step either on the straight or on the curve, never twice.
+          if (arc.angle === 0 && this.p.distanceToSquared(this.goal) > 1e-10) {
+            this.fly(dt, this.p.distanceTo(this.goal) < turn.decel_distance ? slow : tier.speed)
+            return
+          }
+          this.accelerate(slow, dt)
+          arc.angle = Math.min(Math.PI / 2, arc.angle + (this.speed * dt) / arc.radius)
+          const s = Math.sin(arc.angle),
+            c = Math.cos(arc.angle)
+          this.p
+            .copy(arc.center)
+            .addScaledVector(arc.from, s * arc.radius)
+            .addScaledVector(arc.to, -c * arc.radius)
+          this.yaw = Math.atan2(arc.from.x * c + arc.to.x * s, arc.from.z * c + arc.to.z * s)
+          if (arc.angle === Math.PI / 2) {
+            this.lane = arc.next
+            this.bend = undefined
+            this.plan()
+          }
+          return
+        }
+        this.fly(dt, tier.speed)
+        if (Math.hypot(this.p.x - this.goal.x, this.p.z - this.goal.z) >= landing.approach_radius)
+          return
+        // Godot compares the raw TOML threshold to NextDouble, including values above one.
+        if (!this.immunity && this.destination.landing && r() < tier.landing_chance) {
+          this.phase = 'approach'
+          this.goal.copy(target)
+          this.goal.y += landing.takeoff_clearance * 0.5
+        } else {
+          this.immunity = false
+          this.pick(points)
+        }
+        break
+      }
+      case 'approach':
+        if (this.fly(dt, tier.speed * 0.4)) {
+          this.phase = 'land'
+          this.speed = 0
+        }
+        break
+      case 'land':
+        this.p.y = Math.max(
+          target.y + landing.settle_altitude,
+          this.p.y - landing.descent_speed * dt,
+        )
+        if (this.p.y === target.y + landing.settle_altitude) {
+          this.phase = 'rest'
+          this.wait =
+            this.profile === 'commuter'
+              ? MathUtils.lerp(landing.commuter_dwell_min, landing.commuter_dwell_max, r())
+              : MathUtils.lerp(landing.drifter_dwell_min, landing.drifter_dwell_max, r())
+        }
+        break
+      case 'rest':
+        if ((this.wait -= dt) <= 0) {
+          this.phase = 'rise'
+          this.altitude = Math.max(
+            this.p.y,
+            MathUtils.lerp(tier.altitude_min, tier.altitude_max, r()),
+          )
+          this.immunity = true
+        }
+        break
+      case 'rise':
+        this.p.y = Math.min(this.altitude, this.p.y + landing.takeoff_speed * dt)
+        if (this.p.y === this.altitude) this.pick(points, true)
+    }
+  }
+}
+
+export class Traffic {
+  pool: Craft[] = []
+  private points = new Destinations()
+  private elapsed = 0
+  private sequence = 0
+  private reserve: Record<Profile, Craft[]> = { express: [], commuter: [], drifter: [] }
+  private recycle(index: number) {
+    const [craft] = this.pool.splice(index, 1)
+    this.reserve[craft.profile].push(craft)
+  }
+  update(center: V, dt: number, world: World) {
+    this.elapsed += dt
+    if (this.elapsed >= pool.spawn_check_interval) {
+      this.elapsed %= pool.spawn_check_interval
+      this.points.update(world)
+      const count = Math.round(MathUtils.clamp(cfg.density / 100, 0, 1) * pool.max_pool_size)
+      for (const profile of profiles) {
+        const budget = Math.round(count * cfg.mix[profile])
+        let active = 0
+        for (let k = this.pool.length - 1; k >= 0; k--) {
+          if (this.pool[k].profile !== profile) continue
+          if (active >= budget) this.recycle(k)
+          else active++
+        }
+        for (let i = 0; i < Math.min(4, budget - active) && this.pool.length < count; i++) {
+          const reused = this.reserve[profile].pop()
+          if (reused) reused.spawn(center, this.points)
+          this.pool.push(reused ?? new Craft(this.sequence++, profile, center, this.points))
+        }
+      }
+    }
+    for (let i = this.pool.length - 1; i >= 0; i--) {
+      const craft = this.pool[i]
+      if (Math.hypot(craft.p.x - center.x, craft.p.z - center.z) > pool.despawn_radius)
+        this.recycle(i)
+      else craft.advance(dt, this.points)
+    }
+  }
+}

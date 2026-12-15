@@ -1,0 +1,446 @@
+@import './hud.css';
+@font-face {
+  font-family: 'Noto Sans Variable';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/noto-sans/files/noto-sans-latin-wght-normal.woff2') format('woff2');
+}
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: dark;
+  --accent: #0ff;
+  --dim: #ffffff80;
+  --shadow: 2px 2px #000b;
+  font:
+    475 18px/1.35 'Noto Sans Variable',
+    sans-serif;
+  color: #ffffffe6;
+  background: #080b15;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+canvas,
+main,
+#hud {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+main:not([hidden]) {
+  display: flex;
+  overflow: auto;
+  padding: 20px 12px;
+  align-items: safe center;
+  justify-content: safe center;
+  text-align: center;
+}
+.overlay {
+  background: rgba(13, 13, 20, 0.75);
+}
+#panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  margin: auto;
+  animation: appear 0.2s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+main:not(.title) footer {
+  display: none;
+}
+footer {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  color: var(--dim);
+  font-size: 14px;
+}
+h1,
+h2,
+h3,
+strong,
+small,
+output,
+footer,
+.card span,
+.setting,
+.bindings label,
+p {
+  text-shadow: var(--shadow);
+}
+h1,
+h2,
+h3,
+strong {
+  margin: 0;
+  font-weight: 520;
+}
+h1,
+h2 {
+  color: var(--accent);
+}
+h1 {
+  font-size: clamp(32px, 9vw, 48px);
+  line-height: 1.35;
+}
+h2 {
+  font-size: 24px;
+}
+h3 {
+  font-size: 32px;
+}
+small {
+  display: block;
+  color: var(--dim);
+  font-size: 14px;
+}
+.title #panel,
+.pause #panel {
+  width: 300px;
+}
+header {
+  margin-bottom: 21px;
+}
+header small {
+  margin-top: 5px;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+button {
+  width: min(300px, 100%);
+  height: 44px;
+  text-transform: uppercase;
+  padding: 8px 16px;
+  background: rgba(38, 38, 46, 0.8);
+  border: 0;
+  border-bottom: 2px solid #00b3b3;
+  border-radius: 4px;
+  transition:
+    color 0.12s,
+    background-color 0.12s,
+    border-color 0.12s;
+}
+button:hover,
+button:focus-visible {
+  background: #333340e6;
+  border-color: cyan;
+  color: cyan;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+button:active {
+  background: #005959;
+}
+.pause #panel {
+  gap: 16px;
+}
+.pause button + button {
+  margin-top: -4px;
+}
+.new #panel,
+.settings #panel {
+  gap: 32px;
+}
+.levels,
+.modes,
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+}
+.card {
+  --tint: #00e6e6;
+  flex: 0 0 200px;
+  height: 280px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 5px;
+  text-transform: none;
+  text-align: left;
+  background: #141419f2;
+  border: 0;
+  border-radius: 8px;
+  color: #ffffffe6;
+  font-size: 14px;
+}
+.card strong,
+.card small {
+  width: 100%;
+  text-align: center;
+}
+.card strong {
+  font-size: 24px;
+  color: var(--tint);
+  text-transform: uppercase;
+}
+.card small {
+  padding: 7px 0 9px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tint) 30%, transparent);
+}
+.levels :nth-child(2).card {
+  --tint: #33e64d;
+}
+.levels :nth-child(3).card {
+  --tint: #ff991a;
+}
+.levels :nth-child(4).card {
+  --tint: #f33;
+}
+.card:hover,
+.card:focus-visible,
+.card[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--tint) 15%, #15151a);
+  color: white;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--tint) 23%, transparent);
+}
+.modes .card {
+  --tint: #69e;
+  height: 188px;
+  flex-basis: 240px;
+}
+.modes .card + .card {
+  --tint: #cc3399;
+}
+.mode-switch {
+  position: fixed;
+  bottom: 12px;
+  right: 16px;
+  background: transparent;
+  border: 0;
+  width: auto;
+  font-size: 14px;
+  text-transform: none;
+  color: #ffffff9c;
+}
+.settings #panel {
+  width: 800px;
+}
+.tabs {
+  width: 100%;
+  text-align: left;
+}
+nav {
+  display: flex;
+  margin-left: 8px;
+}
+nav button {
+  height: 42px;
+  border-radius: 0;
+  background: #26262ecc;
+  border-color: transparent;
+  color: var(--dim);
+  padding: 8px;
+  text-transform: none;
+  width: auto;
+}
+nav [aria-pressed='true'] {
+  color: cyan;
+  border-color: cyan;
+  background: #003333db;
+}
+article {
+  height: clamp(270px, calc(100dvh - 304px), 416px);
+  padding: 32px 40px 32px 32px;
+  background: #141416cc;
+  border-radius: 3px;
+  overflow-y: auto;
+  scrollbar-color: #535360 transparent;
+  scrollbar-gutter: stable;
+}
+.setting {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) minmax(40px, 1fr) 58px;
+  gap: 2px 16px;
+  align-items: center;
+  min-height: 54px;
+  border-bottom: 1px solid #ffffff14;
+  padding-bottom: 6px;
+  margin-bottom: 36px;
+}
+.setting:last-child {
+  margin-bottom: 0;
+}
+.setting small {
+  grid-column: 1/-1;
+}
+output {
+  text-align: right;
+}
+.setting:has([type='range']) {
+  grid-template-columns: 150px minmax(40px, 1fr) 58px;
+}
+input {
+  margin: 0;
+  appearance: none;
+}
+[type='checkbox'] {
+  grid-column: 3;
+  justify-self: end;
+  width: 34px;
+  height: 16px;
+  background: #42424e;
+  border-radius: 10px;
+  padding: 2px;
+}
+[type='checkbox']:checked {
+  background: cyan;
+}
+[type='checkbox']:before {
+  display: block;
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+[type='checkbox']:checked:before {
+  transform: translateX(18px);
+}
+[type='range'] {
+  width: 100%;
+  height: 8px;
+  background: linear-gradient(to right, cyan var(--fill), #343443 var(--fill));
+  border-radius: 5px;
+}
+[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  background: #dddde3cc;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.bindings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 30px;
+  margin-bottom: 18px;
+}
+.bindings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+}
+.bindings button {
+  width: 90px;
+  padding: 4px;
+  height: 34px;
+  font-size: 14px;
+}
+p {
+  font-size: 16px;
+  line-height: 1.8;
+}
+@media (max-height: 640px) {
+  .new #panel,
+  .settings #panel {
+    gap: 14px;
+  }
+  article {
+    height: clamp(220px, calc(100dvh - 208px), 416px);
+    padding: 18px;
+  }
+  .setting {
+    margin-bottom: 14px;
+  }
+  .levels .card {
+    height: 220px;
+  }
+}
+@media (max-width: 900px) {
+  .levels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 200px));
+  }
+  .levels .card {
+    width: 100%;
+    height: auto;
+    min-height: 200px;
+  }
+  .mode-switch {
+    position: static;
+  }
+  .new #panel {
+    gap: 14px;
+  }
+}
+@media (max-width: 600px) {
+  nav {
+    margin: 0;
+    overflow-x: auto;
+  }
+  nav button {
+    font-size: 14px;
+    flex: 1;
+    padding: 6px;
+  }
+  article {
+    padding: 14px;
+  }
+  .setting,
+  .setting:has([type='range']) {
+    font-size: 15px;
+    gap: 8px;
+    grid-template-columns: 1fr 48px;
+    margin-bottom: 18px;
+  }
+  [type='checkbox'] {
+    grid-column: 2;
+  }
+  [type='range'] {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .bindings {
+    grid-template-columns: 1fr;
+  }
+  .card,
+  .modes .card {
+    padding: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+  .card strong {
+    font-size: clamp(15px, 4vw, 21px);
+  }
+  .card,
+  .card small {
+    font-size: 13px;
+  }
+  .actions,
+  .levels,
+  .modes {
+    gap: 8px;
+  }
+  .actions button {
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

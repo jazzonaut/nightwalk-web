@@ -1,0 +1,57 @@
+# Nightwalk
+
+A first-person game about crossing a rain-soaked city and routing light between rooftops. This is the Three.js and TypeScript port of the original Godot game.
+
+![Nightwalk in Chrome](docs/media/street.jpg)
+
+## Run locally
+
+Use Node.js 24, npm and a desktop browser with WebGL 2, a keyboard and a mouse.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost on port 5181](http://localhost:5181/). Choose **Enter**. Use the mode switch in the lower right to pick Silence or Resonance. Select a difficulty card to start immediately. Click the game to capture the mouse if the browser asks for another gesture. Press Escape to pause or resume. **City tour** flies through the streets without starting a session.
+
+For a static release run `npm run build`. Serve the entire `dist/` folder over HTTP. The relative asset paths support subdirectories. Run `npm run preview` to test the build at [localhost on port 4181](http://localhost:4181/). Music and fonts are served locally. There is no backend or Godot runtime.
+
+## Interface
+
+The blue number shows your score and the orange multiplier shows your combo. The eight cyan blocks show remaining jetpack fuel. In Resonance, orange and red bars appear when alert or exposure rises. Observer hides the score. **Settings → Gameplay** lets you hide FPS, adjust mouse sensitivity or show both game modes as cards. **Reset All** restores browser defaults including key bindings.
+
+## Audio
+
+Click or press a key to start music. Each page load picks one of the three original Neon Rooftop Drift tracks at random. In **Settings → Audio**, turn off **Loop current song** to cycle through all three with two-second crossfades. Enable **Extra rain, hum and movement** for the browser version’s rain, city hum, footsteps and jump sounds. Use localhost or HTTPS for jetpack and falling audio, which use AudioWorklet.
+
+## Your first rooftop
+
+Try **Observer** and **Silence** to learn the controls without costs. Walk forward to the pink pickup. From the pickup, press Tab, look almost straight up and hold W to rise above the narrow towers across the street. Look slightly left of your starting direction for a gold pyramid about 149 m above the street, beside a taller building. Fly just above the pyramid’s roof and press Tab to land. Approach the crystal and press E. Look for distant matching columns of light. Aim above the skyline and click to extend a chain of prisms. Turn toward a column, then aim down at the target pyramid. Each segment can travel 150 m. A successful link plays a flyby.
+
+| Default input       | Action                                                               |
+| ------------------- | -------------------------------------------------------------------- |
+| Mouse, WASD, Shift  | Look, move and sprint                                                |
+| Space               | Jump, hold for thrust, detach from a cable or transfer to another    |
+| Tab, mouse, W       | Toggle flight, aim up or down and fly forward                        |
+| Q, wheel            | Toggle overhead view and zoom. Q or Tab returns to walking           |
+| Wheel               | Cycle spotlight, cable, active prism and Resonance decoy             |
+| Left click          | Toggle spotlight, select each cable endpoint or extend a prism chain |
+| Right click         | Cancel a pending anchor, remove a cable or refund an editable prism  |
+| E                   | Start or cancel a sync near a beacon, aim a prism or leave its view  |
+| Wheel in prism view | Zoom                                                                 |
+| N                   | Enter the street tour. Any key returns                               |
+| Escape              | Pause or release the pointer                                         |
+
+**Explorer** enables standard scoring. **Wanderer** and **Architect** increase costs and reduce rewards. In **Resonance**, pickups attract Seekers. Hold the decoy tool on a distant spot to lure them away. When the Warden core turns orange, keep a beam on it for four seconds.
+
+## Development
+
+- [Systems and configuration](docs/systems.md) covers the gameplay rules, JSON files and tuning units.
+- [Architecture and port decisions](docs/architecture.md) describes the simulation, rendering pipeline, browser adaptations and known differences.
+- [Verification](docs/verification.md) includes test commands, capture locations and manual checks.
+- [Browser screenshots](docs/screenshots.md) shows the city, traversal, prism camera and Warden.
+
+Run `npm test` for the simulation tests, `npm run build` for strict type checking and the release bundle, and `npm run format` to format source and docs. Browser checks use Playwright with locally installed Chrome.
+
+Copyright © 2026 Nightwalk contributors. See [LICENSE](LICENSE). The three original Neon Rooftop Drift tracks and icon come from the supplied project. Three.js and Noto Sans retain their respective licenses.

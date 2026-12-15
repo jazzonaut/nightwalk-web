@@ -1,0 +1,66 @@
+import * as T from 'three'
+import { skycraft } from '../core/config.ts'
+import type { Craft } from '../core/traffic.ts'
+const c = skycraft.render
+const limit = 4
+
+/** A bounded set of shadowless spot and tail lights for the custom city materials. */
+export class CraftLights {
+  private nearby: Craft[] = []
+  uniforms = {
+    craftCount: { value: 0 },
+    craftPosition: { value: Array.from({ length: limit }, () => new T.Vector4()) },
+    craftForward: { value: Array.from({ length: limit }, () => new T.Vector4()) },
+    headColor: { value: new T.Color(c.headlight_color) },
+    tailColor: { value: new T.Color(c.backlight_color) },
+  }
+  update(pool: Craft[], eye: T.Vector3) {
+    this.nearby.length = 0
+    for (const craft of pool)
+      if (eye.distanceToSquared(craft.p) < c.near_tier_distance ** 2) this.nearby.push(craft)
+    this.nearby.sort((a, b) => a.p.distanceToSquared(eye) - b.p.distanceToSquared(eye))
+    const u = this.uniforms
+    u.craftCount.value = Math.min(limit, this.nearby.length)
+    for (let i = 0; i < u.craftCount.value; i++) {
+      const { p, phase, yaw, pitch } = this.nearby[i],
+        parked = phase === 'rest'
+      u.craftPosition.value[i].set(
+        p.x,
+        p.y,
+        p.z,
+        parked ? c.headlight_dwell_energy : c.headlight_energy,
+      )
+      u.craftForward.value[i].set(
+        Math.sin(yaw) * Math.cos(pitch),
+        Math.sin(pitch),
+        Math.cos(yaw) * Math.cos(pitch),
+        parked ? c.backlight_dwell_energy : c.backlight_energy,
+      )
+    }
+  }
+}
+
+export const craftLightShader = `
+uniform int craftCount;
+uniform vec4 craftPosition[${limit}],craftForward[${limit}];
+uniform vec3 headColor,tailColor;
+vec3 craftLight(vec3 normal){
+ vec3 result=vec3(0.);
+ for(int i=0;i<${limit};i++){
+    if(i>=craftCount)break;
+    vec3 dir=craftForward[i].xyz;
+    vec3 v=P-craftPosition[i].xyz;
+    vec3 beam=v-dir*.5+vec3(0.,.2,0.);
+    float d=length(beam);
+    vec3 ray=beam/max(.001,d);
+    float cone=smoothstep(${Math.cos(T.MathUtils.degToRad(c.headlight_cone_degrees)).toFixed(5)},1.,dot(ray,dir));
+    float range=1.-smoothstep(0.,${c.headlight_range.toFixed(3)},d);
+    result+=headColor*craftPosition[i].w*cone*range*max(0.,-dot(normal,ray))/(2.+.23*d*d);
+    vec3 rear=v+dir*.8;
+    vec3 side=vec3(dir.z,0.,-dir.x)*.6;
+    float tail=min(length(rear-side),length(rear+side));
+    result+=tailColor*craftForward[i].w*.24*(1.-smoothstep(0.,${c.backlight_range.toFixed(3)},tail));
+ }
+ return result;
+}
+`

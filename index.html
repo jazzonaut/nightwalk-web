@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/icon.jpg" />
+    <title>Nightwalk</title>
+  </head>
+  <body>
+    <main>
+      <section id="panel">Loading city…</section>
+      <footer>v0.1.0</footer>
+    </main>
+    <div id="hud" hidden>
+      <aside>
+        <div id="points">
+          <div id="score"></div>
+          <div id="combo"></div>
+        </div>
+        <div id="power" aria-label="Jetpack fuel"></div>
+        <div id="alert" hidden>
+          ALERT
+          <div id="danger" aria-label="Alert"></div>
+          <span>EXPOSURE</span>
+          <div id="exposure" aria-label="Exposure"></div>
+        </div>
+        <div id="gear"></div>
+      </aside>
+      <div id="fps"></div>
+      <div id="mode"></div>
+      <div id="reticle" hidden></div>
+      <div id="notice" role="status"></div>
+      <div id="hint"></div>
+      <div id="popups"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

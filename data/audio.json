@@ -1,0 +1,38 @@
+{
+  "music": {
+    "enabled": true,
+    "master_volume": 0.3,
+    "loop_enabled": true,
+    "crossfade_duration": 2.0,
+    "tracks": [
+      {
+        "path": "neon_rooftop_drift_01.mp3"
+      },
+      {
+        "path": "neon_rooftop_drift_02.mp3"
+      },
+      {
+        "path": "neon_rooftop_drift_03.mp3"
+      }
+    ]
+  },
+  "sfx": {
+    "enabled": true,
+    "master_volume": 1.0,
+    "extra_ambience": false,
+    "player": {
+      "jetpack_delay": 0.12,
+      "jetpack_fade_in": 0.18,
+      "jetpack_fade_out": 0.2,
+      "wind_threshold": 25,
+      "wind_full_speed": 50,
+      "wind_fade_out": 0.1,
+      "footstep_interval": 0.35,
+      "run_pitch_multiplier": 1.15
+    },
+    "environment": {
+      "rain_crossfade_duration": 1.5,
+      "city_ambient_volume": 0.3
+    }
+  }
+}

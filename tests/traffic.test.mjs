@@ -1,0 +1,105 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Vector3 as V } from 'three'
+import { World, generate } from '../src/core/world.ts'
+import { destinations } from '../src/core/destinations.ts'
+import { Traffic } from '../src/core/traffic.ts'
+import { AliveRoads } from '../src/core/aliveness.ts'
+import { skycraft } from '../src/core/config.ts'
+
+test('seeded destinations match the C# registry sequence in the starting chunk', () => {
+  const d = destinations(generate(0, 0))
+  const points = [...d.rooftops, ...d.roads, ...d.express, ...d.commuter]
+  const expected = [
+    [26.75, 195.08592, 26.75],
+    [59.75, 49.142452, 26.75],
+    [48, 0, 43.334003],
+    [37.612537, 245.92563, 21.19319],
+    [36.635654, 276.86954, 2.104941],
+    [43.9475, 110.68795, 63.64465],
+    [23.371555, 160.30836, 11.144895],
+  ]
+  assert.equal(points.length, expected.length)
+  expected.forEach((coordinates, i) => {
+    assert.ok(points[i].point.distanceTo(new V(...coordinates)) < 0.001)
+    assert.equal(points[i].landing, i < 3)
+  })
+})
+
+test('traffic enters gradually, follows the profile mix and reuses its pool after a density change', () => {
+  const w = new World(),
+    p = new V(),
+    traffic = new Traffic()
+  w.update(p)
+  traffic.update(p, 0.15, w)
+  assert.equal(traffic.pool.length, 12)
+  for (let i = 0; i < 10; i++) traffic.update(p, 0.15, w)
+  const active = new Set(traffic.pool)
+  assert.deepEqual(
+    ['express', 'commuter', 'drifter'].map(
+      (k) => traffic.pool.filter((s) => s.profile === k).length,
+    ),
+    [6, 24, 30],
+  )
+  const density = skycraft.density
+  try {
+    skycraft.density = 0
+    traffic.update(p, 0.16, w)
+    assert.equal(traffic.pool.length, 0)
+  } finally {
+    skycraft.density = density
+  }
+  traffic.update(p, 0.16, w)
+  assert.ok(traffic.pool.length > 0 && traffic.pool.every((s) => active.has(s)))
+})
+
+test('traffic turns without position jumps and uses both road and rooftop stops', () => {
+  const w = new World(),
+    p = new V(),
+    traffic = new Traffic(),
+    stops = new Set()
+  w.update(p)
+  const prev = new Map()
+  let curved = false
+  for (let i = 0; i < 2400; i++) {
+    traffic.update(p, 0.05, w)
+    // A recycled instance starts a new flight at the spawn ring.
+    for (const s of prev.keys()) if (!traffic.pool.includes(s)) prev.delete(s)
+    for (const s of traffic.pool) {
+      if (s.phase === 'rest') {
+        stops.add(s.profile)
+        if (s.profile === 'drifter') assert.equal(s.p.y, skycraft.landing.settle_altitude)
+        else assert.ok(s.p.y > skycraft.landing.settle_altitude)
+      }
+      if (s.profile !== 'express' && s.phase === 'cruise' && Math.abs(Math.sin(s.yaw * 2)) > 0.25)
+        curved = true
+      const last = prev.get(s)
+      if (last) assert.ok(last.distanceTo(s.p) <= skycraft[s.profile].speed * 0.05 + 0.01)
+      prev.set(s, s.p.clone())
+    }
+  }
+  assert.ok(curved)
+  assert.deepEqual([...stops].sort(), ['commuter', 'drifter'])
+})
+
+test('a climb activates adjacent streets in both directions across the chunk boundary', () => {
+  const w = new World(),
+    roads = new AliveRoads(),
+    climbed = new Set()
+  w.update(new V())
+  roads.update(w, climbed)
+  assert.equal([...roads.values].length, 0)
+  climbed.add('0/0/0')
+  roads.update(w, climbed)
+  const first = [...roads.values]
+  assert.equal(first.length, 8)
+  for (const axis of [0, 1]) {
+    const segments = first.filter((s) => s.axis === axis)
+    assert.deepEqual([...new Set(segments.map((s) => (axis ? s.x : s.z)))].sort(), [0, 48])
+    assert.deepEqual([...new Set(segments.map((s) => (axis ? s.z : s.x)))].sort(), [-32, 32])
+  }
+  w.update(new V(2000, 0, 3000))
+  w.update(new V())
+  roads.update(w, climbed)
+  assert.deepEqual([...roads.values], first)
+})

@@ -1,0 +1,177 @@
+import menuFragment from './menu.frag?raw'
+import { Lightning } from '../core/lightning.ts'
+import * as T from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { Mist } from './mist.ts'
+import { Tour } from './tour.ts'
+import { City } from './city.ts'
+import { Effects } from './effects.ts'
+import { beacons, core, physics, gameplay } from '../core/config.ts'
+import type { Game } from '../core/game.ts'
+const V = T.Vector3
+export class View {
+  private menu = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      uniforms: { TIME: { value: 0 }, resolution: { value: new T.Vector2() } },
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: menuFragment,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  )
+  lightning = new Lightning()
+  tour = new Tour()
+  renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
+  scene = new T.Scene()
+  mist = new Mist(this.scene)
+  city = new City(this.scene)
+  effects = new Effects(this.scene, this.city.objectLights)
+  camera = new T.PerspectiveCamera(75, 1, 0.07, 1400)
+  mirror = this.camera.clone()
+  composer = new EffectComposer(this.renderer)
+  bloom = new UnrealBloomPass(new T.Vector2(), 0.68, 0.62, core.graphics.bloom_threshold)
+  flight?: T.CatmullRomCurve3
+  path?: T.Vector3[]
+  private playerView?: Game
+  private prism?: Game['pov']
+  private blendStart = -Infinity
+  private blendPosition = new V()
+  private blendRotation = new T.Quaternion()
+  constructor() {
+    this.menu.frustumCulled = false
+    document.body.prepend(this.renderer.domElement)
+    this.renderer.toneMapping = T.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = core.graphics.tonemap_exposure
+    this.scene.fog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
+    this.composer.addPass(new RenderPass(this.scene, this.camera))
+    this.composer.addPass(this.bloom)
+    this.composer.addPass(new OutputPass())
+  }
+  resize(scale: number) {
+    const w = Math.round(innerWidth * scale),
+      h = Math.round(innerHeight * scale)
+    this.renderer.setSize(w, h, false)
+    this.composer.setSize(w, h)
+    this.menu.material.uniforms.resolution.value.set(w, h)
+    this.camera.aspect = w / h
+    this.city.mirror.setSize(Math.round(w * 0.45), Math.round(h * 0.45))
+    this.city.uniforms.resolution.value.set(w, h)
+  }
+  draw(g: Game, dt: number, t: number, screen: 'title' | 'tour' | 'game', wet: boolean) {
+    const c = this.camera,
+      u = this.city.uniforms
+    const player = screen === 'game' && !g.flyby
+    if (!player || this.playerView !== g) this.blendStart = -Infinity
+    else if (this.prism !== g.pov) {
+      this.blendStart = g.time
+      this.blendPosition.copy(c.position)
+      this.blendRotation.copy(c.quaternion)
+    }
+    this.playerView = player ? g : undefined
+    this.prism = g.pov
+    c.fov = physics.flight.base_fov
+    if (screen === 'title') {
+      this.menu.material.uniforms.TIME.value = t
+      this.renderer.render(this.menu, c)
+      return
+    }
+    if (screen === 'tour') {
+      this.tour.move(c, dt)
+    } else if (g.flyby) {
+      if (this.path !== g.flyby) {
+        this.path = g.flyby
+        this.flight = new T.CatmullRomCurve3(this.path)
+      }
+      const curve = this.flight!
+      g.progress = Math.min(
+        1,
+        g.progress + (dt * gameplay.flyby_camera.base_speed) / curve.getLength(),
+      )
+      c.position.copy(curve.getPointAt(g.progress))
+      c.position.y += 2
+      c.lookAt(curve.getPointAt(Math.min(1, g.progress + 0.04)))
+      if (g.progress >= 1) g.flyby = undefined
+    } else if (g.bird) {
+      c.position.copy(g.p)
+      c.position.y += T.MathUtils.lerp(g.camera.height, g.camera.previousHeight, g.interpolationLag)
+      c.quaternion.slerpQuaternions(
+        g.camera.orientation,
+        g.camera.previousOrientation,
+        g.interpolationLag,
+      )
+      c.fov = g.camera.fov
+    } else if (g.pov) {
+      const offset = g.dir.multiplyScalar(-beacons.prism.pov_camera_offset)
+      offset.y += beacons.prism.pov_camera_vertical_offset
+      const origin = g.eye,
+        back = g.world.hit(origin, offset.clone().normalize(), offset.length())
+      c.position.lerpVectors(
+        origin,
+        back,
+        back.distanceTo(origin) < offset.length() - 0.001 ? 0.96 : 1,
+      )
+      const target = origin.addScaledVector(g.dir, 50)
+      if (Math.abs(target.y - c.position.y) > 0.99 * target.distanceTo(c.position))
+        c.up.set(0, 0, -1)
+      c.lookAt(target)
+      c.up.set(0, 1, 0)
+      c.fov = g.prismFov
+    } else {
+      c.position.copy(g.eye).addScaledVector(g.renderOffset, g.interpolationLag)
+      c.rotation.set(g.pitch, g.yaw, 0, 'YXZ')
+      c.fov = g.camera.fov
+    }
+    const elapsed = g.time - this.blendStart
+    if (elapsed < beacons.prism.pov_transition_duration) {
+      const remaining =
+        1 - T.MathUtils.smoothstep(elapsed, 0, beacons.prism.pov_transition_duration)
+      c.position.lerp(this.blendPosition, remaining)
+      c.quaternion.slerp(this.blendRotation, remaining)
+    }
+    c.updateProjectionMatrix()
+    if (screen !== 'game' || g.flyby) g.world.update(c.position)
+    this.city.update(g)
+    this.mist.update(c.position, t, g.world)
+    this.city.sky.position.copy(c.position)
+    this.city.ground.position.set(c.position.x, 0, c.position.z)
+    u.time.value = t
+    u.facing.value.copy(g.dir)
+    u.lightOn.value = Number(g.light)
+    this.city.skyMap.update(this.renderer, t)
+    u.flash.value = this.lightning.sample(t)
+    const azimuth = (this.lightning.x - 0.5) * Math.PI * 2,
+      elevation = (this.lightning.y - 0.5) * Math.PI
+    u.stormDirection.value.set(
+      Math.sin(azimuth) * Math.cos(elevation),
+      Math.sin(elevation),
+      -Math.cos(azimuth) * Math.cos(elevation),
+    )
+    this.effects.rain.update(t, u.flash.value, u.resolution.value.y)
+    this.effects.draw(g, c, t, dt, true, u.flash.value)
+    this.city.craftLights.update(this.effects.traffic.pool, c.position)
+    this.bloom.strength = core.graphics.bloom_strength
+    u.wet.value = 0
+    if (wet && c.position.y < 65) {
+      // Reflect the eye and pitch across street level. The ground shader flips UV.y.
+      this.mirror.copy(c)
+      this.mirror.position.y *= -1
+      const dir = c.getWorldDirection(new V())
+      dir.y *= -1
+      this.mirror.lookAt(this.mirror.position.clone().add(dir))
+      this.city.ground.visible = false
+      this.effects.rain.visible = false
+      this.renderer.setRenderTarget(this.city.mirror)
+      this.renderer.render(this.scene, this.mirror)
+      this.renderer.setRenderTarget(null)
+      this.city.ground.visible = true
+      this.effects.rain.visible = core.weather.rain_enabled
+      u.wet.value = this.city.wetness * (1 - T.MathUtils.smoothstep(c.position.y, 40, 65))
+    }
+    this.composer.render(dt)
+  }
+}

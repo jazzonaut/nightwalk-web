@@ -1,0 +1,158 @@
+{
+  "seed": 12345,
+  "chunks": {
+    "size": 64.0,
+    "load_radius": 8
+  },
+  "roads": {
+    "major_spacing": 160.0,
+    "minor_spacing": 48.0,
+    "major_width": 21.0,
+    "minor_width": 10.0,
+    "sidewalk_width": 4.0,
+    "curb_width": 0.2
+  },
+  "buildings": {
+    "edge_margin": 1.5,
+    "min_height": 15.0,
+    "max_height": 150.0,
+    "downtown_radius": 500.0,
+    "downtown_height_multiplier": 2.0,
+    "empty_plot_chance": 0.08,
+    "two_building_chance": 0.4,
+    "stepped_building_chance": 0.35,
+    "stepped_setback_min": 0.15,
+    "stepped_setback_max": 0.3,
+    "stepped_asymmetric_chance": 0.3,
+    "stepped_min_height": 60.0,
+    "stepped_min_sections": 2,
+    "stepped_max_sections": 4,
+    "stepped_section_min_height": 15.0,
+    "clusters": {
+      "enabled": true,
+      "super_chunk_size": 2000.0,
+      "average_clusters_per_super_chunk": 10,
+      "minimum_spacing": 250.0,
+      "pre_warm_radius": 5,
+      "origin": {
+        "enabled": true,
+        "radius": 500.0,
+        "height_multiplier": 2.0,
+        "falloff": "smoothstep",
+        "empty_plot_chance_multiplier": 1.0,
+        "stepped_building_chance_multiplier": 1.0,
+        "neon_density_multiplier": 1.0,
+        "window_lit_percentage_multiplier": 1.0
+      },
+      "generation": {
+        "radius_min": 150.0,
+        "radius_max": 500.0,
+        "height_multiplier_min": 2.5,
+        "height_multiplier_max": 3.0,
+        "multiplier_min": 1.0,
+        "multiplier_max": 1.0,
+        "falloff_weights": {
+          "linear": 1.0,
+          "smoothstep": 2.0,
+          "exponential": 1.5,
+          "inverse_square": 0.5
+        }
+      }
+    }
+  },
+  "facades": {
+    "ground_floor_height": 1.25,
+    "floor_height": 3.75,
+    "window_width": 1.2,
+    "window_height": 1.8,
+    "window_spacing": 2.0,
+    "ledge_depth": 0.3,
+    "ledge_height": 0.15,
+    "facade_inset": 0.15,
+    "rooftop_feature_chance": 0.5
+  },
+  "windows": {
+    "lit_percentage": 0.15,
+    "variation": {
+      "dark_floor_chance": 0.12,
+      "fully_lit_floor_chance": 0.08,
+      "checkerboard_floor_chance": 0.06,
+      "warm_color": "#FFE0B0",
+      "cool_color": "#D4E8FF",
+      "accent_magenta": "#FF88DD",
+      "accent_cyan": "#88FFEE",
+      "accent_chance": 0.03,
+      "curtain_chance": 0.25,
+      "blinds_half_chance": 0.15,
+      "blinds_closed_chance": 0.05
+    }
+  },
+  "wet_surface": {
+    "wetness": 0.7,
+    "wet_roughness": 0.4,
+    "wet_darkening": 0.2,
+    "texture_variation": 0.15,
+    "texture_scale": 0.5,
+    "puddles_enabled": true,
+    "puddle_scale": 0.03,
+    "puddle_threshold": 0.35,
+    "puddle_edge_softness": 0.3,
+    "wetness_noise_scale": 0.26,
+    "wetness_noise_strength": 0.4
+  },
+  "manholes": {
+    "enabled": true,
+    "min_per_chunk": 0,
+    "max_per_chunk": 2,
+    "cover_diameter": 1.5,
+    "cover_depth": 0.02,
+    "grid_bar_width": 0.01,
+    "grid_spacing": 0.15,
+    "rim_width": 0.1,
+    "material_color": "#3A3A42",
+    "smoke_enabled": true,
+    "smoke_chance": 1.0
+  },
+  "neon": {
+    "placement_density": 0.25,
+    "density_multiplier": 1.0,
+    "intensity_min": 2.0,
+    "intensity_max": 12.0,
+    "color_palette": [
+      "#00FFFF",
+      "#FF00FF",
+      "#8800FF",
+      "#00AAFF",
+      "#FF0088",
+      "#AA00FF",
+      "#0088FF",
+      "#FF6600"
+    ],
+    "large_sign_chance": 0.15,
+    "large_sign_min_width": 6.0,
+    "large_sign_max_width": 12.0,
+    "large_sign_min_height": 2.0,
+    "large_sign_max_height": 4.0,
+    "large_sign_min_floor": 0.6,
+    "corner_strip_chance": 0.25,
+    "corner_strip_width": 0.2,
+    "full_height_strip_chance": 0.1,
+    "full_height_strip_width": 0.15,
+    "kanji_sign_chance": 0.52,
+    "kanji_sign_min_height": 15.0,
+    "billboard_chance": 0.65,
+    "billboard_min_height": 20.0,
+    "lod_parallax_distance": 50.0,
+    "lod_small_element_visibility_range": 300.0,
+    "lod_small_element_visibility_margin": 50.0
+  },
+  "street_lights": {
+    "enabled": true,
+    "light_color": "#FFE8C0",
+    "light_energy": 4.0,
+    "light_range": 40.0,
+    "light_height": 10.0,
+    "max_per_chunk": 6,
+    "lod_light_distance": 200.0
+  }
+}
