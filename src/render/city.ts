@@ -202,7 +202,7 @@ export class City {
   uniforms = {
     ...this.craftLights.uniforms,
     ...this.objectLights.uniforms,
-    windowMasks: { value: new T.TextureLoader().load('/window-masks.png') },
+    windowMasks: { value: new T.TextureLoader().load('window-masks.png') },
     skyMap: { value: this.skyMap.target.texture },
     skyTop: { value: new T.Color(gfx.sky_top_color).multiplyScalar(gfx.sky_energy) },
     skyHorizon: { value: new T.Color(gfx.sky_horizon_color).multiplyScalar(gfx.sky_energy) },

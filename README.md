@@ -17,6 +17,10 @@ Open [localhost on port 5181](http://localhost:5181/). Choose **Enter**. Use the
 
 For a static release run `npm run build`. Serve the entire `dist/` folder over HTTP. The relative asset paths support subdirectories. Run `npm run preview` to test the build at [localhost on port 4181](http://localhost:4181/). Music and fonts are served locally. There is no backend or Godot runtime.
 
+## GitHub Pages
+
+Pushes to `main` run the tests and production build, then publish `dist/` through GitHub Actions. To redeploy manually, run the **Deploy Nightwalk** workflow from the Actions tab. Keep public asset URLs relative so the game works under the repository subdirectory.
+
 ## Interface
 
 The blue number shows your score and the orange multiplier shows your combo. The eight cyan blocks show remaining jetpack fuel. In Resonance, orange and red bars appear when alert or exposure rises. Observer hides the score. **Settings → Gameplay** lets you hide FPS, adjust mouse sensitivity or show both game modes as cards. **Reset All** restores browser defaults including key bindings.
