@@ -27,6 +27,8 @@ Pushes to `main` run the tests and production build, then publish `dist/` throug
 
 The blue number shows your score and the orange multiplier shows your combo. The eight cyan blocks show remaining jetpack fuel. In Resonance, orange and red bars appear when alert or exposure rises. Observer hides the score. **Settings → Gameplay** lets you hide FPS, adjust mouse sensitivity or show both game modes as cards. **Reset All** restores browser defaults including key bindings.
 
+Under **Settings → Graphics**, Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled. The default is 4× or the highest supported lower level, with FXAA enabled. Turn on TAA to reduce shimmer during movement. It can leave trails on fast-moving objects, so it starts off. Lower MSAA first if frame times rise.
+
 ## Audio
 
 Click or press a key to start music. Each page load picks one of the three original Neon Rooftop Drift tracks at random. In **Settings → Audio**, turn off **Loop current song** to cycle through all three with two-second crossfades. Enable **Extra rain, hum and movement** for the browser version’s rain, city hum, footsteps and jump sounds. Use localhost or HTTPS for jetpack and falling audio, which use AudioWorklet.

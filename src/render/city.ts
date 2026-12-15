@@ -1,3 +1,4 @@
+import { Pavement, pavementVertex, pavementConstants } from './pavement.ts'
 import { uploadInstances } from './batch.ts'
 import { ObjectLights, objectLightShader } from './objectLights.ts'
 import { CraftLights, craftLightShader } from './craftLights.ts'
@@ -164,28 +165,8 @@ vec2 street(float x){
 uniform sampler2D reflection;
 uniform vec2 resolution;
 uniform float wet;
-${wetSurface}
-void main(){
-vec2 p=P.xz;
-vec2 ns=street(p.x),ew=street(p.y);
-vec2 road=abs(p-vec2(ns.x,ew.x));
-vec2 wide=vec2(ns.y,ew.y);
-vec2 margin=road-wide;
-float x=margin.x<margin.y?road.x:road.y;
-float y=margin.x<margin.y?p.y:p.x;
-float side=min(margin.x,margin.y);
-vec3 base=vec3(.006,.008,.027);
-if(side<0.){
-if(x<.12||abs(x-3.)<.09&&mod(y,7.5)<2.5)base+=vec3(.003,.003,.004);
-if(abs(side)<.15)base+=.004;
-}else{
-base*=1.6;
-if(min(fract(p.x),fract(p.y))<.02)base*=.55;}
-float crossing=max(margin.x,margin.y);
-if(side<0.&&crossing>.5&&crossing<3.5)base+=.003*step(.57,fract(y));
-vec3 result=fog(wetRoad(p,base,side)+craftLight(vec3(0.,1.,0.))+objectLight(vec3(0.,1.,0.)));
-float edge=smoothstep(610.,950.,length(P.xz-cameraPosition.xz));
-gl_FragColor=vec4(mix(result,air(normalize(P-cameraPosition)),edge),1.);}`
+${pavementConstants}
+${wetSurface}`
 const gfx = core.graphics,
   storm = core.sky_effects
 const surface = cfg.wet_surface
@@ -256,6 +237,7 @@ export class City {
     lightOn: { value: 0 },
     facing: { value: new T.Vector3() },
     resolution: { value: new T.Vector2() },
+    mirrorVP: { value: new T.Matrix4() },
     reflection: { value: this.mirror.texture },
     baseWetness: { value: surface.wetness },
     wet: { value: surface.wetness },
@@ -300,6 +282,7 @@ export class City {
   )
   street: Street
   signage: Signage
+  pavement: Pavement
   ground: T.Mesh
   sky: T.Mesh
   last?: Game['world']['cells']
@@ -318,13 +301,22 @@ export class City {
     this.panelTints.forEach((b, i) => this.walls.geometry.setAttribute('tint' + i, b))
     this.blockers.forEach((b, i) => this.walls.geometry.setAttribute('panel' + i, b))
     this.sky = new T.Mesh(new T.SphereGeometry(1390, 32, 20), surface(skyFragment))
-    this.ground = new T.Mesh(new T.PlaneGeometry(2000, 2000), surface(groundFragment))
+    const ground = {
+      uniforms: this.uniforms,
+      vertexShader: pavementVertex,
+      fragmentShader: groundFragment,
+    }
+    this.pavement = new Pavement(
+      scene,
+      new T.ShaderMaterial({ ...ground, defines: { SIDEWALK: 1 } }),
+    )
+    this.ground = new T.Mesh(new T.PlaneGeometry(2000, 2000), new T.ShaderMaterial(ground))
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
     scene.add(distantCity(shared, this.uniforms))
     this.sky.renderOrder = 3
     this.ground.renderOrder = 1
-    this.ground.rotation.x = Math.PI / 2
+    this.ground.rotation.x = -Math.PI / 2
     scene.add(this.walls, this.sky, this.ground, this.props)
   }
   update(game: Game) {
@@ -407,6 +399,7 @@ export class City {
         if (tint < 0.6) box(bounds.min.x + 1, v.y, bounds.max.z + 0.12, 0.19, size.y, 0.19, steel)
       }
     for (const b of [this.facade, ...this.panelTints, ...this.blockers]) uploadInstances(b, count)
+    this.pavement.update(world, centerX, centerZ)
     this.street.update(world.cells.values(), centerX, centerZ)
     for (const mesh of [this.walls, this.props]) {
       mesh.count = mesh === this.walls ? count : props

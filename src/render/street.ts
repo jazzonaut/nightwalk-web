@@ -19,8 +19,8 @@ function lampGeometry() {
   for (const part of parts) {
     const tint =
       part === tube
-        ? new T.Color('#272937')
-        : lampColor.clone().multiplyScalar(c.light_energy * 0.72)
+        ? new T.Color(0.15, 0.15, 0.18).convertSRGBToLinear().multiplyScalar(0.18)
+        : lampColor.clone().multiplyScalar(2)
     const colors = new T.BufferAttribute(new Float32Array(part.attributes.position.count * 3), 3)
     for (let i = 0; i < colors.count; i++) colors.setXYZ(i, tint.r, tint.g, tint.b)
     part.setAttribute('color', colors)
@@ -41,7 +41,6 @@ void main(){
 export class Street {
   lamps: T.InstancedMesh
   covers: T.InstancedMesh
-  pools: T.InstancedMesh
   halos: T.InstancedMesh
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
     this.lamps = new T.InstancedMesh(
@@ -100,37 +99,8 @@ export class Street {
       }),
       1024,
     )
-    // Project each real lamp onto the wet surface. No synthetic midpoint lights.
-    this.pools = new T.InstancedMesh(
-      new T.PlaneGeometry(c.light_range * 2, c.light_range * 2).rotateX(-Math.PI / 2),
-      new T.ShaderMaterial({
-        ...glow,
-        uniforms,
-        vertexShader,
-        fragmentShader:
-          shared +
-          `
- uniform float wet;
- varying vec2 originXZ;
- void main(){
- vec2 lamp=originXZ;
- vec2 view=P.xz-cameraPosition.xz;
- vec2 dir=normalize(view+vec2(.0001));
- vec2 delta=lamp-P.xz-view*(${h.toFixed(1)}/max(cameraPosition.y,.25));
- float d=length(lamp-cameraPosition.xz);
- float lateral=dot(delta,vec2(dir.y,-dir.x))/(.65+d*.057);
- float depth=dot(delta,dir)/(2.5+d*.39);
- float spec=exp(-lateral*lateral-depth*depth)/(1.+d*d*.0014);
- float grain=.45*noise(P.xz*6.)+.3*noise(P.xz*2.)+.25*noise(P.xz*18.);
- float pool=exp(-length(P.xz-lamp)*.19);
- vec3 col=vec3(.026,.021,.021)*pool*(.28+grain*.5)+vec3(.41,.305,.215)*spec*wet*(.16+grain*grain);
- gl_FragColor=vec4(col,1.-smoothstep(60.,140.,d));
- }`,
-      }),
-      1024,
-    )
-    for (const mesh of [this.pools, this.halos]) mesh.instanceMatrix = this.lamps.instanceMatrix
-    for (const mesh of [this.lamps, this.covers, this.pools, this.halos]) {
+    this.halos.instanceMatrix = this.lamps.instanceMatrix
+    for (const mesh of [this.lamps, this.covers, this.halos]) {
       mesh.frustumCulled = false
       scene.add(mesh)
     }
@@ -143,12 +113,15 @@ export class Street {
       if (!street) continue
       for (const { x, z } of street.lamps)
         if (Math.hypot(x - cx, z - cz) < c.lod_light_distance + 64)
-          this.lamps.setMatrixAt(lights++, m.makeTranslation(x, 0.005, z))
+          this.lamps.setMatrixAt(lights++, m.makeTranslation(x, 0, z))
       for (const { x, z } of street.covers)
         if (Math.hypot(x - cx, z - cz) < 165)
-          this.covers.setMatrixAt(covers++, m.makeTranslation(x, cover.cover_depth, z))
+          this.covers.setMatrixAt(
+            covers++,
+            m.makeTranslation(x, cfg.roads.road_height + cover.cover_depth, z),
+          )
     }
-    this.pools.count = this.halos.count = this.lamps.count = lights
+    this.halos.count = this.lamps.count = lights
     this.covers.count = covers
     this.lamps.instanceMatrix.needsUpdate = this.covers.instanceMatrix.needsUpdate = true
   }

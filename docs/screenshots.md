@@ -1,5 +1,15 @@
 # Browser captures
 
+## Pavement and lighting
+
+Matched cameras at the starting intersection. The Godot captures include the HUD. The browser uses the default 4× MSAA and FXAA at 85% render scale. Weather and traffic timing differ.
+
+| Godot                                             | Three.js                                             |
+| ------------------------------------------------- | ---------------------------------------------------- |
+| ![Raised corner in Godot](media/ref-curb2.jpg)    | ![Raised corner in Three.js](media/web-curb2.jpg)    |
+| ![Wet asphalt in Godot](media/ref-curb0.jpg)      | ![Wet asphalt in Three.js](media/web-curb0.jpg)      |
+| ![Lamp reflections in Godot](media/ref-curb1.jpg) | ![Lamp reflections in Three.js](media/web-curb1.jpg) |
+
 ## Collectibles, beacons and prisms
 
 ![Godot above and Three.js below, showing the pickup, beacon, prism view and link](media/crystals.jpg)

@@ -20,21 +20,23 @@ export class CraftLights {
       if (eye.distanceToSquared(craft.p) < c.near_tier_distance ** 2) this.nearby.push(craft)
     this.nearby.sort((a, b) => a.p.distanceToSquared(eye) - b.p.distanceToSquared(eye))
     const u = this.uniforms
+    const end = this.nearby[limit]?.p.distanceTo(eye) ?? c.near_tier_distance
     u.craftCount.value = Math.min(limit, this.nearby.length)
     for (let i = 0; i < u.craftCount.value; i++) {
       const { p, phase, yaw, pitch } = this.nearby[i],
-        parked = phase === 'rest'
+        parked = phase === 'rest',
+        fade = 1 - T.MathUtils.smoothstep(p.distanceTo(eye), end - 6, end)
       u.craftPosition.value[i].set(
         p.x,
         p.y,
         p.z,
-        parked ? c.headlight_dwell_energy : c.headlight_energy,
+        fade * (parked ? c.headlight_dwell_energy : c.headlight_energy),
       )
       u.craftForward.value[i].set(
         Math.sin(yaw) * Math.cos(pitch),
         Math.sin(pitch),
         Math.cos(yaw) * Math.cos(pitch),
-        parked ? c.backlight_dwell_energy : c.backlight_energy,
+        fade * (parked ? c.backlight_dwell_energy : c.backlight_energy),
       )
     }
   }

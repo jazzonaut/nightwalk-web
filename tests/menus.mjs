@@ -33,6 +33,23 @@ try {
   assert.ok(await page.getByLabel('Music Enabled').isChecked())
   await click('Gameplay')
   assert.ok(!(await page.getByLabel('Show Game Modes').isChecked()))
+  await click('Graphics')
+  const msaa = page.getByLabel('Anti-Aliasing', { exact: true })
+  const defaultSamples = await msaa.inputValue()
+  assert.ok(await page.getByLabel('FXAA', { exact: true }).isChecked())
+  assert.ok(!(await page.getByLabel('TAA', { exact: true }).isChecked()))
+  await msaa.selectOption('0')
+  await page.getByLabel('FXAA', { exact: true }).uncheck()
+  await page.getByLabel('TAA', { exact: true }).check()
+  await page.reload()
+  await click('Settings')
+  await click('Graphics')
+  assert.equal(await msaa.inputValue(), '0')
+  assert.ok(!(await page.getByLabel('FXAA', { exact: true }).isChecked()))
+  assert.ok(await page.getByLabel('TAA', { exact: true }).isChecked())
+  await click('Reset all')
+  assert.equal(await msaa.inputValue(), defaultSamples)
+  await capture('graphics')
   for (const [width, height] of [
     [960, 540],
     [375, 667],

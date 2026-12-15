@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { AliveRoads } from '../core/aliveness.ts'
-import { aliveness, gameplay } from '../core/config.ts'
+import { aliveness, gameplay, worldgen } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 import { chunkSize } from '../core/roads.ts'
 import trails from './shaders/trails.glsl?raw'
@@ -132,7 +132,7 @@ export class Aliveness {
         if (Math.hypot(cx - x, cz - z) > c.visibility_range + chunkSize * 1.5) continue
         m.makeScale(axis ? half * 2 : chunkSize, 1, axis ? chunkSize : half * 2).setPosition(
           x,
-          0.05 + c.height_offset,
+          worldgen.roads.road_height + c.height_offset,
           z,
         )
         this.lanes.setMatrixAt(this.lanes.count++, m)

@@ -16,6 +16,7 @@ const features = [
 const tabs = ['Audio', 'Graphics', 'Gameplay', 'Controls']
 type Screen = 'title' | 'new' | 'pause' | 'settings' | 'tour'
 type Actions = {
+  samples: number[]
   apply: () => void
   resume: () => void
   start: () => void
@@ -121,7 +122,7 @@ export function createMenus(
         const b = button(nav, name, () => show('settings', name))
         b.setAttribute('aria-pressed', String(tab === name))
       }
-      settings(panel.querySelector('article')!, tab, prefs, actions.apply)
+      settings(panel.querySelector('article')!, tab, prefs, actions.apply, actions.samples)
       const row = panel.querySelector<HTMLElement>('.actions')!
       button(row, 'Back', back)
       button(row, 'Reset all', () => {
@@ -137,7 +138,13 @@ export function createMenus(
   return show
 }
 
-function settings(root: HTMLElement, tab: string, prefs: Preferences, save: () => void) {
+function settings(
+  root: HTMLElement,
+  tab: string,
+  prefs: Preferences,
+  save: () => void,
+  samples: number[],
+) {
   type Key = Exclude<keyof Preferences, 'bindings' | 'mode' | 'level'>
   function setting(k: Key, title: string, description: string, min = 0, max = 1, step = 0.01) {
     const row = document.createElement('label'),
@@ -147,7 +154,21 @@ function settings(root: HTMLElement, tab: string, prefs: Preferences, save: () =
     input.setAttribute('aria-label', title)
     row.append(input)
     const value = prefs[k]
-    if (typeof value === 'boolean') {
+    if (k === 'msaa') {
+      const select = document.createElement('select')
+      select.setAttribute('aria-label', title)
+      for (const n of [0, 2, 4, 8]) {
+        const option = new Option(n ? n + 'x MSAA' : 'Off', String(n))
+        option.disabled = !samples.includes(n)
+        select.add(option)
+      }
+      select.value = String(value)
+      select.onchange = () => {
+        prefs.msaa = Number(select.value)
+        save()
+      }
+      input.replaceWith(select)
+    } else if (typeof value === 'boolean') {
       input.type = 'checkbox'
       input.checked = value
       input.onchange = () => {
@@ -192,6 +213,13 @@ function settings(root: HTMLElement, tab: string, prefs: Preferences, save: () =
   } else if (tab === 'Graphics') {
     setting('density', 'Skycraft Density', 'Number of active skycraft', 0, 100, 1)
     setting('scale', 'Resolution Scale', 'Internal render resolution', 0.5, 1.5, 0.05)
+    setting(
+      'msaa',
+      'Anti-Aliasing',
+      'Smooth geometry edges. Available sample counts depend on your GPU.',
+    )
+    setting('fxaa', 'FXAA', 'Smooth high-contrast edges in the final image')
+    setting('taa', 'TAA', 'Combine frames to reduce shimmer. Fast motion may leave trails.')
     setting('bloom', 'Bloom', 'Glow around bright lights')
     setting('rain', 'Rain', 'Show rain and enable rain ambience when selected')
     setting('wet', 'Street Reflections', 'Reflect the city on wet streets')

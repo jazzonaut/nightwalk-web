@@ -2,14 +2,14 @@ import menuFragment from './menu.frag?raw'
 import { Lightning } from '../core/lightning.ts'
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { AntiAlias } from './antialias.ts'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Mist } from './mist.ts'
 import { Tour } from './tour.ts'
 import { City } from './city.ts'
 import { Effects } from './effects.ts'
-import { beacons, core, physics, gameplay } from '../core/config.ts'
+import { worldgen, beacons, core, physics, gameplay } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 const V = T.Vector3
 export class View {
@@ -33,6 +33,7 @@ export class View {
   effects = new Effects(this.scene, this.city.objectLights)
   camera = new T.PerspectiveCamera(75, 1, 0.07, 1400)
   mirror = this.camera.clone()
+  aa = new AntiAlias(this.renderer)
   composer = new EffectComposer(this.renderer)
   bloom = new UnrealBloomPass(new T.Vector2(), 0.68, 0.62, core.graphics.bloom_threshold)
   flight?: T.CatmullRomCurve3
@@ -48,15 +49,17 @@ export class View {
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = core.graphics.tonemap_exposure
     this.scene.fog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
-    this.composer.addPass(new RenderPass(this.scene, this.camera))
+    this.composer.addPass(this.aa.input)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
+    this.composer.addPass(this.aa.fxaa)
   }
   resize(scale: number) {
     const w = Math.round(innerWidth * scale),
       h = Math.round(innerHeight * scale)
     this.renderer.setSize(w, h, false)
     this.composer.setSize(w, h)
+    this.aa.resize(w, h)
     this.menu.material.uniforms.resolution.value.set(w, h)
     this.camera.aspect = w / h
     this.city.mirror.setSize(Math.round(w * 0.45), Math.round(h * 0.45))
@@ -72,6 +75,7 @@ export class View {
       this.blendPosition.copy(c.position)
       this.blendRotation.copy(c.quaternion)
     }
+    if (this.playerView !== (player ? g : undefined) || screen === 'title') this.aa.reset()
     this.playerView = player ? g : undefined
     this.prism = g.pov
     c.fov = physics.flight.base_fov
@@ -134,11 +138,12 @@ export class View {
       c.quaternion.slerp(this.blendRotation, remaining)
     }
     c.updateProjectionMatrix()
+    this.aa.jitter(c)
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
     this.city.update(g)
     this.mist.update(c.position, t, g.world)
     this.city.sky.position.copy(c.position)
-    this.city.ground.position.set(c.position.x, 0, c.position.z)
+    this.city.ground.position.set(c.position.x, worldgen.roads.road_height, c.position.z)
     u.time.value = t
     u.facing.value.copy(g.dir)
     u.lightOn.value = Number(g.light)
@@ -157,21 +162,26 @@ export class View {
     this.bloom.strength = core.graphics.bloom_strength
     u.wet.value = 0
     if (wet && c.position.y < 65) {
-      // Reflect the eye and pitch across street level. The ground shader flips UV.y.
+      // Project both pavement elevations through the reflected camera.
       this.mirror.copy(c)
-      this.mirror.position.y *= -1
+      this.mirror.position.y = 2 * worldgen.roads.road_height - c.position.y
       const dir = c.getWorldDirection(new V())
       dir.y *= -1
       this.mirror.lookAt(this.mirror.position.clone().add(dir))
-      this.city.ground.visible = false
+      this.city.pavement.plots.visible = this.city.ground.visible = false
       this.effects.rain.visible = false
       this.renderer.setRenderTarget(this.city.mirror)
       this.renderer.render(this.scene, this.mirror)
+      u.mirrorVP.value.multiplyMatrices(
+        this.mirror.projectionMatrix,
+        this.mirror.matrixWorldInverse,
+      )
       this.renderer.setRenderTarget(null)
-      this.city.ground.visible = true
+      this.city.pavement.plots.visible = this.city.ground.visible = true
       this.effects.rain.visible = core.weather.rain_enabled
       u.wet.value = this.city.wetness * (1 - T.MathUtils.smoothstep(c.position.y, 40, 65))
     }
+    this.aa.render(this.renderer, this.scene, c)
     this.composer.render(dt)
   }
 }

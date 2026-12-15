@@ -21,6 +21,9 @@ const defaults = {
   sfxEnabled: audio.sfx.enabled,
   density: skycraft.density,
   scale: core.graphics.render_scale,
+  msaa: core.graphics.msaa,
+  fxaa: core.graphics.fxaa,
+  taa: core.graphics.taa,
   wet: true,
   bloom: core.graphics.bloom_enabled,
   rain: core.weather.rain_enabled,
@@ -43,6 +46,7 @@ for (const code of Object.keys(bindings)) {
 prefs.bindings = bindings
 function apply() {
   skycraft.density = prefs.density
+  prefs.msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
   view.resize(prefs.scale)
   view.bloom.enabled = prefs.bloom
   core.weather.rain_enabled = prefs.rain
@@ -63,6 +67,7 @@ let game = new Game(),
   time = 0,
   last = performance.now()
 const menu = createMenus(panel, prefs, defaults, {
+  samples: view.aa.supported,
   apply,
   resume,
   start() {

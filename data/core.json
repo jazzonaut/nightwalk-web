@@ -2,6 +2,9 @@
   "ui": { "show_fps": true, "show_mode_cards": false },
   "graphics": {
     "render_scale": 0.85,
+    "msaa": 4,
+    "fxaa": true,
+    "taa": false,
     "fog_density": 0.004,
     "bloom_enabled": true,
     "bloom_strength": 0.28,

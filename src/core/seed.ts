@@ -30,3 +30,36 @@ export class Rng {
     return f(f(min) + f(f(this.double()) * f(f(max) - f(min))))
   }
 }
+
+// SkycraftPoiRegistry and road crossings use the seeded System.Random compatibility sequence,
+// separate from the xorshift stream that lays out the buildings.
+export function systemRandom(seed: number) {
+  const table = new Int32Array(56),
+    max = 2147483647
+  let prev = 161803398 - Math.min(max, Math.abs(seed | 0)),
+    next = 1
+  table[55] = prev
+  for (let i = 1; i < 55; i++) {
+    const k = (21 * i) % 55
+    table[k] = next
+    next = (prev - next) | 0
+    if (next < 0) next += max
+    prev = table[k]
+  }
+  for (let n = 0; n < 4; n++)
+    for (let i = 1; i <= 55; i++) {
+      table[i] -= table[1 + ((i + 30) % 55)]
+      if (table[i] < 0) table[i] += max
+    }
+  let a = 0,
+    b = 21
+  return () => {
+    a = (a % 55) + 1
+    b = (b % 55) + 1
+    let value = table[a] - table[b]
+    if (value === max) value--
+    if (value < 0) value += max
+    table[a] = value
+    return value / max
+  }
+}

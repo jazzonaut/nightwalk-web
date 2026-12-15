@@ -1,3 +1,4 @@
+import { worldgen } from '../core/config.ts'
 import { uploadInstances } from './batch.ts'
 import noise from './shaders/noise.glsl?raw'
 import * as T from 'three'
@@ -59,7 +60,7 @@ gl_FragColor=vec4(.21,.23,.28,density*fade*(.07+.29*billow));}`,
       for (const cell of world.cells.values())
         for (const { x, z, smoke } of cell.street!.covers) {
           if (!smoke || (x - p.x) ** 2 + (z - p.z) ** 2 > 110 ** 2) continue
-          m.makeTranslation(x, 0.12, z)
+          m.makeTranslation(x, worldgen.roads.road_height, z)
           for (let k = 0; k < 8 && count < this.mesh.instanceMatrix.count; k++)
             this.mesh.setMatrixAt(count++, m)
         }

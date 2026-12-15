@@ -11,6 +11,7 @@
     "test:menus": "node tests/menus.mjs",
     "test:audio": "node tests/audio.mjs",
     "test:objects": "node tests/objects.mjs",
+    "test:pavement": "node tests/pavement.mjs",
     "test:scenes": "node tests/scenes.mjs",
     "format": "prettier --write src tests index.html data docs README.md",
     "test:graphics": "node tests/graphics.mjs",

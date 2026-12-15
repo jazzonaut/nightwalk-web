@@ -19,6 +19,7 @@ Without GAME_URL the browser test uses the development server on port 5181.
 - **player.test.mjs** replays a 60 Hz Godot 4.6.3 Observer run along the starting road at yaw zero. The rows in `fixtures/player.json` contain tick, camera Y, position Z, velocity Y, velocity Z and vertical FOV in degrees. Hold W from tick 0, sprint at 30, tap jump at 60, set pitch to 0.5 radians and toggle flight at 100, release W at 150, then toggle overhead at 170 and 200. The test compares the simulation before render interpolation. It skips the original overhead height reset and checks smooth zoom separately.
 - **audio.test.mjs** checks the length and RMS level of successive 100 ms windows for each generated cue against `fixtures/audio.json`. The reference runs the original C# SfxSynth sample equations with NextDouble fixed at 0.375 and converts to signed 16-bit PCM. Each row begins with the total sample count. The test allows 0.0001 absolute RMS error for floating-point differences.
 - **audio.mjs** runs with `npm run test:audio` against the development server. Chrome samples the effects bus to check pickup, thrust, falling wind, silence after release, optional ambience and mute. The test seeks near the end of the MP3 to exercise crossfade and handoff.
+- **pavement.mjs** runs with `npm run test:pavement` on the development server. It checks road and plot heights with raycasts, compares warm highlights over an 80-frame walk through a streaming boundary and checks display alpha, brightness and WebGL errors for supported MSAA levels with and without temporal accumulation.
 - **objects.mjs** runs with `npm run test:objects` against the Vite development server on localhost port 5181. It saves six 960 × 540 Chrome captures in `artifacts/web-*.jpg` and checks color coverage, plasma segment count and expiry, prism entry and re-entry, marker visibility and browser errors.
 
 - **menus.mjs** runs with `npm run test:menus` against the development server or GAME_URL. It captures the title, difficulty cards, settings and expanded mode selector, tests reset, and checks the four settings tabs at 375 × 667, 960 × 540 and 1280 × 720.
@@ -56,7 +57,11 @@ npm run benchmark -- artifacts/godot-bench.log
 
 Both runs use a 1920 × 1080 window, 85% 3D scale, 75° vertical FOV and a slow yaw sweep. Allow 600 warm-up frames on the street and 240 for each subsequent view. Each sample covers 600 frames. Traversal moves the player 599 m across ten chunk boundaries at 260 m altitude, one metre per frame. This stresses streaming and exceeds ordinary flight speed. Each row reports mean, median, p95, p99 and maximum milliseconds. Lower is faster.
 
-### Radeon RX 9060 XT results
+### Raised sidewalks and anti-aliasing
+
+With the new pavement and tiled lights, 4× MSAA and FXAA on and TAA off, the Radeon RX 9060 XT recorded browser GPU medians of 1.44 ms on the street, 1.03 ms at the skyline, 0.78 ms facing the sky and 1.11 ms in traversal. The same full-game test averaged 6.06 ms between callbacks in every view. The 95th percentile was 6.20 ms or lower in all four.
+
+### Radeon RX 9060 XT results before raised sidewalks and anti-aliasing
 
 Godot 4.6.3 Mono and Chrome with ANGLE D3D11, December 2026. The reference runs the supplied project in the editor executable. The browser runs headless under normal frame scheduling. Two optimized runs gave the same rounded browser GPU medians.
 

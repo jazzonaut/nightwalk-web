@@ -227,6 +227,7 @@ export class Objects {
         this.preview.put(point, unit, gain(tint, 2), aim(direction))
       }
     }
+    this.lights.finish()
     for (const batch of this.batches) batch.flush()
   }
 }
