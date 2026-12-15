@@ -5,6 +5,8 @@
     "msaa": 4,
     "fxaa": true,
     "taa": false,
+    "film_grain_enabled": false,
+    "vignette_enabled": false,
     "fog_density": 0.004,
     "bloom_enabled": true,
     "bloom_strength": 0.28,

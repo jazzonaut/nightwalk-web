@@ -94,7 +94,7 @@ void main(){
     rough=mix(mix(rough,curbRoughness,curb),paintRoughness,paint);
     float spec=mix(mix(mix(.5,.8,moisture),.9,water),.6,curb);
     vec3 V=normalize(cameraPosition-P),N=surfaceNormal;
-    vec3 color=base*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
+    vec3 color=base*ambientScale*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
     color+=lampLight(N,V,base,rough,spec)+craftLight(N)+objectLight(N);
     if(wet>0.&&N.y>.5){
         vec4 clip=mirrorVP*vec4(P,1.);

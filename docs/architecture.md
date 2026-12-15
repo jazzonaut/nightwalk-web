@@ -38,6 +38,12 @@ City rebuilds the wall and prop buffers on cell transitions, sorting cells by di
 
 **render/antialias.ts** requests MSAA on the HDR scene target. The available counts are the intersection supported by the color and depth buffers. Optional TAA jitters the projection over eight samples, reprojects previous colors using scene depth and camera matrices, rejects disocclusions and clamps history to a 3 × 3 neighborhood. Moving objects have no individual motion vectors and may leave trails. FXAA runs after tone mapping. The HTML interface stays at display resolution. The browser uses WebGL 2 and does not run Godot's FSR 2.2 upscaler.
 
+## Visual presets
+
+The number row selects entries from `data/presets.json` in the original VisualPreset order. `render/presets.ts` applies fog, ambient lighting, bloom and particle density without rebuilding the scene. The default uses the initial Godot rain count. Other presets follow RainSystem.SetIntensity's 0–1 clamp. Clean also silences rain ambience. Graphics settings can disable bloom and rain independently.
+
+The final pass in `shaders/preset.glsl` applies the Godot canvas shader's lens offsets, color grading and motion effects to the rendered game before the HTML HUD. The global film grain and vignette switches default to off as in the original. The saved preset is separate from the Silence and Resonance game modes.
+
 ## Collectibles and optical effects
 
 `core/buildings.ts` selects one of five solids using the chunk hash and building index. Empty plots use a separate index range. The game tracks each pickup burst independently of scoring, so Observer gets the same feedback.

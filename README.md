@@ -29,6 +29,16 @@ The blue number shows your score and the orange multiplier shows your combo. The
 
 Under **Settings → Graphics**, Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled. The default is 4× or the highest supported lower level, with FXAA enabled. Turn on TAA to reduce shimmer during movement. It can leave trails on fast-moving objects, so it starts off. Lower MSAA first if frame times rise.
 
+### Visual presets
+
+[Compare all nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the original look. The rain and bloom switches in Graphics still take priority.
+
+| Key | Preset       | Key | Preset      | Key | Preset    |
+| --- | ------------ | --- | ----------- | --- | --------- |
+| 1   | Default      | 4   | Nightfall   | 7   | Cinematic |
+| 2   | Clean        | 5   | Burning Sky | 8   | Downpour  |
+| 3   | Blade Runner | 6   | Synthwave   | 9   | Noir      |
+
 ## Audio
 
 Click or press a key to start music. Each page load picks one of the three original Neon Rooftop Drift tracks at random. In **Settings → Audio**, turn off **Loop current song** to cycle through all three with two-second crossfades. Enable **Extra rain, hum and movement** for the browser version’s rain, city hum, footsteps and jump sounds. Use localhost or HTTPS for jetpack and falling audio, which use AudioWorklet.
@@ -49,6 +59,7 @@ Try **Observer** and **Silence** to learn the controls without costs. Walk forwa
 | E                   | Start or cancel a sync near a beacon, aim a prism or leave its view  |
 | Wheel in prism view | Zoom                                                                 |
 | N                   | Enter the street tour. Any key returns                               |
+| 1–9                 | Switch visual preset and save the choice                             |
 | Escape              | Pause or release the pointer                                         |
 
 **Explorer** enables standard scoring. **Wanderer** and **Architect** increase costs and reduce rewards. In **Resonance**, pickups attract Seekers. Hold the decoy tool on a distant spot to lure them away. When the Warden core turns orange, keep a beam on it for four seconds.

@@ -40,7 +40,7 @@ export function controls(root: HTMLElement, save: () => void) {
       button.onkeydown = (e) => {
         e.preventDefault()
         e.stopPropagation()
-        if (e.code !== 'Escape' && !e.repeat && e.code) {
+        if (e.code !== 'Escape' && !e.repeat && e.code && !/^Digit[1-9]$/.test(e.code)) {
           const prior = action(e.code)
           if (prior) bindings[prior] = bindings[code]
           bindings[code] = e.code

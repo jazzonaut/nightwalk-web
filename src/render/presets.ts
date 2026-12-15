@@ -1,0 +1,61 @@
+import * as T from 'three'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+import { core, presets } from '../core/config.ts'
+import fragmentShader from './shaders/preset.glsl?raw'
+import type { View } from './view.ts'
+
+export function gradingPass() {
+  return new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null },
+      time: { value: 0 },
+      speed: { value: 0 },
+      shadowTint: { value: new T.Color() },
+      highlightTint: { value: new T.Color() },
+      vignetteColor: { value: new T.Color() },
+      grading: { value: 0 },
+      contrast: { value: 1 },
+      saturation: { value: 1 },
+      chromatic: { value: 0 },
+      vignette: { value: 0 },
+      softness: { value: 0 },
+      filmGrain: { value: 0 },
+    },
+    vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader,
+  })
+}
+
+export function setPreset(view: View, index: number) {
+  const p = presets[index],
+    base = presets[0],
+    gfx = core.graphics
+  const u = view.grade.uniforms
+  u.shadowTint.value.fromArray(p.shadow_tint)
+  u.highlightTint.value.fromArray(p.highlight_tint)
+  u.grading.value = p.color_grading_strength
+  u.contrast.value = p.contrast
+  u.saturation.value = p.saturation
+  u.chromatic.value = p.chromatic_strength
+  u.vignetteColor.value.fromArray(p.vignette_color)
+  u.softness.value = p.vignette_softness
+  u.vignette.value = gfx.vignette_enabled ? p.vignette_intensity : 0
+  u.filmGrain.value = gfx.film_grain_enabled ? p.film_grain_intensity : 0
+  // Scale relative to the browser renderer's calibrated default lighting.
+  const env = view.city.uniforms
+  env.fogTint.value.fromArray(p.fog_color).convertSRGBToLinear()
+  env.fogDensity.value = (gfx.fog_density * p.fog_density) / base.fog_density
+  env.volumeDensity.value =
+    (gfx.volumetric_fog_density * p.volumetric_fog_density) / base.volumetric_fog_density
+  env.ambientScale.value
+    .fromArray(p.ambient_color)
+    .divide(new T.Vector3().fromArray(base.ambient_color))
+    .multiplyScalar(p.ambient_energy / base.ambient_energy)
+  view.bloom.threshold = p.bloom_threshold
+  view.bloom.strength = (gfx.bloom_strength * p.bloom_intensity) / base.bloom_intensity
+  view.effects.rain.geometry.instanceCount = Math.floor(
+    core.weather.rain_particle_count *
+      (index === 0 ? core.weather.rain_intensity : Math.min(1, p.rain_intensity)),
+  )
+  view.aa.reset()
+}

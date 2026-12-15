@@ -1,3 +1,4 @@
+import { gradingPass, setPreset } from './presets.ts'
 import menuFragment from './menu.frag?raw'
 import { Lightning } from '../core/lightning.ts'
 import * as T from 'three'
@@ -34,6 +35,7 @@ export class View {
   camera = new T.PerspectiveCamera(75, 1, 0.07, 1400)
   mirror = this.camera.clone()
   aa = new AntiAlias(this.renderer)
+  grade = gradingPass()
   composer = new EffectComposer(this.renderer)
   bloom = new UnrealBloomPass(new T.Vector2(), 0.68, 0.62, core.graphics.bloom_threshold)
   flight?: T.CatmullRomCurve3
@@ -53,6 +55,8 @@ export class View {
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
     this.composer.addPass(this.aa.fxaa)
+    this.composer.addPass(this.grade)
+    setPreset(this, 0)
   }
   resize(scale: number) {
     const w = Math.round(innerWidth * scale),
@@ -159,7 +163,13 @@ export class View {
     this.effects.rain.update(t, u.flash.value, u.resolution.value.y)
     this.effects.draw(g, c, t, dt, true, u.flash.value)
     this.city.craftLights.update(this.effects.traffic.pool, c.position)
-    this.bloom.strength = core.graphics.bloom_strength
+    this.grade.uniforms.time.value = t
+    const max = physics.flight.speed * physics.flight.sprint_multiplier
+    this.grade.uniforms.speed.value = g.flyby
+      ? gameplay.flyby_camera.base_speed / max
+      : player && g.flight
+        ? Math.min(1, g.velocity.length() / max)
+        : 0
     u.wet.value = 0
     if (wet && c.position.y < 65) {
       // Project both pavement elevations through the reflected camera.

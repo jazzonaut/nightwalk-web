@@ -18,6 +18,8 @@ import core from '../../data/core.json' with { type: 'json' }
 export { core }
 import aliveness from '../../data/aliveness.json' with { type: 'json' }
 export { aliveness }
+import presets from '../../data/presets.json' with { type: 'json' }
+export { presets }
 export const difficulties = [
   {
     name: 'Observer',

@@ -1,5 +1,9 @@
 # Browser captures
 
+## Visual presets
+
+![The same intersection with each of the nine number-row presets](media/presets.jpg)
+
 ## Pavement and lighting
 
 Matched cameras at the starting intersection. The Godot captures include the HUD. The browser uses the default 4× MSAA and FXAA at 85% render scale. Weather and traffic timing differ.

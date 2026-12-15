@@ -1,9 +1,10 @@
+import { setPreset } from './render/presets.ts'
 import './ui/style.css'
 import { updateHud } from './ui/hud.ts'
 import { createMenus } from './ui/menus.ts'
 import { action, bindings } from './ui/controls.ts'
 import { Game } from './core/game.ts'
-import { skycraft, core, audio, physics, beacons } from './core/config.ts'
+import { presets, skycraft, core, audio, physics, beacons } from './core/config.ts'
 import { View } from './render/view.ts'
 import { Sound } from './audio.ts'
 const el = (selector: string) => document.querySelector<HTMLElement>(selector)!
@@ -34,12 +35,14 @@ const defaults = {
   loop: audio.music.loop_enabled,
   level: 1,
   mode: 0,
+  preset: 0,
 }
 export type Preferences = typeof defaults
 const prefs = { ...defaults, bindings }
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem('nightwalk') ?? '{}'))
 } catch {}
+if (!Number.isInteger(prefs.preset) || !presets[prefs.preset]) prefs.preset = 0
 for (const code of Object.keys(bindings)) {
   if (prefs.bindings?.[code]) bindings[code] = prefs.bindings[code]
 }
@@ -51,6 +54,10 @@ function apply() {
   view.bloom.enabled = prefs.bloom
   core.weather.rain_enabled = prefs.rain
   view.effects.rain.visible = prefs.rain
+  setPreset(view, prefs.preset)
+  save()
+}
+function save() {
   try {
     localStorage.setItem('nightwalk', JSON.stringify(prefs))
   } catch {}
@@ -115,6 +122,19 @@ window.addEventListener('blur', () => {
 })
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return
+  if (/^Digit[1-9]$/.test(e.code) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault()
+    prefs.preset = Number(e.code.slice(-1)) - 1
+    setPreset(view, prefs.preset)
+    save()
+    const label = el('#preset')
+    label.textContent = 'Preset: ' + presets[prefs.preset].name
+    label.getAnimations().forEach((a) => a.cancel())
+    label.classList.add('showing')
+    label.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], 2000).onfinish =
+      () => label.classList.remove('showing')
+    return
+  }
   if (tour) {
     leaveTour()
     return

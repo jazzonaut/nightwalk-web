@@ -17,7 +17,7 @@ import type { Game } from '../core/game.ts'
 const shared =
   `
 uniform float time,flash,lightOn;
-uniform vec3 facing;
+uniform vec3 facing,ambientScale;
 varying vec3 P;
 ${noise}
 ` + atmosphere
@@ -83,13 +83,13 @@ float floorRand=unitFloat(combine(floorSeed,5u));
 float r=unitFloat(combine(combine(floorSeed,index),6u));
 float stain=noise(uv*vec2(4.,.2))*.4+noise(uv*.42)*.6;
 vec3 c=mix(vec3(.001,.0016,.005),vec3(.009,.011,.025),seed*stain);
-c*=.32+.22*abs(N.x)+.25*step(.46,q.y);
+c*=ambientScale*(.32+.22*abs(N.x)+.25*step(.46,q.y));
 c+=flashPower*flash*boltLight*.011*max(0.,dot(N,stormDirection));
 vec2 a=max(fwidth(grid),vec2(.004));
 vec2 mask=1.-smoothstep(windowHalf-a*.5,windowHalf+a*.5,abs(q));
 if(abs(N.y)>.5){
 vec2 t=fract(P.xz*.4);
-c=vec3(.009,.012,.026)*(.4+noise(P.xz*3.)+.3*noise(P.xz*28.));
+c=ambientScale*vec3(.009,.012,.026)*(.4+noise(P.xz*3.)+.3*noise(P.xz*28.));
 c*=.55+.45*step(.01,min(t.x,t.y));c+=flash*flashPower*boltLight*.012;}
 else{
 if(detail.z<0.){gl_FragColor=vec4(fog(c+craftLight(N)+objectLight(N)),1.);return;}
@@ -200,6 +200,7 @@ export class City {
     mistRadius: { value: core.weather.ground_mist_coverage_radius },
     fogDensity: { value: gfx.fog_density },
     aerial: { value: gfx.fog_aerial_perspective },
+    ambientScale:{value:new T.Vector3(1,1,1)},
     fogTint: { value: new T.Color(gfx.fog_color) },
     volumeDensity: { value: gfx.volumetric_fog_density },
     volumeRange: { value: gfx.volumetric_fog_length },
@@ -276,7 +277,7 @@ export class City {
         shared +
         `
       varying vec3 tint;
-      void main(){gl_FragColor=vec4(fog(tint),1.);}`,
+      void main(){gl_FragColor=vec4(fog(tint*ambientScale),1.);}`,
     }),
     24000,
   )

@@ -19,6 +19,8 @@ try {
       view = new View()
     view.resize(1)
     window.rain = view.effects.rain
+    const { setPreset } = await import('/src/render/presets.ts')
+    window.preset = (i) => setPreset(view, i)
     window.activateRoof = () => {
       const { walls, props } = view.city
       const matrixVersions = () => [
@@ -137,6 +139,18 @@ try {
     }
     assert.ok(b > r * 1.5 && b > g * 1.35 && b > 30 && b < 100, name + ' lost the night palette')
   }
+  const looks = await page.evaluate(() => {
+    const colors = []
+    window.rain.visible = true
+    for (let i = 0; i <= 9; i++) {
+      window.preset(i % 9)
+      colors.push(window.frame([1, 3, 8, -0.25, 0.12, 4]))
+    }
+    return colors
+  })
+  console.log('Visual presets', looks)
+  assert.deepEqual(looks[0], looks[9])
+  assert.equal(new Set(looks.map((rgb) => rgb.join(','))).size, 9)
   const roof = await page.evaluate(() => {
     window.frame([0, 2, 0, -0.25, 0.12, 4])
     return window.activateRoof()

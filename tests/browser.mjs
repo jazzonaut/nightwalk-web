@@ -68,6 +68,30 @@ try {
     return { median: durations[15], p95: durations[28] }
   })
   console.log('Street frame time (ms)', timing)
+  const presets = [
+    'Default',
+    'Clean',
+    'Blade Runner',
+    'Nightfall',
+    'Burning Sky',
+    'Synthwave',
+    'Cinematic',
+    'Downpour',
+    'Noir',
+  ]
+  async function selectPreset(n) {
+    await page.keyboard.press(String(n))
+    assert.equal(await page.locator('#preset').textContent(), 'Preset: ' + presets[n - 1])
+    assert.equal(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset),
+      n - 1,
+    )
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+  }
+  for (let n = 2; n <= 9; n++) await selectPreset(n)
+  await selectPreset(1)
   await page.keyboard.down('w')
   await page.waitForFunction(
     () => document.querySelector('#score').textContent === 'Score: 150',
@@ -120,7 +144,10 @@ try {
   assert.equal((await page.getByRole('button', { name: 'Resume' }).boundingBox()).width, 300)
   await click('Main menu')
   await click('City tour')
+  await selectPreset(6)
+  assert.ok(await page.locator('main').isHidden())
   await capture('tour')
+  await selectPreset(1)
   await page.keyboard.press('n')
   await click('Enter')
   await click('Mode · Silence')
@@ -136,7 +163,9 @@ try {
   await page.waitForTimeout(300)
   assert.match(await page.locator('#gear').textContent(), /Zipline/)
   await page.keyboard.press('Escape')
+  await selectPreset(8)
   await page.reload()
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 7)
   await click('Settings')
   await click('Controls')
   assert.equal(await page.locator('.bindings button').first().textContent(), 'I')

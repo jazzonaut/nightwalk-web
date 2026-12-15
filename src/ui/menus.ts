@@ -242,7 +242,7 @@ function settings(
     controls(root, save)
     root.insertAdjacentHTML(
       'beforeend',
-      '<small>Select a binding and press a key. Escape cancels.</small><p>Wheel　 Select tool or zoom<br>Left click　 Use tool<br>Right click　 Cancel or remove<br>Escape　 Pause or resume</p>',
+      '<small>Select a binding and press a key. Escape cancels. Keys 1–9 switch visual presets.</small><p>Wheel　 Select tool or zoom<br>Left click　 Use tool<br>Right click　 Cancel or remove<br>Escape　 Pause or resume</p>',
     )
   }
 }

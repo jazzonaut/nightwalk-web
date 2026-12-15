@@ -1,4 +1,4 @@
-import { audio, gameplay } from './core/config.ts'
+import { audio, gameplay, presets } from './core/config.ts'
 import type { Game } from './core/game.ts'
 import { Music } from './audio/music.ts'
 import type { Cue } from './audio/synth.ts'
@@ -14,6 +14,7 @@ type Mix = {
   loop: boolean
   ambience: boolean
   rain: boolean
+  preset?: number
 }
 
 export class Sound {
@@ -164,10 +165,11 @@ export class Sound {
       this.extraEnabled = mix.ambience
       this.extras.gain.setTargetAtTime(Number(mix.ambience), now, 0.08)
     }
-    if (this.raining !== mix.rain) {
-      this.raining = mix.rain
+    const raining = mix.rain && presets[mix.preset ?? 0].rain_intensity > 0
+    if (this.raining !== raining) {
+      this.raining = raining
       this.rain!.gain.setTargetAtTime(
-        Number(mix.rain),
+        Number(raining),
         now,
         sfx.environment.rain_crossfade_duration / 4,
       )

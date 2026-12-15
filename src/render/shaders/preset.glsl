@@ -1,0 +1,45 @@
+// Display-space post-processing, after the HDR and anti-aliasing passes.
+uniform sampler2D tDiffuse;
+uniform vec3 shadowTint, highlightTint, vignetteColor;
+uniform float grading, contrast, saturation, chromatic;
+uniform float vignette, softness, filmGrain, time, speed;
+varying vec2 vUv;
+
+
+float grain(vec2 p) {
+    vec3 h=fract(p.xyx*.1031);
+    h+=dot(h,h.yzx+33.33);
+    return fract((h.x+h.y)*h.z)*2.-1.;
+}
+void main(){
+    vec2 offset=vUv-.5;
+    float radius=length(offset);
+    vec2 direction=offset/max(radius,.00001);
+    vec2 shift=direction*(chromatic+.008*speed)*pow(radius,1.2);
+    vec3 color=texture2D(tDiffuse,vUv).rgb;
+    if(speed>.4){
+        float green=0.;
+        for(int i=0;i<5;i++){
+            float t=float(i)*.25-.5;
+            green+=texture2D(tDiffuse,vUv+offset*t*.015*speed*speed).g*(1.-abs(t)*.5);
+        }
+        color.g=green/4.25;
+    }
+    color.r=texture2D(tDiffuse,vUv+shift).r;
+    color.b=texture2D(tDiffuse,vUv-shift).b;
+    float lum=luminance(color);
+    color*=mix(vec3(1.),shadowTint,grading*(1.-smoothstep(0.,.5,lum)));
+    color*=mix(vec3(1.),highlightTint,grading*smoothstep(.5,1.,lum));
+    color=(color-.5)*contrast+.5;
+    color=mix(vec3(luminance(color)),color,saturation);
+    if(filmGrain>0.)color+=grain(vUv*1000.+time*2.5)*filmGrain*max(.3,1.-abs(luminance(color)-.5)*2.);
+    if(vignette>0.){
+        float mask=1.-smoothstep(softness-speed*.15,1.,radius*2.);
+        color=mix(vignetteColor,color,pow(mask,1.+vignette+.3*speed));
+    }
+    if(speed>.5){
+        float lines=sin(atan(-offset.y,offset.x)*60.+time*5.)*.5+.5;
+        color+=lines*lines*lines*smoothstep(.2,.7,radius)*.3*(speed-.5);
+    }
+    gl_FragColor=vec4(clamp(color,0.,1.),1.);
+}

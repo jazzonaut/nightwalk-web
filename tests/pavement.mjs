@@ -47,7 +47,7 @@ try {
     })
   }
   const heights = await page.evaluate(async () => {
-    const { Raycaster, Vector3 } = await import('/@id/three')
+    const { Raycaster, Vector3 } = await import('/tests/fixtures/three.mjs')
     const { ground, pavement } = window.view.city
     const at = (x, z) =>
       new Raycaster(new Vector3(x, 2, z), new Vector3(0, -1, 0)).intersectObjects([
