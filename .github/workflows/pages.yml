@@ -27,6 +27,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+      - run: cp -R docs/nightwalk dist/catalog
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

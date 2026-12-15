@@ -22,6 +22,7 @@ type Actions = {
   start: () => void
   quit: () => void
   tour: () => void
+  editScenery: () => void
   inSession: () => boolean
 }
 
@@ -75,6 +76,7 @@ export function createMenus(
       panel.innerHTML = '<h2>PAUSED</h2>'
       button(panel, 'Resume', actions.resume)
       button(panel, 'Settings', () => show('settings'))
+      button(panel, 'Scenery · F2', actions.editScenery)
       button(panel, 'Main menu', () => {
         actions.quit()
         show('title')

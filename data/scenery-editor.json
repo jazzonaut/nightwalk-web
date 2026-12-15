@@ -1,0 +1,43 @@
+{
+  "views": {
+    "Intersection": [0, 4.8, 0, -0.785, 0],
+    "Balconies": [7, 19.8, 10, -2.32, 0.21],
+    "Shopfronts": [0, 4.9, 0, 2.2, -0.08],
+    "Transit shelter": [5.4, 3.52, 30.3, -1.06, -0.19],
+    "Vending machine": [10.4, 2.35, 18.1, -1.06, -0.17],
+    "Holographic kiosk": [29, 2.87, 6.7, -2.59, -0.18],
+    "Electrical cabinet": [34.6, 2.18, 10.3, -2.54, -0.17],
+    "Service roof": [31, 205.4, 38, 0.24, -0.64],
+    "Above the avenue": [0, 140, 1, -0.7, 0]
+  },
+  "ranges": {
+    "fade_start_fraction": [0.01, 0.99, 0.01],
+    "architecture_step": [1, 32, 1],
+    "trim_end": [10, 220, 1],
+    "facade_end": [10, 220, 1],
+    "aerial_end": [20, 400, 1],
+    "model_step": [1, 20, 1],
+    "model_end": [10, 144, 1],
+    "accent_strength": [0, 2, 0.01],
+    "min_width": [4, 36, 0.5],
+    "shade_interval_floors": [1, 12, 1],
+    "vent_interval_floors": [1, 12, 1],
+    "balcony_interval_floors": [1, 12, 1],
+    "balcony_max_width": [1, 24, 0.25],
+    "balcony_width_fraction": [0.05, 1, 0.01],
+    "pipe_chance": [0, 1, 0.01],
+    "ac_chance_per_floor": [0, 1, 0.01],
+    "bay_width": [3, 30, 0.25],
+    "min_retail_width": [0, 32, 0.5],
+    "min_brightness": [0, 4, 0.01],
+    "max_brightness": [0, 4, 0.01],
+    "model_scale": [0.1, 5, 0.01],
+    "radius": [0.05, 2, 0.01],
+    "height": [0.5, 10, 0.01],
+    "bob_amplitude": [0, 1, 0.005],
+    "bob_radians_per_second": [0, 10, 0.1],
+    "grid_cells_per_second": [-3, 3, 0.01],
+    "fade_start": [0, 143, 1],
+    "fade_end": [1, 144, 1]
+  }
+}

@@ -1,6 +1,7 @@
 import { setPreset } from './render/presets.ts'
 import './ui/style.css'
 import { updateHud } from './ui/hud.ts'
+import { createSceneryPanel } from './ui/scenery.ts'
 import { createMenus } from './ui/menus.ts'
 import { action, bindings } from './ui/controls.ts'
 import { Game } from './core/game.ts'
@@ -81,7 +82,30 @@ let game = new Game(),
   session = false,
   time = 0,
   last = performance.now()
+const editor = createSceneryPanel((group, key) => {
+  view.city.refreshScenery(group, key)
+  view.aa.reset()
+}, closeEditor)
+
+function openEditor() {
+  game.clearInput()
+  editor.show()
+  document.exitPointerLock()
+  main.hidden = true
+  hud.hidden = true
+}
+function closeEditor() {
+  editor.hide()
+  if (tour) {
+    if (playing) captureMouse()
+    return
+  }
+  if (playing) resume()
+  else main.hidden = false
+}
+
 const menu = createMenus(panel, prefs, defaults, {
+  editScenery: openEditor,
   samples: view.aa.supported,
   apply,
   resume,
@@ -107,6 +131,9 @@ function resume() {
   main.hidden = true
   hud.hidden = false
   sound.start(prefs)
+  captureMouse()
+}
+function captureMouse() {
   canvas.requestPointerLock()?.catch(() => game.say('Click to capture mouse'))
 }
 function pause() {
@@ -123,13 +150,18 @@ function leaveTour() {
   else menu('title')
 }
 document.addEventListener('pointerlockchange', () => {
-  if (playing && !document.pointerLockElement) pause()
+  if (!editor.open && playing && !document.pointerLockElement) pause()
 })
 window.addEventListener('blur', () => {
-  if (playing) pause()
+  if (playing && !editor.open) pause()
 })
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return
+  if (e.code === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault()
+    if (!e.repeat) editor.open ? closeEditor() : openEditor()
+    return
+  }
+  if (editor.open || e.repeat) return
   if (/^Digit[1-9]$/.test(e.code) && !e.altKey && !e.ctrlKey && !e.metaKey) {
     e.preventDefault()
     prefs.preset = Number(e.code.slice(-1)) - 1
@@ -171,6 +203,7 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => game.keys.delete(action(e.code)))
 canvas.onmousemove = (e) => {
+  if (editor.open) return
   if (playing && !tour && (document.pointerLockElement || e.buttons)) {
     const scale =
       game.pov || game.rotating ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
@@ -178,6 +211,7 @@ canvas.onmousemove = (e) => {
   }
 }
 canvas.onmousedown = (e) => {
+  if (editor.open) return
   if (tour) {
     leaveTour()
     return
@@ -192,11 +226,20 @@ canvas.onmousedown = (e) => {
 window.onmouseup = () => game.release()
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onwheel = (e) => {
-  if (playing && !tour) game.wheel(Math.sign(e.deltaY))
+  if (!editor.open && playing && !tour) game.wheel(Math.sign(e.deltaY))
 }
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
+  if (editor.open) {
+    // Freeze gameplay and the tour camera while shaders keep animating.
+    time += dt
+    const preview = editor.preview
+    view.draw(preview ?? game, 0, time, tour && !preview ? 'tour' : 'game', prefs.wet)
+    sound.update(game, false, prefs)
+    requestAnimationFrame(frame)
+    return
+  }
   if (playing && !tour) {
     game.advance(dt)
     updateHud(game, prefs.showFps, now)
@@ -217,7 +260,7 @@ requestAnimationFrame(frame)
 // Prepare the city once behind the menu so the first jump into play stays responsive.
 requestAnimationFrame(() =>
   requestAnimationFrame(() => {
-    if (!session && !tour) {
+    if (!editor.open && !session && !tour) {
       view.draw(game, 0, time, 'game', prefs.wet)
       view.draw(game, 0, time, 'title', prefs.wet)
     }

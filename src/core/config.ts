@@ -2,6 +2,12 @@ import physics from '../../data/physics.json' with { type: 'json' }
 export { physics }
 import worldgen from '../../data/worldgen.json' with { type: 'json' }
 export { worldgen }
+import scenery from '../../data/scenery.json' with { type: 'json' }
+export { scenery }
+import sceneryEditor from '../../data/scenery-editor.json' with { type: 'json' }
+export { sceneryEditor }
+import modelEffects from '../../data/model-effects.json' with { type: 'json' }
+export { modelEffects }
 import beacons from '../../data/beacons.json' with { type: 'json' }
 export { beacons }
 import gameplay from '../../data/gameplay.json' with { type: 'json' }

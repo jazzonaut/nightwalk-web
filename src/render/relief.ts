@@ -1,0 +1,107 @@
+import { Color } from 'three'
+import type { Block } from '../core/buildings.ts'
+import { worldgen, scenery } from '../core/config.ts'
+
+type Box = (
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  color: Color,
+  fine?: boolean,
+) => void
+const { floor_height: floor, window_spacing: spacing } = worldgen.facades
+const { facades } = scenery
+export function reliefPalette() {
+  return {
+    alloy: new Color(facades.alloy),
+    graphite: new Color(facades.graphite),
+    enamel: new Color(facades.enamel),
+    lights: facades.accent_colors.map((c) => new Color(c).multiplyScalar(facades.accent_strength)),
+  }
+}
+
+// Leave the shop level, large signs and the walkable roof surface unobstructed.
+export function relief(
+  { box: { min, max }, seed, panels }: Block,
+  box: Box,
+  { alloy, graphite, enamel, lights }: ReturnType<typeof reliefPalette>,
+) {
+  const base = min.y === 0 ? worldgen.facades.ground_floor_height + floor : min.y
+  const height = max.y - base - 0.65
+  if (height < floor) return
+  const light = lights[(seed >>> 8) % lights.length]
+  for (const side of [false, true]) {
+    const width = side ? max.z - min.z : max.x - min.x
+    if (width < facades.min_width) continue
+    const mid = side ? (max.z + min.z) / 2 : (max.x + min.x) / 2
+    const style = (seed + Number(side)) % 4
+    for (const sign of [-1, 1]) {
+      const face = side ? (sign > 0 ? max.x : min.x) : sign > 0 ? max.z : min.z
+      const signs = panels?.filter(
+        (s) => s.angle === (side ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI),
+      )
+      const put = (
+        u: number,
+        y: number,
+        out: number,
+        w: number,
+        h: number,
+        d: number,
+        tint: Color,
+        fine = false,
+      ) => {
+        const f = face + sign * out
+        box(side ? f : mid + u, y, side ? mid + u : f, side ? d : w, h, side ? w : d, tint, fine)
+      }
+      if (style === 0) {
+        // Blade fins line up with the seams between pairs of windows.
+        const columns = Math.floor((width - 2) / spacing)
+        for (let i = 0; i <= columns; i += 2) {
+          const u = (i - columns / 2) * spacing
+          if (signs?.some((s) => Math.abs((side ? s.z : s.x) - mid - u) < s.w / 2 + 0.3)) continue
+          const depth = i % 4 === 0 ? 0.95 : 0.56
+          put(u, base + height / 2, depth / 2, 0.29, height, depth, alloy)
+          put(u, base + height / 2, depth, 0.13, height, 0.09, enamel, true)
+          if (i % 6 === 0)
+            put(u, base + height * 0.73, depth + 0.06, 0.085, height * 0.34, 0.035, light)
+        }
+        continue
+      }
+      const step =
+        style === 1
+          ? facades.shade_interval_floors
+          : style === 2
+            ? facades.vent_interval_floors
+            : facades.balcony_interval_floors
+      if (!Number.isInteger(step) || step <= 0)
+        throw new RangeError('Facade intervals must be positive whole floors')
+      for (let level = 1; level * floor + 1.6 < height; level += step) {
+        const y = base + level * floor
+        if (signs?.some((s) => Math.abs(s.y - y) < s.h / 2 + 1.6)) continue
+        const odd = (Math.floor(level / step) + seed) % 2
+        if (style === 1) {
+          // Deep horizontal sunshades with a recessed strip along the soffit.
+          put(0, y, 0.55, width + 0.45, 0.38, 1.22, alloy)
+          put(0, y - 0.23, 0.88, width - 0.55, 0.09, 0.25, light)
+          put(0, y + 0.28, 0.84, width, 0.14, 0.36, graphite, true)
+        } else if (style === 2) {
+          const u = (odd ? 1 : -1) * (width * 0.5 - 2.15)
+          put(u, y, 0.45, 3.3, 2.65, 0.98, graphite)
+          for (let j = -2; j <= 2; j++) put(u, y + j * 0.43, 0.99, 3, 0.16, 0.29, alloy, true)
+          put(u, y + 1.23, 1, 2.8, 0.068, 0.1, light)
+        } else {
+          const w = Math.min(facades.balcony_max_width, width * facades.balcony_width_fraction)
+          const u = (odd ? 1 : -1) * (width - w) * 0.39
+          put(u, y, 0.78, w, 0.28, 1.62, alloy)
+          put(u, y + 0.55, 1.52, w, 0.92, 0.14, graphite)
+          put(u, y + 1.05, 1.52, w, 0.09, 0.19, light)
+          for (const end of [-1, 1])
+            put(u + (end * (w - 0.16)) / 2, y + 0.55, 0.78, 0.16, 1.1, 1.56, enamel, true)
+        }
+      }
+    }
+  }
+}

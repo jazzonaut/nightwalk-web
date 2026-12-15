@@ -93,6 +93,65 @@ try {
         for (let j = 0; j < 3; j++) mean[j] += data[i + j] / (data.length / 4)
       return mean.map(Math.round)
     }
+    // Check the local GLBs in the same street and roof views as the catalog.
+    await view.city.furnishings.ready
+    const { scenery, sceneryEditor } = await import('/src/core/config.ts')
+    const step = scenery.visibility.architecture_step
+    // A sub-millimetre step across x=0 used to swap entire balconies.
+    // Repeat with a buffered batch refresh exactly at the boundary.
+    for (const refresh of [false, true]) {
+      const pose = (x) => window.frame([x, 140, 1, -0.7, 0, 4], false)
+      pose(-3 * step)
+      if (refresh) pose(-step)
+      pose(-0.0001)
+      const before = window.pixels
+      const version = view.city.props.instanceMatrix.version
+      pose(0.0001)
+      if ((view.city.props.instanceMatrix.version !== version) !== refresh)
+        throw Error('Unexpected facade upload at the world boundary')
+      const jumps = window.pixels.filter((v, i) => Math.abs(v - before[i]) > 12).length
+      if (jumps > before.length * 0.003) throw Error('Facade discontinuity at x=0: ' + jumps)
+    }
+
+    for (const [name, pose] of [
+      ['vending', [10.4, 2.35, 18.1, -1.06, -0.17, 4]],
+      ['cooling', [25.2, 202.4, 33, -0.85, -0.48, 4]],
+      ['shelter', [5.4, 3.52, 30.3, -1.06, -0.19, 4]],
+      ['kiosk', [29, 2.87, 6.7, 0.55 - Math.PI, -0.18, 4]],
+      ['cabinet', [34.6, 2.18, 10.3, -2.54, -0.17, 4]],
+      ['dish', [21.1, 202.3, 33.4, -0.64, -0.44, 4]],
+      ['duct', [32.6, 202, 28.1, 0.75, -0.5, 4]],
+    ]) {
+      window.frame(pose)
+      const model = view.scene.getObjectByName(name)
+      if (!model?.count || !model.visible) throw Error('Missing model ' + name)
+      const pixels = window.pixels
+      model.visible = false
+      window.frame(pose)
+      model.visible = true
+      const changed = pixels.filter((v, i) => Math.abs(v - window.pixels[i]) > 10).length
+      if (changed < 300) throw Error('Model did not render ' + name)
+    }
+    // Hold camera and time fixed to catch stale uniforms and cached geometry.
+    for (const [group, key, value, camera] of [
+      ['hologram', 'radius', 1.1, 'Holographic kiosk'],
+      ['model_scale', 'vending', 2.5, 'Vending machine'],
+      ['facades', 'steel', '#ff4422', 'Balconies'],
+      ['shops', 'bay_width', 6, 'Shopfronts'],
+      ['visibility', 'fade_start_fraction', 0.01, 'Above the avenue'],
+    ]) {
+      const pose = [...sceneryEditor.views[camera], 4]
+      const original = scenery[group][key]
+      window.frame(pose, false)
+      const before = window.pixels
+      scenery[group][key] = value
+      view.city.refreshScenery(group, key)
+      window.frame(pose, false)
+      const changed = before.filter((v, i) => Math.abs(v - window.pixels[i]) > 10).length
+      scenery[group][key] = original
+      view.city.refreshScenery(group, key)
+      if (changed < 20) throw Error('No visible change to ' + key)
+    }
   })
   const jumps = await page.evaluate(() => window.horizon())
   console.log('Horizon peak row changes', jumps)

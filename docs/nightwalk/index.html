@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Nightwalk · City studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #090c15;
+      color: #e9efff;
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+      margin: 0;
+    }
+    main {
+      width: min(94%, 1440px, 124vh);
+      margin: 20px auto 32px;
+    }
+    header,
+    section,
+    .controls,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header,
+    section {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    header {
+      margin-bottom: 15px;
+    }
+    strong {
+      font: italic 900 22px Arial;
+      letter-spacing: 0.04em;
+    }
+    small,
+    .tag,
+    b {
+      font: 600 11px monospace;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: #83eedf;
+    }
+    small {
+      margin-left: 12px;
+    }
+    button {
+      cursor: pointer;
+      background: #151c2c;
+      color: #b0bed4;
+      border: 1px solid #29324a;
+      padding: 9px 15px;
+      font: inherit;
+      border-radius: 6px;
+    }
+    button:hover {
+      border-color: #9fe9ff;
+      color: white;
+    }
+    button[aria-pressed='true'] {
+      background: #acf7ed;
+      color: #081621;
+      border-color: #acf7ed;
+    }
+    figure {
+      margin: 0;
+      aspect-ratio: 16/9;
+      position: relative;
+      overflow: hidden;
+      border-radius: 8px;
+      isolation: isolate;
+      background: #11182d;
+      --x: 42%;
+    }
+    figure img,
+    input {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      inset: 0;
+      margin: 0;
+    }
+    #first {
+      clip-path: inset(0 calc(100% - var(--x)) 0 0);
+    }
+    input {
+      opacity: 0;
+      cursor: ew-resize;
+      touch-action: pan-y;
+    }
+    figure:focus-within {
+      outline: 2px solid #acf7ed;
+      outline-offset: 3px;
+    }
+    #rule {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--x);
+      width: 2px;
+      background: #fff;
+      box-shadow: 0 0 9px #080912;
+    }
+    #rule:after {
+      content: '↔';
+      display: grid;
+      place-items: center;
+      font: 24px Arial;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #fff;
+      color: #0c1724;
+    }
+    .tag {
+      position: absolute;
+      top: 12px;
+      background: #090c15d9;
+      border-radius: 4px;
+      padding: 6px 10px;
+    }
+    #left {
+      left: 12px;
+      color: #fff;
+    }
+    #right {
+      right: 12px;
+    }
+    section {
+      margin: 16px 0;
+    }
+    h1 {
+      font-size: clamp(20px, 2vw, 26px);
+      font-weight: 560;
+      letter-spacing: -0.03em;
+      margin: 0;
+    }
+    b {
+      margin-right: 12px;
+      vertical-align: middle;
+    }
+    p {
+      color: #9cabc3;
+      font-size: 14px;
+      margin: 4px 0;
+    }
+    nav {
+      overflow: auto;
+      padding: 4px 1px 10px;
+      scrollbar-width: thin;
+    }
+    nav button {
+      flex: 1 0 100px;
+      padding: 0 0 6px;
+      overflow: hidden;
+      text-align: left;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    nav img {
+      width: 100%;
+      display: block;
+      margin-bottom: 5px;
+    }
+    nav button span {
+      padding-left: 7px;
+    }
+    footer {
+      font: 12px/1.6 monospace;
+      color: #8a99b1;
+      margin-top: 8px;
+    }
+    @media (max-width: 720px) {
+      main {
+        margin-top: 12px;
+      }
+      button {
+        font-size: 13px;
+        padding: 8px 12px;
+      }
+      section > div:first-child {
+        width: 100%;
+      }
+      .tag {
+        font-size: 9px;
+        padding: 4px 6px;
+      }
+      #rule:after {
+        width: 30px;
+        height: 30px;
+      }
+    }
+
+    #studio {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, #283454, #101626 68%, #0a101d);
+      cursor: grab;
+      touch-action: pan-y;
+      user-select: none;
+    }
+    #studio:active {
+      cursor: grabbing;
+    }
+    #model {
+      height: 100%;
+      aspect-ratio: 1;
+      margin: auto;
+      background-size: 600% 400%;
+      background-repeat: no-repeat;
+    }
+    #studio span {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+    }
+    #studio output {
+      top: auto;
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+    }
+    #studio:focus-visible {
+      outline: 2px solid #acf7ed;
+      outline-offset: -3px;
+    }
+    #jump {
+      background: #151c2c;
+      color: #b0bed4;
+      padding: 8px;
+      border: 1px solid #29324a;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 13px;
+    }
+    #rotate {
+      border-color: #83eedf;
+    }
+    @media (max-width: 720px) {
+      #rotate {
+        padding: 8px;
+      }
+      #jump {
+        max-width: 42vw;
+      }
+      #studio .tag {
+        font-size: 9px;
+      }
+      #studio span {
+        max-width: 22%;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div><strong>NIGHTWALK</strong><small>City studies</small></div>
+      <div class="controls">
+        <button id="rotate" hidden>Rotate</button><button data-x="100">Before</button
+        ><button data-x="50">Compare</button><button data-x="0">After</button>
+      </div>
+    </header>
+    <figure>
+      <img id="last" alt="After" /><img id="first" alt="Before" />
+      <span id="left" class="tag">Before</span><span id="right" class="tag">After</span>
+      <div id="rule"></div>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        value="42"
+        aria-label="Percentage of the original view visible"
+      />
+      <div
+        id="studio"
+        hidden
+        tabindex="0"
+        role="slider"
+        aria-label="Rotate model"
+        aria-valuemin="0"
+        aria-valuemax="345"
+      >
+        <div id="model"></div>
+        <span class="tag">Drag to rotate</span><output class="tag"></output>
+      </div>
+    </figure>
+    <section>
+      <div aria-live="polite">
+        <h1><b></b><span></span></h1>
+        <p></p>
+      </div>
+      <div class="controls">
+        <select id="jump" aria-label="Jump to collection">
+          <option value="0">Street models</option>
+          <option value="3">Rooftop models</option>
+          <option value="5">Facades</option>
+          <option value="10">First models</option>
+          <option value="14">Atmosphere</option></select
+        ><button id="prev" aria-label="Previous scene">←</button
+        ><button id="next" aria-label="Next scene">→</button>
+      </div>
+    </section>
+    <nav aria-label="Scenes"></nav>
+    <footer>
+      Drag to compare · A / D to change scenes · 1 / 2 / 3 for before, split and after<br />In-game
+      captures · 1440 × 810 · Default preset · Matched camera and simulation time
+    </footer>
+  </main>
+  <script>
+    const scenes = [
+      [
+        'shelter',
+        'Transit',
+        'Night bus shelter',
+        'A broad canopy covers the orange bench and illuminated route map outside the record shop.',
+      ],
+      [
+        'holo',
+        'Hologram',
+        'Street directory',
+        'A rotating grid floats above the kiosk. The display sweeps and pulses in the running game.',
+      ],
+      [
+        'cabinet',
+        'Utilities',
+        'Power cabinet',
+        'Chipped yellow enamel, a recessed breaker panel and cable loops give this service corner a different texture.',
+      ],
+      [
+        'dish',
+        'Receiver',
+        'Satellite dish',
+        'The receiver sits on an outside corner of the roof. Turn the model to inspect the ribbed support behind the dish.',
+      ],
+      [
+        'duct',
+        'Airflow',
+        'Ventilation duct',
+        'A weathered steel duct follows the roof edge, with a grille at one end and a downturned elbow at the other.',
+      ],
+      [
+        'balcony',
+        'Balconies',
+        'Projecting balconies',
+        'Look across the corner to see a staggered balcony on the left and deep metal fins between the windows on the right.',
+      ],
+      [
+        'canopy',
+        'Sunshades',
+        'Layered sunshades',
+        'Wide horizontal shades and recessed light strips wrap the left face of the tower.',
+      ],
+      [
+        'facades',
+        'District',
+        'Street to skyline',
+        'Window bays and illuminated balcony edges break up the flat walls above the starting intersection.',
+      ],
+      [
+        'ribs',
+        'Fins',
+        'Looking along the avenue',
+        'Look along the left edge for the depth of the fins and across the street for projecting bands.',
+      ],
+      [
+        'spire',
+        'Towers',
+        'High-rise profiles',
+        'Different combinations of cladding, lighting and structural details distinguish towers in flight.',
+      ],
+      [
+        'soda',
+        'Cold drinks',
+        'Vending machine · 1,402 triangles',
+        'A freestanding Scenario model with a luminous drinks display, weathered enamel and a soft cyan pool on the pavement.',
+      ],
+      [
+        'cooling',
+        'Cooling unit',
+        'Rooftop cooling unit · 1,463 triangles',
+        'A second Scenario model adds twin fans, vent panels and copper pipework beside the rooftop pickup.',
+      ],
+      [
+        'kiosk',
+        'Street scale',
+        'The record shop corner',
+        'The cabinet faces the street at the end of the shopfront, leaving the middle of the pavement open.',
+      ],
+      [
+        'service',
+        'Roof layout',
+        'The service roof',
+        'The machinery occupies an outside corner, leaving the central landing area clear.',
+      ],
+      [
+        'spawn',
+        'First light',
+        'The starting intersection',
+        'Follow the pink pickup between the shops. Violet mist and cyan light separate the two streets.',
+      ],
+      [
+        'lane',
+        'Night trade',
+        'The late shift',
+        'Lanterns and the glow of the pharmacy spill across the wet paving.',
+      ],
+      [
+        'alley',
+        'Ramen bar',
+        'Under the rain hood',
+        'A projecting metal canopy spans a closed loading bay and a warm noodle counter.',
+      ],
+      [
+        'shop',
+        'Vinyl',
+        'Record shop',
+        'Look above the sign for window frames, transoms and partially drawn blinds.',
+      ],
+      [
+        'rain',
+        'Reflections',
+        'The corner after rain',
+        'Paving joints break up the reflected lights along the edge of the block.',
+      ],
+      [
+        'cross',
+        'Freight',
+        'Freight entrance',
+        'Numbered service doors and steel dividers give this corner an industrial finish.',
+      ],
+      [
+        'avenue',
+        'Boulevard',
+        'Down the boulevard',
+        'Amber light bands wrap the tower at left. Blue haze softens the distant facades.',
+      ],
+      [
+        'up',
+        'Vertical',
+        'Looking up',
+        'Trace the different window proportions and neon edges from the street to the crowns.',
+      ],
+      [
+        'flight',
+        'Midtown',
+        'Between towers',
+        'At 84 metres, bands of light and glass distinguish neighbouring towers.',
+      ],
+      [
+        'roof',
+        'Skyline',
+        'Above the clouds',
+        'At 245 metres, look for roof outlines and aerials against the distant skyline.',
+      ],
+    ]
+    const $ = (s) => document.querySelector(s),
+      range = $('input'),
+      modes = [...document.querySelectorAll('[data-x]')]
+    const files = Object.fromEntries(
+      scenes.map(([id]) => [id, ['old-' + id + '.jpg', 'new-' + id + '.jpg']]),
+    )
+    let current = 0
+    const models = {
+      shelter: 'shelter',
+      holo: 'kiosk',
+      cabinet: 'cabinet',
+      dish: 'dish',
+      duct: 'duct',
+      soda: 'vending',
+      cooling: 'cooling',
+    }
+    const sheets = Object.fromEntries(Object.values(models).map((name) => [name, name + '.webp']))
+    const studio = $('#studio'),
+      rotate = $('#rotate')
+    let angle = 0,
+      drag
+    function turn(i) {
+      angle = ((i % 24) + 24) % 24
+      $('#model').style.backgroundPosition =
+        (angle % 6) * 20 + '% ' + (Math.floor(angle / 6) * 100) / 3 + '%'
+      studio.setAttribute('aria-valuenow', angle * 15)
+      $('output').textContent = angle * 15 + '°'
+    }
+    function closeStudio() {
+      studio.hidden = true
+      range.disabled = false
+      rotate.setAttribute('aria-pressed', false)
+    }
+    rotate.onclick = () => {
+      if (!studio.hidden) {
+        reveal(+range.value)
+        return
+      }
+      studio.hidden = false
+      range.disabled = true
+      rotate.setAttribute('aria-pressed', true)
+      for (const el of modes) el.setAttribute('aria-pressed', false)
+      $('#model').style.backgroundImage = 'url("' + sheets[models[scenes[current][0]]] + '")'
+      turn(0)
+      studio.focus({ preventScroll: true })
+    }
+    studio.onpointerdown = (e) => {
+      studio.setPointerCapture(e.pointerId)
+      drag = [e.clientX, angle]
+    }
+    studio.onpointermove = (e) => {
+      if (studio.hasPointerCapture(e.pointerId))
+        turn(drag[1] - Math.round((36 * (e.clientX - drag[0])) / studio.clientWidth))
+    }
+    studio.onkeydown = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        turn(angle + (e.key === 'ArrowLeft' ? -1 : 1))
+      }
+      if (e.key === 'Escape') {
+        reveal(+range.value)
+        rotate.focus()
+      }
+    }
+    $('#jump').onchange = (e) => show(+e.target.value)
+
+    function reveal(n) {
+      closeStudio()
+      range.value = n
+      $('figure').style.setProperty('--x', n + '%')
+      $('#rule').hidden = n == 0 || n == 100
+      $('#left').hidden = n < 20
+      $('#right').hidden = n > 80
+      modes.forEach((el, i) =>
+        el.setAttribute('aria-pressed', i === (n == 100 ? 0 : n == 0 ? 2 : 1)),
+      )
+    }
+    function show(i) {
+      current = (i + scenes.length) % scenes.length
+      const [id, , title, desc] = scenes[current]
+      reveal(+range.value)
+      rotate.hidden = !models[id]
+      $('#jump').value = [14, 10, 5, 3, 0].find((n) => current >= n)
+      $('#first').src = files[id][0]
+      $('#last').src = files[id][1]
+      $('h1 span').textContent = title
+      $('b').textContent = String(current + 1).padStart(2, '0') + ' / ' + scenes.length
+      $('p').textContent = desc
+      const buttons = $('nav').children
+      Array.from(buttons).forEach((el, k) => el.setAttribute('aria-pressed', k === current))
+      $('nav').scrollLeft =
+        buttons[current].offsetLeft -
+        buttons[0].offsetLeft -
+        ($('nav').clientWidth - buttons[current].offsetWidth) / 2
+    }
+    scenes.forEach(([id, label], i) => {
+      const el = document.createElement('button')
+      el.innerHTML = '<img alt=""><span></span>'
+      el.firstChild.src = files[id][1]
+      el.lastChild.textContent = label
+      el.onclick = () => show(i)
+      $('nav').append(el)
+    })
+    range.oninput = () => reveal(+range.value)
+    modes.forEach((el) => (el.onclick = () => reveal(+el.dataset.x)))
+    $('#prev').onclick = () => show(current - 1)
+    $('#next').onclick = () => show(current + 1)
+    document.onkeydown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
+      if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
+    }
+    show(0)
+    reveal(42)
+  </script>
+</html>

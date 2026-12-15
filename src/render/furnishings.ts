@@ -1,0 +1,335 @@
+import detailFade from './shaders/detail-fade.glsl?raw'
+import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { World } from '../core/world.ts'
+import { sidewalkTop } from './pavement.ts'
+import { uploadInstances } from './batch.ts'
+import vending from './models/vending.glb?url'
+import cooling from './models/cooling.glb?url'
+import shelter from './models/shelter.glb?url'
+import kiosk from './models/kiosk.glb?url'
+import cabinet from './models/cabinet.glb?url'
+import dish from './models/dish.glb?url'
+import duct from './models/duct.glb?url'
+import { modelEffects, scenery } from '../core/config.ts'
+import { chunkSize } from '../core/roads.ts'
+
+const { visibility, hologram } = scenery
+type Model = keyof typeof scenery.model_scale
+// Fixed GLB-to-effect coordinates for the painted screens and footprint masks
+// below. The scene scale cancels this transform at draw time. Deriving it from
+// the saved settings would shift the masks after exporting and reloading.
+const effectSpace = modelEffects.glb_to_effect_space
+const models: Record<Model, string> = { vending, cooling, shelter, kiosk, cabinet, dish, duct }
+const names = Object.keys(models) as Model[]
+
+const vertexShader = `
+attribute vec4 tangent;
+uniform float scaleFactor;
+varying vec3 P,N,U,B,local;
+varying vec2 st;
+varying float height;
+void main(){
+  local=position;
+  st=uv;
+  height=position.y;
+  P=(instanceMatrix*vec4(position*scaleFactor,1.)).xyz;
+  N=mat3(instanceMatrix)*normal;
+  U=mat3(instanceMatrix)*tangent.xyz;
+  B=cross(N,U)*tangent.w;
+  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+}`
+
+const fragment = `
+uniform sampler2D paint,relief,finish;
+uniform float modelEnd;
+varying vec3 N,U,B,local;
+varying vec2 st;
+varying float height;
+void main(){
+  vec3 base=texture2D(paint,st).rgb;
+  vec3 normal=normalize(mat3(U,B,N)*(texture2D(relief,st).xyz*2.-1.));
+  vec2 metal=texture2D(finish,st).gb;
+  fadeDetail(modelEnd);
+  vec3 eye=normalize(cameraPosition-P);
+  vec3 key=normalize(vec3(-.5,.7,.4));
+  float light=.16+.38*max(0.,dot(normal,key));
+  float gloss=pow(max(0.,dot(normal,normalize(eye+key))),mix(80.,8.,metal.x));
+  vec3 col=base*light*vec3(.67,.76,1.)*ambientScale;
+  col+=gloss*mix(vec3(.06),base,metal.y)*.48;
+  col+=lampLight(normal,eye,base,metal.x,.5);
+  col+=flashPower*flash*boltLight*base*.16;
+  col*=.35+.65*smoothstep(0.,.42,height);
+  #ifdef VENDING
+  // Light the cyan glass independently of the enamel and printed sides.
+  float screen=smoothstep(.06,.32,min(base.g,base.b)-base.r);
+  col+=base*(.14+screen*.87);
+  #elif defined(KIOSK)
+  float glass=smoothstep(.06,.28,min(base.g,base.b)-base.r);
+  vec2 p=local.xy-vec2(0.,1.95);
+  float ring=abs(length(p)-.26);
+  float sweep=fract(height*.69-time*.35);
+  float pattern=1.-smoothstep(.006,.018,min(ring,min(abs(p.x),abs(p.y))));
+  col+=base*(.22+glass*(.13+1.9*pattern+.56*pow(sweep,9.)));
+  #elif defined(SHELTER)
+  float map=smoothstep(.19,.5,min(base.r,base.g));
+  col+=base*(.17+map*1.55);
+  #elif defined(CABINET)
+  col+=base*.22;
+  col.r+=smoothstep(.22,.45,base.r-base.g)*.58;
+  #else
+  // Cool skylight catches the rims of the fan shrouds and exposed pipes.
+  col+=vec3(.022,.042,.08)*pow(1.-max(0.,dot(normal,eye)),3.)*max(normal.y,0.);
+  #endif
+  gl_FragColor=vec4(fog(col),1.);
+}`
+
+// Share the model transforms with a soft contact shadow. On the sidewalk
+// the lit display also casts a shallow pool beyond the front of the cabinet.
+function footprint(
+  batch: T.InstancedMesh,
+  name: Model,
+  size: T.Vector3,
+  uniforms: Record<string, T.IUniform>,
+) {
+  const litDisplay = name === 'vending' || name === 'kiosk'
+  const half = new T.Vector2(size.x, size.z).multiplyScalar(0.44)
+  if (name === 'dish') half.multiplyScalar(0.6)
+  if (name === 'shelter') half.set(1.25, 0.55)
+  const surface = new T.PlaneGeometry(
+    litDisplay ? 3 : half.x * 2 + 1,
+    litDisplay ? 3.6 : half.y * 2 + 1,
+  )
+    .rotateX(-Math.PI / 2)
+    .translate(0, 0.012, litDisplay ? 1 : name === 'shelter' ? -0.65 : 0)
+  const material = new T.ShaderMaterial({
+    defines: litDisplay ? { DISPLAY: 1 } : {},
+    uniforms: {
+      ...uniforms,
+      extent: { value: half },
+      offset: { value: name === 'shelter' ? -0.65 : 0 },
+    },
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    vertexShader: `
+      varying vec2 local;
+      varying float coverage;
+      uniform vec3 detailEye;
+      uniform float scaleFactor,modelEnd,detailFadeStart;
+      void main(){
+        coverage=1.-smoothstep(modelEnd*detailFadeStart,modelEnd,distance(detailEye,instanceMatrix[3].xyz));
+        local=position.xz;
+        gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position*scaleFactor,1.);
+      }`,
+    fragmentShader: `
+      varying float coverage;
+      uniform vec2 extent;
+      uniform float offset;
+      varying vec2 local;
+      void main(){
+        vec2 outside=max(abs(local-vec2(0.,offset))-extent,0.);
+        #ifdef DISPLAY
+        float glow=exp(-dot(local*vec2(1.55, .76),local*vec2(1.55,.76)))*smoothstep(.35,.91,local.y);
+        #else
+
+        float glow=0.;
+        #endif
+        float shadow=.77*(1.-smoothstep(.02,.42,length(outside)));
+        gl_FragColor=vec4(vec3(.008,.15,.23)*glow,(shadow+.62*glow)*coverage);
+      }`,
+  })
+  const plane = new T.InstancedMesh(surface, material, batch.instanceMatrix.count)
+  plane.instanceMatrix = batch.instanceMatrix
+  plane.frustumCulled = false
+  batch.add(plane)
+  return plane
+}
+
+// A transparent latitude grid rotates above the projector, sharing its transforms.
+function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
+  const material = new T.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      uniform float time;
+      uniform vec4 orbMotion;
+      uniform vec3 orbShape;
+      uniform vec3 detailEye;
+      varying vec2 grid;
+      varying float fade;
+      void main(){
+        grid=uv*vec2(12.,7.)+vec2(time*orbMotion.x,0.);
+        vec3 p=position*orbShape.x+vec3(0.,orbShape.y+orbShape.z*sin(time*orbMotion.y),0.);
+        vec4 world=instanceMatrix*vec4(p,1.);
+        fade=1.-smoothstep(orbMotion.z,orbMotion.w,distance(detailEye,world.xyz));
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
+    fragmentShader: `
+      varying vec2 grid;
+      varying float fade;
+      void main(){
+        vec2 edge=abs(fract(grid+.5)-.5);
+        vec2 line=1.-smoothstep(vec2(.012),vec2(.03)+fwidth(grid),edge);
+        float strength=.055+max(line.x,line.y)*.82;
+        gl_FragColor=vec4(.035,1.4,2.1,strength*fade);
+      }`,
+  })
+  const orb = new T.InstancedMesh(
+    new T.SphereGeometry(1, 28, 16),
+    material,
+    batch.instanceMatrix.count,
+  )
+  orb.instanceMatrix = batch.instanceMatrix
+  orb.frustumCulled = false
+  batch.add(orb)
+  return orb
+}
+
+// Each GLB contains a single indexed primitive with its front along +Z.
+export class Furnishings {
+  private placements = new Map(names.map((name) => [name, [] as T.Matrix4[]]))
+  private batches = new Map<Model, T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>>()
+  // Include the furthest model vertex even when its base is outside the fade.
+  private modelRadius = 0
+  private sizes = new Map<Model, number>()
+  private live = {
+    modelEnd: { value: visibility.model_end },
+    orbShape: { value: new T.Vector3() },
+    orbMotion: { value: new T.Vector4() },
+  }
+  refreshScenery(section?: keyof typeof scenery) {
+    const h = hologram
+    this.live.modelEnd.value = visibility.model_end
+    this.live.orbShape.value.set(h.radius, h.height, h.bob_amplitude)
+    this.live.orbMotion.value.set(
+      h.grid_cells_per_second,
+      h.bob_radians_per_second,
+      h.fade_start,
+      h.fade_end,
+    )
+    if (section === 'hologram') return
+    this.modelRadius = 0
+    for (const [name, batch] of this.batches) {
+      const ratio = scenery.model_scale[name] / effectSpace[name]
+      batch.material.uniforms.scaleFactor.value = ratio
+      this.modelRadius = Math.max(this.modelRadius, this.sizes.get(name)! * ratio)
+    }
+    this.lastEye.x = Infinity
+    this.cells = undefined
+  }
+  private lastEye = new T.Vector3(Infinity, 0, 0)
+  private cells?: World['cells']
+  readonly ready: Promise<void[]>
+  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, lighting: string) {
+    const loader = new GLTFLoader()
+    const load = async (name: Model) => {
+      const url = models[name],
+        scale = effectSpace[name]
+      const { scene: asset } = await loader.loadAsync(url)
+      const mesh = asset.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+      const { geometry, material } = mesh
+      geometry.computeBoundingBox()
+      geometry.translate(0, -geometry.boundingBox!.min.y, 0)
+      geometry.scale(scale, scale, scale)
+      const size = geometry.boundingBox!.getSize(new T.Vector3())
+      this.sizes.set(name, size.length())
+      geometry.computeTangents()
+      const shader = new T.ShaderMaterial({
+        defines: { [name.toUpperCase()]: 1 },
+        uniforms: {
+          ...uniforms,
+          ...this.live,
+          scaleFactor: { value: 1 },
+          paint: { value: material.map },
+          relief: { value: material.normalMap },
+          finish: { value: material.metalnessMap },
+        },
+        vertexShader,
+        fragmentShader: lighting + detailFade + fragment,
+      })
+      const batch = new T.InstancedMesh(geometry, shader, 128)
+      batch.count = 0
+      batch.name = name
+      batch.frustumCulled = false
+      this.batches.set(name, batch)
+      footprint(batch, name, size, shader.uniforms)
+      if (name === 'kiosk') globe(batch, shader.uniforms)
+      scene.add(batch)
+      this.refreshScenery()
+    }
+    this.ready = Promise.all(names.map(load))
+    this.ready.catch((error) => console.warn('City model unavailable', error))
+  }
+  update(world: World, eye: T.Vector3) {
+    const { model_end: modelEnd, model_step: modelStep } = visibility
+    if (this.cells !== world.cells) {
+      this.cells = world.cells
+      for (const list of this.placements.values()) list.length = 0
+      const put = (name: Model, x: number, y: number, z: number, angle: number) => {
+        this.placements.get(name)!.push(new T.Matrix4().makeRotationY(angle).setPosition(x, y, z))
+      }
+      const cells = Math.ceil((modelEnd + modelStep + this.modelRadius) / chunkSize) + 1
+      for (const cell of world.cells.values()) {
+        if (Math.abs(cell.i - world.center.x) > cells || Math.abs(cell.j - world.center.z) > cells)
+          continue
+        // Only true roadside plot edges have a pavement. Chunk seams do not.
+        for (const [x, z, X, Z] of cell.plots) {
+          const w = X - x,
+            d = Z - z
+          if (x % chunkSize !== 0 && w >= 10 && d >= 18 && cell.chunkSeed % 3 === 2)
+            put('shelter', x + 1.9, sidewalkTop, (z + Z) / 2, -Math.PI / 2)
+          if (z % chunkSize !== 0 && d >= 10 && w >= 16 && cell.chunkSeed % 4 < 2)
+            put('kiosk', x + w * 0.71, sidewalkTop, z + 1.15, Math.PI)
+        }
+        for (const [i, { seed, box, id }] of cell.blocks.entries()) {
+          const { min, max } = box
+          const w = max.x - min.x,
+            d = max.z - min.z
+          if (min.y === 0 && w >= 10 && seed % 2 === 1)
+            put('cabinet', max.x - 1.65, sidewalkTop, min.z - 0.79, Math.PI)
+          if (min.y === 0 && seed % 3 !== 0) {
+            // Place against a wall near its end, clear of the central doors.
+            const west = !!(seed & 1)
+            if (west ? d >= 9 : w >= 9) {
+              const x = west ? min.x - 0.77 : min.x + 1.65
+              const z = west ? min.z + 1.65 : min.z - 0.77
+              put('vending', x, sidewalkTop, z, west ? -Math.PI / 2 : Math.PI)
+            }
+          }
+          // Sections are contiguous. Only the top one has an unobstructed roof.
+          if (cell.blocks[i + 1]?.id === id || Math.min(w, d) < 9) continue
+          const yaw = ((seed % 4) * Math.PI) / 2
+          put('cooling', max.x - 2, max.y, max.z - 2, yaw)
+          if (w > 15 && seed % 2 === 0) put('cooling', max.x - 5.25, max.y, max.z - 2, yaw)
+          if (seed % 3 === 1) put('dish', min.x + 2, max.y, max.z - 2, -0.5)
+          if (seed % 5 >= 2) put('duct', max.x - 2, max.y, min.z + 2, Math.PI / 2)
+        }
+      }
+      this.lastEye.x = Infinity
+    }
+    if (this.lastEye.distanceToSquared(eye) < modelStep ** 2) return
+    this.lastEye.copy(eye)
+    const p = new T.Vector3()
+    for (const [name, batch] of this.batches) {
+      const placements = this.placements.get(name)!
+      batch.count = 0
+      for (const matrix of placements) {
+        if (
+          p.setFromMatrixPosition(matrix).distanceToSquared(eye) >
+          (modelEnd + modelStep + this.modelRadius) ** 2
+        )
+          continue
+        batch.setMatrixAt(batch.count++, matrix)
+        if (batch.count === batch.instanceMatrix.count) break
+      }
+      for (const overlay of batch.children as T.InstancedMesh[]) overlay.count = batch.count
+      batch.visible = batch.count > 0
+      uploadInstances(batch.instanceMatrix, batch.count)
+    }
+  }
+}

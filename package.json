@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test:browser": "node tests/browser.mjs",
     "test:menus": "node tests/menus.mjs",
+    "test:scenery": "node tests/scenery.mjs",
     "test:audio": "node tests/audio.mjs",
     "test:objects": "node tests/objects.mjs",
     "test:pavement": "node tests/pavement.mjs",

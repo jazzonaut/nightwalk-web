@@ -1,0 +1,235 @@
+import './scenery.css'
+import { scenery, sceneryEditor } from '../core/config.ts'
+import { Game } from '../core/game.ts'
+
+type Group = keyof typeof scenery
+const groups: Record<Group, string> = {
+  visibility: 'Range',
+  facades: 'Facades',
+  shops: 'Shops',
+  model_scale: 'Models',
+  hologram: 'Globe',
+}
+const labels: Record<string, string> = {
+  fade_start_fraction: 'Fade start fraction',
+  architecture_step: 'Facade refresh · m',
+  model_step: 'Model refresh · m',
+  trim_end: 'Fine trim · m',
+  facade_end: 'Facades · m',
+  aerial_end: 'Aerials · m',
+  model_end: 'Models · m',
+  min_width: 'Minimum width · m',
+  shade_interval_floors: 'Shade spacing · floors',
+  vent_interval_floors: 'Vent spacing · floors',
+  balcony_interval_floors: 'Balcony spacing · floors',
+  balcony_max_width: 'Balcony width cap · m',
+  balcony_width_fraction: 'Balcony width fraction',
+  ac_chance_per_floor: 'AC chance per floor',
+  bay_width: 'Shop bay width · m',
+  min_retail_width: 'Minimum retail width · m',
+  vending: 'Vending machine',
+  cooling: 'Cooling unit',
+  shelter: 'Transit shelter',
+  kiosk: 'Holographic kiosk',
+  cabinet: 'Electrical cabinet',
+  dish: 'Satellite dish',
+  duct: 'Ventilation duct',
+  radius: 'Radius · m',
+  height: 'Height · m',
+  bob_amplitude: 'Bob amplitude · m',
+  bob_radians_per_second: 'Bob speed · rad/s',
+  grid_cells_per_second: 'Grid speed · cells/s',
+  fade_start: 'Fade start · m',
+  fade_end: 'Fade end · m',
+}
+const defaults = structuredClone(scenery)
+const { ranges, views } = sceneryEditor
+
+// Keep paired limits ordered even while dragging a slider.
+function limits(group: Group, key: string) {
+  const { visibility: v, hologram: h, shops: s } = scenery
+  const [lo, hi, step] = ranges[group === 'model_scale' ? group : (key as keyof typeof ranges)]
+  const min: Record<string, number> = {
+    facade_end: v.trim_end,
+    model_end: h.fade_end,
+    max_brightness: s.min_brightness,
+    fade_end: h.fade_start + 1,
+  }
+  const max: Record<string, number> = {
+    trim_end: v.facade_end,
+    min_brightness: s.max_brightness,
+    fade_start: h.fade_end - 1,
+    fade_end: v.model_end,
+  }
+  return { min: Math.max(lo, min[key] ?? lo), max: Math.min(hi, max[key] ?? hi), step }
+}
+
+export function createSceneryPanel(
+  changed: (group?: Group, key?: string) => void,
+  close: () => void,
+) {
+  const dialog = document.createElement('dialog')
+  dialog.id = 'scenery'
+  dialog.setAttribute('aria-label', 'Scenery developer menu')
+  dialog.innerHTML = `
+   <div class="sc-head"><div><span>DEVELOPER &nbsp; / &nbsp; F2</span><h2>Scenery</h2></div>
+   <button class="sc-close" aria-label="Close scenery">×</button></div>
+   <label class="sc-view">Preview<select aria-label="Preview camera"><option value="">Current camera</option></select></label>
+   <nav aria-label="Scenery categories"></nav>
+   <div class="sc-fields"></div>
+   <div class="sc-bottom">
+   <div><button class="sc-reset">Reset group</button><button class="sc-all">Reset all</button><button class="sc-export">Export JSON</button></div>
+   <span>Live until reload · Export to keep your edits</span></div>`
+  document.body.append(dialog)
+  const fields = dialog.querySelector<HTMLElement>('.sc-fields')!
+  const view = dialog.querySelector('select')!
+  for (const label of Object.keys(views)) view.add(new Option(label, label))
+  let group: Group = 'visibility'
+  let preview: Game | undefined
+  view.onchange = () => {
+    if (!view.value) return
+    preview ??= new Game(0)
+    const [x, y, z, yaw, pitch] = views[view.value as keyof typeof views]
+    preview.p.set(x, y - preview.eyeHeight, z)
+    preview.yaw = yaw
+    preview.pitch = pitch
+    preview.world.update(preview.p)
+  }
+  const nav = dialog.querySelector('nav')!
+  for (const [key, label] of Object.entries(groups)) {
+    const button = document.createElement('button')
+    button.textContent = label
+    button.onclick = () => {
+      group = key as Group
+      render()
+    }
+    nav.append(button)
+  }
+  function render() {
+    for (const button of nav.children)
+      button.setAttribute('aria-pressed', String(button.textContent === groups[group]))
+    fields.replaceChildren()
+    fields.scrollTop = 0
+    const values: Record<string, number | string | string[]> = scenery[group]
+    const original: Record<string, number | string | string[]> = defaults[group]
+    const sync: Array<() => void> = []
+    for (const [key, value] of Object.entries(values)) {
+      const name = labels[key] ?? key[0].toUpperCase() + key.slice(1).replaceAll('_', ' ')
+      const row = document.createElement('div')
+      const title = document.createElement('label')
+      title.textContent = name
+      title.htmlFor = 'sc-' + key
+      row.title = group + '.' + key
+      row.append(title)
+      fields.append(row)
+      function update() {
+        row.classList.toggle(
+          'modified',
+          JSON.stringify(values[key]) !== JSON.stringify(original[key]),
+        )
+      }
+      update()
+      if (typeof value !== 'number') {
+        row.className += ' sc-colors'
+        const swatches = document.createElement('div')
+        row.append(swatches)
+        const colors = typeof value === 'string' ? [value] : value
+        colors.forEach((color, i) => {
+          const input = document.createElement('input')
+          input.type = 'color'
+          input.id = title.htmlFor + (i ? '-' + i : '')
+          input.setAttribute('aria-label', colors.length > 1 ? name + ' ' + (i + 1) : name)
+          input.value = color
+          input.oninput = () => {
+            if (Array.isArray(value)) value[i] = input.value
+            else values[key] = input.value
+            update()
+            changed(group, key)
+          }
+          swatches.append(input)
+        })
+        continue
+      }
+      const slider = document.createElement('input'),
+        number = document.createElement('input')
+      slider.type = 'range'
+      slider.setAttribute('aria-label', name + ' slider')
+      number.type = 'number'
+      number.id = title.htmlFor
+      row.append(number, slider)
+      sync.push(() => {
+        const { min, max, step } = limits(group, key)
+        for (const el of [number, slider]) {
+          el.min = String(min)
+          el.max = String(max)
+          el.step = String(step)
+          if (el !== number || document.activeElement !== number) el.value = String(values[key])
+        }
+        slider.style.setProperty(
+          '--fill',
+          (100 * (Number(values[key]) - min)) / (max - min || 1) + '%',
+        )
+      })
+      for (const input of [number, slider])
+        input.oninput = () => {
+          if (!input.validity.valid || !Number.isFinite(input.valueAsNumber)) return
+          values[key] = input.valueAsNumber
+          update()
+          for (const apply of sync) apply()
+          changed(group, key)
+        }
+      number.onblur = () => {
+        number.value = String(values[key])
+      }
+      number.onkeydown = (e) => {
+        if (e.key === 'Enter') number.blur()
+      }
+    }
+    for (const apply of sync) apply()
+  }
+  function reset(all: boolean) {
+    for (const key of Object.keys(groups) as Group[]) {
+      if (all || group === key) Object.assign(scenery[key], structuredClone(defaults[key]))
+    }
+    // A single-group reset may change the other group's permitted range.
+    const { visibility, hologram } = scenery
+    if (hologram.fade_end > visibility.model_end) {
+      hologram.fade_end = visibility.model_end
+      hologram.fade_start = Math.min(hologram.fade_start, hologram.fade_end - 1)
+    }
+    changed()
+    render()
+  }
+  dialog.querySelector<HTMLButtonElement>('.sc-reset')!.onclick = () => reset(false)
+  dialog.querySelector<HTMLButtonElement>('.sc-all')!.onclick = () => reset(true)
+  dialog.querySelector<HTMLButtonElement>('.sc-export')!.onclick = () => {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(scenery, null, 2) + '\n'], { type: 'application/json' }),
+    )
+    link.download = 'scenery.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+  dialog.querySelector<HTMLButtonElement>('.sc-close')!.onclick = close
+  dialog.oncancel = (e) => {
+    e.preventDefault()
+    close()
+  }
+  return {
+    get open() {
+      return dialog.open
+    },
+    get preview() {
+      return view.value ? preview : undefined
+    },
+    show() {
+      view.value = ''
+      render()
+      dialog.showModal()
+    },
+    hide() {
+      dialog.close()
+    },
+  }
+}

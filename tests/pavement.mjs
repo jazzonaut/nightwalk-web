@@ -32,7 +32,8 @@ try {
   await page.waitForFunction(
     () =>
       window.view.city.uniforms.puddleNoise.value.image?.complete &&
-      window.view.city.uniforms.windowMasks.value.image?.complete,
+      window.view.city.uniforms.windowMasks.value.image?.complete &&
+      window.view.city.uniforms.shops.value.image?.complete,
   )
   // The first corner lamp is at (11.9,10,11.9). Isolate direct light without
   // changing lamp geometry, emissive materials or the background.
@@ -72,16 +73,30 @@ try {
     }
     v.bloom.enabled = true
     v.resize(1.5)
+    // Measure across one continuous wall normal. Projecting fins otherwise
+    // put a perpendicular face halfway across the sample.
+    v.city.props.visible = false
     window.pose([2, 6, 20, -1.05, 0.03])
-    // These strips cross the former billboard intersections without crossing
-    // a window, ledge or curb. Average parallel to each edge to suppress grain.
+    // Subtract the unlit frame so facade seams and dark window frames do
+    // not register as discontinuities in the lamp contribution.
     ctx.drawImage(v.renderer.domElement, 0, 0, 960, 540)
+    const illuminated = ctx.getImageData(0, 0, 960, 540).data
+    grid.image.data.fill(0)
+    grid.needsUpdate = true
+    window.pose([2, 6, 20, -1.05, 0.03])
+    ctx.drawImage(v.renderer.domElement, 0, 0, 960, 540)
+    grid.image.data.set(positions)
+    grid.needsUpdate = true
+    v.city.props.visible = true
+    window.pose([2, 6, 20, -1.05, 0.03])
     function steepest(x, y, w, h, vertical) {
       const pixels = ctx.getImageData(x, y, w, h).data
       const means = new Float64Array(vertical ? w : h)
       for (let j = 0; j < h; j++)
         for (let i = 0; i < w; i++)
-          means[vertical ? i : j] += pixels[(j * w + i) * 4] / (vertical ? h : w)
+          means[vertical ? i : j] +=
+            (illuminated[((y + j) * 960 + x + i) * 4] - pixels[(j * w + i) * 4]) /
+            (vertical ? h : w)
       let jump = 0
       for (let k = 4; k < means.length; k++)
         jump = Math.max(jump, Math.abs(means[k] - means[k - 4]))

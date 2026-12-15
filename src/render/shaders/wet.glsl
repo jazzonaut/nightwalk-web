@@ -51,6 +51,11 @@ void main(){
     vec3 base=albedo*(1.+(variation-.5)*asphalt.y*2.);
     float curb=0.,paint=0.;
     #ifdef SIDEWALK
+    vec2 slab=abs(fract(p/vec2(1.6,.8))-.5)*vec2(1.6,.8);
+    vec2 pixel=max(fwidth(p),vec2(.001));
+    vec2 joint=1.-smoothstep(vec2(.012)-pixel,.012+pixel,slab);
+    float seam=max(joint.x,joint.y)*(1.-smoothstep(.04,.3,max(pixel.x,pixel.y)));
+    base*=1.5-.88*seam;
     float edge=min(min(edgeDistance.x,edgeDistance.y),min(edgeDistance.z,edgeDistance.w));
     curb=step(.5,surfaceNormal.y)*(1.-smoothstep(curbWidth*.85,curbWidth,edge));
     #else
@@ -74,6 +79,9 @@ void main(){
         vec4 clip=mirrorVP*vec4(P,1.);
         vec2 uv=clip.xy/clip.w*.5+.5;
         vec2 slope=vec2(grain(p*.24),grain(p*.32+8.))-.5;
+        #ifdef SIDEWALK
+        slope*=.34+seam;
+        #endif
         uv+=slope*rough*vec2(.013,.052);
         // Cover a narrow vertical ellipse with a centre and four symmetric taps.
         // A finer mip retains window detail as the taps cross mip texel boundaries.
@@ -81,14 +89,17 @@ void main(){
         float radius=size.y*rough;
         vec2 spread=radius*vec2(.011,.04)/size;
         vec2 opposite=vec2(-spread.x,spread.y);
-        float lod=log2(max(1.,radius*.017));
+        float lod=log2(max(1.,radius*.021));
         vec3 ref=.4*textureLod(reflection,uv,lod).rgb;
         ref+=.15*textureLod(reflection,uv-spread,lod).rgb;
         ref+=.15*textureLod(reflection,uv+spread,lod).rgb;
         ref+=.15*textureLod(reflection,uv-opposite,lod).rgb;
         ref+=.15*textureLod(reflection,uv+opposite,lod).rgb;
+        #ifdef SIDEWALK
+        ref*=1.-.8*seam;
+        #endif
         float fresnel=pow(1.-abs(V.y),4.);
-        color+=min(ref,vec3(3.))*(.018+.23*fresnel)*spec*wet*(.45+.55*water);
+        color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.66+.34*water);
     }
     gl_FragColor=vec4(mix(fog(color),air(-V),smoothstep(610.,950.,distance(P,cameraPosition))),1.);
 }

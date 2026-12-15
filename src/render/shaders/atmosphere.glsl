@@ -116,6 +116,10 @@ vec3 fog(vec3 c){
         float fade=max(0.,1.-pow(dist/torchRange,4.));
         c+=torchPower*cone*fade*fade/pow(max(1.,dist),torchFalloff);
     }
+    // Opposing pools of city light catch the low cloud between towers.
+    float district=.5+.5*sin(dot(cameraPosition.xz+ray.xz*min(d,95.),vec2(.019,.022)));
+    vec3 bounce=mix(vec3(.061,.006,.074),vec3(.002,.075,.11),district);
+    veil+=bounce*smoothstep(-.17,.015,ray.y)*exp(-max(P.y,0.)*.023)*(1.-smoothstep(90.,305.,d));
     vec3 distant=mix(veil,c,visibility);
     // Ambient scattering is lit by the blue sky. Local emission stays neutral.
     vec3 groundLight=mistLight*(mistEmission+mistAmbient*ambientScale*vec3(.62,.86,1.32));

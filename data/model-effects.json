@@ -1,0 +1,11 @@
+{
+  "glb_to_effect_space": {
+    "vending": 1.65,
+    "cooling": 1.52,
+    "shelter": 2.35,
+    "kiosk": 1.74,
+    "cabinet": 1.16,
+    "dish": 1.86,
+    "duct": 2.18
+  }
+}

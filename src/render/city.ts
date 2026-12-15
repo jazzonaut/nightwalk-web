@@ -1,8 +1,19 @@
-import { Pavement, pavementVertex, pavementConstants, lampConstants } from './pavement.ts'
+import { Architecture } from './architecture.ts'
+import detailFade from './shaders/detail-fade.glsl?raw'
+import { Furnishings } from './furnishings.ts'
+import {
+  sidewalkTop,
+  Pavement,
+  pavementVertex,
+  pavementConstants,
+  lampConstants,
+} from './pavement.ts'
 import { uploadInstances } from './batch.ts'
 import { ObjectLights, objectLightShader } from './objectLights.ts'
 import { CraftLights, craftLightShader } from './craftLights.ts'
 import { SkyMap, distantCity } from './sky.ts'
+import architecture from './shaders/architecture.glsl?raw'
+import shopsUrl from './shops.webp'
 import windowShader from './shaders/windows.glsl?raw'
 import noise from './shaders/noise.glsl?raw'
 import mistVolume from './ground-mist.bin?url&inline'
@@ -13,9 +24,8 @@ import wetSurface from './shaders/wet.glsl?raw'
 import { Street } from './street.ts'
 import { Signage } from './signage.ts'
 import * as T from 'three'
-import { worldgen as cfg, core, tools, aliveness } from '../core/config.ts'
+import { worldgen as cfg, scenery, core, tools, aliveness } from '../core/config.ts'
 import { chunkSize, clearance } from '../core/roads.ts'
-import { random } from '../core/world.ts'
 import type { Game } from '../core/game.ts'
 
 const shared =
@@ -54,6 +64,13 @@ const wallFragment =
   craftLightShader +
   objectLightShader +
   windowShader +
+  `
+uniform float shopBayWidth, retailWidth;
+uniform vec2 shopBrightness;
+const float shopBase=${sidewalkTop.toFixed(4)};
+const float shopTop=${(cfg.facades.ground_floor_height + cfg.facades.floor_height - 0.1).toFixed(4)};
+` +
+  architecture +
   `
 uniform sampler2D windowMasks;
 uniform vec4 wallMaterials[${variants.length}];
@@ -98,7 +115,16 @@ c*=ambientScale*(.32+.22*abs(N.x)+.25*step(.46,q.y));
 c+=flashPower*flash*boltLight*.011*max(0.,dot(N,stormDirection));
 vec2 a=max(fwidth(grid),vec2(.004));
 // Integrate the window rectangle over the projected pixel footprint.
-vec2 lo=max(q-.5*a,-windowHalf), hi=min(q+.5*a,windowHalf);
+float style=mod(detail.x,4.);
+vec2 pane=windowHalf;
+if(style==1.)pane=vec2(.466,.19);
+if(style==2.)pane=vec2(.19,.37);
+if(style==3.)pane=vec2(.44,.36);
+vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
+vec3 accent=trimColor(info.z);
+vec2 pixel=a*vec2(spacingX,floorHeight);
+float edge=min(u,w-u);
+float crown=D.y-L.y;
 vec2 mask=clamp((hi-lo)/a,0.,1.);
 vec4 material=wallMaterials[int(detail.w)];
 vec3 direct=lampLight(N,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
@@ -106,9 +132,34 @@ if(abs(N.y)>.5){
 // Roofs share the tower's material. Ground grime fades over the first 60 m.
 float grime=(1.-smoothstep(0.,60.,P.y))*noise(P.xz*.1)*.4;
 c=material.rgb*ambientScale*vec3(.1,.12,.22)*(1.-grime);
+vec2 joint=abs(fract(P.xz/3.)-.5)*3.;
+vec2 footprint=max(fwidth(P.xz),vec2(.01));
+c*=.65+.6*stain-.35*max(strip(joint.x,.025,footprint.x),strip(joint.y,.025,footprint.y));
+vec2 rim=min(L.xz,D.xz-L.xz);
+c+=accent*.48*strip(min(rim.x,rim.y)-.38,.055,max(footprint.x,footprint.y));
 c+=flash*flashPower*boltLight*.012;}
 else{
-if(detail.z<0.){gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
+if(detail.z<0.){
+    // Recessed louvres on rooftop equipment housings.
+    float fins=strip(mod(L.y,.24)-.12,.04,pixel.y);
+    float ribs=strip(mod(u,2.)-1.,.06,pixel.x);
+    c+=vec3(.018,.03,.057)*(.22+.78*max(fins,ribs))*stain;
+    c+=accent*(strip(crown-.34,.065,pixel.y)+.06*exp(-crown));
+    gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
+if(ground>0.&&L.y<shopTop){
+    c+=shopfront(u,w,L.y,towerSeed,N);
+    gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
+    return;
+}
+float seam=strip((.5-abs(q.x))*spacingX,.038,pixel.x);
+float band=strip((.5-abs(q.y))*floorHeight,.12,pixel.y);
+c+=vec3(.006,.012,.028)*(.4+stain)*(1.-seam)*(.25+.75*abs(N.x));
+c*=1.-.55*band;
+float rail=style==1.?mod(P.y+seed*14.,22.5)-.4:edge-.42;
+float trace=style==1.?pixel.y:pixel.x;
+float run=style==0.?0.:smoothstep(0.,.8,sin(P.y*.16+seed*53.)+.5);
+c+=accent*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
+    +1.6*strip(crown-.48,.09,pixel.y)+.065*exp(-abs(crown-.48)));
 bool blocked=false;
 // Signs suppress whole overlapping windows, including the visible edges.
 vec2 windowCenter=vec2((abs(N.x)>.5?P.z:P.x)-q.x*spacingX,P.y-q.y*floorHeight);
@@ -116,13 +167,13 @@ for(int i=0;i<3;i++){
     vec4 signBounds=blockers[i];
     if(signBounds.z==0.)break;
     if(sign(signBounds.z)!=N.x+N.z||sign(signBounds.w)!=(abs(N.x)>.5?-1.:1.))continue;
-    vec2 overlap=abs(windowCenter-signBounds.xy)-abs(signBounds.zw)-windowHalf*vec2(spacingX,floorHeight);
+    vec2 overlap=abs(windowCenter-signBounds.xy)-abs(signBounds.zw)-pane*vec2(spacingX,floorHeight);
     blocked=blocked||(overlap.x<0.&&overlap.y<=0.);
     vec2 separation=max(abs(vec2(abs(N.x)>.5?P.z:P.x,P.y)-signBounds.xy)-abs(signBounds.zw),0.);
     float light=exp(-length(separation)*.72)*(1.-smoothstep(30.,55.,distance(P,cameraPosition)));
     c+=spill[i]*light;
 }
-float windowTop=ground+(cell.y+.5+windowHalf.y)*floorHeight;
+float windowTop=ground+(cell.y+.5+pane.y)*floorHeight;
 if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
 float lit=floorRand<darkChance?float(r<.1):floorRand<fullChance?1.:
 floorRand<checkerChance?float((level+index)%2u==0u):float(r<detail.z);
@@ -133,7 +184,7 @@ vec3 col=windowLight(detail.x/65535.,variation);
 if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.toFixed(1)}&&
    unitFloat(combine(maskHash(level,index),100u))<${(silhouettes.enabled ? silhouettes.density : 0).toFixed(4)}){
  int kind=int(maskHash(level+100u,index)%15u);
- vec2 local=q/(2.*windowHalf)+.5;
+ vec2 local=q/(2.*pane)+.5;
  if(kind>=4&&kind<=6&&unitFloat(maskHash(level+200u,index))<.5){
    float phase=time+unitFloat(maskHash(level+300u,index))*10.+unitFloat(maskHash(level+400u,index))*6.28;
    local+=vec2(.08*sin(phase*.942),-.03*cos(phase*.6));
@@ -145,7 +196,12 @@ if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.
  float fade=1.-smoothstep(${(silhouettes.visibility_range - silhouettes.visibility_margin).toFixed(1)},${silhouettes.visibility_range.toFixed(1)},distance(P,cameraPosition));
  col*=1.-shadow*fade*${silhouettes.opacity.toFixed(3)};
 }
-c=mix(c,col*lit+vec3(.001,.002,.006),mask.x*mask.y);
+float frame=strip(q.x,.015,a.x);
+float transom=strip(q.y-pane.y*.5,.012,a.y);
+float blinds=1.-.34*(.5+.5*cos(q.y*94.))*(1.-smoothstep(.015,.07,a.y))*step(.6,variation);
+vec3 glass=mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
+col*=mix(vec3(1.),accent,style==3.?.68:.18);
+c=mix(c,(col*lit*blinds*(.75+.38*q.y)+glass)*(1.-.82*max(frame,transom)),mask.x*mask.y);
 }
 
 }
@@ -208,8 +264,18 @@ export class City {
   craftLights = new CraftLights()
   objectLights = new ObjectLights()
   uniforms = {
+    shopBayWidth: { value: scenery.shops.bay_width },
+    retailWidth: { value: scenery.shops.min_retail_width },
+    shopBrightness: {
+      value: new T.Vector2(scenery.shops.min_brightness, scenery.shops.max_brightness),
+    },
+    detailFadeStart: { value: scenery.visibility.fade_start_fraction },
+    detailEye: { value: new T.Vector3() },
     ...this.craftLights.uniforms,
     ...this.objectLights.uniforms,
+    shops: {
+      value: Object.assign(new T.TextureLoader().load(shopsUrl), { colorSpace: T.SRGBColorSpace }),
+    },
     wallMaterials: {
       value: variants.map(
         ({ color, roughness }) => new T.Vector4(...new T.Color(color).toArray(), roughness),
@@ -316,30 +382,49 @@ export class City {
     6000,
   )
   // Ledges and pipes share the facade's scattering, particularly during a flash.
-  props = new T.InstancedMesh(
-    new T.BoxGeometry(),
-    new T.ShaderMaterial({
-      uniforms: this.uniforms,
-      vertexShader: `
+  private architecture: Architecture
+  get props() {
+    return this.architecture.mesh
+  }
+  private propMaterial = new T.ShaderMaterial({
+    uniforms: this.uniforms,
+    vertexShader: `
+      attribute float fadeEnd;
+      flat out float endDistance;
       varying vec3 P,tint,N;
       void main(){
         P=(instanceMatrix*vec4(position,1.)).xyz;
         N=normal;
         tint=instanceColor;
+        endDistance=fadeEnd;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
-      fragmentShader:
-        litSurface +
-        `
+    fragmentShader:
+      litSurface +
+      detailFade +
+      `
+      flat in float endDistance;
       varying vec3 tint,N;
       void main(){
+        fadeDetail(endDistance);
         vec3 albedo=vec3(${new T.Color(cfg.materials.ledge.color).toArray().join(',')});
         vec3 direct=lampLight(N,normalize(cameraPosition-P),albedo,${cfg.materials.ledge.roughness.toFixed(3)},.5);
-        gl_FragColor=vec4(fog(tint*ambientScale+direct),1.);
+        vec3 color=tint*ambientScale;
+        if(max(max(tint.r,tint.g),tint.b)<.2){
+          float key=max(0.,dot(N,normalize(vec3(-.65,1.,.46))));
+          vec2 panel=vec2(abs(N.x)>.5?P.z:P.x,abs(N.y)>.5?P.z:P.y);
+          float brushed=noise(panel*vec2(6.,.7));
+          float seam=abs(mod(panel.x,1.6)-.8);
+          float bevel=1.-smoothstep(.01,.05+fwidth(panel.x),seam);
+          color*=vec3(.66,.78,.97)*(.61+.94*key)*(.83+.34*brushed);
+          color*=1.-.45*bevel*(1.-smoothstep(.03,.13,fwidth(panel.x)));
+          color+=flashPower*flash*boltLight*.035*key;
+        }
+        if(tint.r>2.) color=tint*(.09+.91*smoothstep(.78,.98,sin(time*2.5+P.x*.07)));
+        gl_FragColor=vec4(fog(color+direct),1.);
       }`,
-    }),
-    24000,
-  )
+  })
+  furnishings: Furnishings
   street: Street
   signage: Signage
   pavement: Pavement
@@ -372,15 +457,42 @@ export class City {
     )
     // Shorter triangles keep interpolated pavement coordinates stable at grazing angles.
     this.ground = new T.Mesh(new T.PlaneGeometry(2000, 2000, 32, 32), new T.ShaderMaterial(ground))
+    this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
     scene.add(distantCity(shared, this.uniforms))
     this.sky.renderOrder = 3
     this.ground.renderOrder = 1
     this.ground.rotation.x = -Math.PI / 2
-    scene.add(this.walls, this.sky, this.ground, this.props)
+    scene.add(this.walls, this.sky, this.ground)
+    this.architecture = new Architecture(scene, this.propMaterial)
   }
-  update(game: Game) {
+  refreshScenery(section?: keyof typeof scenery, key?: string) {
+    const u = this.uniforms
+    const { shops, visibility } = scenery
+    u.shopBayWidth.value = shops.bay_width
+    u.retailWidth.value = shops.min_retail_width
+    u.shopBrightness.value.set(shops.min_brightness, shops.max_brightness)
+    u.detailFadeStart.value = visibility.fade_start_fraction
+    if (
+      !section ||
+      section === 'facades' ||
+      (section === 'shops' && (!key || key === 'bay_width' || key === 'canopy_colors'))
+    )
+      this.architecture.invalidate(true)
+    else if (section === 'visibility' && key !== 'fade_start_fraction')
+      this.architecture.invalidate(false)
+    if (
+      !section ||
+      section === 'model_scale' ||
+      section === 'hologram' ||
+      (section === 'visibility' && (!key || key === 'model_end' || key === 'model_step'))
+    )
+      this.furnishings.refreshScenery(section)
+  }
+  update(game: Game, eye: T.Vector3) {
+    this.uniforms.detailEye.value.copy(eye)
+    this.architecture.update(game.world, eye)
     const { world, climbed } = game
     if (this.last === world.cells) {
       if (this.alive === climbed.size) return
@@ -403,13 +515,7 @@ export class City {
       centerZ = (world.center.z + 0.5) * chunkSize
     const mat = new T.Matrix4(),
       v = new T.Vector3()
-    let count = 0,
-      props = 0
-    const box = (x: number, y: number, z: number, w: number, h: number, d: number, c: T.Color) => {
-      this.props.setMatrixAt(props, mat.makeScale(w, h, d).setPosition(x, y, z))
-      this.props.setColorAt(props++, c)
-    }
-    const steel = new T.Color('#111424')
+    let count = 0
     // Submit nearby opaque walls first so depth testing rejects hidden facades.
     const distance = ({ i, j }: { i: number; j: number }) =>
       (i - world.center.x) ** 2 + (j - world.center.z) ** 2
@@ -417,7 +523,8 @@ export class City {
     const size = new T.Vector3(),
       color = new T.Color()
     for (const cell of cells)
-      for (const { box: bounds, id, seed, roof, lit, panels } of cell.blocks) {
+      for (const block of cell.blocks) {
+        const { box: bounds, id, seed, roof, lit, panels } = block
         const tint = (seed & 65535) / 65535
         this.facade.setXYZW(
           count,
@@ -455,25 +562,13 @@ export class City {
           count++,
           color.setRGB(tint, climbed.has(id) ? 1 : 0, (tint * 3.1) % 1),
         )
-        if (roof || Math.hypot(v.x - centerX, v.z - centerZ) > 145) continue
-        const r = random(Math.floor(v.x), Math.floor(v.z))
-        const start = bounds.min.y + (bounds.min.y === 0 ? cfg.facades.ground_floor_height : 0)
-        const lip = cfg.facades.ledge_depth * 2
-        for (let y = start; y < bounds.max.y - 1; y += cfg.facades.floor_height) {
-          box(v.x, y, v.z, size.x + lip, cfg.facades.ledge_height, size.z + lip, steel)
-          if (y > 6 && r() < 0.15) box(v.x, y + 0.7, bounds.max.z + 0.24, 0.9, 0.6, 0.5, steel)
-        }
-        if (tint < 0.6) box(bounds.min.x + 1, v.y, bounds.max.z + 0.12, 0.19, size.y, 0.19, steel)
       }
     for (const b of [this.facade, ...this.panelTints, ...this.blockers]) uploadInstances(b, count)
     this.pavement.update(world, centerX, centerZ)
     this.street.update(world.cells.values(), centerX, centerZ)
-    for (const mesh of [this.walls, this.props]) {
-      mesh.count = mesh === this.walls ? count : props
-      uploadInstances(mesh.instanceMatrix, mesh.count)
-      uploadInstances(mesh.instanceColor!, mesh.count)
-      // Both city-wide batches surround the camera throughout the loaded grid.
-      mesh.frustumCulled = false
-    }
+    this.walls.count = count
+    uploadInstances(this.walls.instanceMatrix, count)
+    uploadInstances(this.walls.instanceColor!, count)
+    this.walls.frustumCulled = false
   }
 }

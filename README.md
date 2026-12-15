@@ -2,6 +2,8 @@
 
 **[Play Nightwalk in your browser](https://jazzonaut.github.io/nightwalk-web/)**
 
+[Explore the interactive before-and-after scenery catalog](https://jazzonaut.github.io/nightwalk-web/catalog/)
+
 A first-person game about crossing a rain-soaked city and routing light between rooftops. This is the Three.js and TypeScript port of the original Godot game.
 
 ![Nightwalk in Chrome](docs/media/street.jpg)
@@ -40,6 +42,12 @@ Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled
 | 1   | Default      | 4   | Nightfall   | 7   | Cinematic |
 | 2   | Clean        | 5   | Burning Sky | 8   | Downpour  |
 | 3   | Blade Runner | 6   | Synthwave   | 9   | Noir      |
+
+## Live scenery editor
+
+Press **F2** or choose **Scenery** from Pause. Gameplay and the tour camera stop while the city keeps animating. Use the preview list to inspect balconies, storefronts, street furniture and rooftops without moving your player. Press **F2** or **Esc** to return.
+
+Sliders, number fields and color swatches apply immediately. Reset one group or all groups to the project defaults. Edits last until reload. To keep a look, choose **Export JSON** and replace [data/scenery.json](data/scenery.json) with the downloaded file.
 
 ## Audio
 

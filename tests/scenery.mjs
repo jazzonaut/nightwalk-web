@@ -1,0 +1,97 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { scenery } from '../src/core/config.ts'
+
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 660 } })
+  page.setDefaultTimeout(7000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.goto(process.env.GAME_URL ?? 'http://localhost:5181')
+  const panel = page.locator('#scenery')
+  const click = (name) => page.getByRole('button', { name, exact: true }).click()
+  const press = (key) => page.keyboard.press(key)
+  const fill = (key, v) => panel.locator('#sc-' + key).fill(String(v))
+  async function exported() {
+    const [file] = await Promise.all([page.waitForEvent('download'), click('Export JSON')])
+    assert.equal(file.suggestedFilename(), 'scenery.json')
+    return JSON.parse(await readFile(await file.path(), 'utf8'))
+  }
+  await press('F2')
+  await panel.waitFor()
+  await panel.locator('select').selectOption('Holographic kiosk')
+  for (const [group, label] of Object.entries({
+    visibility: 'Range',
+    facades: 'Facades',
+    shops: 'Shops',
+    model_scale: 'Models',
+    hologram: 'Globe',
+  })) {
+    await click(label)
+    const actual = await panel
+      .locator('.sc-fields input:not([type=range])')
+      .evaluateAll((inputs) =>
+        inputs.map((i) =>
+          i.checkValidity() ? (i.type === 'number' ? i.valueAsNumber : i.value) : null,
+        ),
+      )
+    assert.deepEqual(actual, Object.values(scenery[group]).flat())
+  }
+  await fill('radius', 1.1)
+  await fill('fade_start', 100)
+  await press('Enter')
+  assert.equal(
+    await panel.locator('#sc-fade_start').inputValue(),
+    String(scenery.hologram.fade_start),
+  )
+  await click('Facades')
+  await fill('steel', '#cc2233')
+  await fill('accent_colors-1', '#00ff00')
+  await click('Shops')
+  await fill('bay_width', 8)
+  await click('Range')
+  await panel.locator('input[type=range]').first().press('ArrowLeft')
+  await click('Models')
+  await fill('kiosk', 2.25)
+  const edited = await exported()
+  assert.equal(edited.model_scale.kiosk, 2.25)
+  assert.equal(edited.facades.steel, '#cc2233')
+  assert.equal(edited.facades.accent_colors[1], '#00ff00')
+  assert.equal(edited.shops.bay_width, 8)
+  assert.equal(edited.hologram.radius, 1.1)
+  assert.ok(edited.visibility.fade_start_fraction < scenery.visibility.fade_start_fraction)
+  await click('Reset group')
+  edited.model_scale = scenery.model_scale
+  assert.deepEqual(await exported(), edited)
+  await click('Reset all')
+  assert.deepEqual(await exported(), scenery)
+  await press('Escape')
+  await click('Enter')
+  await click('Observer')
+  await page.locator('#hud').waitFor()
+  await press('F2')
+  await panel.locator('select').selectOption('Balconies')
+  await press('F2')
+  await page.locator('#hud').waitFor()
+  await press('n')
+  await page.locator('#hud').waitFor({ state: 'hidden' })
+  await press('F2')
+  await panel.waitFor()
+  await press('Escape')
+  assert.ok(await page.locator('#hud').isHidden())
+  await press('n')
+  await page.locator('#hud').waitFor()
+  await press('Escape')
+  await click('Scenery · F2')
+  await click('Close scenery')
+  await click('Resume')
+  await page.locator('#hud').waitFor()
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}
