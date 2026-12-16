@@ -247,7 +247,7 @@ function settings(
     controls(root, save)
     root.insertAdjacentHTML(
       'beforeend',
-      '<small>Select a binding and press a key. Escape cancels. Keys 1–9 switch visual presets. Press 0 to toggle Muted Neon.</small><p>Wheel　 Equip tool or zoom in prism view<br>Left click　 Place a prism or anchor, drag a prism to rotate, or hold to charge a decoy<br>Right click　 Cancel or remove<br>Escape　 Pause or resume</p>',
+      '<small>Select a binding and press a key. Escape cancels. Keys 1–9 and 0 switch visual presets. Press 0 for Long Walk Home.</small><p>Wheel　 Equip tool or zoom in prism view<br>Left click　 Place a prism or anchor, drag a prism to rotate, or hold to charge a decoy<br>Right click　 Cancel or remove<br>Escape　 Pause or resume</p>',
     )
   }
 }

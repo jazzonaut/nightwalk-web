@@ -1,24 +1,11 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { worldgen } from '../core/config.ts'
-import { nearestRoad } from '../core/roads.ts'
+export { lampHead } from '../core/street.ts'
 
 const { light_height: h, arm_reach: reach, light_color } = worldgen.street_lights
 if (!(reach > 0 && reach < worldgen.roads.minor_width / 2))
   throw RangeError('Invalid light arm length')
-
-// Aim the cantilever over the wider street. The light grid uses the same transform.
-export function lampHead(x: number, z: number) {
-  const col = nearestRoad(x),
-    row = nearestRoad(z)
-  const angle =
-    col.half >= row.half
-      ? x > col.position
-        ? Math.PI
-        : 0
-      : (Math.sign(z - row.position) * Math.PI) / 2
-  return { angle, x: x + Math.cos(angle) * reach, z: z - Math.sin(angle) * reach }
-}
 
 // Cast pedestal, swept steel bracket and a hood with a recessed opal lens.
 export function lampGeometry() {
@@ -37,7 +24,7 @@ export function lampGeometry() {
     parts.push(g)
   }
   const post = (r: number, R: number, y: number, Y: number, color = metal) =>
-    piece(new T.CylinderGeometry(R, r, Y - y, 10).translate(0, (y + Y) / 2, 0), color)
+    piece(new T.CylinderGeometry(R, r, Y - y, 16).translate(0, (y + Y) / 2, 0), color)
   post(0.31, 0.235, 0, 1.42)
   post(0.385, 0.385, 0.44, 0.53)
   post(0.37, 0.311, 0.53, 0.65, brass)
@@ -60,7 +47,7 @@ export function lampGeometry() {
     new T.Vector3(0.32, h + 0.5, 0),
     new T.Vector3(reach, h + 0.31, 0),
   )
-  piece(new T.TubeGeometry(arm, 7, 0.083, 6))
+  piece(new T.TubeGeometry(arm, 20, 0.083, 10))
   const hood = (w: number, d: number, y: number, height: number, color = metal, power = 0.65) =>
     piece(new T.BoxGeometry(w, height, d).translate(reach, h + y, 0), color, power)
   hood(1.46, 0.72, 0.22, 0.21)

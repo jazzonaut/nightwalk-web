@@ -6,7 +6,7 @@ import { createMenus } from './ui/menus.ts'
 import { action, bindings } from './ui/controls.ts'
 import { Game } from './core/game.ts'
 import { defaults, normalizeSettings, applySettings } from './ui/preferences.ts'
-import { presets, core, beacons } from './core/config.ts'
+import { presets, beacons } from './core/config.ts'
 import { View } from './render/view.ts'
 import { Sound } from './audio.ts'
 // Keep the startup screen independent of the main stylesheet request.
@@ -148,25 +148,14 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (e.repeat) return
-  const toggle =
-    e.code === 'Digit0' &&
-    !action(e.code) &&
-    (editor?.open ? !(e.target instanceof HTMLInputElement) : playing || tour)
-  if (toggle || (!editor?.open && /^Digit[1-9]$/.test(e.code))) {
+  if (!editor?.open && /^Digit[0-9]$/.test(e.code)) {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     e.preventDefault()
-    if (toggle) {
-      prefs.mutedNeon = !prefs.mutedNeon
-      core.graphics.muted_neon_enabled = prefs.mutedNeon
-    } else prefs.preset = Number(e.code.slice(-1)) - 1
+    prefs.preset = (Number(e.code.slice(-1)) + 9) % 10
     setPreset(view, prefs.preset)
     save()
     const label = el('#preset')
-    label.textContent = toggle
-      ? prefs.mutedNeon
-        ? 'Muted Neon on'
-        : 'Muted Neon off'
-      : 'Preset: ' + presets[prefs.preset].name
+    label.textContent = 'Preset: ' + presets[prefs.preset].name
     label.getAnimations().forEach((a) => a.cancel())
     label.classList.add('showing')
     label.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], 2000).onfinish =

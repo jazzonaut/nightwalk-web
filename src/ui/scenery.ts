@@ -7,6 +7,7 @@ const groups: Record<Group, string> = {
   visibility: 'Range',
   facades: 'Facades',
   fleet: 'Fleet',
+  motorway: 'Motorway',
   blocks: 'City',
   interiors: 'Life',
   shops: 'Shops',

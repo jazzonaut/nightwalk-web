@@ -169,16 +169,11 @@ try {
   await click('Main menu')
   await click('City tour')
   await selectPreset(6)
-  for (const muted of [false, true]) {
-    await page.keyboard.press('0')
-    assert.equal(
-      await page.locator('#preset').textContent(),
-      muted ? 'Muted Neon on' : 'Muted Neon off',
-    )
-    const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')))
-    assert.equal(settings.mutedNeon, muted)
-    assert.equal(settings.preset, 5)
-  }
+  await page.keyboard.press('0')
+  assert.equal(await page.locator('#preset').textContent(), 'Preset: Long Walk Home')
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 9)
+  await selectPreset(1)
+  await selectPreset(6)
   assert.ok(await page.locator('main').isHidden())
   await capture('tour')
   await selectPreset(1)
@@ -206,9 +201,9 @@ try {
     await page.waitForFunction((name) => document.querySelector('#gear').textContent === name, tool)
   }
   await page.keyboard.press('Escape')
-  await selectPreset(8)
+  await page.keyboard.press('0')
   await page.reload()
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 7)
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 9)
   await click('Settings')
   await click('Controls')
   assert.equal(await page.locator('.bindings button').first().textContent(), 'I')

@@ -72,7 +72,9 @@ Run `pnpm test:city-motion` with Chrome and the dev server on port 5181 after ch
 
 When adding lit props, sweep the camera past thin edges in small increments with MSAA enabled. Use `checkHighlights` from `tests/hdr.mjs` to check the resolved scene before bloom. The graphics suite checks all 17 fixed views plus the rooftop, bridges and waterfront. The pavement suite turns through both cafés, tracks the upper and lower borders on three signs and injects an extreme light to verify that the bloom limit works independently. Investigate unexpected peaks at the material before changing the limit.
 
-Check **0** in City Tour and the Graphics setting after reload. On a fixed street view, switching back should restore the original colour balance. The graphics test measures the difference and checks reversibility.
+Press **0** in City Tour, reload and check that Long Walk Home is still selected. Press **1** to return to Default.
+
+The **Night motorway** pairs use level 0, Default, 1280 × 720 at 100% scale and 4 seconds. The left images use the previous street layout. Use F2 views Motorway soffit, Elevated traffic and Market court. The remaining two views use (26.75, 3, −20) with yaw 0 and pitch −0.04 and (38, 10, −9) with yaw −0.96 and pitch 0.1 radians.
 
 Compare the captures to [the gallery](screenshots.md) after shader edits. Check warm and cool windows, wet street reflections, bloom around the pickup, rooftop silhouettes and the beam emerging beneath the reticle. Exact pixel equality is unsuitable because rain, timing and installed fonts vary.
 

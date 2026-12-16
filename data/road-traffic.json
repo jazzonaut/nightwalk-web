@@ -1,4 +1,6 @@
 {
+  "motorway_speed_mps": 24,
+  "motorway_gap_m": 42,
   "radius": 330,
   "fade_end": 260,
   "fade_start": 204,

@@ -1,3 +1,4 @@
+import { railRuns } from '../core/crossings.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import * as T from 'three'
 import { core, worldgen } from '../core/config.ts'
@@ -141,7 +142,7 @@ export class Waterways {
       vertexShader: mat.vertexShader,
       fragmentShader: mat.fragmentShader,
     })
-    this.hardware = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 12), 1, 4096, turned)
+    this.hardware = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 20), 1, 4096, turned)
     this.hardware.name = 'Quay lanterns'
     this.furniture.name = 'Quays and crossings'
     this.furniture.visible = false
@@ -150,7 +151,7 @@ export class Waterways {
       fragmentShader: mat.fragmentShader,
       uniforms: { ...uniforms, bankEnd: { value: look.bridge_structure_end } },
     })
-    this.structures = new Batch(scene, this.furniture.geometry, 1, 8192, structuralMaterial)
+    this.structures = new Batch(scene, this.furniture.geometry, 1, 16384, structuralMaterial)
     this.structures.name = 'Bridge structures'
     this.structures.visible = false
     this.visibleQuays = new StaticInstances(this.furniture)
@@ -339,12 +340,10 @@ export class Waterways {
           bridgeSide(this.structures, style, px, low, high, profile)
           const length = high - low,
             mid = (low + high) / 2
-          const railKnots = profile?.knots ?? [low, high]
+          const { runs, gap } = railRuns(low, high, style, profile)
           const level = (u: number) => profile?.height(u) ?? 0
           const edge = (batch: Batch, h: number, width: number, thickness: number, c: T.Color) => {
-            for (let j = 1; j < railKnots.length; j++) {
-              const a = railKnots[j - 1],
-                d = railKnots[j]
+            for (const [a, d] of runs) {
               m.makeScale(width, thickness, d - a)
               m.elements[9] = level(d) - level(a)
               m.setPosition(px, y + h + (level(a) + level(d)) * 0.5 + lift, (a + d) * 0.5)
@@ -363,6 +362,7 @@ export class Waterways {
           const count = Math.ceil(length / look.bridge_post_spacing)
           for (let j = 0; j <= count; j++) {
             const pz = mid + length * (j / count - 0.5)
+            if (Math.abs(pz - mid) < gap) continue
             if (j === 0 || j === count) {
               // Capped newels mark the turn without fencing off the promenade.
               box(px, lift + 0.67, pz, 0.71, 1.34, 0.71, rail)

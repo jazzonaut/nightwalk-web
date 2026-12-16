@@ -1,3 +1,4 @@
+import { Viaduct } from './viaduct.ts'
 import { Motors } from './motors.ts'
 import { MotorTraffic } from '../core/motor.ts'
 import { gradingPass, setPreset } from './presets.ts'
@@ -51,6 +52,7 @@ export class View {
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   mist = new Mist(this.scene)
   city = new City(this.scene)
+  viaduct = new Viaduct(this.scene, this.city.atmosphere)
   motors = new Motors(this.scene, this.city.atmosphere)
   effects = new Effects(this.scene, this.city)
   camera = new T.PerspectiveCamera(75, 1, 0.07, 1400)
@@ -239,6 +241,8 @@ export class View {
     if (screen === 'tour') this.traffic.tick(dt, c.position)
     else if (!this.traffic.cars.length) this.traffic.stream(g.p)
     this.city.update(g, c.position)
+    this.viaduct.update(g.world)
+    if (screen === 'game') g.railTime = t
     this.city.corridor.update(c.position, t)
     this.city.nightlife.update(g.world, c.position, t, this.traffic.time)
     this.city.furnishings.update(g.world, c.position)
@@ -318,8 +322,10 @@ export class View {
       reflect ? this.mirror : undefined,
       this.traffic.transit.shuttles,
       lag,
+      screen === 'tour',
     )
     const volumes = this.effects.fleet.visibility
+    this.viaduct.filter(volumes, c.position)
     this.city.filterStreet(volumes, c.position)
     this.city.life.update(g.world, c.position, this.effects.traffic.pool, t, volumes)
     this.city.nightlife.updateCrew(this.city.life.stops, c.position, t)

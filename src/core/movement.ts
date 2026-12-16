@@ -1,7 +1,10 @@
+import { motorwayCars, solid, type Contact } from './viaduct.ts'
+import { lineAt, linePhase, carriageCount, carriageLength } from './rail.ts'
+import { landing } from './flightHeight.ts'
 import { Vector3 as V, MathUtils, Euler } from 'three'
 import type { Game } from './game.ts'
 import { groundHeight, deckAt } from './terrain.ts'
-import { physics, gameplay as cfg, tools, worldgen } from './config.ts'
+import { physics, gameplay as cfg, tools, worldgen, roadTraffic, scenery } from './config.ts'
 const { movement: m, flight: f, jetpack: j, body } = physics,
   { zipline: z } = tools
 const { clamp } = MathUtils,
@@ -69,8 +72,27 @@ export function move(game: Game, dt: number) {
   if (!game.flight && !game.ride && !game.detaching)
     game.ride = game.findCable(z.attachment_distance)
   const active = !!(forward || right)
-  if (game.ride) ride(game, game.ride, dt, forward, run)
-  else {
+  if (game.ride) {
+    const start = game.p.clone()
+    ride(game, game.ride, dt, forward, run)
+    if (
+      game.world.obstacles.some(({ box }) => {
+        const q = game.p
+        return (
+          q.y < box.max.y &&
+          q.y + body.height > box.min.y &&
+          q.x >= box.min.x - body.radius &&
+          q.x <= box.max.x + body.radius &&
+          q.z >= box.min.z - body.radius &&
+          q.z <= box.max.z + body.radius
+        )
+      })
+    ) {
+      game.p.copy(start)
+      game.ride = undefined
+      game.detaching = true
+    }
+  } else {
     const wish = new V(right, 0, -forward)
       .normalize()
       .applyEuler(new Euler(game.flight ? game.pitch : 0, game.yaw, 0, 'YXZ'))
@@ -119,7 +141,80 @@ export function move(game: Game, dt: number) {
 function collide(game: Game, dt: number) {
   const { p, velocity: vel } = game
   const { radius: r, height } = body
+  // Protect the first-person eye under suspended structures. Keep the original building capsule.
+  const clearance = Math.max(height, game.eyeHeight + r / 4)
   const grounded = game.ground
+  const close: Contact[] = [...game.world.near]
+  for (const hit of game.world.obstacles) {
+    const { min, max } = hit.box
+    if (
+      p.x < min.x - r - Math.abs(vel.x * dt) ||
+      p.x > max.x + r + Math.abs(vel.x * dt) ||
+      p.z < min.z - r - Math.abs(vel.z * dt) ||
+      p.z > max.z + r + Math.abs(vel.z * dt)
+    )
+      continue
+    close.push(hit)
+  }
+  const moving = (car: Contact) => {
+    close.push(car)
+    const { min, max } = car.box
+    if (
+      p.y >= max.y ||
+      p.y + height <= min.y ||
+      p.x <= min.x - r ||
+      p.x >= max.x + r ||
+      p.z <= min.z - r ||
+      p.z >= max.z + r
+    )
+      return
+    const x = p.x < (max.x + min.x) / 2 ? min.x - r : max.x + r,
+      z = p.z < (max.z + min.z) / 2 ? min.z - r : max.z + r
+    if (Math.abs(p.x - x) < Math.abs(p.z - z)) p.x = x
+    else p.z = z
+  }
+  for (const c of game.aircraft.pool) {
+    if (Math.abs(c.p.x - p.x) > 8 || Math.abs(c.p.z - p.z) > 8) continue
+    const half = (c.profile === 'express' ? 4.5 : c.profile === 'commuter' ? 3 : 2.58) * c.scale
+    const side = (c.profile === 'commuter' ? 1.27 : 1.13) * c.scale
+    const si = Math.abs(Math.sin(c.yaw)),
+      co = Math.abs(Math.cos(c.yaw))
+    moving(
+      solid(
+        c.p.x,
+        c.p.y - landing(c).drop,
+        c.p.z,
+        2 * (si * half + co * side),
+        2.1 * c.scale,
+        2 * (co * half + si * side),
+      ),
+    )
+  }
+  const rail = lineAt(p.x)
+  if (Math.abs(p.x - rail) < 5) {
+    const { train_speed, train_interval, rail_height } = scenery.blocks
+    const phase = game.railTime * train_speed + rail * linePhase
+    const repeat = train_speed * train_interval
+    moving(
+      solid(
+        rail,
+        rail_height + 1.7,
+        phase + repeat * Math.round((p.z - phase) / repeat),
+        3.6,
+        3.4,
+        carriageCount * carriageLength,
+      ),
+    )
+  }
+  if (
+    Math.abs(p.z) < worldgen.roads.major_width &&
+    Math.abs(p.y - worldgen.motorway.height_m) < worldgen.motorway.rise_m + height + 4
+  )
+    motorwayCars(p.x, 10, game.street.traffic.time, (q, _, __, kind) => {
+      const [l, w, h] = roadTraffic.fleet[kind]
+      const car = solid(q.x, q.y + h / 2, q.z, l, h, w)
+      moving(car)
+    })
   const thickness = worldgen.waterways.deck_thickness
   const oldDeck = deckAt(p.x, p.z)
   const under = oldDeck && p.y + height <= oldDeck.height(p.z) - thickness + 1e-6
@@ -127,6 +222,7 @@ function collide(game: Game, dt: number) {
     if (!vel[axis]) continue
     const other = axis === 'x' ? 'z' : 'x'
     const before = p[axis]
+    const forward = vel[axis] > 0
     p[axis] += vel[axis] * dt
     // Step onto a ramp from the bank, or pass under the raised span.
     // Do not push a wading player up through the deck as the gap closes.
@@ -143,16 +239,18 @@ function collide(game: Game, dt: number) {
     }
     for (const {
       box: { min, max },
-    } of game.world.near) {
-      if (p.y >= max.y || p.y + height <= min.y) continue
+      grade,
+      id,
+    } of close) {
+      if (grade && grounded && p.y >= max.y - r) continue
+      if (p.y >= max.y || p.y + (id === undefined ? clearance : height) <= min.y) continue
       const gap = Math.max(0, min[other] - p[other], p[other] - max[other])
       if (gap >= r) continue
       const margin = gap ? Math.sqrt(r * r - gap * gap) : r
-      const edge = vel[axis] > 0 ? min[axis] - margin : max[axis] + margin
-      if (vel[axis] > 0 ? before <= edge && p[axis] > edge : before >= edge && p[axis] < edge) {
+      const edge = forward ? min[axis] - margin : max[axis] + margin
+      if (forward ? before <= edge && p[axis] > edge : before >= edge && p[axis] < edge) {
         p[axis] = edge
         vel[axis] = 0
-        break
       }
     }
   }
@@ -171,16 +269,19 @@ function collide(game: Game, dt: number) {
   for (const {
     box: { min, max },
     id,
-  } of game.world.near) {
-    if (p.y > max.y || p.y + height < min.y) continue
+    grade,
+  } of close) {
+    const head = id === undefined ? clearance : height
+    const low = Math.min(p.y, previous) - (grade && grounded && vel.y <= 0 ? r : 0)
+    if (low > max.y || Math.max(previous, p.y) + head < min.y) continue
     const dx = Math.max(0, min.x - p.x, p.x - max.x)
     const dz = Math.max(0, min.z - p.z, p.z - max.z)
     if (dx * dx + dz * dz >= r * r - 1e-10) continue
-    if (previous >= max.y && max.y > floor) {
+    if ((previous >= max.y || (grade && grounded && previous >= max.y - r)) && max.y > floor) {
       floor = max.y
       roof = id
-    } else if (previous + height <= min.y && vel.y > 0) {
-      p.y = min.y - height
+    } else if (previous + head <= min.y && p.y + head > min.y) {
+      p.y = min.y - head
       vel.y = 0
     }
   }

@@ -13,7 +13,6 @@ export const defaults = {
   taa: core.graphics.taa,
   wet: core.graphics.street_reflections,
   shadowStrength: core.graphics.city_shadows.strength,
-  neonStrength: core.graphics.muted_neon_strength,
   lightning: core.sky_effects.lightning_enabled,
   aurora: core.sky_effects.aurora_enabled,
   windDebris: core.graphics.wind_debris_enabled,
@@ -35,7 +34,6 @@ export const defaults = {
   shadows: core.graphics.city_shadows.enabled,
   bloom: core.graphics.bloom_enabled,
   grading: core.graphics.color_grading_enabled,
-  mutedNeon: core.graphics.muted_neon_enabled,
   chromatic: core.graphics.chromatic_aberration_enabled,
   vignette: core.graphics.vignette_enabled,
   grain: core.graphics.film_grain_enabled,
@@ -96,7 +94,6 @@ export function applySettings(prefs: Preferences) {
   skycraft.density = prefs.density
   core.graphics.city_shadows.enabled = prefs.shadows
   core.graphics.color_grading_enabled = prefs.grading
-  core.graphics.muted_neon_enabled = prefs.mutedNeon
   core.graphics.chromatic_aberration_enabled = prefs.chromatic
   core.graphics.vignette_enabled = prefs.vignette
   core.graphics.film_grain_enabled = prefs.grain
@@ -104,7 +101,6 @@ export function applySettings(prefs: Preferences) {
   core.weather.dynamic_weather = prefs.dynamicWeather
 
   core.graphics.city_shadows.strength = prefs.shadowStrength
-  core.graphics.muted_neon_strength = prefs.neonStrength
   core.sky_effects.lightning_enabled = prefs.lightning
   core.sky_effects.aurora_enabled = prefs.aurora
   core.graphics.wind_debris_enabled = prefs.windDebris

@@ -11,7 +11,7 @@ The original separates engine-free rules from Godot scenes. The port follows tha
 - **src/core/player-camera.ts** handles flight FOV and overhead camera motion. The body origin in Godot is 0.6 m above the feet and the head is another 2.8 m higher. The renderer interpolates position and overhead rotation between ticks. First-person mouse look updates directly.
 - **src/core/world.ts** owns streaming, beacon frequencies and collision queries. A site ID combines two signed chunk indices with a building index or an empty plot index. Collected and climbed IDs live in Game so revisiting an evicted cell keeps its history.
 - **src/core/routing.ts** calculates sagging paths and traces beams. A visited set bounds each solve by the prism count. The nearest valid receiver within snap distance wins, with building intersections limiting reach. A successful solve retains a locked path outside the editable set.
-- **src/core/resonance.ts** tracks pings, pursuit, detection, exposure, core vulnerability and repel intervals. It accepts a score callback. **src/core/traffic.ts** owns a separate visual population with no scoring or collision consequences.
+- **src/core/resonance.ts** tracks pings, pursuit, detection, exposure, core vulnerability and repel intervals. It accepts a score callback. **src/core/traffic.ts** updates aircraft on the simulation clock. Rendering and player collision use the same flight height.
 - **src/render/** owns GPU resources and cameras. The title, selection and settings screens use the original menu shader adapted for a full-screen Three.js plane. It renders directly in display space. The city draws once behind the menus to prepare shaders and textures. A translucent layer covers the stationary scene when paused.
 - **src/ui/menus.ts** builds menu screens from browser controls. Selecting a difficulty starts play in the current mode. City Tour occupies the desktop Exit slot. The small mode switch keeps both modes available when full mode cards are hidden. **src/ui/hud.ts** updates the score, combo, segmented meters, notifications and frame rate. The browser retains contextual hints and an aiming dot for active tools.
 - **src/audio.ts** drains Game.cues after simulation and mixes one-shot and continuous effects. Events come from successful actions so Observer pickups remain audible and refunds stay silent.
@@ -142,7 +142,9 @@ Vignette intensity limits how far the corners blend towards the preset colour. *
 
 ## Visual presets
 
-**Muted Neon** defaults to on. Press **0** during play or City Tour, or use Settings → Graphics. The saved switch works across presets. `graphics.muted_neon_strength` in `data/core.json` is a fraction from 0 to 1. It attenuates ordinary tower trim and blends low and middle tones toward slate. The brightest signs keep their colour. The HTML HUD sits outside this pass.
+**Long Walk Home** uses key **0**. Key **1** restores Default. Both use the same saved preset field as keys 2–9. Each preset can override `graphics.muted_neon_strength` (0 to 1) and scale the base exposure. The HTML HUD sits outside this pass.
+
+**src/core/viaduct.ts** samples the motorway profile and defines market placement and collision volumes. The renderer uses the same profile for the deck, supports and traffic. Shared bridge geometry lives in **src/core/crossings.ts**. Generated obstacles are cached separately from seeded building and site records.
 
 `shaders/finish.glsl` shares the street aggregate map, texture span in metres and wear strength across props, vehicles and fittings. It reads weather wetness independently of the pavement reflection pass. Moving vehicles sample wear in local coordinates. The brass finish uses the same texture for oxidation.
 

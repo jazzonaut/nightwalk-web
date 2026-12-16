@@ -1,3 +1,4 @@
+import { motorwayCars } from '../core/viaduct.ts'
 import type { CameraVolumes } from './visibility.ts'
 import * as T from 'three'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
@@ -214,6 +215,46 @@ export class Motors {
       batch.put(p, one, color, rot)
     }
 
+    if (Math.abs(eye.z) < range + worldgen.roads.major_width)
+      motorwayCars(eye.x, range, time, (p, yaw, pitch, kind, id) => {
+        orient(yaw, pitch)
+        put(
+          kind,
+          p,
+          paint.set(scenery.fleet.paint[Math.abs(id) % scenery.fleet.paint.length]),
+          0,
+          0,
+          time * c.motorway_speed_mps,
+        )
+        const f = 1 - T.MathUtils.smoothstep(eye.distanceTo(p), c.fade_start, c.fade_end)
+        if (f <= 0) return
+        const [length, width] = c.fleet[kind]
+        this.shade.put(
+          loc.set(p.x, p.y + 0.055, p.z),
+          size.set(width * 1.5 * f, 1, length * 1.3 * f),
+          paint.set(0x030312),
+          rot,
+        )
+        for (const a of [-1, 1]) {
+          const patch = (z: number) =>
+            loc
+              .set(a * width * 0.29, 0.062, z)
+              .applyQuaternion(rot)
+              .add(p)
+          this.shine.put(
+            patch(length * 0.5 + 2.16),
+            size.set(3.9, 1, 9.8),
+            paint.setRGB(0.45, 0.63, 0.85).multiplyScalar(f),
+            rot,
+          )
+          this.shine.put(
+            patch(-length * 0.5 - 0.5),
+            size.set(1.7, 1, 3.1),
+            paint.setRGB(0.75, 0.016, 0.004).multiplyScalar(f),
+            rot,
+          )
+        }
+      })
     for (const group of [t.cars, t.parked])
       for (const v of group) {
         const dist = eye.distanceTo(v.p)

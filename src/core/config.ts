@@ -4,8 +4,8 @@ import physics from '../../data/physics.json' with { type: 'json' }
 export { physics }
 import worldgen from '../../data/worldgen.json' with { type: 'json' }
 export { worldgen }
-import settingsMenu from '../../data/settings.json' with {type:'json'}
-export {settingsMenu}
+import settingsMenu from '../../data/settings.json' with { type: 'json' }
+export { settingsMenu }
 import controlSettings from '../../data/controls.json' with { type: 'json' }
 export { controlSettings }
 export function canBind(code: string) {
@@ -127,9 +127,18 @@ export function validateVisualSettings(
   if (
     !finite(bloomPeak) ||
     bloomPeak > 65504 ||
-    presets.some((p) => p.bloom_threshold >= bloomPeak)
+    presets.some(
+      (p) =>
+        p.bloom_threshold >= bloomPeak ||
+        !(
+          Number.isFinite(p.exposure_scale ?? 1) &&
+          (p.exposure_scale ?? 1) > 0 &&
+          finite(p.muted_neon_strength ?? 0) &&
+          (p.muted_neon_strength ?? 0) <= 1
+        ),
+    )
   )
-    throw new RangeError('Invalid bloom peak limit in core.json')
+    throw new RangeError('Invalid bloom peak limit or preset grading')
   if (
     clouds.length !== 2 ||
     !clouds.every(finite) ||

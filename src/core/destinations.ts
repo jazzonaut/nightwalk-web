@@ -78,6 +78,24 @@ export function destinations(cell: Cell) {
   }
 }
 
+// The commuter is 5.7 m long. Reserve the full turning envelope above a
+// landing point, including roof rooms and taller neighbours across seams.
+function openPad({ x, y, z }: V, world: World) {
+  const r = cfg.commuter.base_scale * 3.6 * (1 + cfg.render.scale_jitter)
+  for (let i = Math.floor((x - r) / chunkSize); i <= Math.floor((x + r) / chunkSize); i++)
+    for (let j = Math.floor((z - r) / chunkSize); j <= Math.floor((z + r) / chunkSize); j++) {
+      const cell = world.cells.get(i + ',' + j)
+      if (
+        !cell ||
+        cell.blocks.some(
+          ({ box: { min, max } }) =>
+            max.y > y && min.x < x + r && max.x > x - r && min.z < z + r && max.z > z - r,
+        )
+      )
+        return false
+    }
+  return true
+}
 export class Destinations {
   private cache = new WeakMap<Cell, ReturnType<typeof destinations>>()
   private last?: World['cells']
@@ -103,7 +121,8 @@ export class Destinations {
       this.points.commuter.push(...d.commuter)
       this.points.drifter.push(...d.roads)
       for (const roof of d.rooftops)
-        if (roof.point.y < cfg.commuter.altitude_min - 5) this.points.roof.push(roof)
+        if (roof.point.y < cfg.commuter.altitude_min - 5 && openPad(roof.point, world))
+          this.points.roof.push(roof)
     }
   }
   pick(profile: Profile, r: () => number, local = false) {

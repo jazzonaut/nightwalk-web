@@ -1,3 +1,4 @@
+import { railSpan as run, carriageLength, carriageCount as cars } from '../core/rail.ts'
 import { touchesChannel } from '../core/waterways.ts'
 import * as T from 'three'
 import { scenery, worldgen } from '../core/config.ts'
@@ -11,11 +12,7 @@ import fade from './shaders/detail-fade.glsl?raw'
 // The line follows a major road for its entire length. The nearest train is
 // periodic in world space, so streaming track spans cannot restart the trip.
 const { roads } = worldgen
-// Five portal spans per major intersection. A carriage includes its coupler.
-const run = boulevard / 5
-const carriageLength = 14,
-  cars = 5,
-  refreshStep = 16
+const refreshStep = 16
 // Each pair of lights is bolted to a rail portal. Taper the shafts into the
 // low cloud and turn them slowly along the boulevard, clear of either wall.
 function shaftBatch(uniforms: Record<string, T.IUniform>) {

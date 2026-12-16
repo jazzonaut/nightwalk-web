@@ -1,5 +1,16 @@
 {
   "seed": 12345,
+  "motorway": {
+    "height_m": 49,
+    "rise_m": 3.5,
+    "bend_m": 3.4,
+    "wave_m": 256,
+    "width_m": [12, 16],
+    "deck_m": 1.7,
+    "barrier_m": 1.18,
+    "pier_radius_m": 0.84,
+    "market_min_m": 32
+  },
   "waterways": {
     "spawn": [0, 0, -0.7853981633974483, 0],
     "first_center": -168,

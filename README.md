@@ -33,7 +33,7 @@ Use **Jump to section** on wider screens to find a group in Settings. On smaller
 
 - **Gameplay → Vehicles & transit** adjusts road traffic from 25% to 150% and the extra chase camera gap from 1 to 10 metres. Changes to road density take effect as vehicles enter and leave. Bus and shuttle service continues. You can use mph, hide driving prompts or hide optional courier markers. Active route boards and objectives remain available.
 - **Gameplay → Camera** lets you invert vertical look and disable the widening field of view during flight. To reduce motion further, turn off **Graphics → Color & motion → Speed effects**.
-- **Graphics → City detail** controls shadow strength, apartment interiors and windblown debris. **Weather & sky** separates lightning flashes, ground mist, street haze and aurora. **Color & motion** adjusts the strength of Muted Neon.
+- **Graphics → City detail** controls shadow strength, apartment interiors and windblown debris. **Weather & sky** separates lightning flashes, ground mist, street haze and aurora.
 - **Audio → City sound mix** has separate levels for road and air traffic, elevated trains, the waterfront and street life. Enable SFX and spatial city sounds to use them.
 
 **Settings → Graphics → Resolution Scale** defaults to 150%. A 1920 × 1080 window renders at 2880 × 1620 before the browser scales the game back to the window. Existing profiles keep their saved scale. For a lighter GPU workload, try 100%.
@@ -42,13 +42,15 @@ Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled
 
 ### Visual presets
 
-[Compare all nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the Default preset. Press **0** to compare Muted Neon on and off without changing presets. This switch starts on and is also available under **Settings → Graphics**. The rain and bloom switches in Graphics still take priority.
+[Compare the original nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the Default preset. Press **0** for Long Walk Home, a softer blue night with more subdued neon. The rain and bloom switches in Graphics still take priority.
 
 | Key | Preset       | Key | Preset      | Key | Preset    |
 | --- | ------------ | --- | ----------- | --- | --------- |
 | 1   | Default      | 4   | Nightfall   | 7   | Cinematic |
 | 2   | Clean        | 5   | Burning Sky | 8   | Downpour  |
 | 3   | Blade Runner | 6   | Synthwave   | 9   | Noir      |
+
+The east–west motorway runs above the starting junction. Look up along the avenue to see the curved supports, or fly up beside it to follow the traffic. Walk straight towards the first pink pickup to enter the night market. The two rows of counters leave the diagonal approach clear.
 
 ## Live scenery editor
 

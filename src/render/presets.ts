@@ -32,12 +32,15 @@ export function setPreset(view: View, index: number) {
   const p = presets[index],
     base = presets[0],
     gfx = core.graphics
+  view.renderer.toneMappingExposure = gfx.tonemap_exposure * (p.exposure_scale ?? 1)
   const u = view.grade.uniforms
   u.shadowTint.value.fromArray(p.shadow_tint)
   u.highlightTint.value.fromArray(p.highlight_tint)
-  u.mutedNeon.value = view.city.uniforms.mutedNeon.value = gfx.muted_neon_enabled
-    ? T.MathUtils.clamp(gfx.muted_neon_strength, 0, 1)
-    : 0
+  u.mutedNeon.value = view.city.uniforms.mutedNeon.value = T.MathUtils.clamp(
+    p.muted_neon_strength ?? gfx.muted_neon_strength,
+    0,
+    1,
+  )
   u.grading.value = gfx.color_grading_enabled ? p.color_grading_strength : 0
   u.contrast.value = gfx.color_grading_enabled ? p.contrast : 1
   u.saturation.value = gfx.color_grading_enabled ? p.saturation : 1

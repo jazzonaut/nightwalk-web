@@ -1,3 +1,4 @@
+import { markets } from '../core/viaduct.ts'
 import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
 import type { Block } from '../core/buildings.ts'
@@ -341,6 +342,12 @@ export class Architecture {
       mesh = this.mesh
     for (const cell of world.cells.values()) {
       if (cell.i < minX || cell.i > maxX || cell.j < minZ || cell.j > maxZ) continue
+      for (const { x, z, side } of markets(cell))
+        for (const k of [-1, 0, 1]) {
+          const p = new T.Vector3(x - side * 2.08, 1.6, z + k * 4.6)
+          if (p.distanceTo(eye) < Math.min(silhouette, scenery.motorway.market_visibility_m) + step)
+            this.stalls.push(Object.assign(p, { yaw: (-side * Math.PI) / 2 }))
+        }
       let ground = cell.blocks[0]
       for (const [index, block] of cell.blocks.entries()) {
         if (block.box.min.y === 0) ground = block

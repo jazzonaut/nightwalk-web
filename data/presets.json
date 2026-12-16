@@ -187,5 +187,28 @@
     "ambient_color": [0.08, 0.08, 0.1],
     "ambient_energy": 0.3,
     "rain_intensity": 2.0
+  },
+  {
+    "name": "Long Walk Home",
+    "shadow_tint": [0.8509804, 0.9019608, 1],
+    "highlight_tint": [1, 0.9098039, 0.8509804],
+    "color_grading_strength": 0.25,
+    "contrast": 1.05,
+    "saturation": 0.975,
+    "vignette_intensity": 0.7,
+    "vignette_softness": 0.45,
+    "vignette_color": [0, 0, 0.0313725],
+    "film_grain_intensity": 0.06,
+    "chromatic_strength": 0.002,
+    "fog_density": 0.0039,
+    "fog_color": [0.1, 0.153, 0.292],
+    "volumetric_fog_density": 0.006825,
+    "bloom_intensity": 1.5,
+    "bloom_threshold": 0.6,
+    "ambient_color": [0.1019608, 0.145098, 0.2078431],
+    "ambient_energy": 0.4,
+    "rain_intensity": 1.576,
+    "muted_neon_strength": 0.55,
+    "exposure_scale": 0.95
   }
 ]

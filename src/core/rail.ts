@@ -6,3 +6,8 @@ export const linePhase = 0.32
 // follows the cross streets. The sheltered interior blocks are residential.
 export const lineAt = (x: number) =>
   boulevard * (1 + 2 * Math.round((x - boulevard) / (2 * boulevard)))
+
+// Five portal spans per boulevard. Carriage length includes its coupler.
+export const railSpan = boulevard / 5
+export const carriageLength = 14,
+  carriageCount = 5

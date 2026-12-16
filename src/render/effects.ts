@@ -18,7 +18,7 @@ export class Effects {
   private shuttlePoses = new WeakMap<Shuttle, Flight>()
   fleet: SkycraftRenderer
   activity: Aliveness
-  private session?: Game
+  private tourTraffic = new Traffic()
   batches: Batch[]
   rain = new Rain()
   constructor(scene: T.Scene, city: City) {
@@ -62,6 +62,7 @@ export class Effects {
     mirror?: T.Camera,
     shuttles: Shuttle[] = [],
     lag = 0,
+    tour = false,
   ) {
     for (const b of this.batches) b.count = 0
     const [cone, shard, core, ring] = this.batches
@@ -104,11 +105,8 @@ export class Effects {
         )
       }
     }
-    if (this.session !== g) {
-      this.session = g
-      this.traffic = new Traffic()
-    }
-    this.traffic.update(camera.position, dt, g.world)
+    this.traffic = tour ? this.tourTraffic : g.aircraft
+    if (tour || g.flyby) this.traffic.update(camera.position, dt, g.world)
     // Keep the cabin, lamps and lift jets in step with the passenger camera
     // between simulation ticks. Leave timetable and boarding positions intact.
     this.flights.length = 0

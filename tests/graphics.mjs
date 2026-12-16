@@ -33,7 +33,7 @@ try {
       const jumps = []
       const rain = window.rain.visible
       window.rain.visible = false
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 10; i++) {
         window.preset(i)
         window.frame([0, 260, 0, -0.25, 0, 4])
         ctx.drawImage(view.renderer.domElement, 0, -265)
@@ -273,7 +273,8 @@ try {
         )
       }, 0)
     const original = capture()
-    gfx.muted_neon_enabled = false
+    const defaultStrength = gfx.muted_neon_strength
+    gfx.muted_neon_strength = 0
     window.preset(0)
     const vivid = capture()
     const chroma = (pixels) => {
@@ -285,7 +286,7 @@ try {
       return total
     }
     if (chroma(vivid) <= chroma(original)) throw Error('Muted Neon did not reduce street chroma')
-    gfx.muted_neon_enabled = true
+    gfx.muted_neon_strength = defaultStrength
     window.preset(0)
     if (chroma(capture()) !== chroma(original)) throw Error('Muted Neon did not restore the scene')
     view.bloom.enabled = false
@@ -494,15 +495,15 @@ try {
   const looks = await page.evaluate(() => {
     const colors = []
     window.rain.visible = true
-    for (let i = 0; i <= 9; i++) {
-      window.preset(i % 9)
+    for (let i = 0; i <= 10; i++) {
+      window.preset(i % 10)
       colors.push(window.frame([1, 3, 8, -0.25, 0.12, 4]))
     }
     return colors
   })
   console.log('Visual presets', looks)
-  assert.deepEqual(looks[0], looks[9])
-  assert.equal(new Set(looks.map((rgb) => rgb.join(','))).size, 9)
+  assert.deepEqual(looks[0], looks[10])
+  assert.equal(new Set(looks.map((rgb) => rgb.join(','))).size, 10)
   const roof = await page.evaluate(() => {
     window.frame([0, 2, 0, -0.25, 0.12, 4])
     return window.activateRoof()

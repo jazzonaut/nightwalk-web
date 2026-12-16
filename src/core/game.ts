@@ -1,3 +1,4 @@
+import { Traffic } from './traffic.ts'
 import { StreetPlay } from './streetPlay.ts'
 import type { Cue } from '../audio/synth.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
@@ -26,6 +27,8 @@ const resonanceTools = [...baseTools, 'Decoy'] as const
 type Tool = (typeof resonanceTools)[number]
 export class Game {
   street = new StreetPlay()
+  aircraft = new Traffic()
+  railTime = 0
   world: World
   readonly cues: Cue[] = []
   thrustTime = 0
@@ -473,6 +476,7 @@ export class Game {
   }
   tick(dt: number) {
     this.time += dt
+    this.railTime += dt
     this.delay -= dt
     while (
       this.bursts.length &&
@@ -482,6 +486,7 @@ export class Game {
     if (this.delay < 0) this.combo = Math.max(1, this.combo - s.combo_decay_rate * dt)
     if (this.flyby) return
     this.street.advance(this, dt)
+    this.aircraft.update(this.p, dt, this.world)
     this.camera.update(dt)
     if (this.pov) this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, 10 * dt))
     if (!this.bird && !this.pov) {

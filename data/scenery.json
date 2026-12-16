@@ -1,4 +1,10 @@
 {
+  "motorway": {
+    "visibility_m": 400,
+    "market_visibility_m": 155,
+    "guide_light": "#80dcff",
+    "lantern": "#ffae50"
+  },
   "visibility": {
     "fade_start_fraction": 0.65,
     "architecture_step": 12,

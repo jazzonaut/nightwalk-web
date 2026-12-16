@@ -1,3 +1,4 @@
+import { marketLot } from '../core/viaduct.ts'
 import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
@@ -117,6 +118,7 @@ export class Landmarks {
           (x + X) / 2,
           (z + Z) / 2,
           Math.min(X - x, Z - z) - 2 * worldgen.roads.sidewalk_width,
+          marketLot(x, z, X, Z),
         )
     }
     this.pieces.flush()
@@ -262,7 +264,7 @@ export class Landmarks {
       }
     }
   }
-  private square(x: number, z: number, size: number) {
+  private square(x: number, z: number, size: number, market: boolean) {
     const box = (
       u: number,
       y: number,
@@ -273,6 +275,7 @@ export class Landmarks {
       color: T.Color,
     ) => this.pieces.put(new V(x + u, sidewalkTop + y, z + v), new V(w, h, d), color)
     box(0, 0.016, 0, size, 0.032, size, new T.Color(-1, 0, 0))
+    if (market) return
     const lamp = new T.Color(core.graphics.waterways.quay_light).multiplyScalar(
       1.45 * scenery.blocks.square_lighting,
     )

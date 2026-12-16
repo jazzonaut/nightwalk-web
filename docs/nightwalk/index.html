@@ -914,6 +914,38 @@
         'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
       ],
     ]
+    const motorway = [
+      [
+        'underpass',
+        'Under the motorway',
+        'Looking up from the crossing',
+        'Fluted columns rise from the kerbs and curve into the crossbeams. Follow the lights along the underside of the road.',
+      ],
+      [
+        'overpass',
+        'Elevated traffic',
+        'Above the rooftops',
+        'The carriageway bends, rises and widens between towers. Amber reflectors mark its edges.',
+      ],
+      [
+        'courtmarket',
+        'Market court',
+        'Supper in the courtyard',
+        'Stalls stand on the paving around an open route through the court.',
+      ],
+      [
+        'marketlane',
+        'Night kitchens',
+        'Between the counters',
+        'Strings of bulbs cross the lane above warm counters and the star in the paving.',
+      ],
+      [
+        'lampbend',
+        'Street lamp',
+        'A smoother bend',
+        'The lamp arm curves into the fitting against a row of lit windows.',
+      ],
+    ]
     const studies = [
       [
         'startup',
@@ -1453,6 +1485,7 @@
         'At 245 metres, look for roof outlines and aerials against the distant skyline.',
       ],
       ...studies,
+      ...motorway,
     ]
     const $ = (s) => document.querySelector(s),
       range = $('input'),
@@ -1592,7 +1625,8 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    show(scenes.length - studies.length)
+    $('#jump').add(new Option('Night motorway', String(scenes.length - motorway.length)))
+    show(scenes.length - studies.length - motorway.length)
     reveal(42)
   </script>
 </html>

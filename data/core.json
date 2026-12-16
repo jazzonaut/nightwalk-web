@@ -29,7 +29,6 @@
       "span_m": 192,
       "direction": [-0.38, 1, 0.28]
     },
-    "muted_neon_enabled": true,
     "muted_neon_strength": 0.32,
     "chromatic_aberration_enabled": true,
     "film_grain_enabled": false,

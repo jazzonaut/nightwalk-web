@@ -1,3 +1,4 @@
+import { bridgeSolids } from './viaduct.ts'
 import { lineAt } from './rail.ts'
 import { MathUtils, Vector3 as V } from 'three'
 import { skycraft as cfg, worldgen } from './config.ts'
@@ -44,7 +45,7 @@ export function medianPad(p: V) {
       cross.half + approachClearance + cfg.render.wash_radius
   )
 }
-export type Flight = { shuttle?: boolean } & Pick<
+export type Flight = { shuttle?: boolean; lift?: number } & Pick<
   Craft,
   | 'p'
   | 'scale'
@@ -67,6 +68,7 @@ export class Craft {
   scale = 1
   hue = 0
   altitude = 0
+  lift = 0
   private wait = 0
   private rng: () => number
   private immunity = false
@@ -118,6 +120,9 @@ export class Craft {
     this.speed = this.pitch = 0
     this.immunity = false
     this.pick(points, true)
+    // Join at the street centreline rather than crossing a random building
+    // or a pier on the way in from the spawn ring.
+    if (this.profile === 'drifter') this.p.copy(this.goal)
     this.yaw = Math.atan2(this.goal.x - this.p.x, this.goal.z - this.p.z)
   }
   private pick(points: Destinations, join = false) {
@@ -236,7 +241,10 @@ export class Craft {
           return
         }
         this.fly(dt, tier.speed)
-        if (Math.hypot(this.p.x - this.goal.x, this.p.z - this.goal.z) >= landing.approach_radius)
+        if (
+          Math.hypot(this.p.x - this.goal.x, this.p.z - this.goal.z) >=
+          (this.profile === 'drifter' ? turn.lane_offset_magnitude + 1 : landing.approach_radius)
+        )
           return
         // Godot compares the raw TOML threshold to NextDouble, including values above one.
         const available =
@@ -251,7 +259,8 @@ export class Craft {
         if (!this.immunity && this.destination.landing && r() < tier.landing_chance && available) {
           this.phase = 'approach'
           this.goal.copy(target)
-          this.goal.y += landing.takeoff_clearance * 0.5
+          this.goal.y =
+            this.profile === 'commuter' ? this.altitude : target.y + landing.takeoff_clearance * 0.5
         } else {
           this.immunity = false
           this.pick(points)
@@ -307,6 +316,50 @@ export class Craft {
   }
 }
 
+// A roof approach stays above the street network until directly over
+// the pad. Pad selection reserves the vertical column for landing gear.
+function flightClearance(world: World, c: Craft) {
+  if (c.phase === 'land' || c.phase === 'rise' || c.phase === 'rest') return 0
+  const { x, y, z } = c.p,
+    margin = worldgen.waterways.island_clearance
+  const size = worldgen.chunks.size
+  const radius = (c.profile === 'express' ? 5 : 3.6) * c.scale
+  let lift = 0
+  for (
+    let i = Math.floor((x - radius - margin) / size);
+    i <= Math.floor((x + radius + margin) / size);
+    i++
+  )
+    for (
+      let j = Math.floor((z - radius - margin) / size);
+      j <= Math.floor((z + radius + margin) / size);
+      j++
+    ) {
+      const cell = world.cells.get(i + ',' + j)
+      if (!cell) continue
+      const surfaces = c.profile === 'drifter' ? bridgeSolids(cell) : cell.blocks
+      for (const {
+        box: { min, max },
+      } of surfaces) {
+        if (max.y + radius <= y) continue
+        const gap = Math.max(min.x - x, x - max.x, min.z - z, z - max.z)
+        lift = Math.max(
+          lift,
+          (max.y + radius - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin)),
+        )
+      }
+      if (c.profile === 'drifter')
+        for (const p of cell.street?.lamps ?? []) {
+          const gap = Math.hypot(x - p.x, z - p.z) - worldgen.street_lights.arm_reach
+          const height = worldgen.street_lights.light_height + cfg.render.wash_radius
+          lift = Math.max(
+            lift,
+            (height - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin)),
+          )
+        }
+    }
+  return lift
+}
 export class Traffic {
   pool: Craft[] = []
   private points = new Destinations()
@@ -344,7 +397,10 @@ export class Traffic {
       const craft = this.pool[i]
       if (Math.hypot(craft.p.x - center.x, craft.p.z - center.z) > pool.despawn_radius)
         this.recycle(i)
-      else craft.advance(dt, this.points, this.pool)
+      else {
+        craft.advance(dt, this.points, this.pool)
+        craft.lift = flightClearance(world, craft)
+      }
     }
   }
 }

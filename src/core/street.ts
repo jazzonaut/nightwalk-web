@@ -1,6 +1,6 @@
 import { onStreet, onTable } from './streetPlan.ts'
 import { worldgen as cfg } from './config.ts'
-import { roadsBetween, chunkSize as size } from './roads.ts'
+import { roadsBetween, nearestRoad, chunkSize as size } from './roads.ts'
 import { hash, fraction } from './seed.ts'
 
 type Point = { x: number; z: number }
@@ -55,4 +55,18 @@ export function streetFurniture(i: number, j: number) {
         })
     }
   return { lamps, covers }
+}
+
+// Aim the cantilever over the wider street. The light grid uses the same transform.
+export function lampHead(x: number, z: number) {
+  const reach = cfg.street_lights.arm_reach
+  const col = nearestRoad(x),
+    row = nearestRoad(z)
+  const angle =
+    col.half >= row.half
+      ? x > col.position
+        ? Math.PI
+        : 0
+      : (Math.sign(z - row.position) * Math.PI) / 2
+  return { angle, x: x + Math.cos(angle) * reach, z: z - Math.sin(angle) * reach }
 }

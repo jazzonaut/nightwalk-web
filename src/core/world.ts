@@ -1,6 +1,7 @@
+import { fixtures, spans, type Contact } from './viaduct.ts'
 import { terrainHit } from './terrain.ts'
 import { Vector3 as V, Ray } from 'three'
-import { worldgen as cfg, beacons, gameplay } from './config.ts'
+import { worldgen as cfg, beacons, gameplay, scenery } from './config.ts'
 import { chunkSize as step } from './roads.ts'
 import { generate, type Block, type Site } from './buildings.ts'
 export { generate, type Site } from './buildings.ts'
@@ -84,16 +85,35 @@ export class World {
   cells = new Map<string, ReturnType<typeof generate>>()
   sites: Site[] = []
   near: Block[] = []
+  private railHeight = scenery.blocks.rail_height
+  private furniture = new WeakMap<ReturnType<typeof generate>, Contact[]>()
+  private contacts(cell: ReturnType<typeof generate>) {
+    let found = this.furniture.get(cell)
+    if (!found) {
+      found = fixtures(cell)
+      if (cell.j === 0 || cell.j === -1)
+        found.push(
+          ...spans(cell.i).filter(({ box }) => (cell.j === 0 ? box.max.z >= 0 : box.min.z <= 0)),
+        )
+      this.furniture.set(cell, found)
+    }
+    return found
+  }
+  obstacles: Contact[] = []
   center = new V(Infinity, 0, Infinity)
   update(p: V) {
     const x = Math.floor(p.x / step),
       z = Math.floor(p.z / step)
-    if (this.center.x === x && this.center.z === z) return false
+    if (this.railHeight !== scenery.blocks.rail_height) {
+      this.railHeight = scenery.blocks.rail_height
+      this.furniture = new WeakMap()
+    } else if (this.center.x === x && this.center.z === z) return false
     this.center.set(x, 0, z)
     this.markerFrequency = -2
     const next = new Map<string, ReturnType<typeof generate>>()
     this.sites = []
     this.near = []
+    this.obstacles = []
     const radius = cfg.chunks.load_radius
     for (let i = x - radius; i <= x + radius; i++)
       for (let j = z - radius; j <= z + radius; j++) {
@@ -101,7 +121,10 @@ export class World {
           cell = this.cells.get(key) ?? generate(i, j, true)
         next.set(key, cell)
         this.sites.push(...cell.sites)
-        if (Math.abs(i - x) <= 1 && Math.abs(j - z) <= 1) this.near.push(...cell.blocks)
+        if (Math.abs(i - x) <= 1 && Math.abs(j - z) <= 1) {
+          this.near.push(...cell.blocks)
+          this.obstacles.push(...this.contacts(cell))
+        }
       }
     // Assign the nearest chunks first, independently of rendering traversal.
     for (let ring = 0; ring <= radius; ring++)
@@ -130,26 +153,27 @@ export class World {
     const maxZ = Math.floor(Math.max(origin.z, end.z) / step)
     for (let x = minX; x <= maxX; x++)
       for (let z = minZ; z <= maxZ; z++) {
-        const cell = this.cells.get(x + ',' + z) ?? generate(x, z, false)
-        for (const { box } of cell.blocks)
-          if (ray.intersectBox(box, point)) {
-            const d = point.distanceTo(origin)
-            if (d >= distance) continue
-            distance = d
-            if (normal) {
-              const { min, max } = box
-              const sides = [
-                point.x - min.x,
-                max.x - point.x,
-                point.y - min.y,
-                max.y - point.y,
-                point.z - min.z,
-                max.z - point.z,
-              ]
-              const face = sides.indexOf(Math.min(...sides))
-              normal.setScalar(0).setComponent(Math.floor(face / 2), face % 2 ? 1 : -1)
+        const cell = this.cells.get(x + ',' + z) ?? generate(x, z, true)
+        for (const group of [cell.blocks, this.contacts(cell)])
+          for (const { box } of group)
+            if (ray.intersectBox(box, point)) {
+              const d = point.distanceTo(origin)
+              if (d >= distance) continue
+              distance = d
+              if (normal) {
+                const { min, max } = box
+                const sides = [
+                  point.x - min.x,
+                  max.x - point.x,
+                  point.y - min.y,
+                  max.y - point.y,
+                  point.z - min.z,
+                  max.z - point.z,
+                ]
+                const face = sides.indexOf(Math.min(...sides))
+                normal.setScalar(0).setComponent(Math.floor(face / 2), face % 2 ? 1 : -1)
+              }
             }
-          }
       }
     return ray.at(terrainHit(ray, distance, normal), point)
   }

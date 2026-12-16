@@ -189,17 +189,6 @@
           "hint": "Glow around bright lights"
         },
         {
-          "key": "mutedNeon",
-          "title": "Muted Neon",
-          "hint": "Subdue background colors and keep bright neon accents. Press 0 in game to compare."
-        },
-        {
-          "key": "neonStrength",
-          "title": "Neon reduction",
-          "hint": "Strength of the Muted Neon filter",
-          "requires": "mutedNeon"
-        },
-        {
           "key": "grading",
           "title": "Color Grading",
           "hint": "Apply the preset contrast, saturation and color tint"
