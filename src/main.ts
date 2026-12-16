@@ -29,6 +29,7 @@ const defaults = {
   wet: true,
   bloom: core.graphics.bloom_enabled,
   grading: core.graphics.color_grading_enabled,
+  mutedNeon: core.graphics.muted_neon_enabled,
   chromatic: core.graphics.chromatic_aberration_enabled,
   vignette: core.graphics.vignette_enabled,
   grain: core.graphics.film_grain_enabled,
@@ -60,6 +61,7 @@ function apply() {
   view.resize(prefs.scale)
   view.bloom.enabled = prefs.bloom
   core.graphics.color_grading_enabled = prefs.grading
+  core.graphics.muted_neon_enabled = prefs.mutedNeon
   core.graphics.chromatic_aberration_enabled = prefs.chromatic
   core.graphics.vignette_enabled = prefs.vignette
   core.graphics.film_grain_enabled = prefs.grain
@@ -164,20 +166,33 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) editor.open ? closeEditor() : openEditor()
     return
   }
-  if (editor.open || e.repeat) return
-  if (/^Digit[1-9]$/.test(e.code) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+  if (e.repeat) return
+  const toggle =
+    e.code === 'Digit0' &&
+    !action(e.code) &&
+    (editor.open ? !(e.target instanceof HTMLInputElement) : playing || tour)
+  if (toggle || (!editor.open && /^Digit[1-9]$/.test(e.code))) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
     e.preventDefault()
-    prefs.preset = Number(e.code.slice(-1)) - 1
+    if (toggle) {
+      prefs.mutedNeon = !prefs.mutedNeon
+      core.graphics.muted_neon_enabled = prefs.mutedNeon
+    } else prefs.preset = Number(e.code.slice(-1)) - 1
     setPreset(view, prefs.preset)
     save()
     const label = el('#preset')
-    label.textContent = 'Preset: ' + presets[prefs.preset].name
+    label.textContent = toggle
+      ? prefs.mutedNeon
+        ? 'Muted Neon on'
+        : 'Muted Neon off'
+      : 'Preset: ' + presets[prefs.preset].name
     label.getAnimations().forEach((a) => a.cancel())
     label.classList.add('showing')
     label.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], 2000).onfinish =
       () => label.classList.remove('showing')
     return
   }
+  if (editor.open) return
   if (tour) {
     leaveTour()
     return

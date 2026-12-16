@@ -39,6 +39,19 @@ export function lampGeometry() {
   const post = (r: number, R: number, y: number, Y: number, color = metal) =>
     piece(new T.CylinderGeometry(R, r, Y - y, 10).translate(0, (y + Y) / 2, 0), color)
   post(0.31, 0.235, 0, 1.42)
+  post(0.385, 0.385, 0.44, 0.53)
+  post(0.37, 0.311, 0.53, 0.65, brass)
+  for (const y of [0.76, 1.21, 1.31]) post(0.29, 0.29, y, y + 0.046, brass)
+  for (const dx of [-1, 1])
+    for (const dz of [-1, 1])
+      piece(
+        new T.CylinderGeometry(0.033, 0.033, 0.068, 6).translate(0.235 * dx, 0.544, 0.235 * dz),
+        brass,
+      )
+  piece(new T.BoxGeometry(0.228, 0.37, 0.055).translate(0, 0.977, 0.259), brass)
+  piece(new T.BoxGeometry(0.19, 0.33, 0.026).translate(0, 0.977, 0.287), metal)
+  for (const y of [0.86, 1.09])
+    piece(new T.BoxGeometry(0.118, 0.022, 0.021).translate(0, y, 0.304), brass)
   post(0.25, 0.14, 1.42, 1.64, brass)
   post(0.135, 0.074, 1.64, h + 0.38)
   post(0.155, 0.155, h - 1.18, h - 1.08, brass)

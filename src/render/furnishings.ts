@@ -1,4 +1,5 @@
 import detailFade from './shaders/detail-fade.glsl?raw'
+import finish from './shaders/finish.glsl?raw'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { World } from '../core/world.ts'
@@ -76,6 +77,11 @@ void main(){
   col+=gloss*mix(vec3(.06),base,metal.y)*.48;
   col+=lampLight(normal,eye,base,metal.x,.5);
   col+=flashPower*flash*boltLight*base*.16;
+  float exposure=smoothstep(.0,.28,height);
+  #ifdef SHELTER
+  exposure*=smoothstep(1.9,2.4,height);
+  #endif
+  col=finishSurface(col,normal,eye,faceMetres(P,normalize(N)),.13+.48*metal.y,exposure);
   col*=.35+.65*smoothstep(0.,.42,height);
   #ifdef VENDING
   // Light the cyan glass independently of the enamel and printed sides.
@@ -287,7 +293,7 @@ export class Furnishings {
           finish: { value: material.metalnessMap },
         },
         vertexShader,
-        fragmentShader: lighting + detailFade + fragment,
+        fragmentShader: lighting + finish + detailFade + fragment,
       })
       const batch = new T.InstancedMesh(geometry, shader, 128)
       batch.count = 0

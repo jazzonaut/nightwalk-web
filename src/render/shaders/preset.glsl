@@ -2,7 +2,7 @@
 uniform sampler2D tDiffuse;
 uniform vec2 crop;
 uniform vec3 shadowTint, highlightTint, vignetteColor;
-uniform float grading, contrast, saturation, chromatic;
+uniform float mutedNeon,grading, contrast, saturation, chromatic;
 uniform float vignette, softness, filmGrain, time, speed;
 varying vec2 vUv;
 
@@ -38,6 +38,12 @@ void main(){
     color*=mix(vec3(1.),highlightTint,grading*smoothstep(.5,1.,lum));
     color=(color-.5)*contrast+.5;
     color=mix(vec3(luminance(color)),color,saturation);
+    // Desaturate midtones most. Keep saturated neon cores and bright signals.
+    float peak=max(color.r,max(color.g,color.b));
+    float quiet=mutedNeon*(1.-smoothstep(.34,.86,peak));
+    // A slate neutral preserves blue-hour shadows as magenta and green recede.
+    vec3 slate=mix(vec3(.65,.91,1.59),vec3(1.),smoothstep(.21,.61,peak));
+    color=mix(color,slate*luminance(color),quiet);
     if(filmGrain>0.)color+=grain(vUv*1000.+time*2.5)*filmGrain*max(.3,1.-abs(luminance(color)-.5)*2.);
     if(vignette>0.){
         // The corner of the viewport is at sqrt(0.5) in centered UVs.

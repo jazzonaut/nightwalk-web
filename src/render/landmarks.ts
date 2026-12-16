@@ -6,6 +6,7 @@ import { chunkSize } from '../core/roads.ts'
 import { Batch } from './batch.ts'
 import { sidewalkTop } from './pavement.ts'
 import { type Crown, civicPlots, landmarks } from './hierarchy.ts'
+import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 
 // Keep a full ring of neighbours for the local height comparison and
@@ -27,27 +28,35 @@ export class Landmarks {
         uniforms,
         vertexShader: `
  varying vec3 P,local,tint;
+ flat out vec3 wallNormal;
  void main(){
  P=(instanceMatrix*vec4(position,1.)).xyz;
  local=position;
+ wallNormal=normalize(mat3(instanceMatrix)*normal);
  tint=instanceColor*(.81+.19*normal.y+.12*normal.x);
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
         fragmentShader:
           shared +
+          finish +
           fade +
           `
  varying vec3 local,tint;
+ flat in vec3 wallNormal;
  uniform float squareLight,squareEnd;
  void main(){
  // The blue sky fills the shaded canopy and roof steel.
  vec3 c=tint+vec3(.001,.005,.023);
- if(tint.g<0.){
+ if(tint.g<0.&&abs(wallNormal.z)>.5){
     // Backlit enamel dial. Read from the outside of either clock face.
     vec2 dial=vec2(local.x*sign(local.z),local.y)*2.;
     float r=length(dial),aa=max(.008,fwidth(r));
     float angle=atan(dial.x,dial.y+.0001);
-    float ticks=step(.74,r)*step(r,.87)*smoothstep(.82,1.,cos(angle*12.));
+    float band=smoothstep(.7-aa,.7+aa,r)*(1.-smoothstep(.86-aa,.86+aa,r));
+    float ticks=band*smoothstep(.71,.96,cos(angle*12.));
+    float scale=1.-smoothstep(.025,.085,aa);
+    float minuteMarks=band*smoothstep(.75,.84,r)*smoothstep(.52,.92,cos(angle*60.))*scale;
+    float bezel=1.-smoothstep(.023,.023+aa,abs(r-.885));
     float rim=1.-smoothstep(.015,.015+aa,abs(r-.94));
     float elapsed=time*6.2831853/3600.;
     vec2 hand=vec2(sin(1.1+elapsed),cos(1.1+elapsed));
@@ -55,7 +64,12 @@ export class Landmarks {
     float minute=length(dial-hand*clamp(dot(dial,hand),0.,.76));
     float hour=length(dial-shortHand*clamp(dot(dial,shortHand),0.,.51));
     float hands=1.-smoothstep(.037,.037+aa,min(minute,hour));
-    c=vec3(.033,.019,.017)+vec3(1.,.54,.19)*(.07*exp(-r)+max(max(ticks,hands),rim));
+    vec3 copper=foundryBrass(P.xy,wallNormal,normalize(cameraPosition-P));
+    float hub=1.-smoothstep(.072,.072+aa,r);
+    float studs=1.-smoothstep(.041,.041+aa,length(abs(dial)-.86));
+    c=vec3(.009,.027,.039)*(.64+noise(P.xy*.85));
+    c+=copper*(bezel+hub+studs+.34*smoothstep(.96,1.02,r));
+    c+=vec3(1.,.54,.19)*(.07*exp(-r)+max(max(ticks+.39*minuteMarks,hands),rim));
  }else if(tint.r<0.){
  // Paving centred on the open pickup route. A brass compass and
  // double border lead to the two covered benches.
@@ -73,6 +87,11 @@ export class Landmarks {
  c+=vec3(.38,.19,.067)*brass/(1.+115.*pixel);
  vec2 lamps=vec2(abs(p.x)-.376,mod(p.y+.0875,.175)-.0875);
  c+=vec3(.18,.128,.094)*squareLight*exp(-12.*length(lamps))*(1.-smoothstep(.35,.46,abs(p.y)));
+ }else if(max(tint.r,max(tint.g,tint.b))<.5){
+    vec2 metres=faceMetres(P,wallNormal);
+    vec3 eye=normalize(cameraPosition-P);
+    c=finishSurface(max(c,vec3(.012)),wallNormal,eye,metres,.55,1.);
+    if(tint.r>tint.b)c=mix(c,foundryBrass(metres,wallNormal,eye),.36);
  }
  fadeDetail(P.y<6.?squareEnd:${crownRange.toFixed(1)});
  gl_FragColor=vec4(fog(c),1.);
@@ -176,8 +195,32 @@ export class Landmarks {
             front(offset, level * 0.5, 0, 0.59, level, 1.43, bronze)
             front(offset, level * 0.5, 0.74, 0.12, level, 0.1, lens)
           }
-        if (kind === 'clock') front(0, h * 0.6, 0.72, width, width, 0.16, new T.Color(0, -1, 0))
-        else
+        if (kind === 'clock') {
+          front(0, h * 0.6, 0.72, width, width, 0.16, new T.Color(0, -1, 0))
+          // Ribbed bell chamber, copper pilasters and a stepped weather cap.
+          const sill = h * 0.6 - width * 0.5
+          for (const s of [-1, 1]) {
+            front(s * width * 0.466, h * 0.44, 0.736, width * 0.045, h * 0.87, 0.24, bronze)
+            front(s * width * 0.466, sill, 0.87, width * 0.076, 0.43, 0.29, bronze)
+          }
+          front(0, sill - 0.21, 0.816, width * 0.93, 0.29, 0.47, bronze)
+          front(0, sill - 0.49, 0.732, width * 0.83, 0.11, 0.19, lens)
+          for (let i = -3; i <= 3; i++) {
+            const height = Math.max(0.22, sill - h * 0.23 - 0.76 - Math.abs(i) * 0.21)
+            front(
+              i * width * 0.109,
+              sill - 0.67 - height / 2,
+              0.791,
+              width * 0.073,
+              height,
+              0.28,
+              bronze,
+            )
+          }
+          front(0, h * 0.876, 0.1, width * 1.04, 0.36, 1.83, bronze)
+          front(0, h * 1.027, 0, width * 0.72, 0.26, 1.56, steel)
+          front(0, h * 1.062, 0, width * 0.43, 0.89, 1.11, bronze)
+        } else
           for (let i = -2; i <= 2; i++) {
             const height = h * (0.84 - Math.abs(i) * 0.097)
             front(i * width * 0.18, height * 0.5, 0.71, width * 0.15, height, 0.32, bronze)

@@ -7,6 +7,7 @@ import { RiverTerrain } from './riverTerrain.ts'
 import { Batch, uploadInstances } from './batch.ts'
 import { pavementVertex, sidewalkTop } from './pavement.ts'
 import { bridgeSide, bridgeStyle, quayInterval, portals } from './crossings.ts'
+import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 
 const w = worldgen.waterways,
@@ -40,6 +41,7 @@ export class Waterways {
   private origin = new T.Vector2()
   private terrain: RiverTerrain
   private furniture: Batch
+  private hardware: Batch
   private structures: Batch
   private walk: T.InstancedMesh
   readonly uniforms = {
@@ -92,22 +94,54 @@ export class Waterways {
     const mat = new T.ShaderMaterial({
       uniforms: { ...uniforms, bankEnd: { value: look.detail_end } },
       vertexShader: `
-    varying vec3 P,tint;
+    varying vec3 P,tint,N;
+    varying vec2 st;
     void main(){
       P=(instanceMatrix*vec4(position,1.)).xyz;
+      N=normalize(mat3(instanceMatrix)*normal);
+      st=uv;
       tint=instanceColor*(.84+.16*normal.y);
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
       fragmentShader:
         shared +
+        finish +
         fade +
         `
-    varying vec3 tint;
+    varying vec3 tint,N;
+    varying vec2 st;
     uniform float bankEnd;
-    void main(){fadeDetail(bankEnd);gl_FragColor=vec4(fog(tint),1.);}
+    void main(){
+      fadeDetail(bankEnd);
+      vec3 n=normalize(N),v=normalize(cameraPosition-P);
+      vec2 uv=faceMetres(P,n);
+      vec3 c=tint;
+      if(max(tint.r,max(tint.g,tint.b))<.6){
+        c=finishSurface(tint,n,v,uv,.31,1.);
+        #ifdef TURNED
+        c*=.62+.38*smoothstep(.0,.31,st.y);
+        if(tint.r>tint.b*2.)c=foundryBrass(uv,n,v);
+        #endif
+      }
+      #ifdef TURNED
+      else if(abs(n.y)<.5){
+        float bar=abs(fract(st.x*6.)-.5);
+        c*=.19+.81*smoothstep(.044,.074+fwidth(st.x),bar);
+      }
+      #endif
+      gl_FragColor=vec4(fog(c),1.);
+    }
     `,
     })
     this.furniture = new Batch(scene, new T.BoxGeometry(), 1, 4096, mat)
+    const turned = new T.ShaderMaterial({
+      uniforms: mat.uniforms,
+      defines: { TURNED: 1 },
+      vertexShader: mat.vertexShader,
+      fragmentShader: mat.fragmentShader,
+    })
+    this.hardware = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 12), 1, 4096, turned)
+    this.hardware.name = 'Quay lanterns'
     this.furniture.name = 'Quays and crossings'
     this.furniture.visible = false
     const structuralMaterial = new T.ShaderMaterial({
@@ -130,7 +164,7 @@ export class Waterways {
     const b = this.furniture
     this.walk.count = 0
     this.structures.count = 0
-    b.count = 0
+    b.count = this.hardware.count = 0
     const x = (i + 0.5) * chunkSize,
       z = (j + 0.5) * chunkSize
     const start = Math.floor(x / w.sample_step) - halfColumns,
@@ -151,6 +185,11 @@ export class Waterways {
       depth: number,
       color: T.Color,
     ) => b.put(new V(x, y + h, z), new V(width, height, depth), color)
+    const bronze = new T.Color('#b57131')
+    const post = (x: number, h: number, z: number, d: number, height: number, c: T.Color) => {
+      m.makeScale(d, height, d).setPosition(x, y + h, z)
+      this.hardware.putMatrix(m, c)
+    }
     for (let row = 0; row < rows; row++) {
       const id = first + row
       for (let i = 0; i < cols; i++) {
@@ -251,12 +290,19 @@ export class Waterways {
           if (side === inner && opening < 2 * w.quay_width) continue
           const pz = side < 0 ? low - 0.45 : high + 0.45
           if (Math.abs(pz - z) > reach) continue
-          box(px, lift + 0.49, pz, 0.34, 0.98, 0.34, rail)
-          box(px, lift + 0.95, pz, 0.36, 0.11, 0.36, quay)
+          post(px, lift + 0.45, pz, 0.355, 0.9, rail)
+          post(px, lift + 0.068, pz, 0.469, 0.136, rail)
+          post(px, lift + 0.81, pz, 0.379, 0.048, bronze)
+          post(px, lift + 0.95, pz, 0.35, 0.11, quay)
+          post(px, lift + 1.046, pz, 0.399, 0.088, rail)
           if (k % look.quay_lamp_interval === 0) {
-            box(px, lift + 2, pz, 0.115, 4, 0.115, rail)
-            box(px, lift + 3.72, pz, 0.34, 0.6, 0.34, quay)
-            box(px, lift + 4.08, pz, 0.49, 0.12, 0.49, rail)
+            post(px, lift + 2.22, pz, 0.127, 2.45, rail)
+            post(px, lift + 3.3, pz, 0.21, 0.21, bronze)
+            post(px, lift + 3.42, pz, 0.468, 0.093, rail)
+            post(px, lift + 3.73, pz, 0.37, 0.55, quay)
+            post(px, lift + 4.04, pz, 0.482, 0.091, bronze)
+            post(px, lift + 4.12, pz, 0.358, 0.086, rail)
+            post(px, lift + 4.22, pz, 0.092, 0.138, bronze)
           }
         }
       }
@@ -331,6 +377,7 @@ export class Waterways {
       }
     }
     if (this.walk.count) uploadInstances(this.walk.instanceMatrix, this.walk.count)
+    this.hardware.flush()
     this.structures.flush()
     b.flush()
     this.table.needsUpdate = true

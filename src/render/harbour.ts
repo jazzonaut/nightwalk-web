@@ -1,5 +1,5 @@
 import { MathUtils } from 'three'
-import { worldgen, scenery } from '../core/config.ts'
+import { core, worldgen, scenery } from '../core/config.ts'
 import { banksAt, channelKind, bankSample } from '../core/waterways.ts'
 import { landform } from '../core/terrain.ts'
 
@@ -35,14 +35,22 @@ export function harbour(id: number, n: number): Route | undefined {
 }
 export const berth = 11
 export function sailing(route: Route, t: number) {
-  const p = MathUtils.euclideanModulo(t / scenery.blocks.ferry_seconds + route.phase, 1)
-  const u = MathUtils.clamp((Math.min(p, 1 - p) - 0.065) / 0.37, 0, 1)
+  const cycle = scenery.blocks.ferry_seconds
+  const p = MathUtils.euclideanModulo(t / cycle + route.phase, 1)
+  // Half of each berth's stop falls on either side of the turnaround.
+  const halfStop = 0.065,
+    leg = 0.5 - 2 * halfStop
+  const u = MathUtils.clamp((Math.min(p, 1 - p) - halfStop) / leg, 0, 1)
   const travel = u * u * (3 - 2 * u)
-  const speed = 4 * u * (1 - u) * (p < 0.5 ? -1 : 1)
+  // Differentiate the eased crossing so a short or slow leg makes less foam.
+  const distance = route.high - route.low - 2 * berth
+  const velocityMps = ((6 * u * (1 - u) * distance) / (leg * cycle)) * (p < 0.5 ? -1 : 1)
+  const speed = MathUtils.clamp(velocityMps / core.graphics.waterways.full_wake_mps, -1, 1)
   return {
     length: route.cargo ? 14 : 10,
     x: route.x,
     z: MathUtils.lerp(route.high - berth, route.low + berth, travel),
+    velocityMps,
     speed,
   }
 }

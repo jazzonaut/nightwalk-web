@@ -35,6 +35,32 @@ Without GAME_URL the browser test uses the development server on port 5181.
 
 ## Visual and interaction checks
 
+The Brass and enamel comparisons in the [catalog](nightwalk/index.html) use the Default preset at 1440 × 810, 100% render scale, level 0, world seed 12345 and time 4 seconds except for the moving ferry and freight at 18 seconds. The before views use revision `cbf7ee7`. The Muted Neon comparisons isolate the switch on the new renderer. Use F2 views Night Line pier, Waiting for transit, Wall vent, Night express, Roof terrace, Window reveals, Recycling point, Cooling fans, Street canyon and Shopfronts. Additional camera positions are in metres with yaw and pitch in radians.
+
+| View          | Eye (x, y, z)   | Yaw   | Pitch  |
+| ------------- | --------------- | ----- | ------ |
+| Night Line 07 | 71, 2.4, −95    | −2.03 | −0.03  |
+| Wake          | 92, 6.3, −190   | 2.424 | −0.203 |
+| Freight       | −230, 4.7, −299 | 2.48  | −0.14  |
+
+The Café lighting comparisons use the same settings with Muted Neon on. Use Night coffee for Kissa and eye (−26.5, 2, −6), yaw −0.015 and pitch 0.03375 for Blue Hour. The left views show the original sign and fitting shaders.
+
+The **80 m skyline** pairs compare the 60.1 m and 80 m medians with the City blocks capture settings. Use the same square view and the avenue at (−94, 83, 49, −0.93, −0.46).
+
+The **Taller skyline** pairs reuse the square and east block cameras and settings from City blocks, comparing the first stepped skyline with the taller version.
+
+The **City blocks** comparisons use level 0, seed 12345, Default with Muted Neon, 1440 × 810 at 4 seconds. Camera tuples give eye in metres, yaw and pitch in radians. The square uses (8, 2, −9, −0.82, 0.42), east blocks (100, 52, 3, 0.92, −0.35), west passage (−97, 49, −45, −0.56, −0.36) and south blocks (3, 77, 94, −0.84, −0.55). The left images use the previous generator and renderer. The Godot reference checks use the original building shapes. `tests/massing.test.mjs` compares both layouts across the downtown streaming area and checks terrace collisions after eviction.
+
+The **Street frontages** comparisons use level 0, world seed 12345, Default with Muted Neon, 1440 × 810 and time 4 seconds. The square view uses eye (8, 2, −9), yaw −0.82 and pitch 0.42. The other views use the current Balconies, Wall vent and Night Line pier cameras, with time 18 seconds for the boat. The left images use the previous layout rules at the same poses. The earlier City details balcony view used eye (23.945, 21.39, 7.87), yaw 2.901 and pitch 0.08.
+
+The **City details** comparisons use the same seed, preset, resolution and clock as Café lighting. The F2 views in order are Ramen bar, Delivery pad, Laundry, Market clock, Scaffold and Roof garden.
+
+Run `pnpm test:city-motion` with Chrome and the dev server on port 5181 after changing models or lighting. The test visits every saved editor view and three chunk crossings. It freezes time at 4 seconds and measures 11 frames per turn at 150% scale. The first number after each name is the largest absolute linear channel before bloom. The second is the largest change in mean display brightness on a 0–255 scale. A change of 0.5 or more over a subpixel step fails the test. Check the affected view frame by frame to distinguish overlapping geometry from a lighting error. Small local changes can escape a whole-frame average. The model surface tests also check rectangular light panels against their backing geometry, and the pavement suite tracks individual sign edges.
+
+When adding lit props, sweep the camera past thin edges in small increments with MSAA enabled. Use `checkHighlights` from `tests/hdr.mjs` to check the resolved scene before bloom. The graphics suite checks all 17 fixed views plus the rooftop, bridges and waterfront. The pavement suite turns through both cafés, tracks the upper and lower borders on three signs and injects an extreme light to verify that the bloom limit works independently. Investigate unexpected peaks at the material before changing the limit.
+
+Check **0** in City Tour and the Graphics setting after reload. On a fixed street view, switching back should restore the original colour balance. The graphics test measures the difference and checks reversibility.
+
 Compare the captures to [the gallery](screenshots.md) after shader edits. Check warm and cool windows, wet street reflections, bloom around the pickup, rooftop silhouettes and the beam emerging beneath the reticle. Exact pixel equality is unsuitable because rain, timing and installed fonts vary.
 
 For a longer session, fly across multiple districts and return to a collected item. Confirm the item stays gone. Turn off Loop current song and listen across the end of a track for the overlap. Toggle reflections and bloom at street level to assess frame cost. Test at native resolution separately from the headless sample. Settings persist by origin, so the preview and development ports have independent preferences.

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { stackZ, stackHeight } from './ferryModel.ts'
 import { Batch } from './batch.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import { banksAt, pairAt } from '../core/waterways.ts'
@@ -53,6 +54,7 @@ export class StreetAir extends Batch {
     lamps: T.Vector3[],
     sources: T.Vector3[],
     cups: T.Vector3[],
+    ferries: readonly T.Vector3[],
     t: number,
   ) {
     this.count = 0
@@ -84,6 +86,25 @@ export class StreetAir extends Batch {
           new T.Color(0.24, 0.23, 0.21).multiplyScalar(1 - f),
         )
       }
+    // A thin trail of condensation catches the cabin light above each stack.
+    for (const boat of ferries) {
+      if (boat.distanceToSquared(eye) > (range + stackHeight + 6) ** 2) continue
+      for (const side of [-1, 1])
+        for (let i = 0; i < 7; i++) {
+          const u = (t * 0.39 + i / 7 + side * 0.21 + 1) % 1
+          const p = new V(
+            boat.x + 0.62 * u + 0.16 * u * Math.sin(t * 3 + i),
+            boat.y + stackHeight + u * 3.1,
+            boat.z + side * stackZ + 0.32 * u * Math.sin(i * 1.4 + t),
+          )
+          fog(
+            p,
+            0.62 + u * 1.92,
+            0.94 + u * 1.77,
+            new T.Color(0.142, 0.144, 0.16).multiplyScalar((1 - u) ** 2),
+          )
+        }
+    }
     for (const craft of traffic) fog(craft.p, 6, 3, cool)
     this.flush()
   }

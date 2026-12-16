@@ -47,6 +47,51 @@ class Model {
   }
 }
 
+// Cast iron tram stop. The enamel plate and clock use the same material as the base.
+export function stopClock() {
+  const m = new Model()
+  m.drum(0, 0.32, 0, 0.181, 0.64, black, 0.119)
+  m.drum(0, 1.41, 0, 0.067, 1.61, steel)
+  for (const [y, r] of [
+    [0.048, 0.205],
+    [0.52, 0.143],
+    [0.641, 0.131],
+    [0.84, 0.087],
+    [1.82, 0.087],
+    [2, 0.101],
+  ])
+    m.drum(0, y, 0, r, 0.054, brass)
+  m.box(0, 1.36, 0.074, 0.644, 0.917, 0.14, black)
+  m.box(0, 1.36, 0.15, 0.612, 0.88, 0.026, brass)
+  m.joint = 7
+  m.box(0, 1.36, 0.173, 0.568, 0.827, 0.024, black)
+  m.joint = 0
+  const disc = (r: number, z: number, depth: number, c: Paint) =>
+    m.part(new T.CylinderGeometry(r, r, depth, 32).rotateX(Math.PI / 2), c, 0, 2.31, z)
+  disc(0.345, 0, 0.208, black)
+  disc(0.316, 0.11, 0.042, brass)
+  disc(0.288, 0.134, 0.018, new T.Color(1.26, 0.723, 0.284))
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6
+    m.part(
+      new T.BoxGeometry(0.019, i % 3 ? 0.04 : 0.074, 0.012).rotateZ(-a),
+      black,
+      0.247 * Math.sin(a),
+      2.31 + 0.247 * Math.cos(a),
+      0.15,
+    )
+  }
+  m.rod(new V(0, 2.31, 0.17), new V(-0.132, 2.38, 0.17), 0.017, black)
+  m.rod(new V(0, 2.31, 0.17), new V(0.167, 2.448, 0.17), 0.012, black)
+  disc(0.032, 0.184, 0.025, brass)
+  m.drum(0, 2.676, 0, 0.059, 0.064, brass)
+  m.ball(0, 2.741, 0, 0.066, 0.064, 0.066, black)
+  // A takeaway cup on the paving and a folded ticket.
+  m.drum(0.252, 0.088, 0.133, 0.048, 0.176, 0xa94b2f, 0.069)
+  m.drum(0.252, 0.179, 0.133, 0.074, 0.019, 0xc9b898)
+  m.box(0.23, 0.012, 0.295, 0.116, 0.009, 0.087, 0xb19f86)
+  return m.finish()
+}
 export function commuter(umbrella: boolean) {
   const m = new Model()
   const coat = umbrella ? 0x594665 : 0x325063
@@ -75,6 +120,15 @@ export function commuter(umbrella: boolean) {
     m.rod(elbow, hand, 0.073, coat)
     m.ball(hand.x, hand.y, hand.z, 0.066, 0.078, 0.061, black)
   }
+  // Shoulder piping, scarf tails and brass closures.
+  for (const side of [-1, 1]) {
+    m.rod(new V(side * 0.19, 1.34, 0.085), new V(side * 0.146, 1.1, 0.169), 0.018, 0x8d6852)
+    m.rod(new V(side * 0.145, 1.09, 0.163), new V(side * 0.206, 0.81, 0.137), 0.018, black)
+  }
+  for (let i = 0; i < 4; i++) m.ball(0.05, 0.72 + i * 0.105, 0.196, 0.013, 0.013, 0.011, brass)
+  m.box(-0.081, 1.311, 0.177, 0.082, 0.27, 0.045, 0x943931)
+  m.drum(0, 1.708, 0.007, 0.17, 0.049, 0x392c33, 0.146)
+  m.ball(0, 1.703, 0.167, 0.034, 0.024, 0.012, brass)
   if (!umbrella) {
     m.box(0, 1.1, 0.327, 0.18, 0.11, 0.026, black)
     m.box(0, 1.11, 0.309, 0.16, 0.089, 0.014, cyan)
@@ -125,8 +179,20 @@ export function garden() {
   for (let j = -1; j <= 1; j++) m.box(0, 0.74 + 0.34 * j, -1.47, 7.3, 0.046, 0.048, steel)
   for (const s of [-1, 1]) {
     m.box(s * 3, 0.41, 0, 1.08, 0.69, 2.93, steel)
-    m.box(s * 3, 0.77, 0, 1.17, 0.096, 3.01, black)
-    m.box(s * 3, 0.736, 1.48, 1, 0.043, 0.05, cyan)
+    const rimDepth = 3.01
+    m.box(s * 3, 0.77, 0, 1.17, 0.096, rimDepth, black)
+    // Stand the diffuser proud of the rim. A flush face fights it for depth.
+    m.box(s * 3, 0.766, rimDepth / 2 + 0.015, 1, 0.043, 0.05, cyan)
+    for (const end of [-1, 1]) {
+      const corner = s * 3 + end * 0.463
+      m.box(corner, 0.395, 1.473, 0.077, 0.632, 0.048, black)
+      m.box(corner, 0.76, 1.531, 0.096, 0.111, 0.051, brass)
+      m.drum(corner, 0.385, 1.505, 0.028, 0.55, brass)
+    }
+    m.rod(new V(s * 1.37, 0.816, -0.82), new V(s * 1.37, 0.816, -0.22), 0.034, brass)
+    m.drum(s * 1.37, 0.669, -0.24, 0.029, 0.287, brass)
+    m.ball(s * 1.37, 0.813, -0.24, 0.046, 0.046, 0.046, brass)
+
     m.box(s * 2.43, 0.62, 0, 0.046, 0.042, 2.8, cyan)
     m.box(s * 2.28, 1.53, -1.31, 0.094, 2.9, 0.094, steel)
     m.box(s * 2.28, 2.89, -0.63, 0.11, 0.11, 1.62, steel)
@@ -213,24 +279,50 @@ export function garden() {
 export function dock() {
   const m = new Model()
   m.box(0, -0.18, 0, 2.75, 0.31, 2.47, steel)
+  m.joint = 8 // Painted landing deck
   m.box(0, -0.01, 0, 2.72, 0.04, 2.42, black)
+  m.joint = 0
   m.drum(0, 0.018, 0, 0.92, 0.014, cyan, 0.92, 24)
   m.drum(0, 0.028, 0, 0.86, 0.012, black, 0.86, 24)
   for (const s of [-1, 1]) {
-    m.box(s * 1.28, 0.07, 0, 0.073, 0.14, 2.42, amber)
+    // Recessed amber guide lamps between steel crash rails.
+    m.box(s * 1.27, 0.06, 0, 0.146, 0.118, 2.37, black)
+    for (const z of [-0.81, 0, 0.81]) {
+      m.box(s * 1.27, 0.126, z, 0.083, 0.032, 0.68, amber)
+      m.box(s * 1.392, -0.163, z, 0.054, 0.19, 0.62, 0x253143)
+    }
+    for (const z of [-1.13, -0.407, 0.407, 1.13])
+      m.box(s * 1.27, 0.083, z, 0.19, 0.157, 0.061, brass)
+    m.box(s * 0.885, -0.171, 1.256, 0.35, 0.227, 0.081, black)
+    for (let i = 0; i < 4; i++)
+      m.box(s * (0.769 + i * 0.076), -0.17, 1.307, 0.034, 0.142, 0.038, brass)
+    m.rod(new V(s * 1.16, 0.186, -1.01), new V(s * 0.77, 0.035, -1.01), 0.033, brass)
+    m.drum(s * 1.16, 0.162, -1.01, 0.127, 0.308, steel)
+    m.drum(s * 1.16, 0.736, -1.01, 0.104, 0.083, brass)
+    m.drum(s * 1.16, 0.918, -1.01, 0.101, 0.039, brass)
     m.box(s * 1.15, -0.42, 0, 0.14, 0.26, 2.42, black)
     m.rod(new V(s * 1.15, -0.45, 1), new V(s * 1.15, -1.62, -2.52), 0.074, steel)
     m.box(s * 1.15, -0.18, -1.92, 0.15, 0.22, 1.67, steel)
     m.box(s * 1.16, 0.4, -1.01, 0.13, 0.8, 0.13, black)
-    m.box(s * 1.16, 0.82, -1.01, 0.095, 0.078, 0.095, cyan)
+    m.drum(s * 1.16, 0.845, -1.01, 0.078, 0.156, cyan)
   }
-  m.box(0, -0.14, 1.24, 2.48, 0.06, 0.02, cyan)
+  m.box(0, -0.16, 1.254, 1.33, 0.15, 0.066, black)
+  m.box(0, -0.14, 1.295, 1.18, 0.046, 0.024, cyan)
   return m.finish()
 }
 export function courier() {
   const m = new Model()
   m.box(0, 0, 0, 0.88, 0.263, 0.68, 0xd28835)
   m.box(0, 0.156, 0, 0.72, 0.091, 0.59, black)
+  m.drum(0, 0.204, 0, 0.241, 0.067, brass, 0.187, 16)
+  m.drum(0, 0.245, 0, 0.152, 0.041, steel, 0.102, 16)
+  m.ball(0, 0.268, 0, 0.063, 0.056, 0.063, amber)
+  for (const s of [-1, 1]) {
+    m.box(0.322 * s, 0.111, 0, 0.054, 0.197, 0.696, brass)
+    m.rod(new V(s * 0.374, 0.055, -0.28), new V(s * 0.39, 0.372, -0.32), 0.014, steel)
+    m.ball(s * 0.39, 0.372, -0.32, 0.028, 0.028, 0.028, amber)
+    m.box(0.375 * s, -0.548, 0, 0.106, 0.11, 0.18, brass)
+  }
   m.box(0, 0.016, 0.348, 0.64, 0.109, 0.056, black)
   m.box(0, 0.029, 0.379, 0.52, 0.036, 0.016, cyan)
   for (const s of [-1, 1]) {
@@ -246,9 +338,20 @@ export function courier() {
         z = d * 0.57
       m.rod(new V(s * 0.29, 0.02, d * 0.19), new V(x, 0.074, z), 0.078, black)
       m.drum(x, 0.11, z, 0.33, 0.14, steel, 0.33, 16)
+      m.drum(x, 0.179, z, 0.337, 0.029, brass, 0.337, 16)
       m.drum(x, 0.19, z, 0.291, 0.024, black, 0.291, 16)
-      m.drum(x, 0.21, z, 0.084, 0.07, brass)
+      m.drum(x, 0.238, z, 0.084, 0.112, brass)
       m.box(x, 0.12, z + d * 0.329, 0.16, 0.047, 0.034, d === 1 ? cyan : amber)
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI * 2) / 3
+        m.rod(
+          new V(x, 0.286, z),
+          new V(x + 0.31 * Math.sin(a), 0.266, z + 0.31 * Math.cos(a)),
+          0.016,
+          steel,
+        )
+      }
+      m.part(new T.CylinderGeometry(0.331, 0.331, 0.084, 16, 1, true), steel, x, 0.236, z)
       m.joint = 4
       m.box(x, 0.218, z, 0.544, 0.024, 0.074, 0x94bbd2)
       m.joint = 0
@@ -256,10 +359,75 @@ export function courier() {
   }
   return m.finish()
 }
+// A complete counter setting shares one instanced mesh across all kitchens.
+export function tableware() {
+  const m = new Model()
+  const ivory = 0xf4d9a4,
+    lacquer = 0x922a16
+  m.joint = 9
+  for (let i = 0; i < 5; i++)
+    m.box(0, 0.014, -0.22 + i * 0.171, 3.77, 0.027, 0.164, i % 2 ? 0x85402b : 0x703327)
+  for (const x of [-0.56, 0.19]) {
+    m.box(x, 0.041, 0.247, 0.621, 0.026, 0.467, black)
+    m.drum(x, 0.087, 0.266, 0.086, 0.066, lacquer, 0.103)
+    m.drum(x, 0.15, 0.266, 0.1, 0.108, ivory, 0.19, 20)
+    m.drum(x, 0.202, 0.266, 0.194, 0.023, lacquer, 0.194, 20)
+    m.drum(x, 0.217, 0.266, 0.172, 0.011, 0xcd6721, 0.172, 20)
+    m.ball(x - 0.067, 0.221, 0.237, 0.06, 0.024, 0.048, ivory)
+    m.ball(x - 0.067, 0.244, 0.237, 0.032, 0.013, 0.029, 0xffaa1f)
+    for (let i = 0; i < 5; i++)
+      m.ball(
+        x + 0.064 + 0.031 * Math.sin(2 * i),
+        0.225,
+        0.25 + i * 0.015,
+        0.026,
+        0.015,
+        0.018,
+        0x518936,
+      )
+    for (const dx of [0.183, 0.218])
+      m.rod(new V(x + dx, 0.068, 0.039), new V(x + dx + 0.04, 0.068, 0.45), 0.009, brass)
+  }
+  // Copper tea urn with sight glass, tap and insulated handle.
+  const u = -1.324
+  m.drum(u, 0.132, 0.1, 0.268, 0.209, black)
+  m.drum(u, 0.438, 0.1, 0.238, 0.43, brass, 0.238, 20)
+  for (const y of [0.245, 0.602]) m.drum(u, y, 0.1, 0.25, 0.042, steel, 0.25, 20)
+  m.drum(u, 0.674, 0.1, 0.264, 0.071, brass, 0.124, 20)
+  m.ball(u, 0.736, 0.1, 0.057, 0.047, 0.057, black)
+  m.drum(u + 0.119, 0.449, 0.316, 0.023, 0.291, ivory)
+  m.rod(new V(u, 0.302, 0.31), new V(u, 0.302, 0.488), 0.032, steel)
+  m.drum(u, 0.283, 0.469, 0.043, 0.11, brass)
+  m.box(u, 0.378, 0.438, 0.139, 0.043, 0.045, lacquer)
+  for (let i = 0; i < 3; i++) {
+    const x = 0.78 + i * 0.209
+    m.drum(x, 0.139, 0.24, 0.081, 0.224, i === 1 ? lacquer : black)
+    m.drum(x, 0.26, 0.24, 0.084, 0.036, brass, 0.046)
+    m.drum(x, 0.154, 0.24, 0.084, 0.074, ivory)
+    m.drum(x, 0.301, 0.24, 0.032, 0.059, black)
+  }
+  m.drum(1.49, 0.164, 0.168, 0.119, 0.272, steel, 0.145)
+  for (let i = 0; i < 9; i++)
+    m.rod(
+      new V(1.49, 0.168, 0.168),
+      new V(
+        1.49 + 0.116 * Math.sin(i * 2),
+        0.492 + 0.064 * Math.cos(i * 3),
+        0.168 + 0.113 * Math.cos(i * 2),
+      ),
+      0.012,
+      ivory,
+    )
+  return m.finish()
+}
 export function parcel() {
   const m = new Model()
   m.box(0, 0, 0, 0.56, 0.38, 0.48, brass)
   m.box(0, 0.01, 0, 0.081, 0.381, 0.485, 0xffbc71)
+  for (const s of [-1, 1]) {
+    m.box(s * 0.237, 0, 0, 0.042, 0.405, 0.504, black)
+    m.box(s * 0.234, 0.12, 0.254, 0.061, 0.068, 0.022, steel)
+  }
   m.box(0.15, 0.02, 0.247, 0.123, 0.093, 0.014, 0xffe9bc)
   return m.finish()
 }

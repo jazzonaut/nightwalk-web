@@ -5,6 +5,7 @@ import { Box3, Vector3 as V } from 'three'
 import { worldgen as cfg, beacons } from './config.ts'
 import { hash, fraction, Rng } from './seed.ts'
 import { influence } from './clusters.ts'
+import { shapeTower } from './massing.ts'
 import { spans } from './roads.ts'
 const b = cfg.buildings,
   o = b.clusters.origin,
@@ -36,7 +37,7 @@ function frequency(seed: number, p: V, height: number) {
 
 /** Plot order and conditional draws follow BuildingGenerator.GenerateBuildings.
  * Even an unbuildable plot consumes its empty-plot draw. */
-export function generate(i: number, j: number, decorate = false) {
+export function generate(i: number, j: number, decorate = false, massing = b.massing.enabled) {
   const chunkSeed = hash(cfg.seed, i, j),
     rng = new Rng(chunkSeed)
   const neons: Neon[] = []
@@ -126,25 +127,55 @@ export function generate(i: number, j: number, decorate = false) {
       cz = remap(cz)
       depth *= ratio
     }
+    // Keep the puzzle endpoints and their original roof geometry fixed.
+    // All layout work follows the legacy draws, before signs and pickups.
+    const channel = frequency(seed, new V(cx, y, cz), height)
+    let roomHeight = 2 + 7 * fraction(seed, 4)
+    const roomScaleX = 0.5 + 0.5 * fraction(seed, 2),
+      roomScaleZ = 0.5 + 0.5 * fraction(seed, 3)
+    if (massing && channel < 0) {
+      const ceilings = blocks.slice(first).map((b) => b.box.max.y)
+      const oldTop = y,
+        oldX = cx,
+        oldZ = cz,
+        oldWidth = width,
+        oldDepth = depth
+      shapeTower(blocks, first)
+      const { min, max } = blocks.at(-1)!.box
+      cx = (min.x + max.x) / 2
+      cz = (min.z + max.z) / 2
+      width = max.x - min.x
+      depth = max.z - min.z
+      y = max.y
+      // A lowered roof room must fit under the old ceiling. For an offset
+      // crown at the original height, fit the room inside its former outline.
+      if (y < oldTop) {
+        roomHeight = Math.min(roomHeight, (ceilings.find((h) => h >= y) ?? oldTop) - y)
+      } else if (
+        Math.abs(cx - oldX) + (width * roomScaleX) / 2 > (oldWidth * roomScaleX) / 2 + 0.001 ||
+        Math.abs(cz - oldZ) + (depth * roomScaleZ) / 2 > (oldDepth * roomScaleZ) / 2 + 0.001
+      )
+        roomHeight = 0
+    }
     if (decorate) {
       const sections = blocks.slice(first)
-      const signs = towerNeons(chunkSeed, sections, height)
+      const signs = towerNeons(chunkSeed, sections, y)
       const panels = signs.filter(
         (s) => s.kind === 'Billboard' || s.kind === 'KanjiSign' || s.kind === 'LargeSign',
       )
       for (const section of sections) section.panels = panels
       neons.push(...signs)
     }
-    if (fraction(seed, 1) < cfg.facades.rooftop_feature_chance) {
-      width *= 0.5 + 0.5 * fraction(seed, 2)
-      depth *= 0.5 + 0.5 * fraction(seed, 3)
-      section(2 + 7 * fraction(seed, 4), true)
+    if (roomHeight >= 2 && fraction(seed, 1) < cfg.facades.rooftop_feature_chance) {
+      width *= roomScaleX
+      depth *= roomScaleZ
+      section(roomHeight, true)
     }
     const p = new V(cx, y, cz)
     sites.push({
       id,
       p,
-      frequency: frequency(seed, p, height),
+      frequency: channel,
       shape: hash(chunkSeed, index - 1) % 5,
     })
   }

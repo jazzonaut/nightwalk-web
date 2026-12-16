@@ -22,7 +22,7 @@ for (const { i, j, roads, plots, empty, buildings } of reference) {
     const axis = (k, dir) =>
       roadsBetween(k * chunkSize, (k + 1) * chunkSize).map((q) => [dir, q.position, q.half])
     assert.deepEqual([...axis(j, 0), ...axis(i, 1)].sort(), roads.slice().sort())
-    const chunk = generate(i, j)
+    const chunk = generate(i, j, false, false)
     const land = plots.map(([x, z, X, Z]) => dryLot(x, z, X, Z))
     const dry = plots.flatMap(([x, , X], k) => (land[k] ? [[x, land[k].min, X, land[k].max]] : []))
     assert.deepEqual(chunk.plots, dry)

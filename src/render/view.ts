@@ -74,6 +74,7 @@ export class View {
     this.scene.fog = this.sceneFog
     const filter = this.bloom.materialHighPassFilter
     filter.uniforms.crop = { value: this.crop }
+    filter.uniforms.peakLimit = { value: core.graphics.bloom_peak_limit }
     filter.fragmentShader = bloomFragment
     this.composer.addPass(this.aa.input)
     this.composer.addPass(this.bloom)

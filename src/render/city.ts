@@ -6,7 +6,8 @@ import bridgeRoad from './shaders/bridge-road.glsl?raw'
 import { Architecture } from './architecture.ts'
 import { Nightlife } from './nightlife.ts'
 import { Corridor } from './corridor.ts'
-import { district, localTint, streetAtlas } from './districts.ts'
+import { frontage } from './frontage.ts'
+import { localTint, streetAtlas } from './districts.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import { Furnishings } from './furnishings.ts'
 import {
@@ -26,6 +27,7 @@ import roomsUrl from './rooms.webp'
 import retailUrl from './retail.webp'
 import bladesUrl from './blades.webp'
 import interiors from './shaders/interiors.glsl?raw'
+import finish from './shaders/finish.glsl?raw'
 import aggregateUrl from './aggregate.webp'
 import flyersUrl from './flyers.webp'
 import roadDecalsUrl from './road-decals.webp'
@@ -103,7 +105,7 @@ const wallFragment =
 uniform float shopBayWidth, retailWidth;
 uniform vec3 areaTint[3];
 uniform sampler2D masonryMap,lettering;
-uniform float masonryDetail;
+uniform float masonryDetail,mutedNeon,baseWetness;
 uniform float residentialWarmth,detailFadeStart;
 uniform float districtStrength,cladding,windowRecess,cornerTrim;
 uniform vec2 shopBrightness;
@@ -167,14 +169,17 @@ vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
 int area=int(floor(info.z));
 vec3 localTint=areaTint[area];
 // Give a few towers a signature light. Their neighbours pick up the sky.
-bool apartmentBlock=area==2;
-float hero=step(${variants.length}.0,detail.w)*(1.-smoothstep(${crownRange.toFixed(1)}*detailFadeStart,${crownRange.toFixed(1)},distance(P,detailEye)));
+int flags=int(detail.w)/${variants.length};
+bool apartmentBlock=(flags&2)!=0;
+float hero=float(flags&1)*(1.-smoothstep(${crownRange.toFixed(1)}*detailFadeStart,${crownRange.toFixed(1)},distance(P,detailEye)));
 float landmark=1.-step(${core.graphics.skyline_trim_fraction.toFixed(4)},windowHash(vec2(seed,17.)));
 vec3 skyGlass=vec3(${new T.Color(core.graphics.skyline_glass_tint).toArray().join(',')});
 vec3 accent=mix(trimColor(fract(info.z)),localTint,districtStrength*.85);
 accent=mix(skyGlass,accent,.18+.68*landmark);
 float trim=mix((.16+.68*landmark)*(apartmentBlock?.2:1.),1.,hero);
 accent=mix(accent,area==1?vec3(.27,.78,1.):vec3(1.,.54,.18),hero);
+// Let landmark crowns and the street-level signage carry the district colour.
+trim*=1.-mutedNeon*(1.-max(hero,landmark));
 vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
@@ -191,6 +196,8 @@ c*=.65+.6*stain-.35*max(strip(joint.x,.025,footprint.x),strip(joint.y,.025,footp
 float abrasion=weathering(P.xz);
 c*=1.+surfaceWear*abrasion;
 c+=vec3(.005,.008,.013)*surfaceWear*(.58+abrasion)*stain;
+float roofSheen=1.-abs(dot(N,normalize(cameraPosition-P)));
+c+=vec3(.03,.053,.093)*roofSheen*roofSheen*stain*baseWetness;
 vec2 rim=min(L.xz,D.xz-L.xz);
 c+=accent*trim*.48*strip(min(rim.x,rim.y)-.38,.055,max(footprint.x,footprint.y));
 c+=flash*flashPower*boltLight*.012;}
@@ -205,7 +212,7 @@ if(detail.z<0.){
     c+=accent*trim*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 if(ground>0.&&L.y<shopTop){
-    c+=shopfront(u,w,L.y,towerSeed,N)*(apartmentBlock?.74:1.);
+    c+=shopfront(u,w,L.y,towerSeed,N,flags>>2)*(apartmentBlock?.74:1.);
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
     return;
 }
@@ -336,6 +343,15 @@ if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.
  float fade=1.-smoothstep(${(silhouettes.visibility_range - silhouettes.visibility_margin).toFixed(1)},${silhouettes.visibility_range.toFixed(1)},distance(P,cameraPosition));
  col*=1.-shadow*fade*${silhouettes.opacity.toFixed(3)};
 }
+// Projecting sill, perimeter gasket and mineral trails under the corners.
+vec2 opening=(abs(q)-pane)*vec2(spacingX,floorHeight);
+float surround=max(opening.x,opening.y);
+float gasket=strip(surround-.027,.026,max(pixel.x,pixel.y));
+float ledge=strip(opening.y-.078,.047,pixel.y)*step(q.y,0.)*step(opening.x,.13);
+float runoff=exp(-abs(opening.x+.028)*14.)*step(q.y,0.)*smoothstep(.07,.21,opening.y);
+float closeTrim=reflected?0.:1.-smoothstep(.035,.19,max(pixel.x,pixel.y));
+c*=1.-closeTrim*(.53*gasket+.47*runoff*stain);
+c+=closeTrim*ledge*vec3(.041,.059,.087)*(.44+stain);
 float frame=strip(q.x,.015,a.x);
 float transom=strip(q.y-pane.y*.5,.012,a.y);
 float blinds=1.-.34*(.5+.5*cos(q.y*94.))*(1.-smoothstep(.015,.07,a.y))*step(.6,variation);
@@ -468,6 +484,7 @@ export class City {
     ...Object.fromEntries(
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
     ),
+    mutedNeon: { value: 0 },
     boatEnd: { value: core.graphics.waterways.detail_end },
     wakes: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
     wakeCount: { value: 0 },
@@ -708,6 +725,7 @@ export class City {
       }`,
     fragmentShader:
       litSurface +
+      finish +
       detailFade +
       closingTime +
       `
@@ -716,6 +734,7 @@ export class City {
       flat in vec2 blade;
       varying vec2 signUV;
       uniform sampler2D blades,boards;
+      uniform float fanSpeed;
       uniform float districtStrength;
       uniform float signSpeed,signBrightness;
       varying vec3 tint,N;
@@ -731,6 +750,58 @@ export class City {
           if(enamel.a<.48)discard;
           float strength=blade.x==-8.?1.6:blade.x<=-6.?.32:blade.x==-5.?.36:blade.x==-4.?.74:1.35*districtStrength;
           gl_FragColor=vec4(fog(enamel.rgb*strength),1.);
+          return;
+        }
+        // IDs 5–7 are opaque architectural inserts on the broad side.
+        if(blade.x==5.||blade.x==6.){
+          bool pair=blade.x==5.;
+          vec2 p=signUV-.5;
+          if(pair)p.x=abs(p.x)-.225;
+          else p.x+=.103;
+          p*=pair?vec2(2.54,2.04):vec2(2.9,1.94);
+          float radius=length(p);
+          float aa=max(.002,fwidth(radius));
+          float phi=atan(p.y,p.x+.00001)+radius*1.83-time*fanSpeed*2.6;
+          float bladeMask=smoothstep(-.23,.17,cos(phi*7.))*(1.-smoothstep(.035,.135,aa));
+          float cage=abs(fract(radius*14.)-.5);
+          float hoop=(1.-smoothstep(.033,.033+aa*12.,cage))*(1.-smoothstep(.014,.05,aa));
+          float rotor=bladeMask*.48+hoop*.48+1.-smoothstep(.07,.1,radius);
+          vec3 caseColor=vec3(.043,.074,.079)*(.68+.34*signUV.y);
+          float outer=smoothstep(.44-aa,.44+aa,radius);
+          vec3 fan=mix(vec3(.005,.008,.018)+vec3(.086,.132,.17)*rotor,caseColor,outer);
+          vec3 copper=foundryBrass(faceMetres(P,N),N,normalize(cameraPosition-P));
+          fan+=copper*(1.-smoothstep(.014,.026+aa,abs(radius-.462)));
+          fan=mix(fan,copper,1.-smoothstep(.052,.074+aa,radius));
+          float screw=length(abs(signUV-.5)-vec2(.434,.39));
+          fan+=copper*(1.-smoothstep(.009,.014,screw));
+          vec2 label=abs(signUV-vec2(.853,.21));
+          if(label.x<.068&&label.y<.041)fan=vec3(.54,.21,.043)*(.7+.3*step(.5,fract(signUV.x*53.+signUV.y*18.)));
+          fan*=.49+.51*smoothstep(.0,.145,min(signUV.y,1.-signUV.y));
+          gl_FragColor=vec4(fog(fan*ambientScale),1.);
+          return;
+        }
+        if(blade.x==7.){
+          vec2 q=abs(signUV-.5);
+          // Stamped iron panels with a brass fan motif. Filter in panel units
+          // and fade the fretwork when one period falls below a few pixels.
+          vec2 p=vec2(fract(signUV.x*6.)-.5,signUV.y-.5);
+          float aa=max(.001,fwidth(signUV.x)*6.+fwidth(signUV.y));
+          float visible=1.-smoothstep(.09,.42,aa);
+          float frame=1.-smoothstep(.016,.016+aa,.5-max(abs(p.x),q.y));
+          vec2 fan=vec2(abs(p.x),p.y+.29);
+          float arch=abs(length(fan)-.383);
+          float spokes=abs(fan.x-.64*fan.y);
+          float fret=min(arch,min(spokes,fan.x));
+          float motif=(1.-smoothstep(.012,.012+aa,fret))*
+            (1.-smoothstep(.39,.39+aa,length(fan)))*smoothstep(-.02,.02,fan.y);
+          vec2 metres=faceMetres(P,N);
+          vec3 eye=normalize(cameraPosition-P);
+          vec3 c=finishSurface(vec3(.016,.039,.053),N,eye,metres,.64,1.);
+          c+=vec3(.074,.106,.155)*frame*visible;
+          c+=foundryBrass(metres,N,eye)*motif*visible*.69;
+          // MSAA can extrapolate UVs far beyond a thin, edge-on panel.
+          c+=vec3(.018,.079,.105)*pow(clamp(signUV.y,0.,1.),6.);
+          gl_FragColor=vec4(fog(c),1.);
           return;
         }
         if(blade.x>0.){
@@ -773,6 +844,13 @@ export class City {
           color*=vec3(.66,.78,.97)*(.61+.94*key)*(.83+.34*brushed);
           color*=1.-.45*bevel*(1.-smoothstep(.03,.13,fwidth(panel.x)));
           color+=flashPower*flash*boltLight*.035*key;
+          // Subpixel edge glints alias when projected onto the wet street.
+          if(cameraPosition.y>=detailEye.y-.01){
+          vec2 border=min(signUV,1.-signUV)/max(fwidth(signUV),vec2(.00001));
+          float lip=1.-smoothstep(.0,1.3,min(border.x,border.y));
+          color=finishSurface(color,N,normalize(cameraPosition-P),panel,.47,1.);
+          color+=vec3(.038,.056,.086)*lip*(.38+key);
+          }
         }
         if(tint.r>2.) color=tint*(.09+.91*smoothstep(.78,.98,sin(time*2.5+P.x*.07)));
         gl_FragColor=vec4(fog(color+direct),1.);
@@ -825,7 +903,7 @@ export class City {
       new T.PlaneGeometry(groundSpan, groundSpan, 32, 32),
       new T.ShaderMaterial(ground),
     )
-    this.life = new CityLife(scene, shared, this.uniforms)
+    this.life = new CityLife(scene, litSurface, this.uniforms)
     this.landmarks = new Landmarks(scene, shared, this.uniforms)
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
     this.street = new Street(scene, this.uniforms, shared)
@@ -908,6 +986,7 @@ export class City {
   update(game: Game, eye: T.Vector3) {
     this.uniforms.detailEye.value.copy(eye)
     this.architecture.update(game.world, eye)
+    this.nightlife.setCounters(this.stalls, eye)
     // Ramen counters share their market colour and never displace puzzle lights.
     const { counter_light, counter_light_range, district_colors } = scenery.blocks
     this.counters.reset(eye)
@@ -954,8 +1033,15 @@ export class City {
     const cells = Array.from(world.cells.values()).sort((a, b) => distance(a) - distance(b))
     const size = new T.Vector3(),
       color = new T.Color()
-    for (const cell of cells)
+    for (const cell of cells) {
+      let ground = cell.blocks[0]
       for (const block of cell.blocks) {
+        if (block.box.min.y === 0) ground = block
+        const plan = frontage(ground)
+        // Material is the remainder. Pack crown, housing and service face
+        // in the quotient to stay within the WebGL vertex attribute limit.
+        const flags =
+          Number(winners.has(block)) | (Number(plan.apartments) << 1) | ((plan.service + 1) << 2)
         const { box: bounds, id, seed, roof, lit, panels } = block
         const tint = (seed & 65535) / 65535
         this.facade.setXYZW(
@@ -963,7 +1049,7 @@ export class City {
           seed & 65535,
           seed >>> 16,
           roof ? -1 : lit,
-          (hash(seed, 0) % variants.length) + (winners.has(block) ? variants.length : 0),
+          (hash(seed, 0) % variants.length) + flags * variants.length,
         )
         // Encode face normal and axis in the signs of the two half extents.
         for (let i = 0; i < 3; i++) {
@@ -995,10 +1081,11 @@ export class City {
           color.setRGB(
             tint,
             climbed.has(id) ? 1 : 0,
-            district(v.x, v.z) + Math.min(0.999, (tint * 3.1) % 1),
+            plan.area + Math.min(0.999, (tint * 3.1) % 1),
           ),
         )
       }
+    }
     for (const b of [this.facade, ...this.panelTints, ...this.blockers]) uploadInstances(b, count)
     this.pavement.update(world, centerX, centerZ)
     this.street.update(world.cells.values(), centerX, centerZ)

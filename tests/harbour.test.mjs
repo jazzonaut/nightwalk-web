@@ -1,10 +1,50 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { harbour, sailing, berth } from '../src/render/harbour.ts'
+import { ferryModel, finishId } from '../src/render/ferryModel.ts'
 import { banksAt } from '../src/core/waterways.ts'
 import { landform } from '../src/core/terrain.ts'
 import { scenery, validateVisualSettings } from '../src/core/config.ts'
 
+test('Night Line hull and fittings fit the berth and have complete shader attributes', () => {
+  for (const cargo of [true, false]) {
+    const { main, fittings } = ferryModel(cargo)
+    const kinds = new Set(Object.values(finishId))
+    for (const mesh of [main, fittings]) {
+      const count = mesh.attributes.position.count
+      assert.ok(count > 0 && count % 3 === 0)
+      for (const name of ['position', 'normal', 'color', 'uv', 'kind']) {
+        const attribute = mesh.attributes[name]
+        assert.equal(attribute.count, count)
+        assert.ok(attribute.array.every(Number.isFinite))
+      }
+      for (const id of mesh.attributes.kind.array) assert.ok(kinds.has(id))
+      mesh.computeBoundingBox()
+      const { min, max } = mesh.boundingBox
+      // The inner edge of the pontoon sits 2.30 m from the crossing axis.
+      assert.ok(min.x > -2.3 && max.x < 2.3)
+      assert.ok(min.z > -berth + 2 && max.z < berth - 2)
+      mesh.dispose()
+    }
+    assert.ok(main.boundingBox.min.y < 0)
+    assert.ok(main.attributes.position.count < fittings.attributes.position.count)
+  }
+})
+
+test('Night Line eases out of the berth and the wake follows actual travel speed', () => {
+  const route = harbour(0, 0)
+  const cycle = scenery.blocks.ferry_seconds
+  const start = sailing(route, 0),
+    middle = sailing(route, cycle / 4),
+    back = sailing(route, cycle * 0.75)
+  assert.equal(start.z, sailing(route, 10).z)
+  assert.ok(middle.velocityMps < -4 && middle.velocityMps > -4.5)
+  assert.equal(back.velocityMps, -middle.velocityMps)
+  assert.ok(Math.abs(middle.speed) < 1)
+  const dt = 0.01
+  const measured = (sailing(route, cycle / 4 + dt).z - sailing(route, cycle / 4 - dt).z) / (2 * dt)
+  assert.ok(Math.abs(measured - middle.velocityMps) < 1e-5)
+})
 test('river services stay clear of islands, banks and confluences across signed chunks', () => {
   let services = 0
   for (let id = -8; id <= 8; id++) {

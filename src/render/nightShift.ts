@@ -28,9 +28,15 @@ export function nightShift(k: StreetKit, stop: V, time: number) {
     van(-2.19, 0.66, s * 0.66, 0.075, 0.15, 0.33, amber)
     van(2.19, 0.67, s * 0.72, 0.074, 0.22, 0.19, red)
     van(0.61, 1.08, s * 0.94, 3.02, 0.13, 0.025, coat)
+    van(-1.41, 1.23, s * 0.873, 0.068, 0.76, 0.045, paint)
+    van(-0.98, 0.951, s * 0.894, 0.19, 0.048, 0.04, concrete)
+    van(-1.85, 1.18, s * 0.988, 0.132, 0.21, 0.218, rubber)
+    van(0.6, 1.94, s * 0.941, 2.91, 0.058, 0.036, concrete)
     for (const a of [-1.4, 1.4]) {
-      van(a, 0.34, s * 0.91, 0.65, 0.64, 0.21, rubber)
-      van(a, 0.34, s * 0.91, 0.35, 0.35, 0.25, concrete)
+      k.cylinder(x + a, h + 0.327, z + s * 0.91, 0.65, 0.215, rubber, 'z')
+      k.cylinder(x + a, h + 0.327, z + s * 0.91, 0.398, 0.24, paint, 'z')
+      k.cylinder(x + a, h + 0.327, z + s * 0.91, 0.24, 0.265, iron, 'z')
+      k.cylinder(x + a, h + 0.327, z + s * 0.91, 0.135, 0.28, concrete, 'z')
     }
   }
   const lift = travel * 1.23

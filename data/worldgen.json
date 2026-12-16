@@ -55,6 +55,18 @@
     "heritage_max_height": 84,
     "renovation_chance": 0.05,
     "edge_margin": 1.5,
+    "massing": {
+      "enabled": true,
+      "midrise_ratio": 10,
+      "slab_min_aspect": 1.75,
+      "slab_max_height": 95,
+      "tower_ratio": 10.5,
+      "tower_min_span": 14,
+      "podium_floors": 6,
+      "min_wing_span": 7,
+      "court_fraction": 0.24,
+      "terrace_fraction": 0.28
+    },
     "min_height": 15.0,
     "max_height": 150.0,
     "downtown_radius": 500.0,

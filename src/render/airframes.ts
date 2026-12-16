@@ -87,7 +87,8 @@ const hull = 0,
   leg = 12,
   shoe = 13,
   stripe = 14,
-  plate = 15
+  plate = 15,
+  copper = 16
 class Shell {
   parts: T.BufferGeometry[] = []
   add(g: T.BufferGeometry, tag: number, x = 0, y = 0, z = 0) {
@@ -147,7 +148,7 @@ class Shell {
     this.disk(x, -0.35, z, r * 0.76, 0.19, carbon, r)
     this.disk(x, -0.238, z, r, 0.037, trim)
     this.disk(x, -0.174, z, r, 0.092, hull, r * 1.01)
-    this.disk(x, -0.104, z, r * 1.01, 0.048, hull, r * 0.92)
+    this.disk(x, -0.104, z, r * 1.01, 0.048, copper, r * 0.92)
     this.disk(x, -0.065, z, r * 0.84, 0.038, alloy)
     this.disk(x, -0.041, z, r * 0.68, 0.018, carbon)
     this.disk(x, -0.455, z, r * 0.71, 0.027, drive)
@@ -165,7 +166,7 @@ class Shell {
   exhaust(x: number, y: number, z: number, r: number) {
     for (const [offset, size, tag] of [
       [-0.23, 1.17, carbon],
-      [-0.105, 1.08, alloy],
+      [-0.105, 1.08, copper],
       [-0.04, 1, drive],
       [0, 0.73, carbon],
       [0.018, 0.47, drive],

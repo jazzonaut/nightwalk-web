@@ -35,7 +35,7 @@ Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled
 
 ### Visual presets
 
-[Compare all nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the original look. The rain and bloom switches in Graphics still take priority.
+[Compare all nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the Default preset. Press **0** to compare Muted Neon on and off without changing presets. This switch starts on and is also available under **Settings → Graphics**. The rain and bloom switches in Graphics still take priority.
 
 | Key | Preset       | Key | Preset      | Key | Preset    |
 | --- | ------------ | --- | ----------- | --- | --------- |

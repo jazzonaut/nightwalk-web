@@ -36,8 +36,17 @@ export function validateVisualSettings(
   render = skycraft.render,
   blocks = scenery.blocks,
   clouds = core.graphics.cloud_layer_m,
+  bloomPeak = core.graphics.bloom_peak_limit,
 ) {
   const finite = (v: number) => Number.isFinite(v) && v >= 0
+  // Linear RGB. Leave room above every preset's threshold and stay
+  // within the finite range of the half-float bloom buffer.
+  if (
+    !finite(bloomPeak) ||
+    bloomPeak > 65504 ||
+    presets.some((p) => p.bloom_threshold >= bloomPeak)
+  )
+    throw new RangeError('Invalid bloom peak limit in core.json')
   if (
     clouds.length !== 2 ||
     !clouds.every(finite) ||
@@ -65,6 +74,8 @@ export function validateVisualSettings(
     audio.sfx.environment.harbour_range === 0
   )
     throw new RangeError('Invalid neighbourhood configuration')
+  if (!finite(core.graphics.waterways.full_wake_mps) || core.graphics.waterways.full_wake_mps === 0)
+    throw new RangeError('Wake speed must be positive')
   const rgb = (v: number[]) => v.length === 3 && v.every(finite)
   if (
     !Object.values(haze).every((v) => (Array.isArray(v) ? rgb(v) : finite(v))) ||

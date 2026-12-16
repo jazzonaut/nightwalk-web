@@ -2,17 +2,52 @@ import * as T from 'three'
 import type { World } from '../core/world.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import { Batch } from './batch.ts'
+import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 import { places, courierAt, walkAt, type Places } from './places.ts'
-import { commuter, courier, dock, garden, parcel } from './nightModels.ts'
+import { counterTop, type Stall } from './architecture.ts'
+import { tableware, stopClock, commuter, courier, dock, garden, parcel } from './nightModels.ts'
 const V = T.Vector3,
   up = new V(0, 1, 0)
+function timetable() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 384
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#11232a'
+  ctx.fillRect(0, 0, 256, 384)
+  ctx.fillStyle = '#efb25f'
+  ctx.font = 'bold 34px Georgia'
+  ctx.fillText('NIGHT LINE', 14, 45, 227)
+  ctx.fillRect(16, 61, 224, 3)
+  ctx.font = 'bold 20px monospace'
+  ctx.fillText('RIVER  •  TRANSFER', 16, 94)
+  ctx.fillStyle = '#9dcbc0'
+  ctx.fillRect(16, 124, 3, 179)
+  ctx.font = 'bold 19px monospace'
+  for (const [i, label] of ['IRIS COURT', 'MARKET', 'SOUTH QUAY', 'FERRY'].entries()) {
+    const y = 137 + i * 51
+    ctx.fillRect(10, y - 12, 15, 15)
+    ctx.fillText(label, 40, y)
+    ctx.fillText('0' + (i + 3), 203, y)
+  }
+  ctx.fillStyle = '#d88139'
+  ctx.fillRect(16, 323, 224, 44)
+  ctx.fillStyle = '#161a1f'
+  ctx.font = 'bold 24px monospace'
+  ctx.fillText('N07   ALL NIGHT', 22, 353)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  return map
+}
 const vertex = `
   attribute float joint;
-  varying vec3 P,N,tint;
+  flat out float plate;
+  varying vec3 P,tint,local;
+  centroid out vec3 N;
   uniform float time;
   void main(){
-    vec3 p=position;
+    vec3 p=position;local=position;plate=joint;
     if(abs(joint)==1.){
       // Swing from the hip. Shader motion follows distance along the crossing.
       float angle=joint*.43*instanceColor.r;
@@ -40,8 +75,11 @@ const vertex = `
     gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
   }`
 const fragment = `
- varying vec3 N,tint;
+ varying vec3 tint,local;
+ centroid in vec3 N;
  uniform float activityEnd;
+ flat in float plate;
+ uniform sampler2D schedulePlate;
  void main(){
    fadeDetail(activityEnd);
    vec3 n=normalize(N);
@@ -50,14 +88,37 @@ const fragment = `
    float rim=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
    vec3 light=(vec3(.24,.27,.41)+key*vec3(.72,.68,.6))*ambientScale;
    vec3 c=tint*light+rim*vec3(.026,.06,.105)+tint*flash*flashPower*.2;
+   c=finishSurface(c,n,v,faceMetres(local,normalize(N)),.18,1.);
    if(max(tint.x,max(tint.y,tint.z))>1.)c=tint;
+   if(plate==9.){
+     // Warm spill under the lanterns. Grain runs along the counter.
+     float grain=texture2D(aggregate,local.xz*vec2(.45,6.)/textureSpan).r;
+     c+=tint*vec3(.77,.52,.3)*(.48+grain);
+   }
+   if(plate==8.&&n.y>.9){
+     vec2 p=abs(local.xz);
+     float aa=max(.001,fwidth(p.x)+fwidth(p.y));
+     float edge=1.-smoothstep(.014,.014+aa,abs(p.y-1.1));
+     float chevron=1.-smoothstep(.046,.046+aa,abs(p.x-.99-.34*p.y));
+     float marking=max(edge,chevron*(1.-smoothstep(.46,.49,p.y)));
+     float patina=texture2D(aggregate,local.xz/textureSpan*4.).r;
+     c+=vec3(.083,.12,.14)*(.25+patina);
+     c=mix(c,vec3(.67,.36,.093),marking*patina);
+   }
+   if(plate==7.&&local.z>.184){
+    vec2 uv=(local.xy-vec2(0.,1.36))/vec2(.568,.827)+.5;
+    c=texture2D(schedulePlate,uv).rgb*.93;
+   }
    gl_FragColor=vec4(fog(c),1.);
  }`
 
 export class Nightlife {
   private anchor = new V(Infinity, 0, 0)
   private cells?: World['cells']
-  private batches: Record<'umbrella' | 'commuter' | 'garden' | 'courier' | 'dock' | 'parcel', Batch>
+  private batches: Record<
+    'stop' | 'umbrella' | 'commuter' | 'garden' | 'courier' | 'dock' | 'parcel' | 'tableware',
+    Batch
+  >
   private range = { value: 0 }
   private sites?: Places
   private shadows: Batch
@@ -73,9 +134,9 @@ export class Nightlife {
     const mat = new T.ShaderMaterial({
       vertexColors: true,
       side: T.DoubleSide,
-      uniforms: { ...uniforms, activityEnd: this.range },
+      uniforms: { ...uniforms, activityEnd: this.range, schedulePlate: { value: timetable() } },
       vertexShader: vertex,
-      fragmentShader: shared + fade + fragment,
+      fragmentShader: shared + finish + fade + fragment,
     })
     const pool = (g: T.BufferGeometry, name: string) => {
       const batch = new Batch(scene, g, 1, 256, mat)
@@ -83,6 +144,8 @@ export class Nightlife {
       return batch
     }
     this.batches = {
+      tableware: pool(tableware(), 'Noodle service'),
+      stop: pool(stopClock(), 'Transit clocks'),
       commuter: pool(commuter(false), 'Waiting for transit'),
       umbrella: pool(commuter(true), 'Umbrellas'),
       garden: pool(garden(), 'Roof gardens'),
@@ -119,7 +182,23 @@ export class Nightlife {
       }),
     )
   }
+  private stalls?: Stall[]
+  setCounters(stalls: Stall[], eye: T.Vector3) {
+    // Architecture replaces this list only when the camera crosses a detail step.
+    if (this.stalls === stalls) return
+    this.stalls = stalls
+    const batch = this.batches.tableware
+    batch.count = 0
+    // Include the end of the counter and camera travel before the next upload.
+    const { model_end, architecture_step } = scenery.visibility
+    const radius = Math.min(model_end, scenery.blocks.activity_range) + architecture_step + 2
+    for (const pos of stalls)
+      if (pos.distanceToSquared(eye) <= radius * radius)
+        this.put(batch, pos.x, counterTop, pos.z, pos.yaw)
+    batch.flush()
+  }
   invalidate() {
+    this.stalls = undefined
     this.sites = undefined
   }
   private put(
@@ -156,6 +235,12 @@ export class Nightlife {
       this.anchor.copy(eye)
       // Reserve one full street half-width for the ends of moving routes.
       this.sites = places(world, eye, end + model_step + worldgen.roads.major_width)
+      b.stop.count = 0
+      for (const p of this.sites.shelters) {
+        if (p.distanceToSquared(eye) < (end + model_step + 4) ** 2)
+          this.put(b.stop, p.x - 0.69, p.y, p.z + 1.81, -Math.PI / 2)
+      }
+      b.stop.flush()
       b.garden.count = b.dock.count = b.commuter.count = 0
       for (const p of this.sites.gardens)
         if (p.distanceToSquared(eye) < (end + model_step + 6) ** 2)

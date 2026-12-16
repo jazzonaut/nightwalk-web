@@ -8,7 +8,7 @@ import { AliveRoads } from '../src/core/aliveness.ts'
 import { skycraft } from '../src/core/config.ts'
 
 test('seeded destinations match the C# registry sequence in the starting chunk', () => {
-  const d = destinations(generate(0, 0))
+  const d = destinations(generate(0, 0, false, false))
   const points = [...d.rooftops, ...d.roads, ...d.express, ...d.commuter]
   const expected = [
     [26.75, 195.08592, 26.75],

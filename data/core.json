@@ -9,6 +9,8 @@
     "fxaa": true,
     "taa": false,
     "color_grading_enabled": true,
+    "muted_neon_enabled": true,
+    "muted_neon_strength": 0.32,
     "chromatic_aberration_enabled": true,
     "film_grain_enabled": false,
     "vignette_enabled": false,
@@ -46,6 +48,7 @@
       "rail_color": "#343754",
       "quay_light": "#ffae5c",
       "bridge_light": "#6397ab",
+      "full_wake_mps": 8,
       "detail_end": 235
     },
     "street_haze_layer": {
@@ -63,6 +66,7 @@
     "bloom_enabled": true,
     "bloom_strength": 0.28,
     "bloom_radius": 0.62,
+    "bloom_peak_limit": 32,
     "tonemap_exposure": 0.8,
     "fog_color": "#1A2545",
     "fog_aerial_perspective": 0.8,

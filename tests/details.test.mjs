@@ -9,7 +9,7 @@ import { beacons, worldgen } from '../src/core/config.ts'
 test('Godot neon, intersection corners and manholes agree within 1 mm', () => {
   const kinds = new Set()
   for (const { i, j, lamps, covers, lights } of fixtures) {
-    const { neons, street, plots } = generate(i, j, true)
+    const { neons, street, plots } = generate(i, j, true, false)
     for (const [key, original] of Object.entries({ lamps, covers })) {
       const list = original.filter(([x, z]) => !touchesChannel(x, z))
       assert.equal(street[key].length, list.length)

@@ -145,6 +145,16 @@ try {
   await click('Main menu')
   await click('City tour')
   await selectPreset(6)
+  for (const muted of [false, true]) {
+    await page.keyboard.press('0')
+    assert.equal(
+      await page.locator('#preset').textContent(),
+      muted ? 'Muted Neon on' : 'Muted Neon off',
+    )
+    const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')))
+    assert.equal(settings.mutedNeon, muted)
+    assert.equal(settings.preset, 5)
+  }
   assert.ok(await page.locator('main').isHidden())
   await capture('tour')
   await selectPreset(1)

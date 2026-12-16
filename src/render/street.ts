@@ -1,3 +1,4 @@
+import finish from './shaders/finish.glsl?raw'
 import * as T from 'three'
 import { lampGeometry, lampHead } from './lamp.ts'
 import { worldgen as cfg } from '../core/config.ts'
@@ -6,13 +7,13 @@ import type { streetFurniture } from '../core/street.ts'
 const c = cfg.street_lights,
   cover = cfg.manholes
 const vertexShader = `
-varying vec3 P,tint;
+varying vec3 P,tint,N;
 varying vec2 originXZ;
 void main(){
  originXZ=instanceMatrix[3].xz;
  P=(instanceMatrix*vec4(position,1.)).xyz;
  #ifdef USE_COLOR
- tint=color;
+ tint=color;N=normalize(mat3(instanceMatrix)*normal);
  #endif
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
@@ -26,7 +27,20 @@ export class Street {
         uniforms,
         vertexColors: true,
         vertexShader,
-        fragmentShader: shared + 'varying vec3 tint;void main(){gl_FragColor=vec4(fog(tint),1.);}',
+        fragmentShader:
+          shared +
+          finish +
+          `
+        varying vec3 tint,N;
+        void main(){
+          vec3 n=normalize(N);
+          vec3 c=tint;
+          if(tint.r<.8){
+            c=finishSurface(c,n,normalize(cameraPosition-P),faceMetres(P,n),.67,1.);
+            c*=.34+.66*smoothstep(.1,.64,P.y);
+          }
+          gl_FragColor=vec4(fog(c),1.);
+        }`,
       }),
       1024,
     )

@@ -16,6 +16,7 @@
     "test:pavement": "node tests/pavement.mjs",
     "test:scenes": "node tests/scenes.mjs",
     "format": "prettier --write src tests index.html data docs README.md",
+    "test:city-motion": "node tests/city-motion.mjs",
     "test:graphics": "node tests/graphics.mjs",
     "benchmark": "node tests/benchmark.mjs",
     "test:performance": "node tests/performance.mjs",

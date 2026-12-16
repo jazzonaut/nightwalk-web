@@ -4,8 +4,9 @@ import type { Craft } from '../core/traffic.ts'
 import { lampHead } from './lamp.ts'
 import { nightShift } from './nightShift.ts'
 import { gathering } from './afterHours.ts'
-import { harbour, type Route } from './harbour.ts'
-import { pier, vessel } from './vessels.ts'
+import { harbour, sailing, type Route } from './harbour.ts'
+import { RiverFleet } from './ferry.ts'
+import { pier } from './vessels.ts'
 import { pairAt } from '../core/waterways.ts'
 import { scenery, core, worldgen } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
@@ -21,6 +22,7 @@ export class CityLife {
   private fixed: StreetKit
   private moving: StreetKit
   private air: StreetAir
+  private fleet: RiverFleet
   private stops: T.Vector3[] = []
   private cups: T.Vector3[] = []
   private lamps: T.Vector3[] = []
@@ -31,6 +33,7 @@ export class CityLife {
     this.wakeCount = uniforms.wakeCount
     this.fixed = new StreetKit(scene, shared, uniforms, 16384)
     this.moving = new StreetKit(scene, shared, uniforms, 2048)
+    this.fleet = new RiverFleet(scene, shared, uniforms)
     this.air = new StreetAir(scene, uniforms)
     this.fixed.name = 'Neighbourhood details'
     this.moving.name = 'Night traffic'
@@ -39,7 +42,7 @@ export class CityLife {
     this.cells = world.cells
     this.lamps.length = this.lights.length = this.cups.length = this.stops.length = 0
     const k = this.fixed
-    k.count = 0
+    k.reset()
     for (const cell of world.cells.values()) {
       const dist =
         Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) * chunkSize
@@ -95,22 +98,25 @@ export class CityLife {
   }
   update(world: World, eye: T.Vector3, traffic: Craft[], t: number) {
     if (this.cells !== world.cells) this.rebuild(world)
-    this.moving.count = 0
+    this.moving.reset()
     this.moving.range = scenery.visibility.facade_end
     for (const p of this.stops) nightShift(this.moving, p, t)
-    this.moving.range = core.graphics.waterways.detail_end
+    this.fleet.begin()
     let count = 0
     this.routes.forEach((r, i) => {
-      const p = vessel(this.moving, r, t)
+      const p = sailing(r, t)
+      const y = 0.05 * Math.sin(t * 1.6 + r.phase * 9)
+      this.fleet.place(p.x, y, p.z, eye, r.cargo)
       this.boats[i].set(p.x, 1, p.z)
       if (
         count < this.wakes.length &&
-        this.boats[i].distanceTo(eye) < this.moving.range + p.length / 2
+        this.boats[i].distanceTo(eye) < core.graphics.waterways.detail_end + p.length / 2
       )
         this.wakes[count++].set(p.x, p.z, p.speed, p.length / 2)
     })
+    this.fleet.flush()
     this.wakeCount.value = count
     this.moving.flush()
-    this.air.update(eye, traffic, this.lamps, this.lights, this.cups, t)
+    this.air.update(eye, traffic, this.lamps, this.lights, this.cups, this.fleet.exhaust, t)
   }
 }

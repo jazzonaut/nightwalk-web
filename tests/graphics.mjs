@@ -18,6 +18,8 @@ try {
     const g = new Game(0),
       view = new View()
     view.resize(1)
+    const { checkHighlights } = await import('/tests/hdr.mjs')
+    window.checkHighlights = (label) => checkHighlights(view, label)
     window.rain = view.effects.rain
     const { setPreset } = await import('/src/render/presets.ts')
     window.preset = (i) => setPreset(view, i)
@@ -167,15 +169,9 @@ try {
     probe.geometry.dispose()
     // A grazing view of a rooftop louvre used to produce an isolated HDR
     // spike as the edge crossed a multisample pixel. Inspect it before bloom.
-    const target = view.aa.target
-    const hdr = new Uint16Array(target.width * target.height * 4)
     for (const yaw of [-17.531, -17.53, -17.529]) {
       window.frame([14.34977965, 72.6, -61.4, yaw, 0.62, 4], false)
-      view.renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, hdr)
-      // Positive binary16 values are ordered by bits. 0x5000 is 32, well
-      // above the brightest intentional light in this fixed view.
-      if (hdr.some((bits) => bits >= 0x5000 && bits < 0x8000))
-        throw Error('Rooftop trim produced an HDR flash at yaw ' + yaw)
+      checkHighlights(view, 'Rooftop trim at yaw ' + yaw)
     }
     // At deck height, MSAA coverage can extend past the rail. A few
     // overbright samples here previously lit up the entire bloom pass.
@@ -186,9 +182,7 @@ try {
     ]) {
       for (const y of heights) {
         window.frame([x, y, z, yaw, -0.083, 5])
-        view.renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, hdr)
-        if (hdr.some((bits) => (bits & 0x7fff) >= 0x5000))
-          throw Error('Bridge HDR spike at ' + [x, y, z])
+        checkHighlights(view, 'Bridge at ' + [x, y, z])
       }
     }
     const { scenery, sceneryEditor } = await import('/src/core/config.ts')
@@ -202,9 +196,8 @@ try {
     ]) {
       const pose = sceneryEditor.views[name]
       const rgb = window.frame([...pose, 5])
-      view.renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, hdr)
-      if (rgb.every((v) => v === 0) || hdr.some((bits) => (bits & 0x7c00) === 0x7c00))
-        throw Error('Invalid waterfront frame at ' + name)
+      checkHighlights(view, name)
+      if (rgb.every((v) => v === 0)) throw Error('Invalid waterfront frame at ' + name)
     }
     const step = scenery.visibility.architecture_step
     // A millimetre of sideways motion used to swap the colours of the guard
@@ -241,6 +234,7 @@ try {
     }
 
     for (const [name, pose] of [
+      ['Noodle service', [...sceneryEditor.views['Ramen bar'], 4]],
       ['bin', [...sceneryEditor.views['Recycling point'], 4]],
       ['parcels', [...sceneryEditor.views.Deliveries, 4]],
       ['sacks', [...sceneryEditor.views['Service entrance'], 4]],
@@ -279,6 +273,21 @@ try {
         )
       }, 0)
     const original = capture()
+    gfx.muted_neon_enabled = false
+    window.preset(0)
+    const vivid = capture()
+    const chroma = (pixels) => {
+      let total = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]]
+        total += Math.max(r, g, b) - Math.min(r, g, b)
+      }
+      return total
+    }
+    if (chroma(vivid) <= chroma(original)) throw Error('Muted Neon did not reduce street chroma')
+    gfx.muted_neon_enabled = true
+    window.preset(0)
+    if (chroma(capture()) !== chroma(original)) throw Error('Muted Neon did not restore the scene')
     view.bloom.enabled = false
     const noBloom = capture()
     view.bloom.enabled = true
@@ -322,7 +331,8 @@ try {
       ['blocks', 'masonry_detail', 0, 'Warehouse sign'],
       ['blocks', 'runoff_strength', 0, 'Rain chain', 29],
       ['blocks', 'cloud_cover', 0, 'Cloud layer', 63],
-      ['blocks', 'ferry_seconds', 180, 'Night Line pier', 10],
+      // Compare the previous timetable while the slower boat is leaving its berth.
+      ['blocks', 'ferry_seconds', 72, 'Night Line pier', 14],
       ['blocks', 'terrace_chance', 0, 'Roof terrace'],
       ['blocks', 'night_cycle_seconds', 600, 'Last orders', 130.5],
       ['blocks', 'crown_height', 7, 'Market clock'],
@@ -345,6 +355,7 @@ try {
       ['blocks', 'beam_strength', 0, 'Light beams'],
       ['blocks', 'fan_speed', 0, 'Cooling fans'],
       ['blocks', 'balcony_chance', 0, 'Laundry'],
+      ['facades', 'market_housing', 0, 'Laundry'],
       ['blocks', 'cladding_strength', 0, 'Ribbed metal'],
       ['blocks', 'window_recess', 0, 'Window reveals'],
       ['interiors', 'shopkeeper_chance', 0, 'Late shift'],
@@ -405,7 +416,25 @@ try {
   })) {
     const color = await page.evaluate((pose) => window.frame(pose), pose)
     frames[name] = color
-    console.log(name, color)
+    if (name === 'alley') {
+      // The amber noodle shop fills the right edge. Check the street and
+      // shop separately so warm lanterns cannot mask a shift in the street.
+      frames.alley = await page.evaluate(() => {
+        const image = window.pixels
+        const mean = (left, top, right, bottom) => {
+          const rgb = [0, 0, 0]
+          for (let y = top; y < bottom; y++)
+            for (let x = left; x < right; x++)
+              for (let c = 0; c < 3; c++) rgb[c] += image[(y * 240 + x) * 4 + c]
+          return rgb.map((sum) => sum / ((right - left) * (bottom - top)))
+        }
+        const [r, g, b] = mean(192, 45, 240, 101)
+        if (!(r > 90 && r > g * 1.2 && g > b)) throw Error('Missing amber noodle shop')
+        return mean(0, 0, 180, 135)
+      })
+    }
+    const peak = await page.evaluate((name) => window.checkHighlights(name), name)
+    console.log(name, color, 'HDR peak', peak)
     assert.deepEqual(errors, [])
     await page.screenshot({
       path: 'artifacts/' + (process.env.CAPTURE ?? 'current') + '-' + name + '.jpg',

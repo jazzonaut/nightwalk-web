@@ -1,10 +1,16 @@
 uniform sampler2D tDiffuse;
 uniform float luminosityThreshold;
+uniform float peakLimit;
 uniform vec2 crop;
 varying vec2 vUv;
 
 void main(){
     vec3 hdr=texture2D(tDiffuse,vUv).rgb;
+    // A single invalid or extreme sample must not light up the blur pyramid.
+    // Scale all channels together to preserve the hue of bright neon.
+    if(any(isnan(hdr))||any(isinf(hdr)))hdr=vec3(0.);
+    float peak=max(hdr.r,max(hdr.g,hdr.b));
+    hdr*=peakLimit/max(peak,peakLimit);
     // Blend thin neon and window highlights through the threshold as their coverage changes.
     float luma=dot(hdr,vec3(.2126,.7152,.0722));
     float knee=max(.01,luminosityThreshold*.2);

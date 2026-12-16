@@ -3,6 +3,13 @@ import assert from 'node:assert/strict'
 import { Rain } from '../src/render/rain.ts'
 import { core, presets, scenery, skycraft, validateVisualSettings } from '../src/core/config.ts'
 import { DriveEffects } from '../src/render/driveEffects.ts'
+test('bloom peak must exceed all preset thresholds and fit the HDR target', () => {
+  for (const limit of [NaN, Infinity, 65536, 0, Math.max(...presets.map((p) => p.bloom_threshold))])
+    assert.throws(
+      () => validateVisualSettings(undefined, undefined, undefined, undefined, undefined, limit),
+      RangeError,
+    )
+})
 const layer = core.graphics.street_haze_layer
 test('street haze needs ordered smoothstep edges and a finite linear colour', () => {
   assert.doesNotThrow(() => validateVisualSettings())

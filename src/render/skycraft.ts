@@ -5,6 +5,7 @@ import type { Craft } from '../core/traffic.ts'
 import { airframe, landing, identity, models, ends } from './airframes.ts'
 import { uploadInstances } from './batch.ts'
 
+import finishShader from './shaders/finish.glsl?raw'
 import { DriveEffects } from './driveEffects.ts'
 const render = cfg.render
 // A single 4x3 glyph sheet serves all fleet numbers and both destination boards.
@@ -43,12 +44,12 @@ function finish(atmosphere: City['atmosphere']) {
  flat out vec3 accent;
  flat out float tag;
  flat out vec4 state;
- varying vec3 N,P,paint,local;
+ varying vec3 N,P,paint,local,vLocalNormal;
  varying vec2 st;
  void main(){
  tag=surface; state=service;accent=lightTint;
  if((tag==9.||tag==15.)&&abs(normal.z)<.5 || tag==10.&&abs(normal.x)<.5 || tag==11.&&abs(normal.y)>.5)tag=1.;
- local=position;
+ local=position;vLocalNormal=normal;
 
  if(tag==12.)local.y-=service.x*clamp((-.565-position.y)/.25,0.,1.);
  if(tag==13.)local.y-=service.x;
@@ -59,13 +60,14 @@ function finish(atmosphere: City['atmosphere']) {
  }`,
     fragmentShader:
       atmosphere.shader +
+      finishShader +
       `
  uniform float trimStrength,windowGlow;
  uniform sampler2D lettering;
  flat in float tag;
  flat in vec4 state;
  flat in vec3 accent;
- varying vec3 N,paint,local;
+ varying vec3 N,paint,local,vLocalNormal;
  varying vec2 st;
  float glyph(float id, vec2 uv){
  return texture2D(lettering,(vec2(mod(id,4.),2.-floor(id/4.))+(.03+.94*uv))/vec2(4.,3.)).r;
@@ -92,6 +94,7 @@ function finish(atmosphere: City['atmosphere']) {
  spec*=.41;
  color=vec3(.009,.027,.063)+spec+vec3(.69,.31,.12)*inside+reflection*vec3(.04,.13,.23)*(.3+sky);
  }
+ if(tag==16.)color=foundryBrass(faceMetres(local,normalize(vLocalNormal)),n,v);
  if(tag==4.)color=neon*1.2;
  if(tag==5.)color=vec3(1.3,1.86,2.5)*(1.-.8*idle);
  if(tag==6.)color=vec3(1.75,.034,.013)*(.68+idle);
@@ -108,6 +111,9 @@ function finish(atmosphere: City['atmosphere']) {
  vec2 cell=vec2(local.z,local.y+.071)*16.;
  float checker=mod(floor(cell.x)+floor(cell.y),2.);
  color=mix(vec3(.013,.017,.03),paint,mix(checker,.5,smoothstep(.32,1.,fwidth(cell.x))));
+ }
+ if(tag<=3. || tag==12. || tag==13.){
+  color=finishSurface(color,n,v,faceMetres(local,normalize(vLocalNormal)),tag==2.?.68:.28,1.);
  }
  gl_FragColor=vec4(fog(color),1.);
  }`,

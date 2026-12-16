@@ -15,6 +15,7 @@ export function gradingPass() {
       highlightTint: { value: new T.Color() },
       vignetteColor: { value: new T.Color() },
       grading: { value: 0 },
+      mutedNeon: { value: 0 },
       contrast: { value: 1 },
       saturation: { value: 1 },
       chromatic: { value: 0 },
@@ -34,6 +35,9 @@ export function setPreset(view: View, index: number) {
   const u = view.grade.uniforms
   u.shadowTint.value.fromArray(p.shadow_tint)
   u.highlightTint.value.fromArray(p.highlight_tint)
+  u.mutedNeon.value = view.city.uniforms.mutedNeon.value = gfx.muted_neon_enabled
+    ? T.MathUtils.clamp(gfx.muted_neon_strength, 0, 1)
+    : 0
   u.grading.value = gfx.color_grading_enabled ? p.color_grading_strength : 0
   u.contrast.value = gfx.color_grading_enabled ? p.contrast : 1
   u.saturation.value = gfx.color_grading_enabled ? p.saturation : 1

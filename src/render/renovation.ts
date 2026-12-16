@@ -52,9 +52,35 @@ export function renovation(k: StreetKit, b: Block) {
   }
   for (const s of [-0.17, 0.8])
     k.bar(new V(mast, y, front), new V(mast + w * s, y - 2, front), 0.045, iron)
-  k.box(mast - w * 0.14, y - 3.66, front, 1.8, 1.2, 1.1, concrete)
+  // Stacked counterweights, a caged cab and a two-line travelling hoist.
+  const ballast = mast - w * 0.14
+  for (let i = 0; i < 4; i++) k.box(ballast, y - 3.22 - i * 0.32, front, 1.8, 0.289, 1.1, concrete)
+  for (const s of [-1, 1]) {
+    k.box(ballast + s * 0.62, y - 3.7, front, 0.13, 1.33, 1.18, iron)
+    k.box(mast + 1.2 + s * 0.629, y - 3.8, front, 0.094, 1.46, 1.415, oxide)
+    k.box(mast + 1.2, y - 3.62, front + s * 0.679, 0.077, 0.71, 0.073, iron)
+  }
+  k.box(mast + 1.2, y - 3.135, front, 1.75, 0.14, 1.68, oxide)
+  k.box(mast + 1.2, y - 4.48, front, 1.71, 0.189, 1.63, oxide)
+  k.cylinder(mast, y + 0.11, front, 0.44, 0.28, iron)
+  k.cylinder(mast, y + 0.34, front, 0.202, 0.25, amber)
   k.box(mast + 1.2, y - 3.8, front, 1.36, 1.4, 1.28, iron)
   k.box(mast + 1.2, y - 3.6, front, 1.39, 0.59, 1.31, amber)
-  k.box(mast + w * 0.68, y - 6, front, 0.045, 6, 0.045, concrete)
-  k.box(mast + w * 0.68, y - 9, front, 0.48, 0.65, 0.54, oxide)
+  const winch = mast + w * 0.68
+  k.box(winch, y - 3.18, front, 1.1, 0.31, 0.84, iron)
+  for (const s of [-1, 1]) {
+    k.cylinder(winch + s * 0.31, y - 3.19, front, 0.47, 0.91, oxide, 'z')
+    k.bar(
+      new V(winch + s * 0.31, y - 3.28, front),
+      new V(winch + s * 0.13, y - 9, front),
+      0.043,
+      concrete,
+    )
+  }
+  k.box(winch, y - 9, front, 0.53, 0.694, 0.49, oxide)
+  k.cylinder(winch, y - 9, front, 0.39, 0.55, iron, 'z')
+  k.cylinder(winch, y - 9, front, 0.19, 0.6, concrete, 'z')
+  k.cylinder(winch, y - 9.48, front, 0.107, 0.354, iron)
+  k.bar(new V(winch, y - 9.632, front), new V(winch + 0.22, y - 9.766, front), 0.097, iron)
+  k.bar(new V(winch + 0.22, y - 9.766, front), new V(winch + 0.39, y - 9.51, front), 0.085, iron)
 }

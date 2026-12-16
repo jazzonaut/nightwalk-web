@@ -5,6 +5,7 @@ import { boulevard, lineAt, district, linePhase } from './districts.ts'
 import { uploadInstances } from './batch.ts'
 import { nearestRoad, roadsBetween } from '../core/roads.ts'
 import { fraction, hash } from '../core/seed.ts'
+import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 
 // The line follows a major road for its entire length. The nearest train is
@@ -77,7 +78,7 @@ export class Corridor {
       vertexShader: `
       attribute float kind;
       uniform vec2 service; uniform vec3 detailEye;
-      varying vec3 P,tint,N;
+      varying vec3 P,tint,N,metres;
       varying vec2 st;
       flat out float part;
       void main(){
@@ -87,27 +88,41 @@ export class Corridor {
           float repeatLength=service.y;
           P.z+=phase+floor((detailEye.z-phase)/repeatLength+.5)*repeatLength;
         }
+        metres=mat3(instanceMatrix)*position;
         part=kind;st=uv;N=normal;tint=instanceColor;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
       fragmentShader:
         shared +
+        finish +
         fade +
         `
-      varying vec3 tint,N;
+      varying vec3 tint,N,metres;
       varying vec2 st;
       flat in float part;
       uniform vec2 limits;
       void main(){
         fadeDetail(part<0.?limits.y:limits.x);
         vec3 c=tint*(.58+.42*max(N.y,0.));
-        if(part>=1.){
+        if(part>=1.&&part<=${cars}.){
+          vec3 eye=normalize(cameraPosition-P);
+          c=finishSurface(c,N,eye,faceMetres(metres,N),.53,1.);
           float y=st.y;
           if(abs(N.x)>.5){
             float x=st.x*10.;
             float bay=floor(x);
             float door=step(.5,mod(bay,4.))*step(mod(bay,4.),1.5);
             float pane=1.-smoothstep(.39,.44,abs(fract(x)-.5));
+            float seam=abs(fract(x)-.5);
+            c*=.43+.57*smoothstep(.0,.045,.5-seam);
+            c+=vec3(.019,.062,.057)*step(.27,y)*step(y,.825);
+            vec3 brass=foundryBrass(metres.zy,N,eye);
+            c+=brass*(1.-smoothstep(.006,.014,abs(y-.811)));
+            c+=brass*step(y,.235)*smoothstep(.44,.49,seam);
+            c+=brass*step(.27,y)*step(y,.82)*smoothstep(.467,.49,seam)*.76;
+            c+=vec3(.066,.069,.074)*door*step(.1,y)*step(y,.84)*pane;
+            c+=vec3(.71,.21,.028)*door*step(.8,y)*step(y,.827)*pane;
+            c+=vec3(.07,.124,.19)*step(.84,y)*(.51+.49*cos(y*219.));
             float window=pane*smoothstep(.36,.4,y)*(1.-smoothstep(.74,.78,y));
             float group=hash(vec2(part,bay));
             vec2 rider=vec2(fract(x)-.27-.45*group,y-.52-.06*group);
@@ -122,7 +137,11 @@ export class Corridor {
             c+=vec3(.018,.05,.085)*smoothstep(.74,.93,y);
           }else if(abs(N.z)>.5){
             float d=length(vec2(abs(st.x-.5)-.33,y-.27));
-            c+=vec3(.035,.16,.25)*step(.46,y)*step(y,.79)*step(.08,st.x)*step(st.x,.92);
+            float pane=step(.42,y)*step(y,.81)*step(.067,st.x)*step(st.x,.933);
+            c+=vec3(.035,.16,.25)*pane*smoothstep(.008,.018,abs(st.x-.5));
+            c+=vec3(1.,.55,.16)*step(.85,y)*step(y,.92)*step(abs(st.x-.5),.23)*step(.27,fract(st.x*38.));
+            c+=vec3(.08,.14,.23)*step(.15,y)*step(y,.18);
+            c*=1.-.74*pane*step(abs(y-.51-.32*abs(st.x-.5)),.01);
             c+=(N.z>0.?vec3(1.7,2.2,2.7):vec3(1.7,.015,.01))*(1.-smoothstep(.05,.073,d));
           }
         }
@@ -213,17 +232,15 @@ export class Corridor {
       // Cover the full fade radius on both sides, even at minimum headway.
       const repeats = Math.ceil((range + 46) / period + 0.5)
       for (let n = -repeats; n <= repeats; n++)
-        for (let car = 0; car < cars; car++)
-          add(
-            x,
-            height + 1.49,
-            n * period + (car - (cars - 1) / 2) * carriageLength,
-            3.55,
-            3,
-            carriageLength - 0.28,
-            metal,
-            car + 1,
-          )
+        for (let car = 0; car < cars; car++) {
+          const centerZ = n * period + (car - (cars - 1) / 2) * carriageLength
+          add(x, height + 3.08, centerZ, 3.26, 0.18, 13.26, metal, cars + 1)
+          for (const s of [-1, 1]) {
+            add(x, height + 3.31, centerZ + s * 3.9, 2.58, 0.29, 2.56, rubber, cars + 1)
+            add(x + s * 1.79, height + 0.84, centerZ, 0.048, 0.105, 13.52, light, cars + 1)
+          }
+          add(x, height + 1.49, centerZ, 3.55, 3, carriageLength - 0.28, metal, car + 1)
+        }
     }
     if (Math.abs(eye.y - 9) < cables + 22) {
       // Cable bundles only span the smaller market lanes, away from intersections.

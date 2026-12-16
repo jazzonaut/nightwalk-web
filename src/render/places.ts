@@ -52,17 +52,22 @@ function deliveryRoutes(blocks: Block[], x: number, half: number) {
       if (fraction(seed, 29) >= scenery.blocks.delivery_chance) continue
       const z = (front + back) * 0.5
       const height = Math.min(a.box.max.y, b.box.max.y)
-      const y =
-        worldgen.facades.ground_floor_height + worldgen.facades.floor_height * (3 + (seed % 4))
-      if (height < y + 4) continue
-      if (
-        [a, b].some((block) =>
-          block.panels?.some(
-            (p) => Math.abs(p.z - z) < p.w / 2 + 2 && Math.abs(p.y - y) < p.h / 2 + 3,
-          ),
-        )
+      // Prefer the original floor. A new setback or sign can leave a lower
+      // pair of windows clear even when the preferred landing no longer fits.
+      const { ground_floor_height, floor_height } = worldgen.facades
+      let y = ground_floor_height + floor_height * (3 + (seed % 4))
+      const lowest = ground_floor_height + floor_height * 3
+      while (
+        y >= lowest &&
+        (height < y + 4 ||
+          [a, b].some((block) =>
+            block.panels?.some(
+              (p) => Math.abs(p.z - z) < p.w / 2 + 2 && Math.abs(p.y - y) < p.h / 2 + 3,
+            ),
+          ))
       )
-        continue
+        y -= floor_height
+      if (y < lowest) continue
       routes.push({
         left: a.box.max.x + 2.55,
         right: b.box.min.x - 2.55,

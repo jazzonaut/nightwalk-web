@@ -8,7 +8,7 @@ vec3 lampLight(vec3 N,vec3 V,vec3 diffuse,float rough,float spec){
     tile.x*=capacity;
     if(any(lessThan(tile,ivec2(0)))||any(greaterThanEqual(tile,textureSize(lampGrid,0))))return vec3(0.);
     int count=int(texelFetch(lampGrid,tile,0).x);
-    float nv=max(.001,dot(N,V)),a=rough*rough,a2=a*a;
+    float nv=max(.001,dot(N,V)),a=max(rough*rough,.035*.035),a2=a*a;
     float travel=distance(P,cameraPosition);
     vec3 total=vec3(0.);
     for(int i=1;i<=count;i++){
@@ -21,8 +21,10 @@ vec3 lampLight(vec3 N,vec3 V,vec3 diffuse,float rough,float spec){
         L/=d;
         float nl=max(dot(N,L),0.);
         vec3 H=normalize(V+L);
-        float nh=max(dot(N,H),0.),lh=max(dot(L,H),0.);
-        float b=nh*nh*(a2-1.)+1.;
+        // Interpolation and rounding can push this cosine above one.
+        // Keep the GGX denominator at least a2, even at normal incidence.
+        float nh=clamp(dot(N,H),0.,1.),lh=max(dot(L,H),0.);
+        float b=mix(1.,a2,nh*nh);
         float D=a2/(3.14159*b*b);
         float vis=.5/max(.0001,nl*mix(nv,1.,a)+nv*mix(nl,1.,a));
         float F=mix(.16*spec*spec,1.,pow(1.-min(lh,1.),5.));

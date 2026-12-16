@@ -45,7 +45,7 @@ export function controls(root: HTMLElement, save: () => void) {
           e.code !== 'F2' &&
           !e.repeat &&
           e.code &&
-          !/^Digit[1-9]$/.test(e.code)
+          !/^Digit[0-9]$/.test(e.code)
         ) {
           const prior = action(e.code)
           if (prior) bindings[prior] = bindings[code]

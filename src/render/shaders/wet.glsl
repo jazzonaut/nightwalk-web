@@ -276,12 +276,13 @@ void main(){
         uv+=slope*rough*vec2(.013,.052);
         uv+=vec2(dot(waves,vec2(V.z,-V.x)),dot(waves,V.xz))*vec2(.009,.017);
         // Cover a narrow vertical ellipse with a centre and four symmetric taps.
-        // A finer mip retains window detail as the taps cross mip texel boundaries.
+        // Cover the gaps between the four taps so narrow bright windows stay
+        // stable during small camera translations with either colour treatment.
         vec2 size=vec2(textureSize(reflection,0));
         float radius=size.y*rough;
         vec2 spread=radius*vec2(.011,.04)/size;
         vec2 opposite=vec2(-spread.x,spread.y);
-        float lod=log2(max(1.,radius*.023));
+        float lod=log2(max(1.,radius*.032));
         vec3 ref=.4*textureLod(reflection,uv,lod).rgb;
         ref+=.15*textureLod(reflection,uv-spread,lod).rgb;
         ref+=.15*textureLod(reflection,uv+spread,lod).rgb;

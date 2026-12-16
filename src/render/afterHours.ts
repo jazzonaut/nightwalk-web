@@ -4,6 +4,9 @@ import { StreetKit, amber, wood, iron, signCafe, signJazz } from './streetKit.ts
 import type { Block } from '../core/buildings.ts'
 import { fraction } from '../core/seed.ts'
 import { scenery } from '../core/config.ts'
+const canopyY = 3.33,
+  canopyThickness = 0.18,
+  signHeight = 1.14
 const skylight = new Color('#344357')
 const wine = new Color('#762e35'),
   leaf = new Color('#40594a'),
@@ -18,8 +21,8 @@ function festoon(k: StreetKit, start: V, end: V, lantern: boolean) {
     if (i === 6) break
     if (lantern) {
       if (i % 2 === 0) continue
-      k.box(p.x, p.y - 0.31, p.z, 0.38, 0.55, 0.38, honey)
-      for (const h of [0.04, 0.59]) k.box(p.x, p.y - h, p.z, 0.32, 0.085, 0.32, wine)
+      k.cylinder(p.x, p.y - 0.31, p.z, 0.4, 0.55, honey)
+      for (const h of [0.04, 0.59]) k.cylinder(p.x, p.y - h, p.z, 0.32, 0.085, wine)
     } else k.box(p.x, p.y - 0.07, p.z, 0.116, 0.16, 0.116, amber)
   }
 }
@@ -37,15 +40,27 @@ function shelter(k: StreetKit, x: number, y: number, z: number, roof: boolean, c
       )
     const table = x + s * 2.1
     k.box(table, y + 0.8, z, 1.08, 0.095, 1.14, wood)
-    k.box(table, y + 0.38, z, 0.18, 0.76, 0.18, iron)
+    k.cylinder(table, y + 0.38, z, 0.125, 0.76, iron)
+    k.cylinder(table, y + 0.04, z, 0.54, 0.078, iron)
+    k.cylinder(table, y + 0.864, z, 0.29, 0.032, skylight)
+    k.cylinder(table, y + 0.885, z, 0.235, 0.015, wine)
+    k.box(table + 0.29, y + 0.858, z - 0.23, 0.23, 0.018, 0.34, skylight)
+    for (const i of [-1, 0, 1])
+      k.box(table + 0.29, y + 0.871, z - 0.23 + i * 0.057, 0.17, 0.009, 0.014, honey)
     for (const b of [-1, 1]) {
-      k.box(table + b * 0.84, y + 0.28, z, 0.41, 0.56, 1.2, iron)
+      for (const edge of [-1, 1]) {
+        k.box(table + b * 0.84, y + 0.26, z + edge * 0.48, 0.39, 0.52, 0.07, iron)
+        k.cylinder(table + b * 1.05, y + 0.74, z + edge * 0.48, 0.05, 0.61, skylight)
+      }
+      for (let i = 0; i < 3; i++)
+        k.box(table + b * 1.05, y + 0.72 + i * 0.13, z, 0.066, 0.105, 1.2, wood)
       k.box(table + b * 0.84, y + 0.55, z, 0.46, 0.11, 1.21, wine)
     }
-    k.box(table, y + 0.94, z, 0.15, 0.18, 0.15, amber)
+    k.cylinder(table, y + 0.973, z, 0.145, 0.17, amber)
+    k.cylinder(table, y + 1.059, z, 0.118, 0.006, wood)
     if (!roof) cups.push(new V(table, y + 1.02, z))
   }
-  k.box(x, y + 3.33, z, 8.42, 0.18, 2.7, roof ? iron : wine)
+  k.box(x, y + canopyY, z, 8.42, canopyThickness, 2.7, roof ? iron : wine)
   k.box(x, y + 3.2, z, 7.68, 0.065, 0.14, honey)
   if (roof)
     festoon(k, new V(x - 3.8, y + 3.18, z + 1.06), new V(x + 3.8, y + 3.18, z + 1.06), false)
@@ -73,8 +88,11 @@ export function gathering(
   if (w >= 18 && (b.seed % 10 === 5 || b.seed % 10 === 4)) {
     const z = max.z + 1.42
     shelter(k, x, sidewalkTop, z, false, cups)
-    k.box(x, 4.26, z + 1.26, 4.2, 1.14, 0.18, amber, b.seed % 10 === 5 ? signJazz : signCafe)
-    lights.push(new V(x, 4.06, z + 1.43))
+    // Seat the panel on the canopy. Overlap puts the two front faces at
+    // exactly the same depth and hides the lower border as the camera moves.
+    const y = sidewalkTop + canopyY + (canopyThickness + signHeight) / 2
+    k.box(x, y, z + 1.26, 4.2, signHeight, 0.18, amber, b.seed % 10 === 5 ? signJazz : signCafe)
+    lights.push(new V(x, y - 0.2, z + 1.43))
   }
   if (b.seed % 2) return
   for (const other of blocks) {

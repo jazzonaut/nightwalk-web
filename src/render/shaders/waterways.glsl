@@ -70,6 +70,15 @@ vec3 river(vec2 p,vec2 edge,float pixel){
         float trail=abs(d.x)-2.-.22*aft;
         float fade=1.-smoothstep(detailFadeStart*boatEnd,boatEnd,distance(vec3(boat.x,1.,boat.y),detailEye));
         float foam=exp(-abs(trail+wave)*1.7)*smoothstep(-3.,0.,aft)*(1.-smoothstep(0.,31.,aft));
+        // The smooth bow pushes a narrow, broken ridge out into the wake.
+        float along=abs(d.y)-boat.w;
+        float side=abs(d.x)-2.08+.62*max(0.,along);
+        float wash=exp(-abs(side+.21*wave)*4.)*(1.-smoothstep(.5,1.6,along));
+        float bow=wash*smoothstep(-2.,.5,along)*step(0.,d.y*boat.z);
+        float churn=exp(-.62*d.x*d.x)*smoothstep(.7,2.,aft)*(1.-smoothstep(2.,12.,aft));
+        float contact=1.-smoothstep(-.14,.44,side);
+        water*=1.-.68*contact*(1.-smoothstep(.4,1.7,along))*fade;
+        water+=vec3(.32,.51,.59)*(wash*.36+bow+.65*churn)*abs(boat.z)*fade*max(0.,.43+wave);
         water+=vec3(.15,.26,.32)*foam*abs(boat.z)*fade*(.37+glint);
     }
     return water;

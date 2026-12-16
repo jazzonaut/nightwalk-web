@@ -15,7 +15,8 @@ export function lettering() {
     ctx.fillStyle = ctx.strokeStyle = 'white'
     ctx.textAlign = 'center'
     ctx.lineWidth = 5
-    ctx.strokeRect(28, y + 18, 968, 220)
+    // The freestanding signs draw their frames in screen space.
+    if (row === 0) ctx.strokeRect(28, y + 18, 968, 220)
     ctx.font = 'bold 132px Georgia'
     ctx.fillText(title, 512, y + 151, 900)
     ctx.font = 'bold 40px monospace'

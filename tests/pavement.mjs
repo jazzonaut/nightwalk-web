@@ -161,6 +161,17 @@ try {
         for (let i = 0; i < data.length; i += 4) sum += data[i]
         values.push(+(sum / 640).toFixed(2))
       }
+      // Simulate a broken material. The original spike must remain detectable,
+      // but the bright-pass texture must bound its contribution to the blur.
+      const { peakMagnitude } = await import('/tests/hdr.mjs')
+      const { core } = await import('/src/core/config.ts')
+      const limit = core.graphics.bloom_peak_limit
+      lamp.material.color.setRGB(8192, 4096, 2048)
+      window.pose([0, 3.4, 0, 0, 0])
+      const raw = peakMagnitude(v.renderer, v.aa.target)
+      const bright = peakMagnitude(v.renderer, v.bloom.renderTargetBright)
+      if (!(raw > 1000 && bright > limit / 2 && bright <= limit))
+        throw Error('Unbounded bloom from synthetic emitter ' + [raw, bright])
       v.camera.layers.set(0)
       v.scene.remove(lamp)
       lamp.geometry.dispose()
@@ -395,6 +406,95 @@ try {
     return values
   })
   console.log(checks)
+  // A highlight on a small round fitting used to explode into a screen-wide
+  // flash through bloom. Inspect the resolved HDR buffer before tone mapping.
+  const highlights = await page.evaluate(async () => {
+    const { checkHighlights } = await import('/tests/hdr.mjs')
+    const v = window.view
+    v.resize(1.5)
+    v.aa.configure(4, true, false)
+    const target = v.aa.target
+    const region = [
+      Math.floor(target.width / 2) - 360,
+      Math.floor(target.height / 2) - 180,
+      720,
+      270,
+    ]
+    const peaks = []
+    for (const [x, y, z, pitch] of [
+      [-26.5, 2, -6, 0.045],
+      [-27, 2.25, 46, 0.08],
+    ]) {
+      let peak = 0
+      for (let i = -15; i <= 15; i++) {
+        window.pose([x, y, z, i * 0.001, pitch + i * 0.00075])
+        peak = Math.max(peak, checkHighlights(v, 'Cafe at z=' + z + ' step ' + i, region))
+      }
+      peaks.push(peak)
+    }
+    return peaks
+  })
+  console.log('Blue Hour and Kissa HDR peaks', highlights)
+  for (const peak of highlights) assert.ok(peak > 1, 'Expected lit cafe signage during turn')
+  // Track the same strips on each sign over one pixel of vertical motion.
+  // Keep the awning in the depth buffer and isolate the neighbourhood batch.
+  const borders = await page.evaluate(() => {
+    const v = window.view
+    v.resize(1)
+    v.aa.configure(4, true, false)
+    v.bloom.enabled = false
+    const batch = v.scene.getObjectByName('Neighbourhood details')
+    batch.layers.enable(1)
+    v.camera.layers.set(1)
+    const canvas = document.createElement('canvas')
+    canvas.width = 960
+    canvas.height = 540
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const results = []
+    for (const [name, tag, x, z] of [
+      ['Kissa', 2, -26.75, 41.77],
+      ['Blue Hour', 1, -26.75, -11.73],
+      ['Night Line', 3, 84.25, -85.74],
+    ]) {
+      const distance = 11
+      window.pose([x, 4, z + distance, 0, 0], false)
+      const i = Array.from({ length: batch.count }, (_, j) => j).find(
+        (j) =>
+          batch.details.getX(j) === tag &&
+          Math.abs(batch.instanceMatrix.array[j * 16 + 12] - x) < 0.01 &&
+          Math.abs(batch.instanceMatrix.array[j * 16 + 14] - z) < 0.2,
+      )
+      if (i === undefined) throw Error('Missing sign ' + name)
+      const m = batch.instanceMatrix.array.subarray(i * 16)
+      const center = m[13],
+        height = m[5],
+        front = m[14] + m[10] / 2
+      const samples = [[], []]
+      for (let j = 0; j < 10; j++) {
+        window.pose([x + 0.2, center + j * 0.004, front + distance, 0, 0], false)
+        ctx.drawImage(v.renderer.domElement, 0, 0)
+        for (const [edge, side] of [-1, 1].entries()) {
+          const y = center + side * height * (0.5 - 18 / 256)
+          const point = v.camera.position.clone().set(x, y, front).project(v.camera)
+          const data = ctx.getImageData(454, Math.floor((1 - point.y) * 270) - 1, 52, 3).data
+          let energy = 0
+          for (let k = tag === 3 ? 1 : 0; k < data.length; k += 4) energy += data[k]
+          samples[edge].push(energy / 52)
+        }
+      }
+      for (const levels of samples)
+        results.push({ name, min: Math.min(...levels), max: Math.max(...levels) })
+    }
+    return results
+  })
+  console.log('Sign border brightness', borders)
+  for (const { name, min, max } of borders) {
+    assert.ok(
+      min > 210 && min > 0.75 * max,
+      name + ' border vanished or flashed during camera movement',
+    )
+  }
+
   assert.deepEqual(errors, [])
   for (const [, , error, bright] of checks) {
     assert.equal(error, 0)
