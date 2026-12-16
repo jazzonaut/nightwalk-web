@@ -1,3 +1,4 @@
+import { loadCourier } from './courier.ts'
 import { motorwayCars } from '../core/viaduct.ts'
 import type { CameraVolumes } from './visibility.ts'
 import * as T from 'three'
@@ -129,7 +130,10 @@ export class Motors {
   private trails: Batch
   private links: ReturnType<typeof localLinks> extends Generator<infer L> ? L[] : never = []
   private center = new V(Infinity, 0, Infinity)
-  constructor(scene: T.Scene, air: { shader: string; uniforms: Record<string, T.IUniform> }) {
+  constructor(
+    private scene: T.Scene,
+    air: { shader: string; uniforms: Record<string, T.IUniform> },
+  ) {
     const mat = new T.ShaderMaterial({
       vertexColors: true,
       uniforms: {
@@ -192,6 +196,23 @@ export class Motors {
     this.shade = patch(true)
     this.trails = patch(false, true)
   }
+  // Keep the procedural bike live until the textured replacement is ready.
+  async loadCourier(lighting: string, prepare: (mesh: T.Object3D) => Promise<unknown>) {
+    const batch = this.pools.get('bike')!
+    const base = batch.material as T.ShaderMaterial
+    const [near, far] = await loadCourier(
+      this.scene,
+      lighting,
+      base.uniforms,
+      batch.instanceMatrix.count,
+      prepare,
+    )
+    this.scene.remove(batch)
+    batch.geometry.dispose()
+    batch.dispose()
+    this.pools.set('bike', near)
+    this.pools.set('distant', far)
+  }
   update(t: MotorTraffic, eye: T.Vector3, g: Game, lag: number, view: CameraVolumes) {
     const bounds = new T.Sphere(),
       position = new V(),
@@ -205,7 +226,7 @@ export class Motors {
       size = new V(),
       paint = new T.Color()
     const orient = (yaw: number, pitch = 0) => rot.setFromEuler(angles.set(pitch, yaw, 0, 'YXZ'))
-    const put = (key: string, p: T.Vector3, color = white, a = 0, b = 0, d = 0, e = 0) => {
+    const emit = (key: string, p: T.Vector3, color = white, a = 0, b = 0, d = 0, e = 0) => {
       const batch = this.pools.get(key)!
       if (batch.count >= batch.instanceMatrix.count) return
       bounds.copy(batch.geometry.boundingSphere!)
@@ -216,6 +237,19 @@ export class Motors {
       batch.put(p, one, color, rot)
     }
 
+    const put = (key: string, p: T.Vector3, color = white, a = 0, b = 0, d = 0, e = 0) => {
+      if (key === 'bike' && this.pools.has('distant')) {
+        const { model_end, fade_start_fraction } = scenery.visibility
+        // Use one weight for the entire bike, including the mirrors and wheels.
+        const blend = T.MathUtils.smoothstep(
+          eye.distanceTo(p),
+          model_end * fade_start_fraction,
+          model_end,
+        )
+        if (blend < 1) emit(key, p, color, a, b, d, blend)
+        if (blend > 0) emit('distant', p, color, a, b, d, blend)
+      } else emit(key, p, color, a, b, d, e)
+    }
     if (Math.abs(eye.z) < range + worldgen.roads.major_width)
       motorwayCars(eye.x, range, time, (p, yaw, pitch, kind, id) => {
         orient(yaw, pitch)
@@ -297,12 +331,25 @@ export class Motors {
             paint.set(0x030312),
             rot,
           )
+          const bike = v.kind === 'bike'
+          if (bike) {
+            for (const z of [-0.574, 0.674])
+              this.shade.put(
+                point(0, 0.039, z),
+                size.set(0.34 * fade, 1, 0.68 * fade),
+                paint.set(0x030312),
+                rot,
+              )
+          }
           if (!v.parked)
-            for (const side of [-1, 1]) {
+            for (const side of bike ? [0] : [-1, 1]) {
               this.shine.put(
                 point(side * v.width * 0.28, 0.044, v.length * 0.5 + 2.16),
-                size.set(3.9, 1, 9.8),
-                paint.setRGB(0.45, 0.63, 0.85).multiplyScalar(fade),
+                size.set(bike ? 2.6 : 3.9, 1, 9.8),
+                (bike
+                  ? paint.setRGB(0.86, 0.69, 0.5)
+                  : paint.setRGB(0.45, 0.63, 0.85)
+                ).multiplyScalar(fade),
                 rot,
               )
               this.shine.put(

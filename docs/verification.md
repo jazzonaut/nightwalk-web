@@ -173,3 +173,9 @@ In Graphics, switch City Shadows off and on at a fixed camera. The catalog uses 
 ### Rendering-only diagnostic
 
 With the development server running, use `pnpm test:performance`. The script warms up each view for 30 frames, then collects 90 frames at 1920 × 1080 and the configured default scale. Each pair reports median and 95th percentile milliseconds. GPU time uses WebGL timer queries when available. Missing or disjoint samples may yield null. Set `UNCAPPED=1` to inspect submission timing without Chrome's frame limiter. Those intervals can be shorter than GPU execution and do not measure displayed FPS.
+
+### Delivery scooter
+
+The two [courier views](nightwalk/index.html#courier) use difficulty 1, seed 12345, Default, 1280 × 720 at 100% and render time 4 seconds. After one tick, keep the first active bike and clear parked traffic. Set its current and previous position to (6.3, 0.05, 16), with zero pitch and yaw. For angle a in radians, the eye is (6.3 − 1.88 cos a, 1.25, 16 + 1.88 sin a), yaw is a − π/2 and pitch is −0.15. Use 0.72 for the front view and 0 for the profile. The original images use 9fc8df2.
+
+Run `pnpm test:motor` to check the bike fits its simulation envelope and both detail levels render through the transition. Check the wheel spokes in motion, the warm front light, the brake lamp and the parked state. The original mesh remains available during loading.

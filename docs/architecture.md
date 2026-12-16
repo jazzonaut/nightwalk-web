@@ -216,3 +216,9 @@ In **data/core.json** under `graphics.waterways`, island colours control the roc
 The raised promenade follows each linear bank segment with a sheared sidewalk slab clipped at both road edges. Sampling intervals cannot exceed the major road width. Like the existing sidewalks, the slabs and dividers are visual and preserve traversal. In **data/core.json**, `quay_divider_height` and `quay_divider_gap` are positive metres. Every `quay_open_interval` segments one divider is omitted for access (integer at least two). Bridge rise fractions are relative to span length, above zero and below half. Bay length is at least two metres. The bridge structure fade ends at or beyond the detail fade distance so the deck remains visible with the cables.
 
 Under **F2 → City**, counter light controls the strength of the amber pool below each noodle stall, and counter light range sets its radius in metres. The nearest four sources fade with distance and use a separate light budget from gameplay objects.
+
+### Delivery scooter
+
+The local `courier.glb` combines a Scenario Rodin Gen-2.5 scooter and seated rider with replacement wheels, a rack and lamp lenses. The two mesh nodes share the fleet origin and face positive Z. The detailed mesh uses 1024 px textures. The distant mesh uses vertex colours. Both keep the traffic lamp state. The custom `_AXLE` attribute stores wheel radius and centre Z in metres, followed by a material ID. A radius of zero keeps the vertex stationary. The rider has a fixed pose.
+
+After the surface textures load, `View` precompiles both instanced meshes before replacing the procedural bike. `Motors` blends the two meshes from `visibility.fade_start_fraction` of `visibility.model_end` to that distance in metres. The fourth component of the bike instance state carries this blend instead of door travel. Both render passes share the weight from the physical eye. The usual road traffic fade still applies.

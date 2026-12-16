@@ -148,6 +148,42 @@ try {
       return { flight, roof, rooftop: render() }
     }
     render()
+    await v.courierReady
+    const { scenery, roadTraffic } = await import('/src/core/config.ts')
+    const near = v.motors.pools.get('bike')
+    const far = v.motors.pools.get('distant')
+    if (!far || !near.geometry.attributes._axle) throw new Error('Missing courier geometry')
+    near.geometry.computeBoundingBox()
+    const size = near.geometry.boundingBox.getSize(g.p.clone())
+    const [length, width, height] = roadTraffic.fleet.bike
+    if (
+      size.x > width ||
+      size.y > height ||
+      size.z > length ||
+      Math.abs(near.geometry.boundingBox.min.y) > 0.001
+    )
+      throw new Error('Courier outside vehicle bounds')
+    const sample = new Game(1)
+    sample.tick(1 / 60)
+    const traffic = sample.street.traffic
+    const bike = traffic.cars.find((c) => c.kind === 'bike')
+    traffic.cars.splice(0, traffic.cars.length, bike)
+    traffic.parked.length = 0
+    bike.p.set(6.3, 0.05, 16)
+    bike.prev.copy(bike.p)
+    sample.yaw = -Math.PI / 2
+    const { model_end, fade_start_fraction } = scenery.visibility
+    for (const [fraction, high, low] of [
+      [0.25, 1, 0],
+      [(1 + fade_start_fraction) / 2, 1, 1],
+      [1.1, 0, 1],
+    ]) {
+      sample.p.set(bike.p.x - model_end * fraction, 1.25 - sample.eyeHeight, bike.p.z)
+      sample.world.update(sample.p)
+      v.draw(sample, 0, 4, 'game', true)
+      if (near.count !== high || far.count !== low || v.renderer.getContext().getError())
+        throw new Error('Courier transition failed at ' + fraction)
+    }
   })
   for (const [name, ticks] of [
     ['board', 1],

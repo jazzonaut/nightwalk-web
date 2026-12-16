@@ -13,7 +13,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Mist } from './mist.ts'
 import { weatherAt } from './weather.ts'
 import { Tour } from './tour.ts'
-import { City } from './city.ts'
+import { City, litSurface } from './city.ts'
 import { bankDistance } from '../core/waterways.ts'
 import { Effects } from './effects.ts'
 import {
@@ -67,6 +67,7 @@ export class View {
     core.graphics.bloom_radius,
     presets[0].bloom_threshold,
   )
+  readonly courierReady: Promise<void>
   flight?: T.CatmullRomCurve3
   path?: T.Vector3[]
   private playerView?: Game
@@ -76,6 +77,9 @@ export class View {
   private blendRotation = new T.Quaternion()
   constructor() {
     this.city.furnishings.prepare = (mesh) => this.compileCity(mesh)
+    this.courierReady = this.city.texturesReady
+      .then(() => this.motors.loadCourier(litSurface, (mesh) => this.compileCity(mesh)))
+      .catch((error) => console.warn('Using the fallback courier', error))
     this.menu.frustumCulled = false
     document.body.prepend(this.renderer.domElement)
     this.renderer.toneMapping = T.ACESFilmicToneMapping

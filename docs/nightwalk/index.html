@@ -915,6 +915,20 @@
         'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
       ],
     ]
+    const courier = [
+      [
+        'courier',
+        'Courier',
+        'The late delivery',
+        'The headlight sits inside the fairing. Look for the wet jacket, mirrored visor and worn stripe on the delivery box.',
+      ],
+      [
+        'courier-profile',
+        'Side view',
+        'Outside the record shop',
+        'Compare the riding posture, spoked wheels and the rack supporting the insulated box.',
+      ],
+    ]
     const streetScale = [
       [
         'scale-shelter',
@@ -1532,6 +1546,7 @@
       ...studies,
       ...motorway,
       ...streetScale,
+      ...courier,
     ]
     const $ = (s) => document.querySelector(s),
       range = $('input'),
@@ -1671,10 +1686,12 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    const scaleStart = scenes.length - streetScale.length
+    const courierStart = scenes.length - courier.length
+    const scaleStart = courierStart - streetScale.length
     const motorwayStart = scaleStart - motorway.length
     $('#jump').add(new Option('Night motorway', String(motorwayStart)))
     $('#jump').add(new Option('Street scale', String(scaleStart)))
+    $('#jump').add(new Option('Delivery scooter', String(courierStart)))
     const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
     show(
       location.hash === '#street-scale'
