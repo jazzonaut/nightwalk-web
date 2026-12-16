@@ -16,6 +16,7 @@ const actions: Record<keyof typeof settings.bindings, string> = {
   transit: 'KeyT',
   board: 'KeyF',
   drive: 'KeyG',
+  motorway: 'KeyM',
   courier: 'KeyC',
   race: 'KeyR',
 }

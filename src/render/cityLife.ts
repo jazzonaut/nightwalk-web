@@ -5,6 +5,7 @@ import type { World } from '../core/world.ts'
 import type { Craft } from '../core/traffic.ts'
 import { lampHead } from './lamp.ts'
 import { streetGardens } from './streetGardens.ts'
+import { footways } from './footways.ts'
 import { gathering } from './afterHours.ts'
 import { harbour, sailing, type Route } from './harbour.ts'
 import { RiverFleet } from './ferry.ts'
@@ -61,7 +62,15 @@ export class CityLife {
         }
         k.range = scenery.visibility.facade_end
         if (dist <= k.range + chunkSize)
-          gathering(k, b, cell.blocks, cell.blocks[i + 1]?.id !== b.id, this.cups, this.lights)
+          gathering(
+            k,
+            b,
+            cell.blocks,
+            cell.blocks[i + 1]?.id !== b.id,
+            this.cups,
+            this.lights,
+            footways(cell),
+          )
         const road = worldgen.roads
         const frontage = min.z - road.major_width / 2 - road.sidewalk_width
         if (

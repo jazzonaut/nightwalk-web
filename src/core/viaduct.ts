@@ -1,14 +1,40 @@
 import { banksAt, pairAt, crossingHalf, touchesChannel } from './waterways.ts'
 import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './crossings.ts'
 import { deckProfile } from './terrain.ts'
+import { laneHalf, approachClearance } from './streetPlan.ts'
 import { lampHead } from './street.ts'
 import { lineAt, railSpan } from './rail.ts'
 import { Box3, Vector3 as V } from 'three'
 import { worldgen, skycraft, scenery, roadTraffic as traffic } from './config.ts'
-import { chunkSize, nearestRoad } from './roads.ts'
+import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
 import type { generate } from './buildings.ts'
 const { motorway: m, roads } = worldgen
-export const pierOffset = roads.major_width / 2 + roads.sidewalk_width / 2
+// Keep the full plinth inside the kerb and leave the building side clear.
+const plinthLip = 0.18
+export const pierBase = m.pier_radius_m + plinthLip
+export const pierOffset = roads.major_width / 2 + roads.curb_width + pierBase
+// Include the tactile strips either side of the five-metre platform canopy.
+export const stopHalf = 4.1
+export function bayCentre(a: Road, b: Road) {
+  const dir = Math.sign(b.position - a.position)
+  if (
+    Math.abs(b.position - a.position) - a.half - b.half - 2 * approachClearance <
+    traffic.minimum_bay_length
+  )
+    return Infinity
+  return (a.position + b.position + dir * (a.half - b.half)) / 2
+}
+export function portalFits(along: number) {
+  const road = nearestRoad(along)
+  return (
+    Math.abs(along - road.position) > road.half + roads.sidewalk_width + pierBase &&
+    Math.abs(
+      along -
+        bayCentre(road, nearestRoad(nextRoad(road.position, Math.sign(along - road.position)))),
+    ) >
+      stopHalf + pierBase + roads.curb_width
+  )
+}
 export const crownDepth = 8
 export function validateMotorway(c = m, gap = traffic.motorway_gap_m) {
   const [narrow, wide] = c.width_m
@@ -22,11 +48,12 @@ export function validateMotorway(c = m, gap = traffic.motorway_gap_m) {
     (c.rise_m * Math.PI) / c.wave_m < 0.08 &&
     c.deck_m >= 1 &&
     c.barrier_m > 0 &&
-    narrow >= 10 &&
+    narrow >= 2 * (laneHalf + 0.44) &&
     wide >= narrow &&
-    wide / 2 + c.bend_m < pierOffset &&
+    wide / 2 + c.bend_m <
+      roads.major_width / 2 + roads.curb_width + c.pier_radius_m + plinthLip + 1 &&
     c.pier_radius_m > 0.5 &&
-    c.pier_radius_m < roads.sidewalk_width / 3 &&
+    2 * (c.pier_radius_m + plinthLip) + roads.curb_width + 2 <= roads.sidewalk_width &&
     c.height_m - c.rise_m - c.deck_m - crownDepth >
       Math.max(
         scenery.blocks.rail_height + skycraft.drifter.altitude_min,
@@ -66,13 +93,17 @@ export function supports(i: number) {
     x < (i + 1) * chunkSize;
     x += interval
   ) {
-    const road = nearestRoad(x)
-    if (
-      Math.abs(road.position - x) < road.half + 4 ||
-      touchesChannel(x - 2, -pierOffset - 2, x + 2, pierOffset + 2)
-    )
-      continue
-    out.push(x)
+    // Try either side of the stop within the same owning chunk.
+    for (const candidate of [x, x - interval / 8, x + interval / 8]) {
+      if (
+        Math.floor(candidate / chunkSize) !== i ||
+        !portalFits(candidate) ||
+        touchesChannel(candidate - 2, -pierOffset - 2, candidate + 2, pierOffset + 2)
+      )
+        continue
+      out.push(candidate)
+      break
+    }
   }
   return out
 }
@@ -188,7 +219,7 @@ export function spans(i: number) {
           2 * m.pier_radius_m,
         ),
       )
-      out.push(solid(x, 0.85, foot, 2.32, 1.7, 2.32))
+      out.push(solid(x, 0.85, foot, 2 * pierBase, 1.7, 2 * pierBase))
       for (let j = 0; j < crownDepth; j++) {
         const a = (j + 0.5) / crownDepth
         const end = foot + (z + side * 3 - foot) * a * a

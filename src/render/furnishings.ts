@@ -8,6 +8,7 @@ import { uploadInstances } from './batch.ts'
 import vending from './models/vending.glb?url'
 import cooling from './models/cooling.glb?url'
 import shelter from './models/shelter.glb?url'
+import { ceiling } from '../core/motorways.ts'
 import kiosk from './models/kiosk.glb?url'
 import cabinet from './models/cabinet.glb?url'
 import dish from './models/dish.glb?url'
@@ -18,6 +19,7 @@ import sacks from './models/sacks.glb?url'
 import { hash } from '../core/seed.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
+import { footways, clear } from './footways.ts'
 import { shelterAt } from './places.ts'
 
 const { visibility, hologram } = scenery
@@ -333,20 +335,41 @@ export class Furnishings {
     if (this.cells !== world.cells) {
       this.cells = world.cells
       for (const list of this.placements.values()) list.length = 0
+      let occupied: ReturnType<typeof footways>
       const put = (name: Model, x: number, y: number, z: number, angle: number) => {
-        this.placements.get(name)!.push(new T.Matrix4().makeRotationY(angle).setPosition(x, y, z))
+        const matrix = new T.Matrix4().makeRotationY(angle).setPosition(x, y, z)
+        const box = this.batches.get(name)?.geometry.boundingBox
+        if (y === sidewalkTop && box) {
+          const bounds = box.clone()
+          bounds.min.multiplyScalar(scenery.model_scale[name] / effectSpace[name])
+          bounds.max.multiplyScalar(scenery.model_scale[name] / effectSpace[name])
+          bounds.applyMatrix4(matrix)
+          const orb = name === 'kiosk' ? hologram.radius : 0
+          const w = Math.max(orb, bounds.max.x - x, x - bounds.min.x),
+            d = Math.max(orb, bounds.max.z - z, z - bounds.min.z)
+          if (name !== 'shelter' && !clear(occupied, x, z, w, d)) return
+          occupied.push({ x, z, w, d })
+        }
+        this.placements.get(name)!.push(matrix)
       }
       const cells = Math.ceil((modelEnd + modelStep + this.modelRadius) / chunkSize) + 1
       for (const cell of world.cells.values()) {
         if (Math.abs(cell.i - world.center.x) > cells || Math.abs(cell.j - world.center.z) > cells)
           continue
+        occupied = footways(cell).slice()
         // Only true roadside plot edges have a pavement. Chunk seams do not.
         for (const [x, z, X, Z] of cell.plots) {
           const w = X - x,
             d = Z - z
-          const shelter = shelterAt(x, z, X, Z, cell.chunkSeed)
+          const shelter = shelterAt(x, z, X, Z, cell)
           if (shelter) put('shelter', shelter.x, shelter.y, shelter.z, -Math.PI / 2)
-          if (z % chunkSize !== 0 && d >= 10 && w >= 16 && cell.chunkSeed % 4 < 2)
+          if (
+            z % chunkSize !== 0 &&
+            d >= 10 &&
+            w >= 16 &&
+            cell.chunkSeed % 4 < 2 &&
+            ceiling(cell.corridor, x, z, X, z + 3) > 5
+          )
             put('kiosk', x + w * 0.71, sidewalkTop, z + 1.15, Math.PI)
         }
         for (const [i, { seed, box, id }] of cell.blocks.entries()) {

@@ -337,6 +337,21 @@ function flightClearance(world: World, c: Craft) {
     ) {
       const cell = world.cells.get(i + ',' + j)
       if (!cell) continue
+      if (c.profile === 'drifter')
+        for (const { a, b } of cell.corridor) {
+          // Keep low craft beneath the high deck. Lift over
+          // low slip roads using the same envelope as street furniture.
+          const height = Math.max(a.p.y, b.p.y)
+          const low = Math.min(a.p.y, b.p.y) - worldgen.motorway.deck_m
+          if (low > cfg.drifter.altitude_max + cfg.drifter.altitude_min) continue
+          const distance = Math.hypot((a.p.x + b.p.x) / 2 - x, (a.p.z + b.p.z) / 2 - z)
+          const span = a.half + 2
+          lift = Math.max(
+            lift,
+            (height + cfg.drifter.altitude_min - y) *
+              (1 - MathUtils.smoothstep(distance, span + radius, span + radius + margin)),
+          )
+        }
       const surfaces = c.profile === 'drifter' ? bridgeSolids(cell) : cell.blocks
       for (const {
         box: { min, max },

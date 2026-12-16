@@ -1,12 +1,16 @@
+import { Roads, directions } from './motorways.ts'
+import { oldEnd } from '../core/motorways.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import * as T from 'three'
 import { scenery, worldgen } from '../core/config.ts'
+import { laneWidth, laneHalf } from '../core/streetPlan.ts'
 import { chunkSize } from '../core/roads.ts'
 import {
   cord,
   markets,
   supports,
   pierOffset,
+  pierBase,
   crownDepth,
   section,
   type Market,
@@ -78,6 +82,7 @@ function menu() {
   return map
 }
 export class Viaduct {
+  private roads: Roads
   private previous?: World['cells']
   private decks: Batch[]
   private columns: Batch
@@ -89,23 +94,27 @@ export class Viaduct {
   private lantern = new C()
   private cache = ''
   constructor(scene: T.Scene, air: { shader: string; uniforms: Record<string, T.IUniform> }) {
-    const atlas = menu()
+    const atlas = menu(),
+      routeAtlas = directions()
     const material = (market: boolean, sign = false) =>
       new T.ShaderMaterial({
         uniforms: {
           ...air.uniforms,
           endRange: { value: market ? look.market_visibility_m : look.visibility_m },
           atlas: { value: atlas },
+          routeAtlas: { value: routeAtlas },
         },
-        vertexShader: `varying vec3 P,N,tint;varying vec2 card;
+        vertexShader: `varying vec3 P,N,tint;varying vec2 card; varying float approach;
  void main(){
  vec3 local=position;
  // Unused affine row stores the change in deck width over this chord.
- local.z*=1.+instanceMatrix[0].w*local.x+instanceMatrix[1].w*local.y;
+ if(instanceMatrix[2].w==0.)local.z*=1.+instanceMatrix[0].w*local.x+instanceMatrix[1].w*local.y;
  P=(instanceMatrix*vec4(local,1.)).xyz;
+ if(instanceMatrix[2].w!=0.)P.xz+=vec2(instanceMatrix[0].w,instanceMatrix[1].w)*local.x*local.z;
  N=normalize(mat3(instanceMatrix)*normal);
  tint=instanceColor;
- card=vec2(uv.x,(uv.y+instanceColor.x)/3.);
+ approach=instanceMatrix[2].w>1.?1.:0.;
+ card=instanceColor.r<0.?vec2(uv.x,(uv.y+3.-instanceColor.g)/4.):vec2(uv.x,(uv.y+instanceColor.x)/3.);
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
         fragmentShader:
@@ -113,16 +122,23 @@ export class Viaduct {
           finish +
           fade +
           `
- varying vec3 N,tint;varying vec2 card;
- uniform sampler2D atlas;
+ varying vec3 N,tint;varying vec2 card; varying float approach;
+ uniform sampler2D atlas,routeAtlas;
  uniform float endRange;
  void main(){
  fadeDetail(endRange);
+ // Fade the apron into the wet avenue while the two surfaces coincide.
+ if(approach>.5 && P.y<.5){
+   float coverage=smoothstep(.05,.28,P.y);
+   if(coverage<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;
+ }
  vec3 n=normalize(N),v=normalize(cameraPosition-P);
  vec3 col=tint*ambientScale*(vec3(.29,.31,.45)+.4*max(n.y,0.));
  col=finishSurface(col,n,v,faceMetres(P,n),.35,1.);
  if(max(max(tint.r,tint.g),tint.b)>1.)col=tint;
  ${sign ? 'col=texture2D(atlas,card).rgb*1.5;' : ''}
+ if(approach>.5)col*=mix(.12,1.,smoothstep(.08,1.5,P.y));
+ if(tint.r<0.)col=texture2D(routeAtlas,card).rgb*1.75;
  gl_FragColor=vec4(fog(col),1.);
  }`,
       })
@@ -131,6 +147,7 @@ export class Viaduct {
       cube = new T.BoxGeometry()
     // One batch per road chunk lets both cameras reject the long runs
     // behind the eye without re-uploading thousands of thin dressings.
+    this.roads = new Roads(scene, cube, metal)
     this.decks = Array.from({ length: 2 * worldgen.chunks.load_radius + 1 }, () => {
       const b = new Batch(scene, cube, 1, 2048, metal)
       const top = m.height_m + m.rise_m + m.barrier_m
@@ -152,6 +169,7 @@ export class Viaduct {
     const key = JSON.stringify(look)
     if (this.previous === world.cells && this.cache === key) return
     this.previous = world.cells
+    this.roads.update(world, this.cache !== key)
     this.cache = key
     this.guide.set(look.guide_light).multiplyScalar(2.3)
     this.lantern.set(look.lantern).multiplyScalar(3.4)
@@ -169,6 +187,7 @@ export class Viaduct {
         i <= world.center.x + worldgen.chunks.load_radius;
         i++
       ) {
+        if (Math.abs((i + 0.5) * chunkSize) >= oldEnd) continue
         const b = this.decks[i - world.center.x + worldgen.chunks.load_radius]
         b.boundingSphere!.center.x = (i + 0.5) * chunkSize
         this.run(i, b)
@@ -183,6 +202,7 @@ export class Viaduct {
     for (const list of this.visible) list.capture()
   }
   filter(view: CameraVolumes, eye: T.Vector3) {
+    this.roads.filter(view, eye)
     for (const b of this.decks)
       b.visible =
         b.count > 0 &&
@@ -219,10 +239,12 @@ export class Viaduct {
       }
       strip(-m.deck_m / 2, m.deck_m, 0, 0, 0, steel)
       strip(-0.086, 0.18, 0, 0, 0, dark)
-      if ((i * chunkSize + k) % 6 === 0) strip(0.014, 0.018, 0, 0, 0.18, chalk)
+      strip(0.014, 0.018, 0, 0, 0.18, chalk)
+      if ((i * chunkSize + k) % 6 === 0)
+        for (const s of [-1, 1]) strip(0.014, 0.018, 0, s * laneWidth, 0.14, chalk)
       for (const s of [-1, 1]) {
         strip(m.barrier_m / 2, m.barrier_m, s, -s * 0.22, 0.44, concrete)
-        strip(0.024, 0.021, s, -s * 1.12, 0.12, brass)
+        strip(0.024, 0.021, 0, s * laneHalf, 0.12, brass)
         strip(0.87, 0.19, s, -s * 0.22, 0.475, dark)
         strip(-0.38, 0.13, s, 0, 0.13, this.guide)
         strip(-1.25, 0.35, s, 0, 0.28, dark)
@@ -251,9 +273,9 @@ export class Viaduct {
       const band = (h: number, r: number, d: number, c: T.Color) =>
         box(this.columns, x, h, foot, r * 2, d, r * 2, c)
       band(base / 2, m.pier_radius_m, base, concrete)
-      band(0.8, 1.16, 1.6, steel)
-      band(1.63, 1.08, 0.16, brass)
-      band(1.8, 0.95, 0.09, this.lantern)
+      band(0.8, pierBase, 1.6, steel)
+      band(1.63, pierBase - 0.06, 0.16, brass)
+      band(1.8, pierBase - 0.1, 0.09, this.lantern)
       for (let i = 0; i < 12; i++) {
         const a = (i * Math.PI) / 6
         box(
@@ -268,8 +290,8 @@ export class Viaduct {
         )
       }
       for (let h = 3; h < base; h += 5) {
-        band(h, 0.94, 0.24, dark)
-        band(h + 0.18, 0.915, 0.055, this.guide)
+        band(h, pierBase - 0.08, 0.24, dark)
+        band(h + 0.18, pierBase - 0.1, 0.055, this.guide)
       }
       // Flared webs with curved edges and an illuminated inset on each face.
       for (let j = 0; j < 24; j++) {

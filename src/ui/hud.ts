@@ -233,7 +233,15 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
   const routeHint = publicTransport(g, focus && 'stop' in focus ? focus.stop : undefined)
   let transit = routeHint
   if (seat && !g.street.publicBus) {
-    transit = drivingHint(seat.drive ? 'drive' : 'ride')
+    transit = drivingHint(
+      !seat.drive
+        ? 'ride'
+        : seat.car.motorwayRequested
+          ? 'queued'
+          : seat.car.journey
+            ? 'express'
+            : 'drive',
+    )
   } else if (focus && 'car' in focus && (focus.inRange || !g.street.nearbyStop(g.p))) {
     transit = drivingHint(focus.inRange ? 'board' : 'approach', {
       vehicle: controlSettings.vehicles[focus.car.kind],

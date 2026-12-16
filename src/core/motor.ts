@@ -1,3 +1,4 @@
+import { ExpressTraffic, exitHold, type Journey } from './expressTraffic.ts'
 import { Transit, busPlatform, busStop } from './transit.ts'
 import { Vector3 as V, MathUtils, Box3, Ray } from 'three'
 import { worldgen, scenery, roadTraffic as c, physics } from './config.ts'
@@ -28,6 +29,10 @@ export function validateTraffic(s = c) {
       ordered(Math.max(major.bike, mix.quay_freight), taxi),
     ) ||
     !ordered(bay.works, bay.fault, bay.stand, bay.loading) ||
+    s.motorway_turn_chance > 1 ||
+    s.motorway_ramp_mps > s.motorway_speed_mps ||
+    s.motorway_lane_change_m < fleet.bus[0] ||
+    s.street_lane_change_m < Math.max(...Object.values(fleet).map(([l]) => l)) ||
     s.pull_in_fraction >= 0.5 ||
     s.wheelbase_fraction > 1 ||
     s.stop_arrival_tolerance_m > s.platform_tolerance_m ||
@@ -84,11 +89,27 @@ function pullOver(f: number) {
   return smoothstep(f, 0, c.pull_in_fraction) * (1 - smoothstep(f, 1 - c.pull_in_fraction, 1))
 }
 export class Motor {
+  journey?: Journey
+  motorwayRequested = false
   id: number
   kind: Kind
-  lane: Lane
-  next: Lane
+  lane!: Lane
+  next!: Lane
   turn?: Turn
+  // Inner is the lane next to the centre line. During a manoeuvre the
+  // vehicle reserves both lanes until it reaches the new centre line.
+  inner = false
+  changingAt?: number
+  requestedInner?: boolean
+  occupies(inner: boolean) {
+    return this.inner === inner || this.changingAt !== undefined
+  }
+  get destinationInner(): boolean {
+    if (this.turn) return !!this.turn.toInner
+    if (!this.next.major || this.kind === 'bus' || serves(this, this.next)) return false
+    if (this.next.d === this.lane.d) return this.inner
+    return this.indicator === 3
+  }
   s: number
   p = new V()
   prev = new V()
@@ -111,14 +132,20 @@ export class Motor {
   cargo: boolean
   trips = 0
   exit?: string
-  constructor(id: number, kind: Kind, lane: Lane, s: number, net: Network) {
+  constructor(id: number, kind: Kind, lane: Lane | Journey, s: number, net: Network) {
     this.id = id
     this.kind = kind
-    this.lane = lane
     this.s = s
     ;[this.length, this.width, this.height] = c.fleet[kind]
     this.cargo = kind === 'van' || kind === 'freight'
+    // Express journeys acquire their surface lane at the exit.
+    if ('edge' in lane) {
+      this.journey = lane
+      return
+    }
+    this.lane = lane
     this.next = this.route(net)
+    this.inner = lane.major && !lane.X && kind !== 'bus'
     this.pose()
     this.prev.copy(this.p)
     this.lastYaw = this.yaw
@@ -127,6 +154,7 @@ export class Motor {
     return this.kind === 'bus' || this.kind === 'freight'
   }
   get indicator() {
+    if (this.journey) return this.motorwayRequested ? 1 : 0
     return (this.next.d + 4 - this.lane.d) % 4
   }
   get roof() {
@@ -145,7 +173,11 @@ export class Motor {
   sample(s: number, out: V) {
     if (this.turn) return this.turn.point(s, out)
     const pull = this.pull && !this.parked ? pullOver(s / this.lane.length) : this.pull
-    return this.lane.point(s, out, pull)
+    const f =
+      this.changingAt === undefined
+        ? 0
+        : smoothstep(s, this.changingAt, this.changingAt + c.street_lane_change_m)
+    return this.lane.point(s, out, pull, this.inner ? 1 - f : f)
   }
   pose() {
     this.sample(this.s, this.p)
@@ -193,6 +225,7 @@ function vehicle(l: Lane, r: Rng): Kind {
 }
 export type Controls = { car: Motor; keys: Set<string>; drive: boolean }
 export class MotorTraffic {
+  express = new ExpressTraffic()
   transit = new Transit()
   cars: Motor[] = []
   parked: Motor[] = []
@@ -217,15 +250,36 @@ export class MotorTraffic {
   private generation = 0
   private nextFeed = 0
   private entrances: Lane[] = []
-  private owners = new Map<string, Motor>()
+  // A through movement reserves its direction and lane. Crossing turns,
+  // narrow streets and changes of lane through a junction require it all.
+  private owners = new Map<string, Map<Motor, number>>()
+  private movement(v: Motor) {
+    return v.lane.major && v.next.d === v.lane.d && v.destinationInner === v.inner
+      ? 2 * v.lane.d + Number(v.inner)
+      : -1
+  }
+  private conflicts(v: Motor) {
+    const owners = this.owners.get(v.lane.b.key)
+    if (!owners) return false
+    // Bit zero selects the lane, bit one the road axis, bit two the direction.
+    const path = this.movement(v)
+    for (const other of owners.values()) {
+      if (path < 0 || other < 0 || path === other || ((path ^ other) & 2) !== 0) return true
+    }
+    return false
+  }
+  private free(key: string, v: Motor) {
+    const group = this.owners.get(key)
+    if (group?.delete(v) && !group.size) this.owners.delete(key)
+  }
   private spareQueues: Motor[][] = []
   private queues = new Map<string, Motor[]>()
   private serial = 0
   private pending = new Map<string, Motor>()
   private departures = new Map<string, number>()
   private terminals = new Map<string, Lane>()
-  private spawn(l: Lane, initial: boolean, bus = initial && busStop(l)) {
-    const r = new Rng(hash(l.seed, initial ? 0 : this.generation, 288))
+  private spawn(l: Lane, initial: boolean, bus = initial && busStop(l), alongside?: Motor) {
+    const r = new Rng(hash(l.seed, initial ? 0 : this.generation, alongside ? 289 : 288))
     const density =
       c.density_scale *
       (l.major ? c.major_density : c.minor_density) *
@@ -239,24 +293,41 @@ export class MotorTraffic {
     const length = c.fleet[kind][0]
     if (l.length < length + c.gap * 2 || this.cars.length >= c.capacity) return
     const s = bus ? l.length / 2 : r.range(length / 2 + c.gap, l.length - length / 2 - c.gap)
-    const p = l.point(s)
+    const v = new Motor(this.serial + 1, kind, l, s, this.network)
+    v.inner =
+      l.major &&
+      !bus &&
+      !serves(v, l) &&
+      !this.express.entries.has(l.key) &&
+      (v.indicator === 3 || (!v.indicator && !v.heavy && !!(hash(l.seed, v.id, 258) & 1)))
+    if (alongside) {
+      if (serves(v, l) || v.indicator || this.express.entries.has(l.key)) return
+      v.inner = !alongside.inner
+    }
+    v.pose()
+    const p = v.p
+    // The actual spawn can lie beyond the lane midpoint at the edge
+    // of the stream. Apply the same radius as the recycling pass.
+    const distance = Math.hypot(p.x - this.anchor.x, p.z - this.anchor.z)
     if (
-      !initial &&
-      Math.hypot(p.x - this.anchor.x, p.z - this.anchor.z) < c.fade_end + chunkSize / 2
+      distance >= c.radius + (bus ? chunkSize : 0) ||
+      (!initial && distance < c.fade_end + chunkSize / 2)
     )
       return
     if (
-      this.owners.get(l.a.key)?.next.key === l.key ||
-      this.cars.some(
-        (v) =>
-          v.p.distanceToSquared(p) <
-            ((v.length + length) / 2 + c.gap + v.speed * c.headway_seconds) ** 2 ||
-          v.turn?.to.key === l.key ||
-          v.lane.key === l.key,
-      )
+      this.owners.has(l.a.key) ||
+      this.cars.some((u) => {
+        if (!u.turn && u.lane.key === l.key) return u.occupies(v.inner)
+        return (
+          u.turn?.to.key === l.key ||
+          u.p.distanceToSquared(p) <
+            ((u.length + length) / 2 + c.gap + u.speed * c.headway_seconds) ** 2
+        )
+      })
     )
       return
-    const v = new Motor(++this.serial, kind, l, s, this.network)
+    this.serial++
+    v.prev.copy(v.p)
     if (serves(v, l) && s > l.length / 2) v.served = true
     if (bus && busStop(l)) {
       v.dwell = c.dwell_seconds
@@ -282,7 +353,13 @@ export class MotorTraffic {
       this.departures.clear()
     }
     this.network = new Network()
-    this.transit.rebuild(this.network, eye, this.time)
+    this.express.stream(this, eye, reset)
+    this.transit.rebuild(
+      this.network,
+      eye,
+      this.time,
+      (l) => this.express.entries.has(l.key) || this.express.exits.has(l.key),
+    )
     this.parked = []
     this.bays = []
     this.signals = []
@@ -337,6 +414,8 @@ export class MotorTraffic {
             this.entrances.push(l)
           if (reset || distance > c.fade_end + c.spawn_buffer_m) lanes.push(l)
           if (
+            this.express.entries.has(l.key) ||
+            this.express.exits.has(l.key) ||
             this.transit.pads.has(l.key) ||
             !l.major ||
             l.length < c.minimum_parking_length_m ||
@@ -346,7 +425,8 @@ export class MotorTraffic {
           const rng = new Rng(hash(l.seed, 528))
           const stop = busStop(l)
           if (stop) this.transit.platforms.push(busPlatform(l))
-          if (!stop && (serviceLane(l) || rng.double() > c.parking_chance)) continue
+          // Only east–west avenues have a parking strip outside both lanes.
+          if (!stop && (l.Z || serviceLane(l) || rng.double() > c.parking_chance)) continue
           const roll = rng.double(),
             bay = c.spawn_cutoffs.bay
           const kind = stop
@@ -390,29 +470,105 @@ export class MotorTraffic {
       this.spawn(l, true)
     }
     if (reset) {
+      // A second seeded pass fills free avenue lanes without displacing
+      // the scheduled buses or changing the first population's IDs.
+      for (const v of this.cars.slice()) if (v.lane.major) this.spawn(v.lane, true, false, v)
       this.initialBuses = this.cars.filter((v) => v.kind === 'bus').length
       this.ordinaryBudget = (this.cars.length - this.initialBuses) / c.density_scale
     }
   }
   private release(v: Motor) {
-    if (this.owners.get(v.lane.a.key) === v) this.owners.delete(v.lane.a.key)
+    this.free(v.lane.a.key, v)
   }
   committed(v: Motor) {
-    return this.owners.get(v.lane.b.key) === v
+    return this.owners.get(v.lane.b.key)?.has(v) ?? false
+  }
+  private leader(q: Motor[], v: Motor) {
+    for (let i = q.indexOf(v) - 1; i >= 0; i--)
+      if (v.changingAt !== undefined || q[i].occupies(v.inner)) return q[i]
+  }
+  private receiving(v: Motor) {
+    const inner = v.destinationInner
+    return this.queues.get(v.next.key)?.findLast((u) => u.occupies(inner))
+  }
+  canChangeLane(v: Motor) {
+    const l = v.lane
+    return (
+      l.major &&
+      !v.turn &&
+      v.changingAt === undefined &&
+      v.kind !== 'bus' &&
+      !v.pull &&
+      !v.dwell &&
+      !v.reverse &&
+      !this.committed(v) &&
+      !this.express.entries.has(l.key) &&
+      !this.express.exits.has(l.key) &&
+      v.s + c.street_lane_change_m + v.length / 2 < l.length
+    )
+  }
+  private changeLane(v: Motor, q: Motor[], driver: boolean) {
+    if (v.speed < c.stopped_mps || !this.canChangeLane(v)) return
+    const l = v.lane,
+      run = c.street_lane_change_m
+    let desired = v.inner
+    if (driver && v.requestedInner !== undefined) desired = v.requestedInner
+    else if (v.indicator === 3) desired = true
+    else if (
+      v.indicator === 1 ||
+      v.motorwayRequested ||
+      this.express.entries.has(v.next.key) ||
+      serves(v, v.next)
+    )
+      desired = false
+    else if (!driver) {
+      const ahead = this.leader(q, v) ?? this.receiving(v)
+      if (ahead && (ahead.speed < v.speed || ahead.dwell > 0 || ahead.heavy)) desired = !v.inner
+      else if (v.heavy) desired = false
+    }
+    if (desired === v.inner) return
+    // Reserve the complete swept path, checking both the leader and the
+    // vehicle approaching from behind at their respective closing speeds.
+    for (const u of q) {
+      if (u === v) continue
+      const delta = u.s - v.s,
+        gap = (u.length + v.length) / 2 + c.gap
+      if (!u.occupies(desired)) {
+        if (delta > 0 && delta < gap + run && u.speed < c.stopped_mps) return
+        continue
+      }
+      const closing = delta > 0 ? v.speed - u.speed : u.speed - v.speed
+      if (
+        Math.abs(delta) <
+        gap + Math.max(0, closing) * (c.headway_seconds + (v.speed + u.speed) / (2 * c.braking))
+      )
+        return
+    }
+    const group = this.owners.get(l.a.key)
+    if (group)
+      for (const entering of group.keys())
+        if (
+          entering.turn?.to.key === l.key &&
+          !!entering.turn.toInner === desired &&
+          v.s < (v.length + entering.length) / 2 + c.gap + entering.speed * c.headway_seconds
+        )
+          return
+    v.changingAt = v.s
   }
   private canEnter(v: Motor) {
     const l = v.lane,
       n = l.b
-    const owner = this.owners.get(n.key)
-    if (owner) return owner === v
+    if (this.committed(v)) return true
     if (this.pending.get(n.key) !== v) return false
-
-    this.owners.set(n.key, v)
+    let group = this.owners.get(n.key)
+    if (!group) this.owners.set(n.key, (group = new Map()))
+    group.set(v, this.movement(v))
     return true
   }
   tick(dt: number, eye: V, control?: Controls, player?: V) {
     this.time += dt
     this.stream(eye)
+    this.express.tick(this, dt, eye, control)
     for (const s of this.transit.shuttles) s.update(this.time)
     if (this.time >= this.nextFeed) {
       this.nextFeed = this.time + c.feed_seconds
@@ -424,7 +580,7 @@ export class MotorTraffic {
         )
           return true
         this.release(v)
-        if (this.owners.get(v.lane.b.key) === v) this.owners.delete(v.lane.b.key)
+        this.free(v.lane.b.key, v)
         return false
       })
       for (const [key, l] of this.terminals) {
@@ -446,61 +602,85 @@ export class MotorTraffic {
       if (!q) this.queues.set(v.lane.key, (q = this.spareQueues.pop() ?? []))
       q.push(v)
     }
+    // A driver looks a block ahead. Sort every receiving queue before
+    // planning, then reserve both lanes before granting any junction.
+    for (const q of this.queues.values()) if (q.length > 1) q.sort((a, b) => b.s - a.s)
+    for (const q of this.queues.values())
+      for (const v of q) this.changeLane(v, q, control?.car === v && control.drive)
     for (const q of this.queues.values()) {
-      if (q.length > 1) q.sort((a, b) => b.s - a.s)
-      const v = q[0],
-        l = v.lane,
-        n = l.b
-      if (v.dwell > 0) continue
-      if (
-        control?.car === v &&
-        control.drive &&
-        v.speed === 0 &&
-        !control.keys.has('KeyW') &&
-        l.length - v.s >= v.length / 2 - 0.001
-      ) {
-        if (this.committed(v)) this.owners.delete(n.key)
-        continue
-      }
-      if (
-        this.owners.get(n.key) === v &&
-        l.length - v.s >= v.length / 2 + v.speed ** 2 / (2 * c.braking) &&
-        v.kind !== 'rescue' &&
-        aspect(n, l.d, this.time) !== 'green'
-      )
-        this.owners.delete(n.key)
-      if (this.owners.has(n.key)) continue
-      const room = l.length - v.s - v.length / 2
-      const stop = v.speed ** 2 / (2 * c.braking)
-      if (room > stop + Math.max(3, v.speed * c.headway_seconds)) continue
-      const light = aspect(n, l.d, this.time)
-      const emergency = v.kind === 'rescue'
-      if (
-        !emergency &&
-        light === 'amber' &&
-        aspect(n, l.d, this.time + room / Math.max(0.01, v.speed)) === 'red'
-      )
-        continue
-      if (!emergency && (light === 'red' || (light === 'amber' && room >= stop))) continue
-      if (l.stopSign && (v.speed > c.stopped_mps || room > c.stop_line_tolerance_m)) continue
-
-      const tail = this.queues.get(v.next.key)?.at(-1)
-      if (tail && tail.s - tail.length / 2 < v.length + c.gap) {
-        if (v.waiting > c.green_seconds * 2 && v !== control?.car && v.kind !== 'bus') {
-          const open = this.network.exits(l, v.heavy).find((edge) => !this.queues.has(edge.key))
-          if (open) v.next = open
+      for (const v of q) {
+        if (this.leader(q, v) || v.changingAt !== undefined) continue
+        const l = v.lane,
+          n = l.b
+        if (v.dwell > 0) continue
+        if (
+          control?.car === v &&
+          control.drive &&
+          v.speed === 0 &&
+          !control.keys.has('KeyW') &&
+          l.length - v.s >= v.length / 2 - 0.001
+        ) {
+          this.free(n.key, v)
+          continue
         }
-        continue
+        if (
+          this.committed(v) &&
+          l.length - v.s >= v.length / 2 + v.speed ** 2 / (2 * c.braking) &&
+          v.kind !== 'rescue' &&
+          aspect(n, l.d, this.time) !== 'green'
+        )
+          this.free(n.key, v)
+        if (this.committed(v) || this.conflicts(v)) continue
+        const room = l.length - v.s - v.length / 2
+        const stop = v.speed ** 2 / (2 * c.braking)
+        if (room > stop + Math.max(3, v.speed * c.headway_seconds)) continue
+        const light = aspect(n, l.d, this.time)
+        const emergency = v.kind === 'rescue'
+        if (
+          !emergency &&
+          light === 'amber' &&
+          aspect(n, l.d, this.time + room / Math.max(0.01, v.speed)) === 'red'
+        )
+          continue
+        if (!emergency && (light === 'red' || (light === 'amber' && room >= stop))) continue
+        if (l.stopSign && (v.speed > c.stopped_mps || room > c.stop_line_tolerance_m)) continue
+
+        const tail = this.receiving(v)
+        if (tail && tail.s - tail.length / 2 < v.length + c.gap) {
+          if (v.waiting > c.green_seconds * 2 && v !== control?.car && v.kind !== 'bus') {
+            const open = this.network.exits(l, v.heavy).find((edge) => !this.queues.has(edge.key))
+            if (open) v.next = open
+          }
+          continue
+        }
+        // Once a car commits to the flat part of an exit, keep its merge
+        // clear. At the hold point serve the longer wait first, leaving
+        // unrelated junction movements eligible for this same tick.
+        if (
+          !v.destinationInner &&
+          this.express.exits.has(v.next.key) &&
+          this.express.cars.some((u) => {
+            const e = u.journey!.edge
+            if (e.kind !== 'exit' || e.street?.key !== v.next.key) return false
+            const left = e.length - u.s
+            return (
+              left < exitHold ||
+              (left <= exitHold + c.stop_line_tolerance_m && u.waiting > v.waiting)
+            )
+          })
+        )
+          continue
+
+        const other = this.pending.get(n.key)
+        if (
+          !other ||
+          (emergency && other.kind !== 'rescue') ||
+          (emergency === (other.kind === 'rescue') &&
+            v.waiting + Number(l.major) * c.headway_seconds >
+              other.waiting + Number(other.lane.major) * c.headway_seconds)
+        )
+          this.pending.set(n.key, v)
       }
-      const other = this.pending.get(n.key)
-      if (
-        !other ||
-        (emergency && other.kind !== 'rescue') ||
-        (emergency === (other.kind === 'rescue') &&
-          v.waiting + Number(l.major) * c.headway_seconds >
-            other.waiting + Number(other.lane.major) * c.headway_seconds)
-      )
-        this.pending.set(n.key, v)
     }
     const people = this.walkers.map((w) => ({
       ...walkAt(w, this.time),
@@ -535,7 +715,9 @@ export class MotorTraffic {
       }
       if (!v.turn) {
         const q = this.queues.get(l.key)!
-        const leader = q[q.indexOf(v) - 1]
+        const leader = this.leader(q, v)
+        if (v.changingAt !== undefined)
+          target = Math.min(target, Math.sqrt(c.braking * c.street_lane_change_m))
         const line = l.length - v.s - v.length / 2
         const service = serves(v, l)
         if (service && !v.served && !driver) {
@@ -555,9 +737,11 @@ export class MotorTraffic {
           room = Math.min(room, gap)
           target = Math.min(target, Math.max(0, gap / c.headway_seconds))
         }
-        const crossing = this.owners.get(l.b.key)
-        if (crossing?.turn && crossing.lane.key === l.key)
-          limit(l.length - v.s + crossing.s - (v.length + crossing.length) / 2 - c.gap)
+        const group = this.owners.get(l.b.key)
+        if (group)
+          for (const crossing of group.keys())
+            if (crossing.turn && crossing.lane.key === l.key && crossing.occupies(v.inner))
+              limit(l.length - v.s + crossing.s - (v.length + crossing.length) / 2 - c.gap)
         if (v.indicator || v.next.span) limit(line, c.turn_mps)
         if (
           leader ||
@@ -570,9 +754,10 @@ export class MotorTraffic {
           v.exit = undefined
         }
       } else {
-        if (v.indicator) target = Math.min(target, c.turn_mps)
+        if (v.indicator || this.express.entries.has(v.next.key))
+          target = Math.min(target, c.turn_mps)
         const remaining = v.turn.length - v.s
-        const tail = this.queues.get(v.next.key)?.at(-1)
+        const tail = this.receiving(v)
         if (tail) limit(remaining + tail.s - (tail.length + v.length) / 2 - c.gap, tail.speed)
         if (v.next.span) limit(remaining, c.turn_mps)
         limit(
@@ -626,6 +811,7 @@ export class MotorTraffic {
         control.keys.has('KeyS') &&
         !v.turn &&
         !this.committed(v) &&
+        v.changingAt === undefined &&
         !v.pull &&
         v.s > v.length / 2 + c.gap &&
         v.speed === 0
@@ -641,7 +827,7 @@ export class MotorTraffic {
         : 0
       v.step = step
       if (v.reverse > 0) {
-        const behind = this.queues.get(l.key)![1 + this.queues.get(l.key)!.indexOf(v)]
+        const behind = this.queues.get(l.key)!.find((u) => u.s < v.s && u.occupies(v.inner))
         const clearance = v.s - v.length / 2 - c.gap
         const speed = Math.max(0, v.reverse - c.reverse_delay_seconds * c.acceleration)
         if (
@@ -659,13 +845,25 @@ export class MotorTraffic {
         driver = control?.car === v && control.drive
       v.s += v.step
       v.distance += v.step
+      if (v.changingAt !== undefined && v.s >= v.changingAt + c.street_lane_change_m) {
+        v.inner = !v.inner
+        v.changingAt = undefined
+        v.requestedInner = undefined
+      }
+      if (this.express.enter(v, !!driver)) {
+        this.release(v)
+        this.free(v.lane.b.key, v)
+        continue
+      }
       if (!v.turn && v.s >= l.length) {
         this.release(v)
-        v.turn = new Turn(l, v.next)
+        v.requestedInner = undefined
+        v.turn = new Turn(l, v.next, +v.inner, +v.destinationInner)
         v.s -= l.length
       }
       if (v.turn && v.s >= v.turn.length) {
         v.s -= v.turn.length
+        v.inner = !!v.turn.toInner
         v.turn = undefined
         v.exit = l.b.key
         v.lane = v.next
@@ -682,9 +880,10 @@ export class MotorTraffic {
       v.yaw =
         v.lastYaw + clamp(delta, -dt * c.steer_radians_per_second, dt * c.steer_radians_per_second)
     }
+    this.cars = this.cars.filter((v) => !v.journey)
   }
   occludes(origin: V, end: V) {
-    for (const v of [...this.cars, ...this.parked]) {
+    for (const v of [...this.cars, ...this.express.cars, ...this.parked]) {
       if (v.height < c.fleet.van[2]) continue
       const local = v.local(origin),
         dir = v.local(end).sub(local)

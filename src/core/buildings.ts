@@ -1,3 +1,4 @@
+import { motorwayCell, ceiling } from './motorways.ts'
 import { dryLot, touchesChannel } from './waterways.ts'
 import { streetFurniture } from './street.ts'
 import { towerNeons, type Neon } from './neon.ts'
@@ -45,6 +46,7 @@ export function generate(i: number, j: number, decorate = false, massing = b.mas
     sites: Site[] = [],
     plots: Plot[] = [],
     empty: number[] = []
+  const corridor = motorwayCell(i, j)
   let index = 0
   let usable: { min: number; max: number } | undefined
   function tower(left: number, front: number, right: number, back: number) {
@@ -158,6 +160,21 @@ export function generate(i: number, j: number, decorate = false, massing = b.mas
       )
         roomHeight = 0
     }
+    const limit = ceiling(corridor, left, start, right, end)
+    if (limit < 4) {
+      blocks.length = first
+      return
+    }
+    if (y > limit) {
+      while (blocks.length > first + 1 && blocks.at(-1)!.box.min.y > limit - 3) blocks.pop()
+      const top = blocks.at(-1)!.box
+      y = top.max.y = Math.min(top.max.y, limit)
+      cx = (top.min.x + top.max.x) / 2
+      cz = (top.min.z + top.max.z) / 2
+      width = top.max.x - top.min.x
+      depth = top.max.z - top.min.z
+    }
+    roomHeight = Math.min(roomHeight, limit - y)
     if (decorate) {
       const sections = blocks.slice(first)
       const signs = towerNeons(chunkSeed, sections, y)
@@ -201,6 +218,7 @@ export function generate(i: number, j: number, decorate = false, massing = b.mas
       ) {
         if (!land) continue
         center.z = (land.min + land.max) / 2
+        if (ceiling(corridor, x.min, land.min, x.max, land.max) < 6) continue
         empty.push(plot)
         sites.push({
           id: [i, j, 'park' + sourcePlot].join('/'),
@@ -227,7 +245,8 @@ export function generate(i: number, j: number, decorate = false, massing = b.mas
     }
   const street = decorate ? streetFurniture(i, j) : undefined
   if (street) {
-    const dry = ({ x, z }: { x: number; z: number }) => !touchesChannel(x, z)
+    const dry = ({ x, z }: { x: number; z: number }) =>
+      !touchesChannel(x, z) && ceiling(corridor, x, z, x, z) > cfg.street_lights.light_height
     street.lamps = street.lamps.filter(dry)
     street.covers = street.covers.filter(dry)
   }
@@ -235,6 +254,7 @@ export function generate(i: number, j: number, decorate = false, massing = b.mas
     i,
     j,
     chunkSeed,
+    corridor,
     street,
     neons,
     blocks,

@@ -5,6 +5,8 @@ import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { hash, fraction } from '../core/seed.ts'
 import type { World } from '../core/world.ts'
 import type { Block } from '../core/buildings.ts'
+import { footways, clear, type Cell } from './footways.ts'
+import { ceiling } from '../core/motorways.ts'
 import { district } from './districts.ts'
 import { crossings, sidewalkTop, type Walk } from '../core/crosswalks.ts'
 export { walkAt, type Walk } from '../core/crosswalks.ts'
@@ -12,8 +14,19 @@ const { roads } = worldgen
 export type Route = { left: number; right: number; y: number; z: number; offset: number }
 export type Places = { gardens: V[]; shelters: V[]; waiting: V[]; walks: Walk[]; routes: Route[] }
 
-export function shelterAt(x: number, z: number, X: number, Z: number, seed: number) {
-  return x % chunkSize !== 0 && X - x >= 10 && Z - z >= 18 && seed % 3 === 2
+export function shelterAt(x: number, z: number, X: number, Z: number, cell: Cell) {
+  return x % chunkSize !== 0 &&
+    X - x >= 10 &&
+    Z - z >= 18 &&
+    cell.chunkSeed % 3 === 2 &&
+    clear(
+      footways(cell),
+      x + 1.9,
+      (z + Z) / 2,
+      0.64 * scenery.model_scale.shelter,
+      0.89 * scenery.model_scale.shelter,
+    ) &&
+    ceiling(cell.corridor, x, z, x + 4, Z) > 4
     ? new V(x + 1.9, sidewalkTop, (z + Z) / 2)
     : undefined
 }
@@ -71,7 +84,7 @@ export function places(world: World, eye: V, radius: number): Places {
     )
       continue
     for (const [x, z, X, Z] of cell.plots) {
-      const shelter = shelterAt(x, z, X, Z, cell.chunkSeed)
+      const shelter = shelterAt(x, z, X, Z, cell)
       if (shelter) {
         out.shelters.push(shelter)
         if (fraction(hash(x, z), 356) < scenery.street.pedestrian_chance) out.waiting.push(shelter)

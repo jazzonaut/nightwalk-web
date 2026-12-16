@@ -1,3 +1,4 @@
+import { ceiling } from './motorways.ts'
 import { onStreet, onTable, streetOffset } from './streetPlan.ts'
 import { Vector3 as V } from 'three'
 import { skycraft as cfg } from './config.ts'
@@ -65,10 +66,13 @@ export function destinations(cell: Cell) {
     if (across) point.z += offset
     else point.x += offset
   }
+  const corridor = cell.corridor
+  const clear = (p: V) => ceiling(corridor, p.x, p.z, p.x, p.z) === Infinity
   return {
-    rooftops,
+    rooftops: rooftops.filter(({ point }) => clear(point)),
     roads: roads.filter(
       ({ point }) =>
+        clear(point) &&
         !touchesChannel(point.x, point.z) &&
         onStreet(point.x, point.z) &&
         !onTable(point.x, point.z),

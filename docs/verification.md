@@ -74,6 +74,25 @@ When adding lit props, sweep the camera past thin edges in small increments with
 
 Press **0** in City Tour, reload and check that Long Walk Home is still selected. Press **1** to return to Default.
 
+The **Motorway network** catalog pairs use level 0, Default, scale 100%, 1280 × 720, clock 4 seconds and the initial traffic population. Each camera specifies eye X, Y, Z in metres followed by yaw and pitch in radians.
+
+| View                   | Camera                       |
+| ---------------------- | ---------------------------- |
+| Cloverleaf interchange | 1600, 196, 1280, 0, −1.56    |
+| Northbound bend        | 1600, 147, 578, −0.08, −0.69 |
+| Upper deck             | 1586, 68, 106, −0.16, −0.22  |
+| Joining the motorway   | 1172, 71, 45, −0.38, −0.56   |
+| Avenue lanes           | 0, 34, 3, −1.59, −0.91       |
+| Kerb opening           | 803, 19, −14, −2.19, −0.49   |
+| Street entrance        | 815, 12, 6, −1.64, −0.21     |
+| City exit              | 2510, 12, −18, −2.68, −0.37  |
+
+`tests/motorways.test.mjs` checks regional continuity, replay after eviction, clearances, barrier openings, simulated turns and driving from the avenue back to the surface. For a manual trip, board an eastbound car on the avenue at Z = 0 just east of X = 800. Take control with G and press M before X = 817.5. Hold W through the stacked crossing. Press M again after X = 1856 to take the city exit near X = 1984. Check the roadside shelters, taper, lane lines and divider ends using the F2 entrance and merge cameras.
+
+The **Parallel traffic** comparison uses the same settings as the network pairs. Advance the fleet by 240 ticks at 60 Hz per view without resetting it. Use (−8, 21, −10), (−9, 17, −6), (−15, 27, 38), then (7, 20, 7) with yaw 1.8 and pitch −0.52 on the last view. Check that the two east–west lanes queue independently. The street tests also cover waiting for a gap, passing a stopped car and crossing a junction side by side.
+
+The **Shuttle stop** and **Room to walk** pairs isolate the pavement clearance change with the motorway already in place. They use the same clock, preset and scale as the network pairs. Check the shelter at (208, 4, 5, −2.36, −0.21) and walk east from (12, 1.75, 13.2, −1.57, −0.035). The column should stand clear of the shelter and leave a continuous path along the shopfront.
+
 The **Night motorway** pairs use level 0, Default, 1280 × 720 at 100% scale and 4 seconds. The left images use the previous street layout. Use F2 views Motorway soffit, Elevated traffic and Market court. The remaining two views use (26.75, 3, −20) with yaw 0 and pitch −0.04 and (38, 10, −9) with yaw −0.96 and pitch 0.1 radians.
 
 Compare the captures to [the gallery](screenshots.md) after shader edits. Check warm and cool windows, wet street reflections, bloom around the pickup, rooftop silhouettes and the beam emerging beneath the reticle. Exact pixel equality is unsuitable because rain, timing and installed fonts vary.

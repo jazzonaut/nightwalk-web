@@ -949,6 +949,73 @@
     ]
     const motorway = [
       [
+        'network',
+        'Cloverleaf interchange',
+        'The north line crosses the city',
+        'Four loops carry turning traffic between two levels. The longer curves around them connect the outside lanes.',
+      ],
+      [
+        'sweep',
+        'Northbound bend',
+        'Between the towers',
+        'Follow the headlights along a sweeping curve as it leaves the interchange.',
+      ],
+      [
+        'understack',
+        'Upper deck',
+        'At the merge',
+        'The curved connector joins the outside lane above the roofs.',
+      ],
+      [
+        'gore',
+        'Joining the motorway',
+        'At the end of the climb',
+        'The two decks meet at the same height. The concrete divider ends where the lanes meet.',
+      ],
+      [
+        'lanes',
+        'Avenue lanes',
+        'Above the central crossing',
+        'Two lanes run each way. A separate strip along the kerb gives parked cars room.',
+      ],
+      [
+        'trafficflow',
+        'Parallel traffic',
+        'At the lights',
+        'Cars queue in both lanes. Vehicles going straight can cross together when the lights change.',
+      ],
+      [
+        'apron',
+        'Kerb opening',
+        'Leaving the avenue',
+        'The turn stays level until the ramp clears the kerb. Short dashes mark the opening.',
+      ],
+      [
+        'slip',
+        'Street entrance',
+        'East on the central avenue',
+        'Paired slip roads rise from the kerbs. The through lanes stay open between them.',
+      ],
+      [
+        'offramp',
+        'City exit',
+        'Back at street level',
+        'A descending lane joins the avenue ahead of the next crossing.',
+      ],
+
+      [
+        'stops',
+        'Shuttle stop',
+        'At the A02 platform',
+        'The column has moved clear of the shelter roof and the bench.',
+      ],
+      [
+        'footpath',
+        'Room to walk',
+        'Along the shopfronts',
+        'The narrower bases stand next to the kerb, leaving just over two metres clear beside the shops.',
+      ],
+      [
         'underpass',
         'Under the motorway',
         'Looking up from the crossing',
@@ -1673,7 +1740,10 @@
     }
     const scaleStart = scenes.length - streetScale.length
     const motorwayStart = scaleStart - motorway.length
-    $('#jump').add(new Option('Night motorway', String(motorwayStart)))
+    $('#jump').add(new Option('Motorway network', String(motorwayStart)))
+    $('#jump').add(
+      new Option('Night motorway', String(scenes.findIndex(([id]) => id === 'underpass'))),
+    )
     $('#jump').add(new Option('Street scale', String(scaleStart)))
     const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
     show(

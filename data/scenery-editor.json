@@ -1,5 +1,8 @@
 {
   "views": {
+    "Cloverleaf interchange": [1600, 196, 1280, 0, -1.56],
+    "Motorway entrance": [815, 12, 6, -1.64, -0.21],
+    "Motorway merge": [1172, 71, 45, -0.38, -0.56],
     "Motorway soffit": [0, 3, 0, -1.52, 0.54],
     "Elevated traffic": [-14, 58, -6, -1.67, -0.34],
     "Market court": [13, 3, -13, -0.785, -0.05],

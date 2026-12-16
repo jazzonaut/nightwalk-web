@@ -204,7 +204,7 @@ export class StreetPlay {
       range = distance
       return true
     }
-    for (const fleet of [this.traffic.cars, this.traffic.parked])
+    for (const fleet of [this.traffic.cars, this.traffic.express.cars, this.traffic.parked])
       for (const car of fleet)
         if (intersects(car.p, car.yaw, car.width, car.length, 0, car.height))
           target = car.parked
@@ -234,7 +234,7 @@ export class StreetPlay {
   nearest(p: V) {
     let distance = cfg.boarding_range,
       best: Motor | undefined
-    for (const v of this.traffic.cars) {
+    for (const v of [...this.traffic.cars, ...this.traffic.express.cars]) {
       if (v.p.distanceToSquared(p) > (cfg.boarding_range + v.length) ** 2) continue
       const d = distanceToBody(v, p)
       if (d < distance) {
@@ -309,6 +309,10 @@ export class StreetPlay {
           g.say('Find a street first')
           return true
         }
+        if (car.journey) {
+          g.say('Leave the motorway to start a street run')
+          return true
+        }
         let edge: Lane = car.next
         for (let i = 0; i < cfg.race_blocks; i++) {
           const point = edge.point(edge.length / 2)
@@ -327,11 +331,45 @@ export class StreetPlay {
     if (key === 'KeyG') {
       this.stopRequested = false
       this.seat.drive = !this.seat.drive
+      v.requestedInner = undefined
       this.steering = 0
       v.dwell = 0
       v.served = true
     }
+    if (this.seat.drive && key === 'KeyM') {
+      if (v.kind === 'bus') {
+        g.say('Bus route only')
+        return true
+      }
+      v.requestedInner = undefined
+      v.motorwayRequested = !v.motorwayRequested
+      g.say(
+        v.motorwayRequested
+          ? v.journey
+            ? 'Taking next ramp'
+            : 'Taking next motorway entrance'
+          : 'Ramp cancelled',
+      )
+      return true
+    }
+    if (v.journey) {
+      if (this.seat.drive && (key === 'KeyA' || key === 'KeyD')) {
+        v.motorwayRequested = false
+        v.journey.pass = key === 'KeyA'
+      }
+      return true
+    }
     if (this.seat.drive && (key === 'KeyA' || key === 'KeyD')) {
+      if (g.keys.has('ShiftLeft')) {
+        if (!this.traffic.canChangeLane(v)) g.say('No room to change lanes here')
+        else {
+          const inner = key === 'KeyA'
+          v.requestedInner = v.inner === inner ? undefined : inner
+          g.say(v.requestedInner === undefined ? 'Already in lane' : 'Waiting for a gap')
+        }
+        return true
+      }
+      v.requestedInner = undefined
       this.steering = key === 'KeyA' ? 3 : 1
       if (!this.setTurn(v)) {
         this.steering = 0
@@ -361,7 +399,8 @@ export class StreetPlay {
       else this.board(g, this.waiting)
     }
     const v = this.seat?.car
-    if (v && this.seat?.drive && !v.turn && !this.traffic.committed(v)) this.setTurn(v)
+    if (v && !v.journey && this.seat?.drive && !v.turn && !this.traffic.committed(v))
+      this.setTurn(v)
     this.traffic.tick(dt, g.p, this.seat, this.aboard ? undefined : g.p)
     if (this.air) {
       const s = this.air
@@ -409,7 +448,12 @@ export class StreetPlay {
   // sweep. A downward crossing from above is a roof landing instead.
   separate(g: Game, previous: number) {
     if (g.ride) return
-    for (const fleet of [this.traffic.cars, this.traffic.parked, this.traffic.transit.shuttles])
+    for (const fleet of [
+      this.traffic.cars,
+      this.traffic.express.cars,
+      this.traffic.parked,
+      this.traffic.transit.shuttles,
+    ])
       for (const v of fleet) {
         if (
           previous >= v.roof - 0.01 ||
@@ -432,7 +476,7 @@ export class StreetPlay {
   floor(g: Game, previous: number, floor: number) {
     this.surf = undefined
     if (g.flight || g.ride) return floor
-    for (const fleet of [this.traffic.cars, this.traffic.parked])
+    for (const fleet of [this.traffic.cars, this.traffic.express.cars, this.traffic.parked])
       for (const v of fleet) {
         if (
           Math.abs(g.p.x - v.p.x) > v.length ||
@@ -469,7 +513,9 @@ export class StreetPlay {
     if (
       g.time > this.deadline ||
       (this.courier &&
-        (!this.traffic.cars.includes(this.courier) || this.courier.distance >= this.targetDistance))
+        ((!this.traffic.cars.includes(this.courier) &&
+          !this.traffic.express.cars.includes(this.courier)) ||
+          this.courier.distance >= this.targetDistance))
     ) {
       this.courier = undefined
       this.race = []

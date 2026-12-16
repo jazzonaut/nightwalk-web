@@ -52,6 +52,7 @@
       "key": "KeyG",
       "label": "Drive / ride"
     },
+    "motorway": { "key": "KeyM", "label": "Take next ramp" },
     "courier": {
       "key": "KeyC",
       "label": "Courier run"
@@ -64,12 +65,16 @@
   "help_title": "Driving & public transport",
   "help": [
     {
+      "title": "Motorways",
+      "text": "While driving, press {motorway} to take the next motorway entrance or branch. Press again to cancel. On the motorway use {left} to pass and {right} to return to the outside lane. Follow CITY signs to leave."
+    },
+    {
       "title": "Vehicles",
       "text": "Look at a nearby vehicle and press {board} to board. Use {drive} to switch between driving and riding. Press {board} to exit onto the roof."
     },
     {
       "title": "Driving",
-      "text": "{forward} Accelerate   {back} Brake or hold to reverse   {left} / {right} Choose a turn at the next junction. Steering and signals are automatic."
+      "text": "{forward} Accelerate   {back} Brake or hold to reverse   {left} / {right} Choose a turn at the next junction. Hold {run} with {left} or {right} to change lanes on an avenue."
     },
     {
       "title": "Stops",
@@ -98,7 +103,9 @@
     "board": "{board}  Board {vehicle}   •   {drive}  Drive after boarding   •   {courier}  Courier   •   {race}  Race",
     "approach": "{vehicle}   •   Move closer to board with {board}   •   {transit}  Transit guide",
     "ride": "{board}  Exit to roof   •   {drive}  Drive",
-    "drive": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}  Accelerate   {back}  Brake / reverse   {left}/{right}  Turn",
+    "express": "{board}  Exit to roof   •   {forward}/{back}  Speed   •   {left}/{right}  Lane   •   {motorway}  Next ramp",
+    "queued": "{motorway}  Cancel next ramp   •   {forward}/{back}  Speed   •   {board}  Exit to roof",
+    "drive": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}  Accelerate   {back}  Brake / reverse   {left}/{right}  Turn   {run}+{left}/{right}  Change lane   •   {motorway}  Motorway",
     "airborne": "A02 air shuttle   •   {transit}  Find a stop",
     "leave_shuttle": "{board}  Leave shuttle",
     "shuttle_arrival": "Automatic exit at the next platform",

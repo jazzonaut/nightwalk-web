@@ -1,6 +1,10 @@
 {
   "motorway_speed_mps": 24,
   "motorway_gap_m": 42,
+  "motorway_turn_chance": 0.38,
+  "motorway_ramp_mps": 16,
+  "motorway_lane_change_m": 48,
+  "street_lane_change_m": 14,
   "radius": 330,
   "fade_end": 260,
   "fade_start": 204,
@@ -85,6 +89,6 @@
   "turn_chance": 0.33,
   "reverse_mps": 2.4,
   "reverse_delay_seconds": 0.75,
-  "through_lane_fraction": 0.46,
+  "through_lane_fraction": 0.5,
   "bend_lane_fraction": 0.58
 }

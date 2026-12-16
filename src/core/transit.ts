@@ -151,7 +151,7 @@ export class Transit {
   shuttles: Shuttle[] = []
   pads = new Set<string>()
   platforms: Platform[] = []
-  rebuild(net: Network, eye: V, time: number) {
+  rebuild(net: Network, eye: V, time: number, reserved?: (lane: Lane) => boolean) {
     const previous = new Map(this.shuttles.map((s) => [s.id, s]))
     this.shuttles = []
     this.platforms = []
@@ -164,7 +164,7 @@ export class Transit {
         while (node.x < x + block) {
           const link = net.lane(node, 0)
           if (!link) break
-          if (dryBay(link)) bays.push(link)
+          if (dryBay(link) && !reserved?.(link)) bays.push(link)
           node = link.b
         }
         if (node.x !== x + block || bays.length < 2) continue

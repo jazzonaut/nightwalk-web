@@ -1,6 +1,8 @@
 import { railSpan as run, carriageLength, carriageCount as cars } from '../core/rail.ts'
 import { touchesChannel } from '../core/waterways.ts'
 import * as T from 'three'
+import { ceiling, motorwayCell } from '../core/motorways.ts'
+import { chunkSize } from '../core/roads.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import { boulevard, lineAt, district, linePhase } from './districts.ts'
 import { uploadInstances } from './batch.ts'
@@ -255,7 +257,14 @@ export class Corridor {
             touchesChannel(x - half - 1, z, x + half + 1, z) ||
             district(x, z) !== 0 ||
             Math.abs(cross.position - z) < cross.half + 4 ||
-            fraction(hash(x, i), 47) >= chance
+            fraction(hash(x, i), 47) >= chance ||
+            ceiling(
+              motorwayCell(Math.floor(x / chunkSize), Math.floor(z / chunkSize)),
+              x - half - 1,
+              z - 1,
+              x + half + 1,
+              z + 1,
+            ) < 11
           )
             continue
           const span = half + 1

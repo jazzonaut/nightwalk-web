@@ -1,10 +1,10 @@
-import { motorwayCars, solid, type Contact } from './viaduct.ts'
+import { solid, type Contact } from './viaduct.ts'
 import { lineAt, linePhase, carriageCount, carriageLength } from './rail.ts'
 import { landing } from './flightHeight.ts'
 import { Vector3 as V, MathUtils, Euler } from 'three'
 import type { Game } from './game.ts'
 import { groundHeight, deckAt } from './terrain.ts'
-import { physics, gameplay as cfg, tools, worldgen, roadTraffic, scenery } from './config.ts'
+import { physics, gameplay as cfg, tools, worldgen, scenery } from './config.ts'
 const { movement: m, flight: f, jetpack: j, body } = physics,
   { zipline: z } = tools
 const { clamp } = MathUtils,
@@ -206,15 +206,6 @@ function collide(game: Game, dt: number) {
       ),
     )
   }
-  if (
-    Math.abs(p.z) < worldgen.roads.major_width &&
-    Math.abs(p.y - worldgen.motorway.height_m) < worldgen.motorway.rise_m + height + 4
-  )
-    motorwayCars(p.x, 10, game.street.traffic.time, (q, _, __, kind) => {
-      const [l, w, h] = roadTraffic.fleet[kind]
-      const car = solid(q.x, q.y + h / 2, q.z, l, h, w)
-      moving(car)
-    })
   const thickness = worldgen.waterways.deck_thickness
   const oldDeck = deckAt(p.x, p.z)
   const under = oldDeck && p.y + height <= oldDeck.height(p.z) - thickness + 1e-6

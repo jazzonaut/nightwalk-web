@@ -3,6 +3,7 @@ import { sidewalkTop } from './pavement.ts'
 import { StreetKit, amber, wood, iron, signCafe, signJazz } from './streetKit.ts'
 import type { Block } from '../core/buildings.ts'
 import { fraction } from '../core/seed.ts'
+import { clear, type footways } from './footways.ts'
 import { scenery } from '../core/config.ts'
 const canopyY = 3.33,
   canopyThickness = 0.18,
@@ -72,6 +73,7 @@ export function gathering(
   last: boolean,
   cups: V[],
   lights: V[],
+  areas: ReturnType<typeof footways>,
 ) {
   const { min, max } = b.box,
     w = max.x - min.x,
@@ -85,7 +87,11 @@ export function gathering(
   )
     shelter(k, x, max.y, max.z - 2, true, cups)
   if (min.y !== 0) return
-  if (w >= 18 && (b.seed % 10 === 5 || b.seed % 10 === 4)) {
+  if (
+    w >= 18 &&
+    clear(areas, x, max.z + 1.42, 4.5, 1.5) &&
+    (b.seed % 10 === 5 || b.seed % 10 === 4)
+  ) {
     const z = max.z + 1.42
     shelter(k, x, sidewalkTop, z, false, cups)
     // Seat the panel on the canopy. Overlap puts the two front faces at

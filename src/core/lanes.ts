@@ -7,6 +7,9 @@ import {
   laneShape,
   approachClearance,
   laneHalf,
+  laneWidth,
+  passingCenter,
+  outsideCenter,
   east,
   south,
   west,
@@ -99,15 +102,17 @@ export class Lane {
   get stopSign() {
     return !this.b.signal && !this.major && !!(this.b.mask & 3 && this.b.mask & 12)
   }
-  point(s: number, out = new V(), pull = 0) {
+  point(s: number, out = new V(), pull = 0, inner = +!this.X) {
     const wing = laneShape(this.span, s)
     const side = MathUtils.lerp(
-      (this.width - wing.inset) *
-        MathUtils.lerp(
-          cfg.through_lane_fraction,
-          cfg.bend_lane_fraction,
-          wing.inset / (r.curb_extension / 2),
-        ),
+      this.major
+        ? MathUtils.lerp(outsideCenter, passingCenter, inner)
+        : Math.min(laneWidth, this.width - wing.inset) *
+            MathUtils.lerp(
+              cfg.through_lane_fraction,
+              cfg.bend_lane_fraction,
+              wing.inset / (r.curb_extension / 2),
+            ),
       this.width - cfg.parking_clearance,
       pull,
     )
@@ -164,11 +169,15 @@ export class Turn {
   length = 0
   from: Lane
   to: Lane
-  constructor(from: Lane, to: Lane) {
+  fromInner: number
+  toInner: number
+  constructor(from: Lane, to: Lane, fromInner = +!from.X, toInner = +!to.X) {
+    this.fromInner = fromInner
+    this.toInner = toInner
     this.from = from
     this.to = to
-    const a = from.point(from.length),
-      b = to.point(0)
+    const a = from.point(from.length, new V(), 0, fromInner),
+      b = to.point(0, new V(), 0, toInner)
     const span = a.distanceTo(b)
     const reach =
       (from.d + 2) % 4 === to.d ? span : span * ((from.d + 1) % 4 === to.d ? 0.57 : 0.39)
@@ -192,8 +201,8 @@ export class Turn {
     }
   }
   point(s: number, out: V) {
-    if (s < 0) return this.from.point(this.from.length + s, out)
-    if (s >= this.length) return this.to.point(s - this.length, out)
+    if (s < 0) return this.from.point(this.from.length + s, out, 0, this.fromInner)
+    if (s >= this.length) return this.to.point(s - this.length, out, 0, this.toInner)
     let i = 1
     while (this.distances[i] < s) i++
     return out.lerpVectors(

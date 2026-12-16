@@ -23,7 +23,7 @@ float puddleMask(vec2 p){
 }
 
 // World-aligned dashes stop before the intersection and its seeded crosswalk.
-float markings(vec2 p,vec2 ns,vec2 ew,int code){
+float markings(vec2 p,vec2 ns,vec2 ew,int code,bool access){
     vec2 center=vec2(ns.x,ew.x),halfRoad=vec2(ns.y,ew.y);
     vec2 delta=p-center;
     int arms=code/4;
@@ -43,12 +43,20 @@ float markings(vec2 p,vec2 ns,vec2 ew,int code){
     if(arms==12||arms==3||start+dash<=across-gap||start>=across+gap){
         float lateral=abs(axes.x);
         float line=1.-smoothstep(halfLine-aa.x,halfLine+aa.x,lateral);
-        // Split the space between the through and parked vehicle centres on avenues.
         if(widths.x>minorHalf){
-            float divider=.5*(widths.x*throughFraction+widths.x-parkingClearance);
-            line=max(line,1.-smoothstep(.5*halfLine-aa.x,.5*halfLine+aa.x,abs(lateral-divider)));
+            line=max(line,1.-smoothstep(.5*halfLine-aa.x,.5*halfLine+aa.x,abs(lateral-laneWidth)));
         }
         paint=line*(1.-smoothstep(dash*.5-aa.y,dash*.5+aa.y,abs(along-start-dash*.5)));
+    }
+    // Solid lines distinguish the kerbside reserve from a traffic lane.
+    float edge=widths.x>minorHalf?laneHalf:laneWidth;
+    if(widths.x>edge+.1&&abs(axes.y)>gap){
+        float edgeDistance=abs(abs(axes.x)-edge);
+        float reserve=1.-smoothstep(.4*halfLine-aa.x,.4*halfLine+aa.x,edgeDistance);
+        // Break the kerbside line through a slip bay. The street paint
+        // follows the same dash phase, wear and reflections as the lane line.
+        if(access&&!north)reserve*=1.-smoothstep(dash*.5-aa.y,dash*.5+aa.y,abs(along-start-dash*.5));
+        paint=max(paint,reserve);
     }
     if(zebra){
         float n=floor((widths.x*2.-.5)/period);
@@ -183,6 +191,8 @@ void main(){
     if(mod(ns.x,major)==0.)ns.y=laneHalf;
     ivec2 address=ivec2(mod(round(vec2(ns.x,ew.x)/grid),tableSize));
     int code=int(texelFetch(crossings,address,0).r*255.+.5);
+    bool access=(code&(delta.x<0.?128:64))!=0;
+    code=code&63;
     // Follow the same two quarter-point extensions as the pavement mesh.
     vec4 spans=texelFetch(streetBends,address,0);
     vec2 span=vec2(delta.y<0.?spans.z:spans.w,delta.x<0.?spans.x:spans.y);
@@ -193,7 +203,7 @@ void main(){
     vec2 inset=abs(sign(span))*(first+last)*(.5*curbInset);
     ns+=vec2(offset.x,-inset.x);
     ew+=vec2(offset.y,-inset.y);
-    paint=markings(p,ns,ew,code);
+    paint=markings(p,ns,ew,code,access);
     // Utility trench repairs and irregular bitumen seams follow the curb.
     vec2 roadUV=abs(p.x-ns.x)<ns.y?p-vec2(ns.x,0.):p.yx-vec2(ew.x,0.);
     vec2 trench=abs(vec2(roadUV.x-3.1,mod(roadUV.y,37.)-16.))-vec2(.78,2.25);
@@ -338,7 +348,7 @@ void main(){
     #endif
     #ifndef SIDEWALK
     if(approach>0.&&abs(p.x-ns.x)<laneHalf)
-        color=mix(color,bridgeRoad(abs(p.x-ns.x),footprint,laneHalf,variation,quayColor),approach);
+        color=mix(color,bridgeRoad(abs(p.x-ns.x),p.y,footprint,laneHalf,variation,quayColor),approach);
     float quayside=abs(shore.x-.45);
     float post=abs(mod(p.x+channelLayout.x*.5,channelLayout.x)-channelLayout.x*.5);
     color+=quayColor*.126*exp(-length(vec2(quayside,post))*1.43)*step(.0,shore.y);

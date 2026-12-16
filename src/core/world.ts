@@ -1,3 +1,4 @@
+import { motorwayContacts, oldEnd } from './motorways.ts'
 import { fixtures, spans, type Contact } from './viaduct.ts'
 import { terrainHit } from './terrain.ts'
 import { Vector3 as V, Ray } from 'three'
@@ -91,7 +92,8 @@ export class World {
     let found = this.furniture.get(cell)
     if (!found) {
       found = fixtures(cell)
-      if (cell.j === 0 || cell.j === -1)
+      if (cell.corridor?.length) found.push(...motorwayContacts(cell.corridor))
+      if (Math.abs((cell.i + 0.5) * step) < oldEnd && (cell.j === 0 || cell.j === -1))
         found.push(
           ...spans(cell.i).filter(({ box }) => (cell.j === 0 ? box.max.z >= 0 : box.min.z <= 0)),
         )

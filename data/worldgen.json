@@ -2,13 +2,31 @@
   "seed": 12345,
   "motorway": {
     "height_m": 49,
+    "network": {
+      "region_m": [3200, 1280],
+      "approach_m": 256,
+      "loop_radius_m": 32,
+      "sweep_m": 126,
+      "level_gap_m": 12,
+      "slip_width_m": 6,
+      "clearance_m": 5,
+      "access_offset_m": 640,
+      "access_run_m": 384,
+      "access_bow_m": 29,
+      "mouth_length_m": 48,
+      "surface_turn_m": 14,
+      "mouth_rise_m": 6.3,
+      "sign_lead_m": 70,
+      "flyover_chance": 0.14,
+      "loop_chance": 0.58
+    },
     "rise_m": 3.5,
     "bend_m": 3.4,
     "wave_m": 256,
-    "width_m": [12, 16],
+    "width_m": [17, 17],
     "deck_m": 1.7,
     "barrier_m": 1.18,
-    "pier_radius_m": 0.84,
+    "pier_radius_m": 0.65,
     "market_min_m": 32
   },
   "waterways": {

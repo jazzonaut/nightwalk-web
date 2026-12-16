@@ -1,3 +1,4 @@
+import { networkNear } from '../core/motorways.ts'
 import { lampHead } from './lamp.ts'
 import {
   crossingDepth,
@@ -10,6 +11,7 @@ import {
   landings,
   junction,
   laneHalf,
+  laneWidth,
   west,
   east,
   north,
@@ -22,7 +24,7 @@ import type { World } from '../core/world.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { crossing, sidewalkTop } from '../core/crosswalks.ts'
 export { crossing, sidewalkTop }
-import { core, roadTraffic, worldgen as cfg } from '../core/config.ts'
+import { core, worldgen as cfg } from '../core/config.ts'
 import { uploadInstances } from './batch.ts'
 
 const { roads, street_lights: lights, road_markings: paint } = cfg
@@ -167,6 +169,15 @@ export class Pavement {
     // Each node owns its intersection, the two outgoing links and the
     // southeast block. Closed links become contiguous pedestrian paving.
     const extent = chunkSize * (cfg.chunks.load_radius + 1)
+    // The wet road plane extends under the pavement. Withdraw the kerb
+    // only on the block containing the at-grade turn into a slip lane.
+    const mouths = new Map<string, number>()
+    for (const region of networkNear(cx, cz, extent + roads.major_spacing))
+      for (const { street, streetS } of region.edges) {
+        if (!street) continue
+        const start = street.point(streetS).x
+        mouths.set(street.a.key + '/' + street.d, start)
+      }
     const lines = (center: number) => roadsBetween(center - extent, center + extent)
     const cols = lines(cx),
       rows = lines(cz)
@@ -234,7 +245,9 @@ export class Pavement {
           [bend(col, row, west), horizontal, bend(col, row, north), vertical],
           index * 4,
         )
-        this.stripes.image.data![index] = mask * 4 + direction
+        const access = mouths.has(x + ',' + z + '/0')
+        this.stripes.image.data![index] =
+          mask * 4 + direction + (access ? 64 : 0) + (mouths.has(x + ',' + z + '/2') ? 128 : 0)
         if (!X || !Z) continue
         angled(right + approachClearance, z, horizontal, true)
         angled(x, bottom + approachClearance, vertical, false)
@@ -247,7 +260,29 @@ export class Pavement {
           (next & south ? east : 0) |
           (mask & east ? north : 0) |
           (below & east ? south : 0)
-        tileAt(right, bottom, far, end, corner)
+        const bayDepth = cfg.motorway.network.slip_width_m + roads.sidewalk_width
+        const southMouth = mouths.get(x + ',' + z + '/0')
+        const northMouth = mouths.get(X.position + ',' + Z.position + '/2')
+        // Return the kerb on both sides of each throat. Leave the rest
+        // of the pavement at its normal width along the avenue.
+        const apron = (start: number, a: number, b: number) => {
+          const foot =
+            start + Math.sign((right + far) / 2 - start) * cfg.motorway.network.surface_turn_m
+          const margin = cfg.motorway.network.slip_width_m
+          const low = Math.min(foot, start) - margin,
+            high = Math.max(foot, start) + margin
+          if (low > right) tileAt(right, a, low, b, north | south | east | west)
+          if (high < far) tileAt(high, a, far, b, north | south | east | west)
+        }
+        if (southMouth !== undefined) apron(southMouth, bottom, bottom + bayDepth)
+        if (northMouth !== undefined) apron(northMouth, end - bayDepth, end)
+        tileAt(
+          right,
+          bottom + (southMouth !== undefined ? bayDepth : 0),
+          far,
+          end - (northMouth !== undefined ? bayDepth : 0),
+          corner,
+        )
         const closed = dryJunction(col, row) & ~mask
         if (!(mask & east))
           tileAt(
@@ -351,11 +386,11 @@ const float attenuation=${lights.omni_attenuation.toFixed(3)};
 const vec3 lampPower=${color(lights.light_color)}*${lights.light_energy.toFixed(3)};
 const float fadeStart=${lights.lod_light_distance.toFixed(3)},fadeLength=${lights.lod_light_fade_length.toFixed(3)};
 `
+export const dashConstants = `const float dash=${paint.dash_length.toFixed(3)},cycle=dash+${paint.dash_gap.toFixed(3)};`
 export const pavementConstants = `
 const float laneHalf=${laneHalf.toFixed(3)};
 const float minorHalf=${(roads.minor_width / 2).toFixed(3)};
-const float throughFraction=${roadTraffic.through_lane_fraction.toFixed(5)};
-const float parkingClearance=${roadTraffic.parking_clearance.toFixed(3)};
+const float laneWidth=${laneWidth.toFixed(5)};
 const float curbWidth=${cfg.materials.curb.width.toFixed(3)};
 const vec3 curbColor=${color(cfg.materials.curb.color)},paintColor=${color(cfg.materials.road_marking.color)};
 const float curbRoughness=${cfg.materials.curb.roughness.toFixed(3)},paintRoughness=${cfg.materials.road_marking.roughness.toFixed(3)};
@@ -370,7 +405,8 @@ const float dryRoughness=${cfg.materials.road.roughness.toFixed(3)};
 #endif
 const float approachClearance=${approachClearance.toFixed(4)},curbInset=${roads.curb_extension.toFixed(4)};
 const float grid=${grid.toFixed(3)},tableSize=${tableSize}.;
-const float dash=${paint.dash_length.toFixed(3)},cycle=dash+${paint.dash_gap.toFixed(3)},halfLine=${(paint.center_line_width * 0.75).toFixed(3)};
+${dashConstants}
+const float halfLine=${(paint.center_line_width * 0.75).toFixed(3)};
 const float stripe=${paint.crosswalk_stripe_width.toFixed(3)},period=stripe+${paint.crosswalk_stripe_gap.toFixed(3)};
 const float crossingDepth=period*${paint.crosswalk_stripe_count}. - (period-stripe);
 const float markingRange=${(paint.enabled ? paint.lod_visibility_range : 0).toFixed(3)},markingMargin=${paint.lod_visibility_margin.toFixed(3)};

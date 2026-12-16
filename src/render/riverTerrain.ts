@@ -1,3 +1,4 @@
+import { dashConstants } from './pavement.ts'
 import bridgeRoad from './shaders/bridge-road.glsl?raw'
 import * as T from 'three'
 import { core, worldgen } from '../core/config.ts'
@@ -104,6 +105,7 @@ export class RiverTerrain {
         shared +
         fade +
         `
+ ${dashConstants}
  ${bridgeRoad}
  varying float deck,lantern;
  uniform vec3 rock,moss,steel,paint,rim;
@@ -132,7 +134,7 @@ export class RiverTerrain {
  // MSAA can shade an edge pixel outside the deck. Keep the rail
  // falloff decreasing on both sides, even at grazing angles.
  float railGlow=exp(-abs(x-lane.y)*.75);
- if(n.y>.5)color=bridgeRoad(x,aa,lane.y-${road.bridge_footway_width.toFixed(3)},grain,paint*.825)*(.81+.19*joint)+rim*.045*railGlow;
+ if(n.y>.5)color=bridgeRoad(x,P.z,aa,lane.y-${road.bridge_footway_width.toFixed(3)},grain,paint*.825)*(.81+.19*joint)+rim*.045*railGlow;
  }else{
  float growth=smoothstep(.72,.99,n.y+grain*.15)*smoothstep(.6,3.,P.y+grain);
  color=mix(rock,moss,growth)*(.45+.64*grain)*(.51+.49*n.y+.32*n.x);

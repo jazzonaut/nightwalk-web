@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 as V } from 'three'
 import { Game } from '../src/core/game.ts'
-import { MotorTraffic, validateTraffic } from '../src/core/motor.ts'
+import { Motor, MotorTraffic, validateTraffic } from '../src/core/motor.ts'
 import { aspect, Network, Turn } from '../src/core/lanes.ts'
 import { onStreet, junction } from '../src/core/streetPlan.ts'
 import { roadTraffic as c } from '../src/core/config.ts'
@@ -10,6 +10,7 @@ const dt = 1 / 60
 test('traffic rejects invalid timing, dimensions and streaming budgets', () => {
   for (const options of [
     { capacity: Infinity },
+    { street_lane_change_m: 3 },
     { pull_in_fraction: 0.5 },
     { spawn_cutoffs: { ...c.spawn_cutoffs, north_south_taxi: 1.1 } },
     { spawn_cutoffs: { ...c.spawn_cutoffs, minor: { ...c.spawn_cutoffs.minor, van: 0.1 } } },
@@ -205,4 +206,77 @@ test('rain reduces cruising speed and seeded sessions repeat', () => {
   const dry = sample(0)
   assert.deepEqual(dry, sample(0))
   assert.ok(Math.max(...dry) > Math.max(...sample(1)))
+})
+
+function avenue() {
+  const g = new Game(0),
+    t = g.street.traffic
+  g.p.set(112, 0, 0)
+  t.stream(g.p)
+  const l = t.network.lane(t.network.node(96, 0), 0)
+  t.cars = []
+  t.walkers = []
+  function add(s, inner) {
+    const car = new Motor(1000 + t.cars.length, 'coupe', l, s, t.network)
+    car.inner = inner
+    car.next = t.network.lane(l.b, 0)
+    car.speed = c.turn_mps
+    car.pose()
+    t.cars.push(car)
+    return car
+  }
+  return { g, t, l, add }
+}
+test('driver waits for a free lane and steers smoothly into it without requesting a turn', () => {
+  const { g, t, add } = avenue()
+  const car = add(5, false),
+    other = add(4, true)
+  g.street.seat = { car, drive: true, keys: g.keys }
+  g.keys.add('ShiftLeft')
+  g.keys.add('KeyW')
+  g.street.key(g, 'KeyA')
+  g.street.advance(g, dt)
+  assert.equal(car.changingAt, undefined)
+  assert.equal(car.indicator, 0)
+  assert.ok(!overlap(car, other))
+  t.cars = t.cars.filter((v) => v !== other)
+  const start = car.p.z
+  let crossed = false
+  for (let i = 0; i < 180 && !car.inner; i++) {
+    const before = car.p.z
+    g.street.advance(g, dt)
+    assert.ok(before - car.p.z >= 0 && before - car.p.z < 0.1)
+    if (car.changingAt !== undefined) {
+      assert.ok(car.occupies(true) && car.occupies(false))
+      crossed = true
+    }
+  }
+  assert.ok(crossed && car.inner && !car.occupies(false))
+  assert.equal(car.p.z, start / 3)
+})
+test('surface traffic passes a stopped vehicle on a clear avenue', () => {
+  const { g, t, add } = avenue()
+  const car = add(2, false),
+    stopped = add(30, false)
+  stopped.speed = 0
+  stopped.dwell = 10
+  for (let i = 0; i < 360; i++) {
+    t.tick(dt, g.p)
+    assert.ok(!overlap(car, stopped))
+    if (car.p.x > stopped.p.x) break
+  }
+  assert.ok(car.inner && car.p.x > stopped.p.x)
+})
+test('straight traffic can cross an avenue junction side by side', () => {
+  const { g, t, l, add } = avenue()
+  const a = add(l.length - 4, false),
+    b = add(l.length - 4, true)
+  let parallel = false
+  for (let i = 0; i < 1800 && b.lane === l; i++) {
+    t.tick(dt, g.p)
+    if (a.turn && b.turn) parallel = true
+    assert.ok(!overlap(a, b))
+  }
+  assert.ok(parallel)
+  assert.ok(!a.inner && b.inner)
 })

@@ -10,6 +10,11 @@ export function carriageway(width: number) {
   return crossingHalf - width
 }
 export const laneHalf = carriageway(r.bridge_footway_width)
+// Two equal lanes per direction on arterials. Minor streets use one
+// lane and give the remaining margin to the gutter and curb extensions.
+export const laneWidth = laneHalf / 2
+export const passingCenter = laneWidth / 2
+export const outsideCenter = laneWidth + passingCenter
 export const west = 1,
   east = 2,
   north = 4,
