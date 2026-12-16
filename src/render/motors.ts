@@ -30,7 +30,6 @@ import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 const doorTravel = 0.49
 const range = c.fade_end + Math.max(...Object.values(c.fleet).map(([l]) => l))
-const sprayTilt = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.58)
 const V = T.Vector3,
   one = new V(1, 1, 1),
   white = new T.Color(1, 1, 1)
@@ -122,7 +121,6 @@ export class Motors {
   private clock = { value: 0 }
   private shine: Batch
   private shade: Batch
-  private trails: Batch
   private links: Parameters<typeof robotAt>[0][] = []
   private center = new V(Infinity, 0, Infinity)
   constructor(
@@ -173,7 +171,7 @@ export class Motors {
     }
     add('parcel', shape(new T.OctahedronGeometry(0.42)))
     add('gate', shape(new T.TorusGeometry(2.35, 0.065, 6, 40)))
-    const patch = (dark: boolean, mist = false) =>
+    const patch = (dark: boolean) =>
       new Batch(
         scene,
         new T.PlaneGeometry().rotateX(-Math.PI / 2),
@@ -185,12 +183,11 @@ export class Motors {
           side: T.DoubleSide,
           blending: dark ? T.NormalBlending : T.AdditiveBlending,
           vertexShader: `varying vec2 q; varying vec3 tint;void main(){q=uv*2.-1.; tint=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`,
-          fragmentShader: `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : mist ? '.11' : '.088'});}`,
+          fragmentShader: `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : '.088'});}`,
         }),
       )
     this.shine = patch(false)
     this.shade = patch(true)
-    this.trails = patch(false, true)
   }
   // Keep the procedural bike live until the textured replacement is ready.
   async loadCourier(lighting: string, prepare: (mesh: T.Object3D) => Promise<unknown>) {
@@ -218,11 +215,10 @@ export class Motors {
     people?: Pedestrians,
   ) {
     const bounds = new T.Sphere(),
-      position = new V(),
-      sprayRotation = new T.Quaternion()
+      position = new V()
     const time = (this.clock.value = t.time)
     for (const b of this.pools.values()) b.count = 0
-    this.shine.count = this.shade.count = this.trails.count = 0
+    this.shine.count = this.shade.count = 0
     const rot = new T.Quaternion(),
       angles = new T.Euler(),
       loc = new V(),
@@ -366,18 +362,6 @@ export class Motors {
                 paint.setRGB(v.brake ? 1.75 : 0.69, 0.016, 0.004).multiplyScalar(fade),
                 rot,
               )
-              if (t.rain > 0 && v.speed > 1) {
-                const spray = point(side * v.width * 0.45, 0.31, -v.length * 0.48 - 0.32)
-                const q = sprayRotation.multiplyQuaternions(rot, sprayTilt)
-                this.trails.put(
-                  spray,
-                  size.set(0.85, 1, 2.2),
-                  paint
-                    .setRGB(0.51, 0.64, 0.77)
-                    .multiplyScalar((t.rain * fade * v.speed) / c.speed_mps),
-                  q,
-                )
-              }
             }
         }
         if (v.dwell > 0 && v.kind === 'bus') {
@@ -539,6 +523,5 @@ export class Motors {
     }
     this.shine.flush()
     this.shade.flush()
-    this.trails.flush()
   }
 }
