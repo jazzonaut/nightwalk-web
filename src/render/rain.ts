@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { core } from '../core/config.ts'
+import { core, presets } from '../core/config.ts'
 import { random } from '../core/world.ts'
 
 /** Drops move in world space inside a wrapping volume. A single instanced
@@ -11,13 +11,25 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
     const plane = new T.PlaneGeometry()
     geometry.setIndex(plane.index)
     geometry.setAttribute('position', plane.attributes.position)
-    const count = Math.floor(w.rain_particle_count * w.rain_intensity)
-    geometry.instanceCount = count
+    // Allocate the heaviest preset once. All lighter looks reuse the same seeded prefix.
+    const intensities = [w.rain_intensity, ...presets.map((p) => p.rain_intensity)]
+    if (
+      !Number.isSafeInteger(w.rain_particle_count) ||
+      w.rain_particle_count < 0 ||
+      !intensities.every((n) => Number.isFinite(n) && n >= 0) ||
+      !(w.rain_fall_speed > 0) ||
+      !(w.rain_spawn_height > 0) ||
+      !(w.rain_coverage_radius > 0)
+    )
+      throw new RangeError('Invalid rain volume or preset intensity')
+    const maxIntensity = Math.max(...intensities)
+    const count = Math.floor(w.rain_particle_count * maxIntensity)
+    geometry.instanceCount = Math.floor(w.rain_particle_count * w.rain_intensity)
     const randomValue = random(83, 11)
     const emit = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
     const motion = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3)
     const wind = new T.Vector3(w.wind_x, -w.rain_fall_speed, w.wind_z)
-    const axis = new T.Vector3(w.wind_x * 0.1, -1, w.wind_z * 0.1).normalize()
+    const axis = wind.clone().normalize()
     const right = new T.Vector3(1, 0, 0).cross(axis).normalize(),
       up = axis.clone().cross(right)
     for (let i = 0; i < count; i++) {
@@ -85,6 +97,16 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
     )
     this.frustumCulled = false
     this.visible = w.rain_enabled
+  }
+  setIntensity(intensity: number) {
+    const count = Math.floor(core.weather.rain_particle_count * intensity)
+    if (
+      !Number.isFinite(intensity) ||
+      intensity < 0 ||
+      count > this.geometry.getAttribute('emit').count
+    )
+      throw new RangeError('Invalid rain intensity')
+    this.geometry.instanceCount = count
   }
   update(time: number, flash: number, height: number) {
     const u = this.material.uniforms

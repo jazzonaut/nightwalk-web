@@ -54,9 +54,6 @@ export function setPreset(view: View, index: number) {
     .multiplyScalar(p.ambient_energy / base.ambient_energy)
   view.bloom.threshold = p.bloom_threshold
   view.bloom.strength = (gfx.bloom_strength * p.bloom_intensity) / base.bloom_intensity
-  view.effects.rain.geometry.instanceCount = Math.floor(
-    core.weather.rain_particle_count *
-      (index === 0 ? core.weather.rain_intensity : Math.min(1, p.rain_intensity)),
-  )
+  view.effects.rain.setIntensity(index === 0 ? core.weather.rain_intensity : p.rain_intensity)
   view.aa.reset()
 }

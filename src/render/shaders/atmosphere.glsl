@@ -1,6 +1,7 @@
 // Range packs distance and altitude pairs. Optics packs density, depth cap,
- // scatter decay and the reduction on steep rays.
+// district bounce strength and the reduction on steep rays.
 uniform vec4 hazeRange,hazeOptics;
+uniform vec2 horizonRange;
 uniform vec3 hazeScatter;
 uniform float streetHaze,fogDensity, aerial, volumeDensity, volumeRange, mistHeight, flashPower;
 uniform vec3 fogTint, volumeLight, mistLight, boltLight;
@@ -88,23 +89,30 @@ float groundOpticalDepth(vec3 ray,float distanceToSurface){
     return density*stride*mistDensity;
 }
 
-vec3 fog(vec3 c){
-    vec3 v=P-cameraPosition;
-    float d=max(length(v),.001);
-    vec3 ray=v/d;
+// At street level every surface along the same sightline must converge
+// before the nearest streaming boundary. Leave the rooftop panorama intact.
+float lowAngle(vec3 ray){
+    return 1.-smoothstep(.12,.74,abs(ray.y));
+}
+float streetLayer(){
+    return 1.-smoothstep(hazeRange.z,hazeRange.w,abs(cameraPosition.y));
+}
+vec3 scatterAlong(vec3 c,vec3 ray,float d,vec3 sky,float layerWeight){
+    float edge=layerWeight*smoothstep(horizonRange.x,horizonRange.y,d);
+    d=mix(d,min(d,horizonRange.y),layerWeight);
     float travel=max(0.,d-2.);
     float groundDepth=groundOpticalDepth(ray,d);
     // Above the street layer, thinner air preserves distant window light.
     float upperAir=smoothstep(60.,180.,min(P.y,cameraPosition.y));
     float localDepth=volumeDensity*min(travel,volumeRange)*(1.-.2*upperAir);
     float farDepth=fogDensity*travel;
-    // Build a middle distance between bright near facades and the skyline.
-    // abs keeps the reflected view in the same street layer.
-    float layer=streetHaze*(1.-smoothstep(hazeRange.z,hazeRange.w,abs(cameraPosition.y)));
-    float depth=layer*smoothstep(hazeRange.x,hazeRange.y,travel)*min(hazeOptics.y,travel*hazeOptics.x);
-    float visibility=exp(-farDepth-localDepth-depth);
-    // A surface occludes the sky dome. Only diffuse sky light enters the haze.
-    vec3 sky=air(ray,0.);
+    // Integrate the smooth density ramp, then approach the depth cap smoothly.
+    float layer=streetHaze*layerWeight;
+    float ramp=hazeRange.y-hazeRange.x;
+    float t=clamp((travel-hazeRange.x)/ramp,0.,1.);
+    float pathLength=ramp*t*t*t*(1.-.5*t)+max(0.,travel-hazeRange.y);
+    float depth=layer*hazeOptics.y*(1.-exp(-pathLength*hazeOptics.x/max(hazeOptics.y,1e-5)));
+    float visibility=(1.-edge)*exp(-farDepth-localDepth-depth);
     vec3 haze=mix(fogTint,sky,aerial);
     vec3 scatter=volumeLight+sky*.73+mistLight*.018;
     float cloud=1.-exp(-localDepth);
@@ -124,16 +132,37 @@ vec3 fog(vec3 c){
         float fade=max(0.,1.-pow(dist/torchRange,4.));
         c+=torchPower*cone*fade*fade/pow(max(1.,dist),torchFalloff);
     }
-    // Opposing pools of city light catch the low cloud between towers.
-    float district=.5+.5*sin(dot(cameraPosition.xz+ray.xz*min(d,95.),vec2(.019,.022)));
+    // Sample the local light field once per ray. The surface distance controls
+    // transmission, never the location or brightness of the light in the air.
+    vec3 localPoint=cameraPosition+ray*(.5*hazeRange.y);
+    float district=.5+.5*sin(dot(localPoint.xz,vec2(.019,.022)));
     vec3 bounce=mix(vec3(.061,.006,.074),vec3(.002,.075,.11),district);
-    veil+=bounce*smoothstep(-.17,.015,ray.y)*exp(-max(P.y,0.)*.023)*(1.-smoothstep(90.,305.,d));
-    // The luminous layer is deepest along the horizon. Steep rays leave
-    // the street canyon quickly, especially in the wet pavement reflection.
-    float glow=1.-hazeOptics.w*smoothstep(.12,.74,abs(ray.y));
-    veil+=hazeScatter*glow*depth*exp(-travel*hazeOptics.z);
+    bounce*=smoothstep(-.17,.015,ray.y)*exp(-abs(localPoint.y)*.023)*hazeOptics.z;
+    float glow=mix(1.,lowAngle(ray),hazeOptics.w);
+    veil+=layer*(hazeScatter*glow+bounce);
+    // Let distant streets take on the diffuse sky colour. Keep the aerial
+    // palette above the street layer and avoid adding sky glow twice.
+    veil=mix(veil,max(veil,sky),min(layer,1.)*(1.-exp(-farDepth)));
     vec3 distant=mix(veil,c,visibility);
     // Ambient scattering is lit by the blue sky. Local emission stays neutral.
     vec3 groundLight=mistLight*(mistEmission+mistAmbient*ambientScale*vec3(.62,.86,1.32));
     return mix(groundLight,distant,exp(-groundDepth));
+}
+
+vec3 fog(vec3 c){
+    vec3 v=P-cameraPosition;
+    float d=max(length(v),.001);
+    vec3 ray=v/d;
+    return scatterAlong(c,ray,d,air(ray,0.),streetLayer());
+}
+
+vec3 backdrop(vec3 ray,vec3 tint,float amount){
+    float layer=streetLayer();
+    // Use the same angular falloff as the low city lights. The aurora
+    // and silhouette tint remain visible above the street canyon.
+    float weight=layer*lowAngle(ray);
+    vec3 sky=air(ray,1.-weight);
+    vec3 raw=mix(sky,tint,amount);
+    if(weight<=0.)return raw;
+    return mix(raw,scatterAlong(raw,ray,horizonRange.y,sky,layer),weight);
 }

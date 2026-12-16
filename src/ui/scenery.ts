@@ -54,6 +54,7 @@ const labels: Record<string, string> = {
   architecture_step: 'Facade refresh · m',
   model_step: 'Model refresh · m',
   trim_end: 'Fine trim · m',
+  counter_light_range: 'Counter light · m',
   facade_end: 'Facades · m',
   aerial_end: 'Aerials · m',
   model_end: 'Models · m',

@@ -1,7 +1,7 @@
 import { MathUtils, Color, Vector3, Vector4 } from 'three'
 const limit = 4
 
-/** Only surfaces near a gameplay light need a contribution. Keep the nearest four. */
+/** Keep the nearest four sources in each independent light pool. */
 export class ObjectLights {
   uniforms = {
     objectCount: { value: 0 },
@@ -39,21 +39,26 @@ export class ObjectLights {
   }
 }
 
-export const objectLightShader = `
-uniform int objectCount;
-uniform vec4 objectCenters[${limit}];
-uniform vec3 objectPower[${limit}];
-vec3 objectLight(vec3 normal){
+function lightShader(prefix: 'object' | 'counter') {
+  return `
+uniform int ${prefix}Count;
+uniform vec4 ${prefix}Centers[${limit}];
+uniform vec3 ${prefix}Power[${limit}];
+vec3 ${prefix}Light(vec3 normal){
   vec3 light=vec3(0.);
   for(int i=0;i<${limit};i++){
-    if(i>=objectCount) break;
-    vec3 offset=objectCenters[i].xyz-P;
+    if(i>=${prefix}Count) break;
+    vec3 offset=${prefix}Centers[i].xyz-P;
     float d2=dot(offset,offset);
-    float range=objectCenters[i].w;
+    float range=${prefix}Centers[i].w;
     if(d2<range*range){
       float att=1.-d2/(range*range);
-      light+=objectPower[i]*max(0.,dot(normal,offset))*att*att*.13/((.35+d2)*sqrt(.001+d2));
+      light+=${prefix}Power[i]*max(0.,dot(normal,offset))*att*att*.13/((.35+d2)*sqrt(.001+d2));
     }
   }
   return light;
 }`
+}
+
+export const objectLightShader = lightShader('object')
+export const counterLightShader = lightShader('counter')

@@ -13,7 +13,16 @@ import { Tour } from './tour.ts'
 import { City } from './city.ts'
 import { bankDistance } from '../core/waterways.ts'
 import { Effects } from './effects.ts'
-import { worldgen, beacons, tools, core, physics, gameplay, scenery } from '../core/config.ts'
+import {
+  worldgen,
+  beacons,
+  tools,
+  core,
+  physics,
+  gameplay,
+  scenery,
+  presets,
+} from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 const V = T.Vector3
 export class View {
@@ -34,6 +43,7 @@ export class View {
   tour = new Tour()
   renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
   scene = new T.Scene()
+  private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   mist = new Mist(this.scene)
   city = new City(this.scene)
   effects = new Effects(this.scene, this.city.objectLights)
@@ -43,7 +53,12 @@ export class View {
   grade = gradingPass()
   private crop = new T.Vector2(1, 1)
   composer = new EffectComposer(this.renderer)
-  bloom = new UnrealBloomPass(new T.Vector2(), 0.68, 0.62, core.graphics.bloom_threshold)
+  bloom = new UnrealBloomPass(
+    new T.Vector2(),
+    core.graphics.bloom_strength,
+    core.graphics.bloom_radius,
+    presets[0].bloom_threshold,
+  )
   flight?: T.CatmullRomCurve3
   path?: T.Vector3[]
   private playerView?: Game
@@ -56,7 +71,7 @@ export class View {
     document.body.prepend(this.renderer.domElement)
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = core.graphics.tonemap_exposure
-    this.scene.fog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
+    this.scene.fog = this.sceneFog
     const filter = this.bloom.materialHighPassFilter
     filter.uniforms.crop = { value: this.crop }
     filter.fragmentShader = bloomFragment
@@ -196,7 +211,20 @@ export class View {
     u.fogDensity.value = this.climate.fog * weather.fog * air
     u.volumeDensity.value = this.climate.volume * weather.fog * air
     u.mistDensity.value = core.graphics.ground_mist_density * weather.fog * air
-    this.effects.rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain
+    // Keep the built-in materials and air traffic in the same weather as the walls.
+    this.sceneFog.color.copy(u.fogTint.value)
+    this.sceneFog.density = u.fogDensity.value
+    this.effects.fleet.setFog(
+      u.fogDensity.value / Math.max(core.graphics.fog_density, Number.EPSILON),
+    )
+    u.baseWetness.value = this.city.wetness * weather.wet
+    const rain = this.effects.rain
+    const showRain =
+      rain.visible &&
+      core.weather.rain_enabled &&
+      weather.rain > 0 &&
+      rain.geometry.instanceCount > 0
+    rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain
     const azimuth = (this.lightning.x - 0.5) * Math.PI * 2,
       elevation = (this.lightning.y - 0.5) * Math.PI
     u.stormDirection.value.set(
@@ -205,11 +233,9 @@ export class View {
       -Math.cos(azimuth) * Math.cos(elevation),
     )
     this.effects.rain.update(t, u.flash.value, u.resolution.value.y)
-    const intensity = core.weather.rain_enabled
-      ? Math.min(
-          1,
-          this.effects.rain.geometry.instanceCount / Math.max(1, core.weather.rain_particle_count),
-        )
+    const intensity = showRain
+      ? rain.geometry.instanceCount /
+        (Math.max(1, core.weather.rain_particle_count) * Math.max(1, core.weather.rain_intensity))
       : 0
     u.rainContact.value
       .set(scenery.street.ripple_strength, scenery.street.splash_strength)
@@ -234,6 +260,7 @@ export class View {
       : player && g.flight
         ? Math.min(1, g.velocity.length() / max)
         : 0
+    const rainVisible = rain.visible
     u.wet.value = 0
     if (reflect) {
       this.city.pavement.plots.visible = this.city.ground.visible = false
@@ -246,10 +273,11 @@ export class View {
       )
       this.renderer.setRenderTarget(null)
       this.city.pavement.plots.visible = this.city.ground.visible = true
-      this.effects.rain.visible = core.weather.rain_enabled
-      u.wet.value = this.city.wetness * u.mirrorFade.value * weather.wet
+      u.wet.value = u.baseWetness.value * u.mirrorFade.value
     }
+    rain.visible = showRain
     this.aa.render(this.renderer, this.scene, c)
+    rain.visible = rainVisible
     this.composer.render(dt)
     // Keep world-to-screen queries in the displayed field of view.
     c.updateProjectionMatrix()

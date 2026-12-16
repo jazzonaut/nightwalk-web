@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { core, scenery, skycraft, validateVisualSettings } from '../src/core/config.ts'
+import { Rain } from '../src/render/rain.ts'
+import { core, presets, scenery, skycraft, validateVisualSettings } from '../src/core/config.ts'
 import { DriveEffects } from '../src/render/driveEffects.ts'
 const layer = core.graphics.street_haze_layer
 test('street haze needs ordered smoothstep edges and a finite linear colour', () => {
@@ -10,6 +11,9 @@ test('street haze needs ordered smoothstep edges and a finite linear colour', ()
     { fade_altitude: layer.end_altitude + 1 },
     { scatter_linear_rgb: [0, 1] },
     { density_per_metre: Infinity },
+    { horizon_fade_start_fraction: 0 },
+    { horizon_fade_start_fraction: 1 },
+    { district_bounce_strength: 1.1 },
   ]) {
     assert.throws(() => validateVisualSettings({ ...layer, ...change }), RangeError)
   }
@@ -47,4 +51,20 @@ test('jet bounds cover the full boost, wake and downwash at both scale extremes'
       RangeError,
     )
   }
+})
+
+test('all rain presets fit one seeded buffer and retain distinct intensities', () => {
+  const rain = new Rain()
+  const drops = rain.geometry.getAttribute('emit')
+  for (const preset of presets) {
+    rain.setIntensity(preset.rain_intensity)
+    assert.equal(
+      rain.geometry.instanceCount,
+      Math.floor(core.weather.rain_particle_count * preset.rain_intensity),
+    )
+    assert.ok(rain.geometry.instanceCount <= drops.count)
+    assert.equal(rain.geometry.getAttribute('emit'), drops)
+  }
+  for (const n of [NaN, -1, Infinity, 1 + drops.count / core.weather.rain_particle_count])
+    assert.throws(() => rain.setIntensity(n), RangeError)
 })

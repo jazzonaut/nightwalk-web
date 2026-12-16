@@ -62,7 +62,7 @@ export function distantCity(shared: string, uniforms: Record<string, T.IUniform>
       fragmentShader:
         shared +
         `uniform vec3 silhouetteTint;
- void main(){gl_FragColor=vec4(mix(air(normalize(P-cameraPosition)),silhouetteTint,.065),1.);}`,
+ void main(){gl_FragColor=vec4(backdrop(normalize(P-cameraPosition),silhouetteTint,.065),1.);}`,
     }),
     n,
   )

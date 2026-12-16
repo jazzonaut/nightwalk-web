@@ -103,6 +103,14 @@ vec4 impact(vec2 grid,float pixel){
     return vec4(d/max(.01,r)*(crest-.65*trough)*decay,crest*decay,splash);
 }
 
+vec3 groundFog(vec3 color){
+    vec3 v=P-cameraPosition;
+    // Only the aerial view still needs the outer pavement-to-sky fade.
+    float blend=(1.-streetLayer())*smoothstep(610.,950.,length(v));
+    vec3 shaded=fog(color);
+    if(blend<=0.)return shaded;
+    return mix(shaded,air(normalize(v)),blend);
+}
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
@@ -110,7 +118,7 @@ void main(){
     vec2 shore=shoreDistances(p);
     if(shore.x<0.&&shore.y>0.){
         vec3 surface=river(p,shore,footprint);
-        gl_FragColor=vec4(mix(fog(surface),air(normalize(P-cameraPosition)),smoothstep(610.,950.,distance(P,cameraPosition))),1.);
+        gl_FragColor=vec4(groundFog(surface),1.);
         return;
     }
     #endif
@@ -219,6 +227,9 @@ void main(){
     // Wet aggregate spreads near-normal lamp highlights across the asphalt.
     float overhead=smoothstep(.45,.95,V.y);
     color+=lampLight(N,V,base,rough*(1.+.12*overhead),spec*(1.+.3*overhead))+craftLight(N)+objectLight(N);
+    #ifdef SIDEWALK
+    color+=counterLight(N);
+    #endif
     color+=sparkle*vec3(.13,.19,.31);
     if(wet>0.&&N.y>.5){
         vec4 clip=mirrorVP*vec4(P,1.);
@@ -267,5 +278,5 @@ void main(){
     color+=deckColor*(.06+.32*distant)*deckGlow*(1.-smoothstep(0.,channelLayout.w,shore.x));
     color+=quayColor*.13*distant*exp(-quayside*.7)*step(0.,shore.y);
     #endif
-    gl_FragColor=vec4(mix(fog(color),air(-V),smoothstep(610.,950.,distance(P,cameraPosition))),1.);
+    gl_FragColor=vec4(groundFog(color),1.);
 }

@@ -41,6 +41,8 @@ export function validateVisualSettings(
     !Object.values(haze).every((v) => (Array.isArray(v) ? rgb(v) : finite(v))) ||
     haze.start_distance >= haze.full_distance ||
     haze.fade_altitude >= haze.end_altitude ||
+    !(haze.horizon_fade_start_fraction > 0 && haze.horizon_fade_start_fraction < 1) ||
+    haze.district_bounce_strength > 1 ||
     haze.steep_ray_reduction > 1
   )
     throw new RangeError('Invalid street haze layer in core.json')

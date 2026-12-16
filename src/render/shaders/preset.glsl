@@ -40,8 +40,10 @@ void main(){
     color=mix(vec3(luminance(color)),color,saturation);
     if(filmGrain>0.)color+=grain(vUv*1000.+time*2.5)*filmGrain*max(.3,1.-abs(luminance(color)-.5)*2.);
     if(vignette>0.){
-        float mask=1.-smoothstep(softness-speed*.15,1.,radius*2.);
-        color=mix(vignetteColor,color,pow(mask,1.+vignette+.3*speed));
+        // The corner of the viewport is at sqrt(0.5) in centered UVs.
+        // Strength limits the darkening even at the very edge.
+        float mask=smoothstep(softness-speed*.15,1.,radius*sqrt(2.));
+        color=mix(color,vignetteColor,vignette*mask);
     }
     if(speed>.5){
         float lines=sin(atan(-offset.y,offset.x)*60.+time*5.)*.5+.5;

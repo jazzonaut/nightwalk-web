@@ -315,25 +315,28 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Riverwalk &amp; bridges</option>
-          <option value="5">Geography V2</option>
-          <option value="8">Street light</option>
-          <option value="12">Taxi motion</option>
-          <option value="14">Sky taxis</option>
-          <option value="17">Air transit</option>
-          <option value="19">Night shift</option>
-          <option value="24">City sounds</option>
-          <option value="27">Weather</option>
-          <option value="29">Ember Market</option>
-          <option value="35">Northline</option>
-          <option value="41">Iris Court</option>
-          <option value="45">After hours</option>
-          <option value="51">Street details</option>
-          <option value="56">Street models</option>
-          <option value="59">Rooftop models</option>
-          <option value="61">Facades</option>
-          <option value="66">First models</option>
-          <option value="70">Atmosphere</option></select
+          <option value="0">Street horizons</option>
+          <option value="2">Light &amp; weather</option>
+          <option value="7">Distance haze</option>
+          <option value="10">Riverwalk &amp; bridges</option>
+          <option value="15">Geography V2</option>
+          <option value="18">Street light</option>
+          <option value="22">Taxi motion</option>
+          <option value="24">Sky taxis</option>
+          <option value="27">Air transit</option>
+          <option value="29">Night shift</option>
+          <option value="34">City sounds</option>
+          <option value="37">Weather</option>
+          <option value="39">Ember Market</option>
+          <option value="45">Northline</option>
+          <option value="51">Iris Court</option>
+          <option value="55">After hours</option>
+          <option value="61">Street details</option>
+          <option value="66">Street models</option>
+          <option value="69">Rooftop models</option>
+          <option value="71">Facades</option>
+          <option value="76">First models</option>
+          <option value="80">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -350,6 +353,66 @@
     if (location.pathname.includes('/docs/nightwalk/'))
       document.querySelector('#channel').href = '../../channel.html'
     const neighbourhoods = [
+      [
+        'south',
+        'Vanishing point',
+        'Past the pink shopfront',
+        'Drag the divider across the center of the avenue, just below the taxi. The distant road and towers now fade into the same haze.',
+      ],
+      [
+        'alleyway',
+        'Side street',
+        'Between the streetlights',
+        'Look straight down the narrow gap between the lamps. Play the clip to see the skyline stay soft as the camera crosses a chunk boundary.',
+      ],
+      [
+        'boulevard',
+        'Street mist',
+        'Looking down the boulevard',
+        'Watch the towers beyond the taxi recede a little farther into the haze. The road stays dark beneath the nearest windows.',
+      ],
+      [
+        'lowbank',
+        'River fog',
+        'Through the suspension cables',
+        'Look across the water at the skyline behind the bridge. More haze settles over the far bank while the near rail stays crisp.',
+      ],
+      [
+        'shoplight',
+        'Counter light',
+        'Warmth on the pavement',
+        'Look below the red Night Noodles sign. The light from the counter now reaches the paving stones, even with reflections switched off.',
+      ],
+      [
+        'neonrain',
+        'Downpour',
+        'Rain over the canal',
+        'Both views use the Downpour preset. Play the clip to see denser rain against the dark buildings and a softer silhouette beyond the bridge.',
+      ],
+      [
+        'streetlens',
+        'Vignette',
+        'At the edge of the frame',
+        'The optional vignette is on in both views. Follow the neon to the corners, where its colour used to disappear into black.',
+      ],
+      [
+        'railveil',
+        'Canal haze',
+        'Beyond the railway',
+        'Compare the blue cast on the walls along the left bank. The haze now builds gradually from the shops to the distant towers.',
+      ],
+      [
+        'avenues',
+        'Street depth',
+        'Down the avenue',
+        'Look past the taxi to the gap between the towers. The pink and blue glow stays low, and individual windows remain visible farther down the street.',
+      ],
+      [
+        'tide',
+        'Open water',
+        'Across the channel',
+        'Watch the towers on either side of the arch. The river keeps its clearer air, with a softer transition into the skyline and its reflection.',
+      ],
       [
         'pier',
         'Riverwalk',

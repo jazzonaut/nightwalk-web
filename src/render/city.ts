@@ -12,7 +12,7 @@ import {
   lampConstants,
 } from './pavement.ts'
 import { uploadInstances } from './batch.ts'
-import { ObjectLights, objectLightShader } from './objectLights.ts'
+import { ObjectLights, objectLightShader, counterLightShader } from './objectLights.ts'
 import { CraftLights, craftLightShader } from './craftLights.ts'
 import { SkyMap, distantCity } from './sky.ts'
 import architecture from './shaders/architecture.glsl?raw'
@@ -278,12 +278,13 @@ const skyFragment =
   `
 void main(){
 vec3 v=normalize(P-cameraPosition);
-gl_FragColor=vec4(air(v),1.);}`
+gl_FragColor=vec4(backdrop(v,vec3(0.),0.),1.);}`
 const groundFragment =
   litSurface +
   surfaceShader +
   craftLightShader +
   objectLightShader +
+  counterLightShader +
   `
 const float spacing=${cfg.roads.minor_spacing.toFixed(2)};
 const float major=${cfg.roads.major_spacing.toFixed(2)};
@@ -315,6 +316,7 @@ ${waterShader}
 ${wetSurface}`
 const gfx = core.graphics,
   haze = gfx.street_haze_layer,
+  horizonDistance = cfg.chunks.size * cfg.chunks.load_radius,
   storm = core.sky_effects
 const surface = cfg.wet_surface
 // R8 slices from the original RainSystem's NoiseTexture3D, in Z order.
@@ -370,6 +372,8 @@ export class City {
   skyMap = new SkyMap()
   craftLights = new CraftLights()
   objectLights = new ObjectLights()
+  private counters = new ObjectLights()
+  private counterTint = new T.Color()
   uniforms = {
     ...Object.fromEntries(
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
@@ -418,6 +422,9 @@ export class City {
     detailEye: { value: new T.Vector3() },
     ...this.craftLights.uniforms,
     ...this.objectLights.uniforms,
+    counterCount: this.counters.uniforms.objectCount,
+    counterCenters: this.counters.uniforms.objectCenters,
+    counterPower: this.counters.uniforms.objectPower,
     shops: {
       value: Object.assign(new T.TextureLoader().load(shopsUrl), { colorSpace: T.SRGBColorSpace }),
     },
@@ -454,6 +461,9 @@ export class City {
     skyCurve: { value: gfx.sky_curve },
     stormDirection: { value: new T.Vector3() },
     mistRadius: { value: core.weather.ground_mist_coverage_radius },
+    horizonRange: {
+      value: new T.Vector2(horizonDistance * haze.horizon_fade_start_fraction, horizonDistance),
+    },
     hazeRange: {
       value: new T.Vector4(
         haze.start_distance,
@@ -466,7 +476,7 @@ export class City {
       value: new T.Vector4(
         haze.density_per_metre,
         haze.max_depth,
-        haze.scatter_decay_per_metre,
+        haze.district_bounce_strength,
         haze.steep_ray_reduction,
       ),
     },
@@ -757,6 +767,21 @@ export class City {
   update(game: Game, eye: T.Vector3) {
     this.uniforms.detailEye.value.copy(eye)
     this.architecture.update(game.world, eye)
+    // Ramen counters share their market colour and never displace puzzle lights.
+    const { counter_light, counter_light_range, district_colors } = scenery.blocks
+    this.counters.reset(eye)
+    this.counterTint.set(district_colors[0])
+    for (const pos of this.stalls) {
+      const fade =
+        1 -
+        T.MathUtils.smoothstep(
+          eye.distanceTo(pos),
+          scenery.visibility.facade_end * scenery.visibility.fade_start_fraction,
+          scenery.visibility.facade_end,
+        )
+      this.counters.add(pos, this.counterTint, counter_light * fade, counter_light_range)
+    }
+    this.counters.finish()
     const { world, climbed } = game
     this.waterways?.update(world.geographyV2, eye)
     if (this.last === world.cells) {

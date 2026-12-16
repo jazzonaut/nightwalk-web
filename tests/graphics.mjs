@@ -95,6 +95,74 @@ try {
     }
     // Check the local GLBs in the same street and roof views as the catalog.
     await view.city.furnishings.ready
+    // Compare the gap at the vanishing point with the distant facades
+    // flanking it. Stay above the road and below moving air traffic.
+    const stripCanvas = document.createElement('canvas')
+    stripCanvas.width = 38
+    stripCanvas.height = 9
+    const stripContext = stripCanvas.getContext('2d', { willReadFrequently: true })
+    for (const pose of [
+      [0, 2, 4, Math.PI, 0.08, 5],
+      [48, 3.4, 0, Math.PI, 0.08, 5],
+    ]) {
+      window.frame(pose)
+      stripContext.drawImage(view.renderer.domElement, -461, -286)
+      const medianBlue = (x) => {
+        const pixels = stripContext.getImageData(x - 3, 0, 7, 9).data
+        const blue = pixels.filter((_, i) => i % 4 === 2).sort()
+        return blue[blue.length >> 1]
+      }
+      const gap = medianBlue(19),
+        sides = (medianBlue(5) + medianBlue(33)) / 2
+      if (Math.abs(gap - sides) > 8)
+        throw Error('Street horizon seam at ' + pose + ': ' + gap + ' vs ' + sides)
+    }
+    // Shade a dark facade along a single ray so windows, signs and surface
+    // colours cannot mask a reversal in the brightness of the air itself.
+    const T = await import('/tests/fixtures/three.mjs')
+    const camera = new T.OrthographicCamera()
+    camera.position.set(0, 6, 0)
+    const sky = view.city.sky.material
+    // Each pixel advances 20 m. Amplify the linear output before byte
+    // quantization and tolerate a one-step rounding change per channel.
+    const samples = 24
+    const strip = new T.WebGLRenderTarget(samples, 1, { depthBuffer: false })
+    const probe = new T.Mesh(
+      new T.PlaneGeometry(2, 2),
+      new T.ShaderMaterial({
+        uniforms: sky.uniforms,
+        vertexShader: `varying vec3 P;
+      void main(){
+        P=cameraPosition+normalize(vec3(1.,.08,0.))*uv.x*480.;
+        gl_Position=vec4(position.xy,0.,1.);
+      }`,
+        fragmentShader:
+          sky.fragmentShader.slice(0, sky.fragmentShader.lastIndexOf('void main()')) +
+          'void main(){gl_FragColor=vec4(fog(vec3(.002,.003,.009))*5.,1.);}',
+      }),
+    )
+    probe.frustumCulled = false
+    const pixels = new Uint8Array(samples * 4)
+    for (const v2 of [false, true]) {
+      const game = new Game(0, false, v2)
+      view.draw(game, 0, 4, 'game', false)
+      view.renderer.setRenderTarget(strip)
+      view.renderer.render(probe, camera)
+      view.renderer.readRenderTargetPixels(strip, 0, 0, samples, 1, pixels)
+      view.renderer.setRenderTarget(null)
+      const brightness = Array.from(
+        { length: samples },
+        (_, i) => pixels[i * 4] + 2 * pixels[i * 4 + 1] + pixels[i * 4 + 2],
+      )
+      if (
+        brightness.at(-1) <= brightness[0] ||
+        brightness.some((v, i) => v + 4 < Math.max(...brightness.slice(0, i)))
+      )
+        throw Error('Street haze brightness reversed (Geography V2 ' + v2 + '): ' + brightness)
+    }
+    strip.dispose()
+    probe.material.dispose()
+    probe.geometry.dispose()
     // A grazing view of a rooftop louvre used to produce an isolated HDR
     // spike as the edge crossed a multisample pixel. Inspect it before bloom.
     const target = view.aa.target
@@ -164,6 +232,61 @@ try {
       const changed = pixels.filter((v, i) => Math.abs(v - window.pixels[i]) > 10).length
       if (changed < 300) throw Error('Model did not render ' + name)
     }
+    // Verify switches on the rendered image as well as on the shader inputs.
+    const { core, presets } = await import('/src/core/config.ts')
+    const gfx = core.graphics
+    const pose = [0, 2, 10, -0.14, 0.16, 4]
+    const capture = () => {
+      window.frame(pose)
+      return window.pixels
+    }
+    const sum = (pixels, edge = false) =>
+      pixels.reduce((total, v, i) => {
+        const x = (i >> 2) % 240,
+          y = Math.floor(i / 960)
+        return (
+          total + (i % 4 !== 3 && (!edge || ((x < 28 || x >= 212) && (y < 20 || y >= 115))) ? v : 0)
+        )
+      }, 0)
+    const original = capture()
+    view.bloom.enabled = false
+    const noBloom = capture()
+    view.bloom.enabled = true
+    if (sum(original) <= sum(noBloom)) throw Error('Missing bloom around highlights')
+    gfx.vignette_enabled = true
+    window.preset(0)
+    const ratio = sum(capture(), true) / sum(original, true)
+    if (ratio < 0.2 || ratio > 0.98) throw Error('Lost vignette edge detail: ' + ratio)
+    gfx.vignette_enabled = false
+    gfx.color_grading_enabled = false
+    window.preset(0)
+    const grade = view.grade.uniforms
+    if (grade.grading.value !== 0 || grade.saturation.value !== 1 || grade.contrast.value !== 1)
+      throw Error('Grading switch left a colour transform enabled')
+    gfx.color_grading_enabled = true
+    for (const [i, p] of presets.entries()) {
+      window.preset(i)
+      const expected = i === 0 ? core.weather.rain_intensity : p.rain_intensity
+      if (
+        window.rain.geometry.instanceCount !==
+        Math.floor(core.weather.rain_particle_count * expected)
+      )
+        throw Error('Rain density mismatch: ' + p.name)
+    }
+    window.preset(0)
+    const u = view.city.uniforms
+    window.frame(pose)
+    const soaked = u.baseWetness.value
+    window.frame([...pose.slice(0, 5), core.weather.cycle_seconds * 0.7])
+    if (u.baseWetness.value >= soaked || u.rainContact.value.lengthSq() !== 0)
+      throw Error('Pavement failed to dry')
+    window.rain.visible = false
+    window.frame(pose, true)
+    if (window.rain.visible || u.rainContact.value.lengthSq() !== 0)
+      throw Error('Mirror enabled hidden rain')
+    window.rain.visible = true
+    window.frame(pose)
+    if (u.rainContact.value.lengthSq() === 0) throw Error('Missing rain impacts')
     // Hold camera and time fixed to catch stale uniforms and cached geometry.
     for (const [group, key, value, camera, clock = 4, wet = false] of [
       ['blocks', 'garden_chance', 0, 'Roof garden'],
@@ -175,6 +298,8 @@ try {
       ['street', 'splash_strength', 0, 'Rain rings'],
       ['street', 'ripple_strength', 0, 'Rain rings', 4, true],
       ['blocks', 'stall_chance', 0, 'Noodle counter'],
+      ['blocks', 'counter_light', 0, 'Noodle counter'],
+      ['blocks', 'counter_light', 0, 'Noodle counter', 4, true],
       ['blocks', 'district_strength', 0, 'Ember Market'],
       ['blocks', 'cable_chance', 0, 'Market cables'],
       ['blocks', 'train_speed', 6, 'Night express'],

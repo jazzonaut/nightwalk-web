@@ -51,6 +51,8 @@
     "corner_trim": 0.85,
     "balcony_chance": 0.58,
     "stall_chance": 0.56,
+    "counter_light": 2.2,
+    "counter_light_range": 4.5,
     "cable_chance": 0.68,
     "train_speed": 14,
     "rail_height": 19,
@@ -92,7 +94,7 @@
   },
   "street": {
     "pedestrian_scale": 1.2,
-    "street_haze": 1,
+    "street_haze": 1.15,
     "pedestrian_chance": 0.54,
     "walking_speed": 1.23,
     "curb_wait_seconds": 9,

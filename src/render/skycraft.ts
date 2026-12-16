@@ -116,6 +116,9 @@ function finish() {
 }
 export class SkycraftRenderer {
   private material = finish()
+  setFog(scale: number) {
+    this.material.uniforms.bodyFog.value.w = render.body_fog_density * scale
+  }
   private batches = models.map((name) => {
     const geometry = airframe(name)
     geometry.setAttribute(
