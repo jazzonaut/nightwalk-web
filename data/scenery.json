@@ -24,6 +24,33 @@
     "pipe_chance": 0.6,
     "ac_chance_per_floor": 0.15
   },
+  "blocks": {
+    "district_colors": ["#ff813b", "#30dfff", "#b097ff"],
+    "district_strength": 0.62,
+    "cladding_strength": 0.78,
+    "window_recess": 0.14,
+    "corner_trim": 0.85,
+    "balcony_chance": 0.58,
+    "stall_chance": 0.56,
+    "cable_chance": 0.68,
+    "train_speed": 14,
+    "rail_height": 19,
+    "train_interval": 32,
+    "fan_speed": 1,
+    "beam_strength": 0.68
+  },
+  "interiors": {
+    "shopkeeper_chance": 0.54,
+    "room_depth": 1.65,
+    "interior_strength": 0.88,
+    "resident_chance": 0.32,
+    "activity_speed": 1,
+    "shop_depth": 2.4,
+    "glass_reflection": 0.42,
+    "sign_brightness": 2.1,
+    "sign_speed": 1,
+    "sign_chance": 0.78
+  },
   "shops": {
     "bay_width": 12,
     "canopy_colors": ["#34cbff", "#ff3268", "#986aff", "#ff852e"],
@@ -32,6 +59,11 @@
     "max_brightness": 1.35
   },
   "street": {
+    "steam_strength": 0.78,
+    "vent_chance": 0.32,
+    "steam_speed": 1,
+    "ripple_strength": 0.7,
+    "splash_strength": 0.55,
     "surface_wear": 0.82,
     "curb_grime": 0.72,
     "decal_strength": 0.88,

@@ -1,6 +1,7 @@
 import { Color } from 'three'
 import type { Block } from '../core/buildings.ts'
 import { worldgen, scenery } from '../core/config.ts'
+import { hash, fraction } from '../core/seed.ts'
 
 type Box = (
   x: number,
@@ -11,9 +12,11 @@ type Box = (
   d: number,
   color: Color,
   fine?: boolean,
+  artwork?: number,
 ) => void
 const { floor_height: floor, window_spacing: spacing } = worldgen.facades
 const { facades } = scenery
+export type Vent = { x: number; y: number; z: number; dx: number; dz: number; light: Color }
 export function reliefPalette() {
   return {
     alloy: new Color(facades.alloy),
@@ -28,6 +31,8 @@ export function relief(
   { box: { min, max }, seed, panels }: Block,
   box: Box,
   { alloy, graphite, enamel, lights }: ReturnType<typeof reliefPalette>,
+  vents: Vent[],
+  area: number,
 ) {
   const base = min.y === 0 ? worldgen.facades.ground_floor_height + floor : min.y
   const height = max.y - base - 0.65
@@ -52,9 +57,20 @@ export function relief(
         d: number,
         tint: Color,
         fine = false,
+        artwork = 0,
       ) => {
         const f = face + sign * out
-        box(side ? f : mid + u, y, side ? mid + u : f, side ? d : w, h, side ? w : d, tint, fine)
+        box(
+          side ? f : mid + u,
+          y,
+          side ? mid + u : f,
+          side ? d : w,
+          h,
+          side ? w : d,
+          tint,
+          fine,
+          artwork,
+        )
       }
       if (style === 0) {
         // Blade fins line up with the seams between pairs of windows.
@@ -92,6 +108,16 @@ export function relief(
           put(u, y, 0.45, 3.3, 2.65, 0.98, graphite)
           for (let j = -2; j <= 2; j++) put(u, y + j * 0.43, 0.99, 3, 0.16, 0.29, alloy, true)
           put(u, y + 1.23, 1, 2.8, 0.068, 0.1, light)
+          // Exhaust starts just beyond the louvres, in the direction of the wall normal.
+          const outlet = face + sign * 1.16
+          vents.push({
+            x: side ? outlet : mid + u,
+            y,
+            z: side ? mid + u : outlet,
+            dx: side ? sign : 0,
+            dz: side ? 0 : sign,
+            light,
+          })
         } else {
           const w = Math.min(facades.balcony_max_width, width * facades.balcony_width_fraction)
           const u = (odd ? 1 : -1) * (width - w) * 0.39
@@ -111,6 +137,24 @@ export function relief(
           put(u, y, slabCenter, w, slabHeight, slabDepth, alloy)
           put(u, guardY, guardCenter, w, guardHeight, guardDepth, graphite)
           put(u, y + railCenter, guardCenter, w, railHeight, 0.19, light)
+          const tenant = hash(seed, Math.round(y), sign, Number(side))
+          if (
+            w > 3.8 &&
+            area !== 1 &&
+            fraction(tenant, 48) < scenery.blocks.balcony_chance * (area === 2 ? 1 : 0.42)
+          ) {
+            const end = odd ? 1 : -1
+            const planter = u + end * (w / 2 - 1.14)
+            put(planter, y + 1.27, 1.45, 1.88, 0.32, 0.49, enamel, true)
+            put(planter, y + 1.81, 1.48, 2.15, 0.91, 0.018, alloy, true, -7)
+            if (w > 5.4 && fraction(tenant, 182) < 0.7) {
+              const rack = u - end * (w / 2 - 1.77)
+              for (const s of [-1, 1])
+                put(rack + s * 1.54, y + 1.34, 0.93, 0.043, 2.4, 0.043, alloy, true)
+              put(rack, y + 2.55, 0.93, 3.14, 0.035, 0.035, alloy, true)
+              put(rack, y + 1.94, 0.93, 3.05, 1.24, 0.018, graphite, true, -6)
+            }
+          }
           for (const end of [-1, 1])
             put(
               u + (end * (w - 0.16)) / 2,

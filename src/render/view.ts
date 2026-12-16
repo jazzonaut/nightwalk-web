@@ -11,7 +11,7 @@ import { Mist } from './mist.ts'
 import { Tour } from './tour.ts'
 import { City } from './city.ts'
 import { Effects } from './effects.ts'
-import { worldgen, beacons, tools, core, physics, gameplay } from '../core/config.ts'
+import { worldgen, beacons, tools, core, physics, gameplay, scenery } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 const V = T.Vector3
 export class View {
@@ -167,8 +167,9 @@ export class View {
     this.aa.jitter(c)
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
     this.city.update(g, c.position)
+    this.city.corridor.update(c.position, t)
     this.city.furnishings.update(g.world, c.position)
-    this.mist.update(c.position, t, g.world)
+    this.mist.update(c.position, t, g.world, this.city.vents)
     this.city.sky.position.copy(c.position)
     this.city.ground.position.set(c.position.x, worldgen.roads.road_height, c.position.z)
     u.time.value = t
@@ -188,6 +189,15 @@ export class View {
       -Math.cos(azimuth) * Math.cos(elevation),
     )
     this.effects.rain.update(t, u.flash.value, u.resolution.value.y)
+    const intensity = core.weather.rain_enabled
+      ? Math.min(
+          1,
+          this.effects.rain.geometry.instanceCount / Math.max(1, core.weather.rain_particle_count),
+        )
+      : 0
+    u.rainContact.value
+      .set(scenery.street.ripple_strength, scenery.street.splash_strength)
+      .multiplyScalar(intensity)
     this.effects.draw(g, c, t, dt, true, u.flash.value)
     this.city.craftLights.update(this.effects.traffic.pool, c.position)
     this.grade.uniforms.time.value = t

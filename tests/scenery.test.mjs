@@ -1,8 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { modelEffects, scenery, sceneryEditor, worldgen } from '../src/core/config.ts'
+import { boulevard, district, lineAt } from '../src/render/districts.ts'
 
 const { visibility, hologram, facades, shops, model_scale } = scenery
+
+test('districts follow major roads on either side of the origin', () => {
+  for (const s of [-1, 1]) {
+    assert.equal(district(20 * s, 20 * s), 0)
+    assert.equal(district(boulevard * s, 20), 1)
+    assert.equal(district(20 * s, (boulevard * s) / 2), 2)
+    assert.equal(lineAt((boulevard + 4) * s), s * boulevard)
+  }
+  assert.equal(scenery.blocks.district_colors.length, 3)
+  for (const [name, value] of Object.entries(scenery.blocks)) {
+    if (typeof value !== 'number') continue
+    const [min, max, step] = sceneryEditor.ranges[name]
+    assert.ok(value >= min && value <= max && step > 0, name)
+    if (name.endsWith('_chance')) assert.ok(min >= 0 && max <= 1)
+  }
+  // At minimum headway there is still space between consecutive trains.
+  assert.ok(sceneryEditor.ranges.train_speed[0] * sceneryEditor.ranges.train_interval[0] > 70)
+})
+
+test('interior settings fit their live controls', () => {
+  for (const [key, value] of Object.entries(scenery.interiors)) {
+    const [min, max, step] = sceneryEditor.ranges[key]
+    assert.ok(min >= 0 && min <= value && value <= max && step > 0, key)
+    if (key.endsWith('_chance') || key === 'interior_strength') assert.ok(max <= 1, key)
+  }
+})
 
 test('street materials and model transforms stay in range', () => {
   const { street } = scenery
@@ -40,6 +67,7 @@ test('detail fades finish before scenery is streamed out', () => {
 test('scenery dimensions, palettes and probabilities are usable', () => {
   for (const [name, value] of Object.entries(model_scale)) assert.ok(value > 0, name)
   for (const color of [
+    ...scenery.blocks.district_colors,
     ...facades.accent_colors,
     ...shops.canopy_colors,
     facades.steel,

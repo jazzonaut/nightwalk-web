@@ -6,6 +6,7 @@ uniform float baseWetness;
 uniform vec3 puddleSettings;
 uniform vec4 asphalt;
 uniform vec2 wetNoise;
+uniform vec2 rainContact;
 varying vec3 surfaceNormal;
 varying vec4 edgeDistance;
 
@@ -85,6 +86,24 @@ vec4 paper(vec2 local,vec2 key,float pixel){
 }
 #endif
 
+// Each impact stays in its own cell for its whole lifetime. Two staggered
+// fields break up the spacing. xy is the slope, z the crest and w the splash.
+vec4 impact(vec2 grid,float pixel){
+    vec2 cell=floor(grid);
+    float clock=time*(.65+.65*hash(cell))+hash(cell+14.);
+    float age=fract(clock);
+    vec2 key=cell+floor(clock)*vec2(7.,29.);
+    vec2 d=fract(grid)-.26-.48*vec2(hash(key),hash(key+2.));
+    float r=length(d);
+    float w=.012+.55*pixel;
+    float wave=r-.24*age;
+    float crest=1.-smoothstep(0.,w,abs(wave));
+    float trough=1.-smoothstep(0.,w,abs(wave+.035));
+    float splash=(1.-smoothstep(.005,.019+pixel,abs(r-.18*age)))*(1.-smoothstep(.01,.17,age));
+    float decay=(1.-age)*(1.-age)*smoothstep(0.,.1,age);
+    return vec4(d/max(.01,r)*(crest-.65*trough)*decay,crest*decay,splash);
+}
+
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
@@ -154,6 +173,14 @@ void main(){
     rough=clamp(rough*(1.-wear+.55*dirt),.035,1.);
     float spec=mix(mix(mix(.5,.8,moisture),.9,water),.6,curb);
     vec3 V=normalize(cameraPosition-P),N=surfaceNormal;
+    vec2 waves=vec2(0.);
+    float sparkle=0.;
+    if(N.y>.5&&footprint<.075&&rainContact.x+rainContact.y>0.){
+        float fade=(1.-smoothstep(.018,.075,footprint))*(1.-smoothstep(6.,18.,distance(cameraPosition,P)));
+        vec4 drops=(impact(p*1.24,footprint*1.24)+impact(p*1.73+7.,footprint*1.73))*fade;
+        waves=drops.xy*water*rainContact.x;
+        sparkle=(drops.w*mix(.16,1.,water)*rainContact.y+.58*drops.z*water*rainContact.x)*moisture;
+    }
     vec3 color=base*ambientScale*ambientScaleRoad*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
 #ifndef SIDEWALK
     color+=decal.rgb*decal.a*vec3(.13,.15,.22);
@@ -161,6 +188,7 @@ void main(){
     // Wet aggregate spreads near-normal lamp highlights across the asphalt.
     float overhead=smoothstep(.45,.95,V.y);
     color+=lampLight(N,V,base,rough*(1.+.12*overhead),spec*(1.+.3*overhead))+craftLight(N)+objectLight(N);
+    color+=sparkle*vec3(.13,.19,.31);
     if(wet>0.&&N.y>.5){
         vec4 clip=mirrorVP*vec4(P,1.);
         vec2 uv=clip.xy/clip.w*.5+.5;
@@ -169,6 +197,7 @@ void main(){
         slope*=.34+seam;
         #endif
         uv+=slope*rough*vec2(.013,.052);
+        uv+=vec2(dot(waves,vec2(V.z,-V.x)),dot(waves,V.xz))*vec2(.009,.017);
         // Cover a narrow vertical ellipse with a centre and four symmetric taps.
         // A finer mip retains window detail as the taps cross mip texel boundaries.
         vec2 size=vec2(textureSize(reflection,0));

@@ -243,11 +243,19 @@
       font: inherit;
       font-size: 13px;
     }
+    video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #11182d;
+    }
+    #motion,
     #rotate {
       border-color: #83eedf;
     }
     @media (max-width: 720px) {
-      #rotate {
+      header .controls button {
         padding: 8px;
       }
       #jump {
@@ -265,6 +273,7 @@
     <header>
       <div><strong>NIGHTWALK</strong><small>City studies</small></div>
       <div class="controls">
+        <button id="motion" hidden>Play clip</button>
         <button id="rotate" hidden>Rotate</button><button data-x="100">Before</button
         ><button data-x="50">Compare</button><button data-x="0">After</button>
       </div>
@@ -292,6 +301,7 @@
         <div id="model"></div>
         <span class="tag">Drag to rotate</span><output class="tag"></output>
       </div>
+      <video hidden controls muted playsinline loop aria-label="Updated scene in motion"></video>
     </figure>
     <section>
       <div aria-live="polite">
@@ -300,12 +310,16 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Street details</option>
-          <option value="5">Street models</option>
-          <option value="8">Rooftop models</option>
-          <option value="10">Facades</option>
-          <option value="15">First models</option>
-          <option value="19">Atmosphere</option></select
+          <option value="0">Ember Market</option>
+          <option value="6">Northline</option>
+          <option value="12">Iris Court</option>
+          <option value="16">After hours</option>
+          <option value="22">Street details</option>
+          <option value="27">Street models</option>
+          <option value="30">Rooftop models</option>
+          <option value="32">Facades</option>
+          <option value="37">First models</option>
+          <option value="41">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -313,11 +327,147 @@
     <nav aria-label="Scenes"></nav>
     <footer>
       Drag to compare · A / D to change scenes · 1 / 2 / 3 for before, split and after<br />In-game
-      captures · 1440 × 810 · Default preset · Matched camera and simulation time
+      stills · 1440 × 810 · Default preset · Matched camera and simulation time<br />
+      Play clips in the three neighbourhoods and After hours to see the new details in motion.
     </footer>
   </main>
   <script>
+    const neighbourhoods = [
+      [
+        'noodles',
+        'Noodle counter',
+        'Warm light at the last kitchen',
+        'A street counter shares its kitchen with the ramen bar. Look under the red curtain for the lanterns, bottles and illuminated menu.',
+      ],
+      [
+        'ember',
+        'Ember Market',
+        'Ember Market · 01',
+        'The bowl emblem above the record shop marks the market. Amber trim ties the storefronts together without drowning out the pink neon.',
+      ],
+      [
+        'wires',
+        'Market cables',
+        'Across the lane',
+        'Three cables sag between the poles. The market has narrow service lanes, while the wide boulevards stay clear.',
+      ],
+      [
+        'manhole',
+        'Street steam',
+        'A pause in the rain',
+        'Steam rolls out of the round street cover, catches the light and thins as it rises.',
+      ],
+      [
+        'rainfall',
+        'Rain rings',
+        'Record shop reflections',
+        'Follow the small impacts on the pavement. The rings spread through pink reflections and fade before the next drop lands.',
+      ],
+      [
+        'recess',
+        'Window reveals',
+        'Behind the frame',
+        'Watch the near edge of the window as the view shifts. A recessed pane hides part of the room at an angle.',
+      ],
+      [
+        'metro',
+        'Night express',
+        'Last train through Northline',
+        'Five carriages pass above the boulevard. Watch the silhouettes in the lit windows and the red tail lights as the train pulls away.',
+      ],
+      [
+        'northline',
+        'Northline',
+        'Northline · 02',
+        'A rail emblem and cyan lettering pick out the transit corridor. The viaduct runs along the avenue to the left.',
+      ],
+      [
+        'vapour',
+        'Wall vent',
+        'Pressure release',
+        'A short jet leaves the louvres, then curls upwards. The grille light tints the vapour before it disperses.',
+      ],
+      [
+        'rotor',
+        'Cooling fans',
+        'Above the service deck',
+        'Look inside the two fan housings for turning blades beneath the guards. Small amber lights mark the service side.',
+      ],
+      [
+        'shafts',
+        'Light beams',
+        'Above the tracks',
+        'A pair of lights on the rail supports sweeps gently through the haze between the towers.',
+      ],
+      [
+        'folds',
+        'Ribbed metal',
+        'Northline cladding',
+        'Vertical ribs catch the cold light beside a ventilation grille. Compare the joints and corner trim against the older panels.',
+      ],
+      [
+        'iris',
+        'Iris Court',
+        'Iris Court · 03',
+        'The violet flower sign marks a quieter residential block. Precast panels carry the colour up past the shops.',
+      ],
+      [
+        'clothes',
+        'Laundry',
+        'A balcony garden',
+        'Plants spill over a planter and a washing line crosses the balcony. Watch the fabric shift in front of the lit windows.',
+      ],
+      [
+        'closing',
+        'Late shift',
+        'Behind the counter',
+        'Watch the shadow of the night pharmacist pass between the shelves and the display counter.',
+      ],
+      [
+        'precast',
+        'Precast panels',
+        'Between the courtyards',
+        'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
+      ],
+    ]
     const scenes = [
+      ...neighbourhoods,
+      [
+        'homes',
+        'Apartments',
+        'One more message',
+        'Look through the upper windows for a figure with a phone. As the camera moves, the lamp and furniture shift behind the frames.',
+      ],
+      [
+        'television',
+        'Midnight TV',
+        'The last show',
+        'Watch the cool light change behind the lower window while the neighbours keep their own hours.',
+      ],
+      [
+        'records',
+        'Records',
+        'Late-night vinyl',
+        'Follow the tops of the record bins as they slide past the pink shelves behind them. The door handles stay on the glass.',
+      ],
+      [
+        'repair',
+        'Repairs',
+        'Robot repair',
+        'Look past the cyan sign to the workbench. Catch the robot blinking as the camera passes the shop.',
+      ],
+      [
+        'clinic',
+        'Pharmacy',
+        'Night pharmacy',
+        'Green arrows lead down to rows of medicine behind the glass. Watch the reflections move across the shelves.',
+      ],
+      [
+        'ramen',
+        'Ramen',
+        'The night counter',
+        'Warm lanterns pick out a recessed counter. Look for steam curling above the bowl on the projecting sign.',
+      ],
       [
         'grate',
         'Gutter',
@@ -514,6 +664,8 @@
     }
     const sheets = Object.fromEntries(Object.values(models).map((name) => [name, name + '.webp']))
     const studio = $('#studio'),
+      motion = $('#motion'),
+      clip = $('video'),
       rotate = $('#rotate')
     let angle = 0,
       drag
@@ -525,9 +677,25 @@
       $('output').textContent = angle * 15 + '°'
     }
     function closeStudio() {
+      clip.pause()
+      clip.hidden = true
+      motion.textContent = 'Play clip'
+      motion.setAttribute('aria-pressed', false)
       studio.hidden = true
       range.disabled = false
       rotate.setAttribute('aria-pressed', false)
+    }
+    motion.onclick = () => {
+      if (!clip.hidden) return reveal(+range.value)
+      clip.src = scenes[current][0] + '.mp4'
+      clip.hidden = false
+      range.disabled = true
+      motion.textContent = 'Close clip'
+      motion.setAttribute('aria-pressed', true)
+      for (const el of modes) el.setAttribute('aria-pressed', false)
+      clip.play().catch(() => {
+        if (clip.error) reveal(+range.value)
+      })
     }
     rotate.onclick = () => {
       if (!studio.hidden) {
@@ -578,6 +746,9 @@
       const [id, , title, desc] = scenes[current]
       reveal(+range.value)
       rotate.hidden = !models[id]
+      motion.hidden =
+        current >= neighbourhoods.length &&
+        !['homes', 'television', 'records', 'repair', 'clinic', 'ramen'].includes(id)
       $('#jump').value = Array.from($('#jump').options).findLast((o) => current >= +o.value).value
       $('#first').src = files[id][0]
       $('#last').src = files[id][1]

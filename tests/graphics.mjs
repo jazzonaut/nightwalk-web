@@ -165,23 +165,44 @@ try {
       if (changed < 300) throw Error('Model did not render ' + name)
     }
     // Hold camera and time fixed to catch stale uniforms and cached geometry.
-    for (const [group, key, value, camera] of [
+    for (const [group, key, value, camera, clock = 4, wet = false] of [
+      ['street', 'steam_strength', 0, 'Street steam'],
+      ['street', 'vent_chance', 0, 'Wall vent', 8],
+      ['street', 'splash_strength', 0, 'Rain rings'],
+      ['street', 'ripple_strength', 0, 'Rain rings', 4, true],
+      ['blocks', 'stall_chance', 0, 'Noodle counter'],
+      ['blocks', 'district_strength', 0, 'Ember Market'],
+      ['blocks', 'cable_chance', 0, 'Market cables'],
+      ['blocks', 'train_speed', 6, 'Night express'],
+      ['blocks', 'beam_strength', 0, 'Light beams'],
+      ['blocks', 'fan_speed', 0, 'Cooling fans'],
+      ['blocks', 'balcony_chance', 0, 'Laundry'],
+      ['blocks', 'cladding_strength', 0, 'Ribbed metal'],
+      ['blocks', 'window_recess', 0, 'Window reveals'],
+      ['interiors', 'shopkeeper_chance', 0, 'Late shift'],
       ['hologram', 'radius', 1.1, 'Holographic kiosk'],
       ['model_scale', 'vending', 2.5, 'Vending machine'],
       ['facades', 'steel', '#ff4422', 'Balconies'],
       ['shops', 'bay_width', 6, 'Shopfronts'],
+      ['interiors', 'interior_strength', 0, 'Apartments'],
+      ['interiors', 'resident_chance', 0, 'Apartments'],
+      ['interiors', 'activity_speed', 0, 'Apartments'],
+      ['interiors', 'shop_depth', 0, 'Record shop'],
+      ['interiors', 'sign_brightness', 0, 'Pharmacy'],
+      ['interiors', 'sign_speed', 0, 'Ramen bar'],
+      ['interiors', 'sign_chance', 0, 'Pharmacy'],
       ['street', 'clutter_chance', 0, 'Recycling point'],
       ['street', 'decal_strength', 0, 'Gutter'],
       ['street', 'surface_wear', 0, 'Gutter'],
       ['visibility', 'fade_start_fraction', 0.01, 'Above the avenue'],
     ]) {
-      const pose = [...sceneryEditor.views[camera], 4]
+      const pose = [...sceneryEditor.views[camera], clock]
       const original = scenery[group][key]
-      window.frame(pose, false)
+      window.frame(pose, wet)
       const before = window.pixels
       scenery[group][key] = value
       view.city.refreshScenery(group, key)
-      window.frame(pose, false)
+      window.frame(pose, wet)
       const changed = before.filter((v, i) => Math.abs(v - window.pixels[i]) > 10).length
       scenery[group][key] = original
       view.city.refreshScenery(group, key)

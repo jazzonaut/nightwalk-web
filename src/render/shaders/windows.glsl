@@ -22,5 +22,5 @@ vec3 windowLight(float seed,float variation){
         light=windowHash(vec2(seed*5.3,variation*11.7))<warmBias?windowWarm:1.1*windowCool;
     float roll=windowHash(vec2(variation*100.,seed*50.));
     float transmission=roll<windowChances.x?.15:roll<windowChances.y?.4:roll<windowChances.z?.6:1.;
-    return light*transmission*windowEmission;
+    return light*transmission;
 }

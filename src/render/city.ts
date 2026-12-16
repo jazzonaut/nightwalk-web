@@ -1,4 +1,6 @@
 import { Architecture } from './architecture.ts'
+import { Corridor } from './corridor.ts'
+import { district, localTint, streetAtlas } from './districts.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import { Furnishings } from './furnishings.ts'
 import {
@@ -14,6 +16,11 @@ import { CraftLights, craftLightShader } from './craftLights.ts'
 import { SkyMap, distantCity } from './sky.ts'
 import architecture from './shaders/architecture.glsl?raw'
 import shopsUrl from './shops.webp'
+import roomsUrl from './rooms.webp'
+import retailUrl from './retail.webp'
+import bladesUrl from './blades.webp'
+import residentUrl from './residents.webp'
+import interiors from './shaders/interiors.glsl?raw'
 import aggregateUrl from './aggregate.webp'
 import flyersUrl from './flyers.webp'
 import roadDecalsUrl from './road-decals.webp'
@@ -78,10 +85,14 @@ const wallFragment =
   windowShader +
   `
 uniform float shopBayWidth, retailWidth;
+uniform vec3 areaTint[3];
+uniform float districtStrength,cladding,windowRecess,cornerTrim;
 uniform vec2 shopBrightness;
 const float shopBase=${sidewalkTop.toFixed(4)};
+const float interiorRange=${silhouettes.visibility_range.toFixed(2)};
 const float shopTop=${(cfg.facades.ground_floor_height + cfg.facades.floor_height - 0.1).toFixed(4)};
 ` +
+  interiors +
   architecture +
   `
 uniform sampler2D windowMasks;
@@ -133,7 +144,9 @@ if(style==1.)pane=vec2(.466,.19);
 if(style==2.)pane=vec2(.19,.37);
 if(style==3.)pane=vec2(.44,.36);
 vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
-vec3 accent=trimColor(info.z);
+int area=int(floor(info.z));
+vec3 localTint=areaTint[area];
+vec3 accent=mix(trimColor(fract(info.z)),localTint,districtStrength*.46);
 vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
@@ -170,6 +183,22 @@ if(ground>0.&&L.y<shopTop){
 }
 float seam=strip((.5-abs(q.x))*spacingX,.038,pixel.x);
 float band=strip((.5-abs(q.y))*floorHeight,.12,pixel.y);
+// Glazed tile at the market, folded metal along the tracks, and precast
+// panels with paired tie holes in the courtyards. Fade subpixel detail.
+float finish=cladding*(1.-smoothstep(.08,.38,max(pixel.x,pixel.y)));
+if(finish>0.){
+    vec2 pitch=area==0?vec2(.63,.31):area==1?vec2(.43,floorHeight):vec2(2.,floorHeight*.5);
+    vec2 panel=(fract(uv/pitch)-.5)*pitch;
+    vec2 joint=pitch*.5-abs(panel);
+    float grout=max(strip(joint.x,.012,pixel.x),strip(joint.y,.012,pixel.y));
+    float shine=area==1?.48+.32*cos(panel.x*14.):
+        area==0?.28+.42*windowHash(floor(uv/pitch)):.48+.48*stain;
+    float holes=area==2?strip(length(joint-.14),.038,max(pixel.x,pixel.y)):0.;
+    c+=finish*(vec3(.013,.019,.03)+.011*localTint)*shine;
+    c*=1.-min(.85,finish*(grout*.48+holes*.36));
+}
+float bevel=1.-smoothstep(.02,.46,edge);
+c+=cornerTrim*(vec3(.021,.036,.061)*bevel+accent*.095*strip(edge-.34,.024,pixel.x));
 c+=vec3(.006,.012,.028)*(.4+stain)*(1.-seam)*(.25+.75*abs(N.x));
 c*=1.-.55*band;
 float rail=style==1.?mod(P.y+seed*14.,22.5)-.4:edge-.42;
@@ -197,6 +226,14 @@ floorRand<checkerChance?float((level+index)%2u==0u):float(r<detail.z);
 uint face=(abs(N.x)>.5?2u:0u)+(index&1u);
 float variation=unitFloat(combine(maskHash(level,index),face));
 vec3 col=windowLight(detail.x/65535.,variation);
+// Wet pavement resolves the overall light of the pane, not its furnishings.
+bool reflected=cameraPosition.y<detailEye.y-.01;
+if(!reflected&&lit>.5&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
+    vec2 paneUV=q/(2.*pane)+.5;
+    if(N.x>0.||N.z<0.)paneUV.x=1.-paneUV.x;
+    col=apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed)));
+}
+col*=windowEmission;
 // Match SilhouetteState.Generate. Only cats can drift in the original atlas.
 if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.toFixed(1)}&&
    unitFloat(combine(maskHash(level,index),100u))<${(silhouettes.enabled ? silhouettes.density : 0).toFixed(4)}){
@@ -217,6 +254,16 @@ float frame=strip(q.x,.015,a.x);
 float transom=strip(q.y-pane.y*.5,.012,a.y);
 float blinds=1.-.34*(.5+.5*cos(q.y*94.))*(1.-smoothstep(.015,.07,a.y))*step(.6,variation);
 vec3 glass=mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
+// Clip the glass against the reveal in the direction of the view ray.
+if(!reflected&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
+    vec2 slope=sightline(N);
+    if(N.x>0.||N.z<0.)slope.x=-slope.x;
+    vec2 inset=pane-abs(q+slope*windowRecess/vec2(spacingX,floorHeight));
+    vec2 clear=clamp(.5+inset/a,0.,1.);
+    float reveal=(1.-clear.x*clear.y)*smoothstep(0.,.04,windowRecess)*nearGlass();
+    col=mix(col,col*.085+accent*.024,reveal);
+    glass+=reveal*vec3(.012,.018,.026);
+}
 col*=mix(vec3(1.),accent,style==3.?.68:.18);
 c=mix(c,(col*lit*blinds*(.75+.38*q.y)+glass)*(1.-.82*max(frame,transom)),mask.x*mask.y);
 }
@@ -271,6 +318,23 @@ function groundMistTexture() {
   texture.needsUpdate = true
   return texture
 }
+function interiorUniforms() {
+  const s = scenery.interiors
+  return {
+    roomDepth: s.room_depth,
+    shopkeeperChance: s.shopkeeper_chance,
+    interiorStrength: s.interior_strength,
+    residentChance: s.resident_chance,
+    activitySpeed: s.activity_speed,
+    shopDepth: s.shop_depth,
+    glassReflection: s.glass_reflection,
+    signBrightness: s.sign_brightness,
+    signSpeed: s.sign_speed,
+  }
+}
+function artwork(url: string) {
+  return { value: Object.assign(new T.TextureLoader().load(url), { colorSpace: T.SRGBColorSpace }) }
+}
 export class City {
   wetness = cfg.wet_surface.wetness
   mirror = new T.WebGLRenderTarget(512, 288, {
@@ -282,6 +346,13 @@ export class City {
   craftLights = new CraftLights()
   objectLights = new ObjectLights()
   uniforms = {
+    ...Object.fromEntries(
+      Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
+    ),
+    rooms: artwork(roomsUrl),
+    residents: { value: new T.TextureLoader().load(residentUrl) },
+    retail: artwork(retailUrl),
+    blades: artwork(bladesUrl),
     aggregate: {
       value: Object.assign(new T.TextureLoader().load(aggregateUrl), {
         wrapS: T.MirroredRepeatWrapping,
@@ -299,6 +370,15 @@ export class City {
       }),
     },
     surfaceWear: { value: scenery.street.surface_wear },
+    rainContact: { value: new T.Vector2() },
+    boards: { value: streetAtlas() },
+    areaTint: { value: [0, 1, 2].map(localTint) },
+    districtStrength: { value: scenery.blocks.district_strength },
+    cladding: { value: scenery.blocks.cladding_strength },
+    windowRecess: { value: scenery.blocks.window_recess },
+    cornerTrim: { value: scenery.blocks.corner_trim },
+    fanSpeed: { value: scenery.blocks.fan_speed },
+    beamStrength: { value: scenery.blocks.beam_strength },
     curbGrime: { value: scenery.street.curb_grime },
     decalStrength: { value: scenery.street.decal_strength },
     streetSpacing: {
@@ -424,6 +504,10 @@ export class City {
   )
   // Ledges and pipes share the facade's scattering, particularly during a flash.
   private architecture: Architecture
+  corridor: Corridor
+  get vents() {
+    return this.architecture.vents
+  }
   get props() {
     return this.architecture.mesh
   }
@@ -431,12 +515,18 @@ export class City {
     uniforms: this.uniforms,
     vertexShader: `
       attribute float fadeEnd;
+      attribute float bladeId;
+      flat out vec2 blade;
+      varying vec2 signUV;
       flat out float endDistance;
       varying vec3 P,tint,N;
       void main(){
         P=(instanceMatrix*vec4(position,1.)).xyz;
         N=normal;
         tint=instanceColor;
+        signUV=uv;
+        bool side=instanceMatrix[0].x<instanceMatrix[2].z;
+        blade=vec2((side?abs(normal.x):abs(normal.z))*bladeId,dot(instanceMatrix[3].xz,vec2(.37,.61)));
         endDistance=fadeEnd;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
@@ -445,9 +535,53 @@ export class City {
       detailFade +
       `
       flat in float endDistance;
+      flat in vec2 blade;
+      varying vec2 signUV;
+      uniform sampler2D blades,boards;
+      uniform float districtStrength;
+      uniform float signSpeed,signBrightness;
       varying vec3 tint,N;
       void main(){
+        // Measure the footprint before the distance fade discards adjacent pixels.
+        vec2 footprint=fwidth(signUV)*vec2(textureSize(blades,0))*vec2(.25,1.);
         fadeDetail(endDistance);
+        if(blade.x<0.){
+          vec2 st=signUV;
+          if(blade.x==-6.)st.x+=sin(time*1.24+blade.y+st.x*6.)*.016*(1.-st.y);
+          vec2 uv=vec2(st.x,(8.+blade.x+clamp(st.y,.02,.98))*.125);
+          vec4 enamel=texture2D(boards,uv);
+          if(enamel.a<.48)discard;
+          float strength=blade.x==-8.?1.6:blade.x<=-6.?.32:blade.x==-5.?.36:blade.x==-4.?.74:1.35*districtStrength;
+          gl_FragColor=vec4(fog(enamel.rgb*strength),1.);
+          return;
+        }
+        if(blade.x>0.){
+          vec2 st=clamp(signUV,.015,.985);
+          float t=time*signSpeed*(.9+.17*blade.x)+blade.y;
+          if(blade.x==1.&&st.y>.88)
+            st.x+=.02*sin(t*2.2+st.y*45.)*smoothstep(.88,.92,st.y)*(1.-smoothstep(.94,.98,st.y));
+          float lod=clamp(log2(max(1.,max(footprint.x,footprint.y))),0.,5.);
+          float inset=exp2(lod)*2./float(textureSize(blades,0).x);
+          st.x=clamp(st.x,inset,1.-inset);
+          vec3 ink=textureLod(blades,vec2((blade.x-1.+st.x)*.25,st.y),lod).rgb;
+          float sweep=.5+.5*cos(st.y*6.283-t);
+          float gain=.76+.52*pow(sweep,4.);
+          if(blade.x==2.&&abs(st.y-.825)<.026&&abs(st.x-.5)<.22)
+            gain*=1.-.8*smoothstep(.94,1.,sin(t));
+          if(blade.x==3.){
+            vec2 disc=(st-vec2(.5,.814))*vec2(1.,4.);
+            float arc=dot(disc,vec2(cos(t),sin(t)))/max(.01,length(disc));
+            gain+=1.35*smoothstep(.64,.99,arc)*(1.-smoothstep(.24,.38,length(disc)));
+          }
+          if(blade.x==4.&&st.y<.427&&st.y>.042&&abs(st.x-.5)<.34){
+            // Pharmacy wayfinding chevrons chase towards the pavement.
+            float y=st.y-.21*abs(st.x-.5);
+            float arrow=1.-smoothstep(.009,.022,abs(mod(y,.11)-.055));
+            ink=vec3(.03,1.,.5)*arrow*(.5+.5*cos(st.y*15.+t*2.));
+          }
+          gl_FragColor=vec4(fog(ink*gain*signBrightness+vec3(.005,.007,.014)),1.);
+          return;
+        }
         vec3 albedo=vec3(${new T.Color(cfg.materials.ledge.color).toArray().join(',')});
         vec3 direct=lampLight(N,normalize(cameraPosition-P),albedo,${cfg.materials.ledge.roughness.toFixed(3)},.5);
         vec3 color=tint*ambientScale;
@@ -507,10 +641,23 @@ export class City {
     this.ground.rotation.x = -Math.PI / 2
     scene.add(this.walls, this.sky, this.ground)
     this.architecture = new Architecture(scene, this.propMaterial)
+    this.corridor = new Corridor(scene, this.uniforms, shared)
   }
   refreshScenery(section?: keyof typeof scenery, key?: string) {
     const u = this.uniforms
+    const uniforms: Record<string, T.IUniform> = u
+    if (!section || section === 'interiors')
+      for (const [name, value] of Object.entries(interiorUniforms())) uniforms[name].value = value
     const { shops, visibility } = scenery
+    const b = scenery.blocks
+    if (!section || section === 'blocks' || section === 'visibility') this.corridor.invalidate()
+    u.areaTint.value = [0, 1, 2].map(localTint)
+    u.districtStrength.value = b.district_strength
+    u.cladding.value = b.cladding_strength
+    u.windowRecess.value = b.window_recess
+    u.cornerTrim.value = b.corner_trim
+    u.fanSpeed.value = b.fan_speed
+    u.beamStrength.value = b.beam_strength
     u.surfaceWear.value = scenery.street.surface_wear
     u.curbGrime.value = scenery.street.curb_grime
     u.decalStrength.value = scenery.street.decal_strength
@@ -523,7 +670,14 @@ export class City {
     if (
       !section ||
       section === 'facades' ||
-      (section === 'shops' && (!key || key === 'bay_width' || key === 'canopy_colors'))
+      (section === 'blocks' &&
+        (!key ||
+          ['district_colors', 'district_strength', 'balcony_chance', 'stall_chance'].includes(
+            key,
+          ))) ||
+      (section === 'interiors' && (!key || key === 'sign_chance')) ||
+      (section === 'shops' &&
+        (!key || key === 'bay_width' || key === 'canopy_colors' || key === 'min_retail_width'))
     )
       this.architecture.invalidate(true)
     else if (section === 'visibility' && key !== 'fade_start_fraction')
@@ -607,7 +761,11 @@ export class City {
         )
         this.walls.setColorAt(
           count++,
-          color.setRGB(tint, climbed.has(id) ? 1 : 0, (tint * 3.1) % 1),
+          color.setRGB(
+            tint,
+            climbed.has(id) ? 1 : 0,
+            district(v.x, v.z) + Math.min(0.999, (tint * 3.1) % 1),
+          ),
         )
       }
     for (const b of [this.facade, ...this.panelTints, ...this.blockers]) uploadInstances(b, count)

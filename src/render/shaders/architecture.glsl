@@ -1,4 +1,3 @@
-uniform sampler2D shops;
 uniform sampler2D flyers;
 
 // Each row contains two 3:1 elevations. Mirror the coordinate frame on
@@ -20,6 +19,14 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal){
     vec3 texel=textureLod(shops,(offset+local)*vec2(.5,.25),lod).rgb;
     float power=mix(shopBrightness.x,shopBrightness.y,float((code>>16u)%11u)*.1);
     vec3 color=texel*power*(.42+2.8*max(texel.r,max(texel.g,texel.b)));
+    if(tile<=2u||tile==4u){
+        float staff=windowHash(vec2(float(code%997u),floor(x)+19.));
+        color=displayBay(color,local,width/bays,lod,tile,normal,power,staff);
+        // A broad band moves along the lightbox above the fixed window frame.
+        float phase=float(code%97u)+floor(x)*.43;
+        float sweep=.5+.5*cos(local.x*4.-time*signSpeed*(.85+.17*float(tile))+phase);
+        color*=1.+smoothstep(.74,.8,local.y)*(.32*pow(sweep,5.)-.08);
+    }
     // Runoff collects at the base of shop windows and under the shutters.
     float dirt=weathering(vec2(u*2.,height*.55));
     color*=1.-curbGrime*clamp(.4+dirt,0.,1.)*(1.-smoothstep(.0,.32,st.y));

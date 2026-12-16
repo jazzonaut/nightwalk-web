@@ -58,6 +58,7 @@ void main(){
 const fragment = `
 uniform sampler2D paint,relief,finish;
 uniform float modelEnd;
+uniform float fanSpeed;
 varying vec3 N,U,B,local;
 varying vec2 st;
 varying float height;
@@ -89,6 +90,24 @@ void main(){
   #elif defined(SHELTER)
   float map=smoothstep(.19,.5,min(base.r,base.g));
   col+=base*(.17+map*1.55);
+  #elif defined(COOLING)
+  // Twin fan centres in the cooling GLB's original effect space.
+  vec2 deck=local.xz-vec2(.1,-.07);
+  vec2 rotor=deck-sign(deck.x)*vec2(.47,.53);
+  float radius=length(rotor);
+  float edge=max(.01,fwidth(radius));
+  if(height>1.86&&radius<.5){
+    float theta=atan(rotor.y,rotor.x)+radius*1.5-time*fanSpeed*sign(deck.x)*2.2;
+    float blades=smoothstep(-.12,.16,sin(6.*theta));
+    vec3 fan=mix(vec3(.006,.01,.021),vec3(.061,.096,.16),blades);
+    fan*=.58+.42*smoothstep(.006,.006+edge,abs(mod(rotor.x,.09)-.045));
+    float mask=smoothstep(.08,.12,radius)*(1.-smoothstep(.39,.46,radius));
+    col=mix(col,fan,mask*(1.-smoothstep(.035,.11,edge)));
+    col+=vec3(.026,.24,.3)*(1.-smoothstep(.008,.008+edge,abs(radius-.46)));
+  }
+  float status=smoothstep(.3,.36,height)*(1.-smoothstep(.36,.4,height));
+  col+=vec3(1.,.31,.055)*status*(.56+.4*sin(time*fanSpeed*1.7))*
+    (1.-smoothstep(.12,.15,abs(abs(deck.x)-.86)))*step(1.1,abs(deck.y));
   #elif defined(SACKS)
   col+=base*.23+vec3(.035,.055,.094)*pow(1.-max(0.,dot(normal,eye)),2.);
   #elif defined(CABINET)
