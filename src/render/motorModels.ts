@@ -41,16 +41,27 @@ function loft(m: Model, paint: number, rows: number[][]) {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   g.setIndex(index)
-  // Keep the reflection on each pane planar across both triangles.
+  // Keep a consistent normal and sill-to-roof gradient on each pane.
   if (m.joint === 2) {
     const flat = g.toNonIndexed()
     flat.computeVertexNormals()
     flat.setIndex(Array.from({ length: flat.attributes.position.count }, (_, i) => i))
     m.part(flat, paint, 0, 0, 0)
+    glassCoordinates(flat, false)
     return
   }
   g.computeVertexNormals()
   m.part(g, paint, 0, 0, 0)
+}
+// Reuse the label channels for the cabin type and height within this pane.
+function glassCoordinates(g: T.BufferGeometry, busSide: boolean) {
+  g.computeBoundingBox()
+  const { min, max } = g.boundingBox!
+  const position = g.attributes.position
+  const coords = new T.BufferAttribute(new Float32Array(position.count * 2), 2)
+  for (let i = 0; i < position.count; i++)
+    coords.setXY(i, +busSide, (position.getY(i) - min.y) / (max.y - min.y))
+  g.setAttribute('label', coords)
 }
 function wheel(
   m: Model,
@@ -410,7 +421,7 @@ export function motorModel(body: Kind | BodyStyle) {
         for (let i = 0; i < (side < 0 ? 6 : 7); i++) {
           const p = -3.53 + i * 1.174
           m.joint = 2
-          m.box(side * (x - 0.035), 2.01, p, 0.024, 1.46, 1.106, 0x334a58)
+          glassCoordinates(m.box(side * (x - 0.035), 2.01, p, 0.024, 1.46, 1.106, 0x334a58), true)
           m.joint = 0
           m.box(side * (x - 0.017), 2.45, p, 0.014, 0.042, 1.11, ink)
           m.box(side * (x - 0.018), 2.67, p, 0.014, 0.024, 0.94, new T.Color(1.12, 0.71, 0.36))

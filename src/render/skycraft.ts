@@ -2,6 +2,7 @@ import { CameraVolumes } from './visibility.ts'
 import { shuttleCapacity } from '../core/transit.ts'
 import type { City } from './city.ts'
 import * as T from 'three'
+import glass from './shaders/vehicle-glass.glsl?raw'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import { roadTraffic, scenery, skycraft as cfg } from '../core/config.ts'
 import type { Flight as Craft } from '../core/traffic.ts'
@@ -65,6 +66,7 @@ function finish(atmosphere: City['atmosphere']) {
     fragmentShader:
       atmosphere.shader +
       finishShader +
+      glass +
       detailFade +
       `
  uniform float trimStrength,windowGlow;
@@ -90,15 +92,12 @@ function finish(atmosphere: City['atmosphere']) {
  if(tag==1.||tag==13.)color=metal*.089+spec*.16;
  if(tag==3.||tag==12.)color=metal*(.44+.31*n.y+flash)+spec;
  if(tag==2.){
- float band=sin(r.x*14.+r.z*17.+P.y*.04);
- float reflection=smoothstep(.76,1.,band);
  // Tinted side windows with rows of seat backs and headrests.
  float row=abs(fract(st.x+.47)-.5);
  float seats=(1.-smoothstep(.13,.175,row))*(1.-smoothstep(.44,.52,local.y));
  float cabin=smoothstep(.05,.95,local.y)*windowGlow*(.22+.78*idle);
  float inside=cabin*(1.-seats*.95);
- spec*=.41;
- color=vec3(.009,.027,.063)+spec+vec3(.69,.31,.12)*inside+reflection*vec3(.04,.13,.23)*(.3+sky);
+ color=vehicleGlass(vec3(.009,.022,.043)+vec3(.69,.31,.12)*inside,n,v);
  }
  if(tag==16.)color=foundryBrass(faceMetres(local,normalize(vLocalNormal)),n,v);
  if(tag==4.)color=neon*1.2;
@@ -118,8 +117,8 @@ function finish(atmosphere: City['atmosphere']) {
  float checker=mod(floor(cell.x)+floor(cell.y),2.);
  color=mix(vec3(.013,.017,.03),paint,mix(checker,.5,smoothstep(.32,1.,fwidth(cell.x))));
  }
- if(tag<=3. || tag==12. || tag==13.){
-  color=finishSurface(color,n,v,faceMetres(local,normalize(vLocalNormal)),tag==2.?.68:.28,1.);
+ if((tag<=3. && tag!=2.) || tag==12. || tag==13.){
+  color=finishSurface(color,n,v,faceMetres(local,normalize(vLocalNormal)),.28,1.);
  }
  gl_FragColor=vec4(fog(color),1.);
  }`,

@@ -59,3 +59,19 @@ test('parked, street and motorway traffic reuse stable body styles', () => {
       assert.ok(model.attributes.joint.array.includes(joint), style)
   }
 })
+
+test('vehicle glass spans the sill and roof with cabin lighting confined to bus side panes', () => {
+  for (const kind of [...Object.keys(roadTraffic.fleet), ...bodyStyles]) {
+    if (kind === 'bike') continue
+    const { label, joint } = motorModel(kind).attributes
+    const heights = new Set()
+    let busSides = false
+    for (let i = 0; i < joint.count; i++) {
+      if (joint.getX(i) !== 2) continue
+      heights.add(label.getY(i))
+      if (label.getX(i) === 1) busSides = true
+    }
+    assert.deepEqual(heights, new Set([0, 1]), kind)
+    assert.equal(busSides, kind === 'bus')
+  }
+})

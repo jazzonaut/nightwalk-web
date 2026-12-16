@@ -3,6 +3,7 @@ import { loadCourier } from './courier.ts'
 import { motorwayCars } from '../core/viaduct.ts'
 import type { CameraVolumes } from './visibility.ts'
 import * as T from 'three'
+import glass from './shaders/vehicle-glass.glsl?raw'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
@@ -58,7 +59,7 @@ function atlas() {
 }
 const vertex = `
 // state stores lamp mode, indicator side, wheel travel and door opening.
-// Label is either atlas UV or wheel centre in the local YZ plane.
+// Label carries atlas UV, wheel centre or glass coordinates according to the joint.
 attribute float joint;
 attribute vec2 label;
 attribute vec4 state;
@@ -98,19 +99,34 @@ uniform sampler2D plates;
 void main(){
  fadeDetail(${c.fade_end.toFixed(2)});
  vec3 n=normalize(N),v=normalize(cameraPosition-P);
- vec3 r=reflect(-v,n);
- float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
  vec3 color=tint*ambientScale*(vec3(.33,.33,.48)+max(dot(n,normalize(vec3(.4,.89,-.32))),0.)*.86)*skyExposure(P,n);
- vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
- // Glazing stays clear. Road spray collects along the lower painted panels.
- color=mix(color,worn,part==2.?0.:part==1.?mix(.21,.055,smoothstep(.23,.91,local.y)):1.);
- if(part==1.||part==2.){
- float spray=texture2D(aggregate,vec2(local.z+local.x,local.y)*vec2(2.4,1.1)).r;
- if(part==1.)color*=1.+surfaceWear*(spray-.55)*mix(.86,.24,smoothstep(.22,.88,local.y));
- float band=pow(max(0.,1.-abs(r.y-.09)),9.);
- vec3 neon=mix(vec3(.84,.17,.23),vec3(.07,.57,.76),.5+.5*sin(7.*r.x+P.x*.19+P.z*.13));
- float panes=smoothstep(.32,.49,fract((r.x+r.z)*4.+P.x*.07+P.z*.16));
- color+=neon*(band*(.29+.71*panes)+.048+edge*.68)*(part==2.?.41:.117);
+ if(part==2.){
+   float height=uvSign.y;
+   // Shade the sill and roof seal in pane space. The bus ceiling strips
+   // cast a little warm light into the top of the side windows.
+   float cabin=smoothstep(0.,.68,height)*(1.-smoothstep(.76,1.,height));
+   color=vehicleGlass(color*(.55+.66*cabin),n,v);
+   if(uvSign.x>.5){
+     // Soft seat backs interrupt the light behind the tinted bus windows.
+     float row=abs(fract(local.z/.73)-.5);
+     float seat=(1.-smoothstep(.13,.28,row))*(1.-smoothstep(.24,.34,height+.3*row));
+     color+=vec3(.076,.048,.027)*smoothstep(.03,.98,height);
+     color*=1.-seat*.52;
+   }
+ }else{
+   vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
+   if(part==1.){
+     // Road spray collects along the lower painted panels.
+     color=mix(color,worn,mix(.21,.055,smoothstep(.23,.91,local.y)));
+     vec3 r=reflect(-v,n);
+     float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
+     float spray=texture2D(aggregate,vec2(local.z+local.x,local.y)*vec2(2.4,1.1)).r;
+     color*=1.+surfaceWear*(spray-.55)*mix(.86,.24,smoothstep(.22,.88,local.y));
+     float band=pow(max(0.,1.-abs(r.y-.09)),9.);
+     vec3 neon=mix(vec3(.84,.17,.23),vec3(.07,.57,.76),.5+.5*sin(7.*r.x+P.x*.19+P.z*.13));
+     float panes=smoothstep(.32,.49,fract((r.x+r.z)*4.+P.x*.07+P.z*.16));
+     color+=neon*(band*(.29+.71*panes)+.048+edge*.68)*.117;
+   }else color=worn;
  }
  if(max(tint.r,max(tint.g,tint.b))>1.)color=tint;
  if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(14.-part+uvSign.y)/5.)).rgb*(part>=12.&&part<14.?.9:2.7);
@@ -136,7 +152,7 @@ export class Motors {
         plates: { value: atlas() },
       },
       vertexShader: vertex,
-      fragmentShader: air.shader + shadowShader + finish + fade + fragment,
+      fragmentShader: air.shader + shadowShader + finish + glass + fade + fragment,
     })
     const add = (name: string, g: T.BufferGeometry) => {
       const size = c.capacity * 4
