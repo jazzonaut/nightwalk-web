@@ -1,3 +1,4 @@
+import { Landmarks, crownRange } from './landmarks.ts'
 import bridgeRoad from './shaders/bridge-road.glsl?raw'
 import { Architecture } from './architecture.ts'
 import { Nightlife } from './nightlife.ts'
@@ -89,6 +90,7 @@ const wallFragment =
   `
 uniform float shopBayWidth, retailWidth;
 uniform vec3 areaTint[3];
+uniform float residentialWarmth,detailFadeStart;
 uniform float districtStrength,cladding,windowRecess,cornerTrim;
 uniform vec2 shopBrightness;
 const float shopBase=${sidewalkTop.toFixed(4)};
@@ -150,16 +152,19 @@ vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
 int area=int(floor(info.z));
 vec3 localTint=areaTint[area];
 // Give a few towers a signature light. Their neighbours pick up the sky.
+bool apartmentBlock=area==2;
+float hero=step(${variants.length}.0,detail.w)*(1.-smoothstep(${crownRange.toFixed(1)}*detailFadeStart,${crownRange.toFixed(1)},distance(P,detailEye)));
 float landmark=1.-step(${core.graphics.skyline_trim_fraction.toFixed(4)},windowHash(vec2(seed,17.)));
 vec3 skyGlass=vec3(${new T.Color(core.graphics.skyline_glass_tint).toArray().join(',')});
 vec3 accent=mix(trimColor(fract(info.z)),localTint,districtStrength*.85);
 accent=mix(skyGlass,accent,.18+.68*landmark);
-float trim=.16+.68*landmark;
+float trim=mix((.16+.68*landmark)*(apartmentBlock?.2:1.),1.,hero);
+accent=mix(accent,area==1?vec3(.27,.78,1.):vec3(1.,.54,.18),hero);
 vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
 vec2 mask=clamp((hi-lo)/a,0.,1.);
-vec4 material=wallMaterials[int(detail.w)];
+vec4 material=wallMaterials[int(detail.w)%${variants.length}];
 vec3 direct=lampLight(N,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
 if(abs(N.y)>.5){
 // Roofs share the tower's material. Ground grime fades over the first 60 m.
@@ -185,7 +190,7 @@ if(detail.z<0.){
     c+=accent*trim*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 if(ground>0.&&L.y<shopTop){
-    c+=shopfront(u,w,L.y,towerSeed,N);
+    c+=shopfront(u,w,L.y,towerSeed,N)*(apartmentBlock?.74:1.);
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
     return;
 }
@@ -216,6 +221,18 @@ float horizon=smoothstep(12.,165.,P.y);
 float grazing=1.-abs(dot(N,normalize(cameraPosition-P)));
 vec3 sheen=skyGlass*(.04+.16*horizon)*(.28+.72*grazing*grazing)*(.34+.66*stain);
 c+=sheen;
+// Three-window bays and stone string courses give homes a smaller rhythm.
+if(apartmentBlock){
+    float pier=strip(mod(uv.x-start+spacingX*1.5,spacingX*3.)-spacingX*1.5,.24,pixel.x);
+    float sill=strip((q.y+.39)*floorHeight,.14,pixel.y);
+    vec3 clay=mix(vec3(.011,.021,.059),vec3(.04,.037,.073),residentialWarmth);
+    c+=clay*(.24+.65*pier+.45*sill)*(.5+.5*stain);
+    c*=1.-.52*strip((q.y+.31)*floorHeight,.095,pixel.y);
+}
+if(hero>0.){
+    float flute=abs(edge-.92);
+    c+=hero*accent*(.52*strip(flute,.085,pixel.x)+.036*exp(-flute));
+}
 c+=accent*trim*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
     +1.6*strip(crown-.48,.09,pixel.y)+.065*exp(-abs(crown-.48)));
 bool blocked=false;
@@ -238,6 +255,13 @@ floorRand<checkerChance?float((level+index)%2u==0u):float(r<detail.z);
 uint face=(abs(N.x)>.5?2u:0u)+(index&1u);
 float variation=unitFloat(combine(maskHash(level,index),face));
 vec3 col=windowLight(detail.x/65535.,variation);
+if(apartmentBlock){
+    // Shared curtains within a flat, independent brightness per room.
+    float unit=windowHash(vec2(floor(cell.x/3.)+seed,float(level)));
+    float shade=mix(.42,1.,unit);
+    col=mix(col,windowWarm*vec3(1.,.84,.66)*max(col.r,max(col.g,col.b)),residentialWarmth)*shade;
+    if(info.y<.5)lit=unit<.31?float(r<.43):float(r<.075);
+}
 // Wet pavement resolves the overall light of the pane, not its furnishings.
 bool reflected=cameraPosition.y<detailEye.y-.01;
 if(!reflected&&lit>.5&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
@@ -417,6 +441,9 @@ export class City {
     rainContact: { value: new T.Vector2() },
     boards: { value: streetAtlas() },
     areaTint: { value: [0, 1, 2].map(localTint) },
+    residentialWarmth: { value: scenery.blocks.residential_warmth },
+    squareLight: { value: scenery.blocks.square_lighting },
+    squareEnd: { value: scenery.visibility.facade_end },
     districtStrength: { value: scenery.blocks.district_strength },
     cladding: { value: scenery.blocks.cladding_strength },
     windowRecess: { value: scenery.blocks.window_recess },
@@ -679,6 +706,7 @@ export class City {
   street: Street
   signage: Signage
   pavement: Pavement
+  private landmarks: Landmarks
   private waterways: Waterways
   ground: T.Mesh
   sky: T.Mesh
@@ -720,6 +748,7 @@ export class City {
       new T.PlaneGeometry(groundSpan, groundSpan, 32, 32),
       new T.ShaderMaterial(ground),
     )
+    this.landmarks = new Landmarks(scene, shared, this.uniforms)
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
@@ -745,6 +774,18 @@ export class City {
     if (!section || section === 'blocks' || section === 'visibility') this.corridor.invalidate()
     u.areaTint.value = [0, 1, 2].map(localTint)
     u.districtStrength.value = b.district_strength
+    u.residentialWarmth.value = b.residential_warmth
+    u.squareLight.value = b.square_lighting
+    u.squareEnd.value = visibility.facade_end
+    if (
+      !section ||
+      section === 'visibility' ||
+      section === 'facades' ||
+      key === 'crown_height' ||
+      key === 'square_lighting' ||
+      (section === 'blocks' && !key)
+    )
+      this.last = undefined
     u.cladding.value = b.cladding_strength
     u.windowRecess.value = b.window_recess
     u.cornerTrim.value = b.corner_trim
@@ -817,6 +858,7 @@ export class City {
       }
       return
     }
+    const winners = this.landmarks.update(world)
     this.signage.update(world.cells.values())
     this.last = world.cells
     this.alive = climbed.size
@@ -840,7 +882,7 @@ export class City {
           seed & 65535,
           seed >>> 16,
           roof ? -1 : lit,
-          hash(seed, 0) % variants.length,
+          (hash(seed, 0) % variants.length) + (winners.has(block) ? variants.length : 0),
         )
         // Encode face normal and axis in the signs of the two half extents.
         for (let i = 0; i < 3; i++) {

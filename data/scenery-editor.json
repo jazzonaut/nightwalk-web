@@ -1,5 +1,9 @@
 {
   "views": {
+    "Market clock": [57, 242, 8, -0.61, -0.07],
+    "Signal gallery": [-177, 236, -103, -2.25, -0.1],
+    "Civic square": [26, 12, -9, 0.14, -0.55],
+    "Court windows": [0, 20, 89, -1.09, 0.23],
     "Confluence": [537, 149, -202, -3.04, -0.74],
     "Island lights": [278, 18, -126, 0.62, -0.16],
     "Canal headland": [-77, 24, 628, -3.1, -0.3],
@@ -79,6 +83,9 @@
     "drive_glow": [0, 2, 0.01],
     "trim_strength": [0, 2, 0.01],
     "window_glow": [0, 1, 0.01],
+    "crown_height": [6, 24, 1],
+    "residential_warmth": [0, 1, 0.01],
+    "square_lighting": [0, 2, 0.05],
     "garden_chance": [0, 1, 0.01],
     "activity_range": [12, 88, 1],
     "delivery_chance": [0, 1, 0.01],

@@ -10,6 +10,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { name: 'shaders', test: /\.glsl\?raw$/ },
             { name: 'three-core', test: /three[\\/]build[\\/]three\.core/ },
             { name: 'webgl', test: /three[\\/]build[\\/]three\.module/ },
           ],

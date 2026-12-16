@@ -40,6 +40,9 @@
     "window_glow": 0.55
   },
   "blocks": {
+    "crown_height": 15,
+    "residential_warmth": 0.74,
+    "square_lighting": 1,
     "garden_chance": 0.58,
     "activity_range": 60,
     "delivery_chance": 0.45,

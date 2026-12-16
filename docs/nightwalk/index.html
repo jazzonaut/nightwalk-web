@@ -315,32 +315,33 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Street planning</option>
-          <option value="5">River islands</option>
-          <option value="9">Bridge lighting</option>
-          <option value="10">Traffic in fog</option>
-          <option value="11">Street horizons</option>
-          <option value="13">Light &amp; weather</option>
-          <option value="18">Distance haze</option>
-          <option value="21">Riverwalk &amp; bridges</option>
-          <option value="26">Geography V2</option>
-          <option value="29">Street light</option>
-          <option value="33">Taxi motion</option>
-          <option value="35">Sky taxis</option>
-          <option value="38">Air transit</option>
-          <option value="40">Night shift</option>
-          <option value="45">City sounds</option>
-          <option value="48">Weather</option>
-          <option value="50">Ember Market</option>
-          <option value="56">Northline</option>
-          <option value="62">Iris Court</option>
-          <option value="66">After hours</option>
-          <option value="72">Street details</option>
-          <option value="77">Street models</option>
-          <option value="80">Rooftop models</option>
-          <option value="82">Facades</option>
-          <option value="87">First models</option>
-          <option value="91">Atmosphere</option></select
+          <option value="0">Architectural hierarchy</option>
+          <option value="6">Street planning</option>
+          <option value="11">River islands</option>
+          <option value="15">Bridge lighting</option>
+          <option value="16">Traffic in fog</option>
+          <option value="17">Street horizons</option>
+          <option value="19">Light &amp; weather</option>
+          <option value="24">Distance haze</option>
+          <option value="27">Riverwalk &amp; bridges</option>
+          <option value="32">Geography V2</option>
+          <option value="35">Street light</option>
+          <option value="39">Taxi motion</option>
+          <option value="41">Sky taxis</option>
+          <option value="44">Air transit</option>
+          <option value="46">Night shift</option>
+          <option value="51">City sounds</option>
+          <option value="54">Weather</option>
+          <option value="56">Ember Market</option>
+          <option value="62">Northline</option>
+          <option value="68">Iris Court</option>
+          <option value="72">After hours</option>
+          <option value="78">Street details</option>
+          <option value="83">Street models</option>
+          <option value="86">Rooftop models</option>
+          <option value="88">Facades</option>
+          <option value="93">First models</option>
+          <option value="97">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -357,6 +358,42 @@
     if (location.pathname.includes('/docs/nightwalk/'))
       document.querySelector('#channel').href = '../../channel.html'
     const neighbourhoods = [
+      [
+        'dial',
+        'Market clock',
+        'A clock above the market',
+        'Look above the amber ribs for the two hands. This tower stands above the neighbouring roofs and has a civic square nearby. Its clock follows game time.',
+      ],
+      [
+        'linehouse',
+        'Northline',
+        'The signal gallery',
+        'Tall open frames and a suspended row of blue lights mark the railway corridor. Look through the structure to the skyline beyond.',
+      ],
+      [
+        'terraced',
+        'Copper terraces',
+        'Stepped edges against the sky',
+        'The copper fins step down from the centre of the pediment. The space between the two ends stays open for rooftop landings.',
+      ],
+      [
+        'silk',
+        'Iris Court',
+        'Three windows to a flat',
+        'Look for groups of warm rooms between the masonry piers. The dimmer trim lets the interiors stand out.',
+      ],
+      [
+        'litcourt',
+        'Civic square',
+        'A compass in the paving',
+        'Two lantern arcades frame a brass compass. The open centre preserves the original pickup and a clear route through the square.',
+      ],
+      [
+        'arcades',
+        'Covered seats',
+        'Under the lanterns',
+        'Slatted benches sit under paired timber canopies. Lights hang from the beams and cast soft pools on the stone.',
+      ],
       [
         'return',
         'Bridge landing',
