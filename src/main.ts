@@ -260,12 +260,17 @@ function frame(now: number) {
 }
 menu('title')
 requestAnimationFrame(frame)
-// Prepare the city once behind the menu so the first jump into play stays responsive.
-requestAnimationFrame(() =>
-  requestAnimationFrame(() => {
-    if (!editor.open && !session && !tour) {
-      view.draw(game, 0, time, 'game', prefs.wet)
-      view.draw(game, 0, time, 'title', prefs.wet)
-    }
-  }),
+// Let the title assets finish loading before the first city shader compilation.
+window.addEventListener(
+  'load',
+  () =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!editor.open && !session && !tour) {
+          view.draw(game, 0, time, 'game', prefs.wet)
+          view.draw(game, 0, time, 'title', prefs.wet)
+        }
+      }),
+    ),
+  { once: true },
 )

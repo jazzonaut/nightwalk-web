@@ -35,6 +35,7 @@
       "spatial_volume": 0.46,
       "audible_range": 24,
       "train_range": 86,
+      "harbour_range": 110,
       "rain_crossfade_duration": 1.5,
       "city_ambient_volume": 0.3
     }

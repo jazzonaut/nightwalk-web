@@ -319,6 +319,12 @@ try {
     if (u.rainContact.value.lengthSq() === 0) throw Error('Missing rain impacts')
     // Hold camera and time fixed to catch stale uniforms and cached geometry.
     for (const [group, key, value, camera, clock = 4, wet = false] of [
+      ['blocks', 'masonry_detail', 0, 'Warehouse sign'],
+      ['blocks', 'runoff_strength', 0, 'Rain chain', 29],
+      ['blocks', 'cloud_cover', 0, 'Cloud layer', 63],
+      ['blocks', 'ferry_seconds', 180, 'Night Line pier', 10],
+      ['blocks', 'terrace_chance', 0, 'Roof terrace'],
+      ['blocks', 'night_cycle_seconds', 600, 'Last orders', 130.5],
       ['blocks', 'crown_height', 7, 'Market clock'],
       ['blocks', 'square_lighting', 0, 'Civic square'],
       ['blocks', 'residential_warmth', 0, 'Court windows'],

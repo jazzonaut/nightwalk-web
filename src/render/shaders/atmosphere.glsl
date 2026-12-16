@@ -1,5 +1,7 @@
 // Range packs distance and altitude pairs. Optics packs density, depth cap,
 // district bounce strength and the reduction on steep rays.
+// Cloud base and ceiling in metres, drift speed and optical depth.
+uniform vec4 stratus;
 uniform vec4 hazeRange,hazeOptics;
 uniform vec2 horizonRange;
 uniform vec3 hazeScatter;
@@ -70,6 +72,7 @@ float groundOpticalDepth(vec3 ray,float distanceToSurface){
     float stride=(end-start)/float(steps);
     vec3 direction=ray/vec3(2.*mistRadius,mistHeight,2.*mistRadius);
     vec3 uv=vec3(.5,cameraPosition.y/mistHeight,.5)+direction*(start+.5*stride);
+    uv.xz+=(cameraPosition.xz+time*stratus.z*vec2(.24,-.11))/(2.*mistRadius);
     // Equal steps in height give a geometric progression of density weights.
     float weight=exp(-mistFalloff*uv.y);
     float ratio=exp(-mistFalloff*direction.y*stride);
@@ -105,6 +108,18 @@ vec3 scatterAlong(vec3 c,vec3 ray,float d,vec3 sky,float layerWeight){
     // Above the street layer, thinner air preserves distant window light.
     float upperAir=smoothstep(60.,180.,min(P.y,cameraPosition.y));
     float localDepth=volumeDensity*min(travel,volumeRange)*(1.-.2*upperAir);
+    // Clip a moving bank of low cloud against the first visible surface.
+    if(stratus.w>0.&&min(P.y,cameraPosition.y)<stratus.y&&max(P.y,cameraPosition.y)>stratus.x){
+        vec2 span=(stratus.xy-cameraPosition.y)/(abs(ray.y)<.00001?.00001:ray.y);
+        float enter=max(0.,min(span.x,span.y)),leave=min(d,max(span.x,span.y));
+        vec3 mid=cameraPosition+ray*((enter+leave)*.5);
+        float height=(mid.y-stratus.x)/(stratus.y-stratus.x);
+        vec3 uvw=(mid+time*stratus.z*vec3(1.,0.,.27))/vec3(125.,74.,145.);
+        uvw.y=height;
+        float bank=textureLod(mistVolume,uvw,1.).r;
+        float mass=smoothstep(.04,.6,bank)*max(0.,4.*height*(1.-height));
+        localDepth+=stratus.w*mass*(1.-exp(-max(0.,leave-enter)*.018));
+    }
     float farDepth=fogDensity*travel;
     // Integrate the smooth density ramp, then approach the depth cap smoothly.
     float layer=streetHaze*layerWeight;

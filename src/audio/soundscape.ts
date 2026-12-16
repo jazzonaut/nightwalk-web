@@ -1,11 +1,12 @@
 import { audio, scenery } from '../core/config.ts'
 import { lineAt, linePhase } from '../render/districts.ts'
 import type { View } from '../render/view.ts'
+import { banksAt, pairAt } from '../core/waterways.ts'
 import { Rng } from '../core/seed.ts'
 
 const env = audio.sfx.environment
 const tau = Math.PI * 2
-const layers = ['train', 'vent', 'kitchen', 'vinyl', 'canopy', 'rotor'] as const
+const layers = ['train', 'vent', 'kitchen', 'vinyl', 'canopy', 'rotor', 'water', 'horn'] as const
 type Layer = (typeof layers)[number]
 type Point = { x: number; y: number; z: number }
 
@@ -37,7 +38,12 @@ function loop(ctx: BaseAudioContext, kind: Layer) {
     }
     const tap = drop * Math.exp(-(t - hit) * 143)
     let v = 0
-    if (kind === 'train') {
+    if (kind === 'horn') {
+      v = (0.12 * tone(92) + 0.065 * tone(138) + 0.055 * tone(93)) * Math.exp(-((t - 3) ** 2) * 1.7)
+    } else if (kind === 'water') {
+      const surge = 0.5 + 0.28 * tone(0.25) + 0.18 * tone(0.625)
+      v = low * 1.31 + surge * surge * (0.5 * mid + tap * 0.28)
+    } else if (kind === 'train') {
       const clack = Math.exp(-((t * 3) % 1) * 17) + 0.62 * Math.exp(-((t * 3 + 0.63) % 1) * 21)
       v =
         0.19 * tone(57) +
@@ -114,6 +120,13 @@ export class Soundscape {
       y: rail_height + 1.5,
       z: phase + Math.round((z - phase) / period) * period,
     }
+    const banks = [pairAt(z), pairAt(z) + 1].flatMap((id) => {
+      const b = banksAt(id, x)
+      return [
+        { x, y: 0, z: b.low },
+        { x, y: 0, z: b.high },
+      ]
+    })
     const sources: Point[][] = [
       [train],
       view.mist.outlets,
@@ -121,10 +134,13 @@ export class Soundscape {
       city.records,
       city.nightlife.shelters,
       city.nightlife.drones,
+      banks,
+      city.life?.boats ?? [],
     ]
     for (const [i, list] of sources.entries()) {
       const kind = layers[i]
-      const radius = kind === 'train' ? env.train_range : env.audible_range
+      const radius =
+        kind === 'train' ? env.train_range : kind === 'horn' ? env.harbour_range : env.audible_range
       let dx = 0,
         dy = 0,
         dz = 0,
@@ -145,6 +161,7 @@ export class Soundscape {
       const d = Math.sqrt(d2)
       const pan = (dx * right[0] + dy * right[1] + dz * right[2]) / Math.max(d, 1)
       let level = env.spatial_volume * (1 - d / radius) ** 2
+      if (kind === 'horn' && when % 64 >= 8) level = 0
       if (kind === 'canopy')
         level *=
           view.effects.rain.visible && view.effects.rain.geometry.instanceCount > 0

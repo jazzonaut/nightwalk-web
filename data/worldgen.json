@@ -52,6 +52,8 @@
     "landmark_min_height": 86,
     "landmark_min_span": 10,
     "square_min_span": 24,
+    "heritage_max_height": 84,
+    "renovation_chance": 0.05,
     "edge_margin": 1.5,
     "min_height": 15.0,
     "max_height": 150.0,

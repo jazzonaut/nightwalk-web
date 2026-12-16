@@ -315,33 +315,38 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Architectural hierarchy</option>
-          <option value="6">Street planning</option>
-          <option value="11">River islands</option>
-          <option value="15">Bridge lighting</option>
-          <option value="16">Traffic in fog</option>
-          <option value="17">Street horizons</option>
-          <option value="19">Light &amp; weather</option>
-          <option value="24">Distance haze</option>
-          <option value="27">Riverwalk &amp; bridges</option>
-          <option value="32">Geography V2</option>
-          <option value="35">Street light</option>
-          <option value="39">Taxi motion</option>
-          <option value="41">Sky taxis</option>
-          <option value="44">Air transit</option>
-          <option value="46">Night shift</option>
-          <option value="51">City sounds</option>
-          <option value="54">Weather</option>
-          <option value="56">Ember Market</option>
-          <option value="62">Northline</option>
-          <option value="68">Iris Court</option>
-          <option value="72">After hours</option>
-          <option value="78">Street details</option>
-          <option value="83">Street models</option>
-          <option value="86">Rooftop models</option>
-          <option value="88">Facades</option>
-          <option value="93">First models</option>
-          <option value="97">Atmosphere</option></select
+          <option value="0">Urban history</option>
+          <option value="3">Low cloud and rain</option>
+          <option value="6">Living waterfront</option>
+          <option value="9">Night cafés</option>
+          <option value="13">Nightly routines</option>
+          <option value="16">Architectural hierarchy</option>
+          <option value="22">Street planning</option>
+          <option value="27">River islands</option>
+          <option value="31">Bridge lighting</option>
+          <option value="32">Traffic in fog</option>
+          <option value="33">Street horizons</option>
+          <option value="35">Light &amp; weather</option>
+          <option value="40">Distance haze</option>
+          <option value="43">Riverwalk &amp; bridges</option>
+          <option value="48">Geography V2</option>
+          <option value="51">Street light</option>
+          <option value="55">Taxi motion</option>
+          <option value="57">Sky taxis</option>
+          <option value="60">Air transit</option>
+          <option value="62">Night shift</option>
+          <option value="67">City sounds</option>
+          <option value="70">Weather</option>
+          <option value="72">Ember Market</option>
+          <option value="78">Northline</option>
+          <option value="84">Iris Court</option>
+          <option value="88">After hours</option>
+          <option value="94">Street details</option>
+          <option value="99">Street models</option>
+          <option value="102">Rooftop models</option>
+          <option value="104">Facades</option>
+          <option value="109">First models</option>
+          <option value="113">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -358,6 +363,103 @@
     if (location.pathname.includes('/docs/nightwalk/'))
       document.querySelector('#channel').href = '../../channel.html'
     const neighbourhoods = [
+      [
+        'brick',
+        'Ghost sign',
+        'South Quay bonded stores',
+        'A faded warehouse sign follows the brick courses above the shops. Look for chipped mortar and rust under the sills.',
+      ],
+      [
+        'grain',
+        'Tower skin',
+        'Precast panels in the rain',
+        'Compare the aggregate and vertical stains beside the illuminated apartment with the smoother metal frames.',
+      ],
+      [
+        'worksite',
+        'Renovation',
+        'A tower under repair',
+        'The hoist rises above the scaffold. Open work decks interrupt the dark protective mesh.',
+      ],
+      [
+        'raincloud',
+        'Low cloud',
+        'In the cloud layer',
+        'Watch the gaps between towers as the cloud drifts across the upper floors.',
+      ],
+      [
+        'halo',
+        'Lamp mist',
+        'Light in the spray',
+        'A soft amber halo gathers below the lamp head. The shopfront keeps its own pool of pink light.',
+      ],
+      [
+        'rainchain',
+        'Runoff',
+        'Rain off the awning',
+        'Watch the corner of the pharmacy canopy. Water breaks into separate strands as it falls beside the covered lane.',
+      ],
+      [
+        'quaystop',
+        'Landing',
+        'Night Line landing',
+        'A double-ended ferry rests beside a timber pier. Look for the smaller fishing boat tied to the outer edge. Listen for the low horn across the channel.',
+        true,
+      ],
+      [
+        'crossriver',
+        'Ferry',
+        'The crossing',
+        'Follow the twin wakes as the ferry crosses open water between bridges.',
+      ],
+      [
+        'rivercargo',
+        'Freight',
+        'A working river',
+        'A low barge carries three containers under the lights of the opposite bank.',
+      ],
+      [
+        'lanternwalk',
+        'Passage',
+        'Lanterns over the lane',
+        'Look up between the vending machines for three lanterns on each sagging wire.',
+      ],
+      [
+        'bluehour',
+        'Jazz bar',
+        'Blue Hour',
+        'Two tables sit beneath the canopy. Warm light filters through the condensation behind the counter.',
+      ],
+      [
+        'kissaten',
+        'Night coffee',
+        'Coffee and toast at Kissa 24',
+        'Look through the steamed glass on the left for the shelves behind the counter. Steam curls above the two cups under the awning.',
+      ],
+      [
+        'rooflights',
+        'Roof terrace',
+        'A table above the street',
+        'The shelter faces out across the street, with a short string of lamps between the planters.',
+      ],
+      [
+        'lastorders',
+        'Last orders',
+        'The kitchen closes',
+        'Watch the grille come down and the projecting sign go dark beside the noodle counter.',
+      ],
+      [
+        'neighbour',
+        'Room lights',
+        'Someone is still up',
+        'Watch the two left windows on the middle floor. Light moves from the first room into the one beside it.',
+      ],
+      [
+        'nightcrew',
+        'Cleanup',
+        'The night shift',
+        'A cleaner sweeps the pavement behind a delivery van. The neighbouring vending machines stay lit.',
+      ],
       [
         'dial',
         'Market clock',

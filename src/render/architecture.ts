@@ -25,6 +25,7 @@ type Detail = {
   h: number
   d: number
   c: T.Color
+  closure?: number
   blade: number
   tier: 'aerial_end' | 'trim_end' | 'facade_end'
 }
@@ -199,6 +200,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>) {
           const art = tile === 4 ? 4 : tile + 1
           trim(offset, 4.55, 0.78, 0.09, 0.09, 1.18, steel)
           trim(offset, 3.52, 1.1, 0.14, 2.22, 0.61, steel, art)
+          boxes[boxes.length - 1].closure = tile === 1 ? -1 : (code % 97) + 97 * k
         }
       }
     }
@@ -255,7 +257,10 @@ export class Architecture {
     const capacity = 16384
     const geometry = new T.BoxGeometry()
     geometry.setAttribute('fadeEnd', new T.InstancedBufferAttribute(new Float32Array(capacity), 1))
-    geometry.setAttribute('bladeId', new T.InstancedBufferAttribute(new Float32Array(capacity), 1))
+    geometry.setAttribute(
+      'bladeId',
+      new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2),
+    )
     const mesh = new T.InstancedMesh(geometry, this.material, capacity)
     mesh.count = 0
     mesh.frustumCulled = false
@@ -309,7 +314,7 @@ export class Architecture {
           a[k + 13] = b.y
           a[k + 14] = b.z
           mesh.setColorAt(mesh.count, b.c)
-          mesh.geometry.attributes.bladeId.setX(mesh.count, b.blade)
+          mesh.geometry.attributes.bladeId.setXY(mesh.count, b.blade, b.closure ?? -1)
           mesh.geometry.attributes.fadeEnd.setX(mesh.count++, end)
         }
       }

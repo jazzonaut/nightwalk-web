@@ -1,4 +1,7 @@
 import { Landmarks, crownRange } from './landmarks.ts'
+import { CityLife } from './cityLife.ts'
+import masonry from './masonry.webp'
+import { lettering } from './lettering.ts'
 import bridgeRoad from './shaders/bridge-road.glsl?raw'
 import { Architecture } from './architecture.ts'
 import { Nightlife } from './nightlife.ts'
@@ -50,6 +53,15 @@ const float torchRange=${tools.spotlight.range.toFixed(2)},torchCutoff=${Math.co
 varying vec3 P;
 ${noise}
 ` + atmosphere
+const closingTime = `
+uniform float nightCycle;
+// One code per face, plus the bay number in multiples of 97.
+float shutter(float id){
+ float clock=fract(time/nightCycle);
+ float start=.32+.003*mod(id,97.)+.048*mod(floor(id/97.),5.);
+ return smoothstep(start,start+.026,clock)*(1.-smoothstep(.89,.93,clock));
+}
+`
 const litSurface = shared + lampConstants + streetLight
 // Both walls and pavement sample the same world-scale wear map.
 const surfaceShader = `
@@ -90,6 +102,8 @@ const wallFragment =
   `
 uniform float shopBayWidth, retailWidth;
 uniform vec3 areaTint[3];
+uniform sampler2D masonryMap,lettering;
+uniform float masonryDetail;
 uniform float residentialWarmth,detailFadeStart;
 uniform float districtStrength,cladding,windowRecess,cornerTrim;
 uniform vec2 shopBrightness;
@@ -98,6 +112,7 @@ const float interiorRange=${silhouettes.visibility_range.toFixed(2)};
 const float shopTop=${(cfg.facades.ground_floor_height + cfg.facades.floor_height - 0.1).toFixed(4)};
 ` +
   interiors +
+  closingTime +
   architecture +
   `
 uniform sampler2D windowMasks;
@@ -210,6 +225,32 @@ if(finish>0.){
     c+=finish*(vec3(.013,.019,.03)+.011*localTint)*shine;
     c*=1.-min(.85,finish*(grout*.48+holes*.36));
 }
+// The packed texture holds staggered brick relief, aggregate and mineral streaks.
+float closeWall=1.-smoothstep(.055,.22,max(pixel.x,pixel.y));
+vec2 wallDx=dFdx(uv)/vec2(5.76,5.12),wallDy=dFdy(uv)/vec2(5.76,5.12);
+bool brick=bottom<.01&&D.y<${cfg.buildings.heritage_max_height.toFixed(2)}&&area!=1;
+bool painted=masonryDetail>0.&&towerSeed%4u==3u&&brick&&w>=10.&&N.z<0.&&cell.y==1.;
+if(closeWall>0.){
+ vec2 wallUV=uv/vec2(5.76,5.12)+vec2(seed,0.);
+ vec3 grain=textureGrad(masonryMap,wallUV,wallDx,wallDy).rgb;
+ float leak=smoothstep(.51,.81,grain.b+.18*(stain-.5));
+ float drip=exp(-abs(abs(q.x)-pane.x)*14.)*smoothstep(-.15,.31,q.y);
+ float rust=leak*(.22+drip)+.22*drip;
+ vec3 stone=vec3(.014,.019,.031)*(grain.g+.24);
+ if(brick){
+    vec3 kiln=mix(vec3(.104,.042,.034),vec3(.063,.044,.052),seed);
+    stone=kiln*grain.r*grain.r*1.55;
+    stone+=vec3(.023,.021,.032)*strip(q.y+pane.y+.04,.043,a.y);
+    // Painted warehouse lettering survives in fragments above the shop fascias.
+    vec2 ad=vec2(uv.x/w,q.y+.5);
+    if(painted){
+      float ink=texture2D(lettering,vec2(ad.x,.75+.25*ad.y)).r;
+      stone+=vec3(.143,.106,.064)*ink*smoothstep(.26,.65,grain.g+.32*grain.r-.2*leak);
+    }
+ }
+ c+=masonryDetail*closeWall*(stone+vec3(.025,.008,.002)*rust);
+ c*=max(.36,1.+closeWall*masonryDetail*(.51*(grain.g-.5)-.38*rust));
+}
 float bevel=1.-smoothstep(.02,.46,edge);
 c+=cornerTrim*(vec3(.021,.036,.061)*bevel+accent*.095*strip(edge-.34,.024,pixel.x));
 c+=vec3(.006,.012,.028)*(.4+stain)*(1.-seam)*(.25+.75*abs(N.x));
@@ -235,7 +276,7 @@ if(hero>0.){
 }
 c+=accent*trim*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
     +1.6*strip(crown-.48,.09,pixel.y)+.065*exp(-abs(crown-.48)));
-bool blocked=false;
+bool blocked=painted;
 // Signs suppress whole overlapping windows, including the visible edges.
 vec2 windowCenter=vec2((abs(N.x)>.5?P.z:P.x)-q.x*spacingX,P.y-q.y*floorHeight);
 for(int i=0;i<3;i++){
@@ -261,13 +302,22 @@ if(apartmentBlock){
     float shade=mix(.42,1.,unit);
     col=mix(col,windowWarm*vec3(1.,.84,.66)*max(col.r,max(col.g,col.b)),residentialWarmth)*shade;
     if(info.y<.5)lit=unit<.31?float(r<.43):float(r<.075);
+    // Within occupied flats a resident crosses from one room to the next.
+    if(info.y<.5&&unit<.13&&towerSeed%25u!=0u){
+        float phase=fract(time/nightCycle+unit*6.);
+        float move=smoothstep(.22,.23,phase)-smoothstep(.67,.68,phase);
+        float room=mod(cell.x,3.);
+        if(room<2.)lit=room<1.?1.-move:move;
+    }
 }
+// Vacant shop houses retain only a few lit rooms on the upper floors.
+if(info.y<.5&&towerSeed%25u==0u&&r>.04)lit=0.;
 // Wet pavement resolves the overall light of the pane, not its furnishings.
 bool reflected=cameraPosition.y<detailEye.y-.01;
-if(!reflected&&lit>.5&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
+if(!reflected&&lit>0.&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
     vec2 paneUV=q/(2.*pane)+.5;
     if(N.x>0.||N.z<0.)paneUV.x=1.-paneUV.x;
-    col=apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed)));
+    col=mix(col,apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed))),smoothstep(.0,.5,lit));
 }
 col*=windowEmission;
 // Match SilhouetteState.Generate. Only cats can drift in the original atlas.
@@ -289,7 +339,7 @@ if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.
 float frame=strip(q.x,.015,a.x);
 float transom=strip(q.y-pane.y*.5,.012,a.y);
 float blinds=1.-.34*(.5+.5*cos(q.y*94.))*(1.-smoothstep(.015,.07,a.y))*step(.6,variation);
-vec3 glass=sheen*(.55+.7*floorRand)+mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
+vec3 glass=vec3(.006,.012,.026)*(.58+.68*variation)*(.5+.5*grazing)+sheen*(.55+.7*floorRand)+mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
 // Clip the glass against the reveal in the direction of the view ray.
 if(!reflected&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
     vec2 slope=sightline(N);
@@ -418,6 +468,28 @@ export class City {
     ...Object.fromEntries(
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
     ),
+    boatEnd: { value: core.graphics.waterways.detail_end },
+    wakes: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
+    wakeCount: { value: 0 },
+    stratus: {
+      value: new T.Vector4(
+        core.graphics.cloud_layer_m[0],
+        core.graphics.cloud_layer_m[1],
+        core.graphics.cloud_drift_mps,
+        scenery.blocks.cloud_cover,
+      ),
+    },
+    waterFlow: { value: 0 },
+    masonryMap: {
+      value: Object.assign(new T.TextureLoader().load(masonry), {
+        wrapS: T.RepeatWrapping,
+        wrapT: T.RepeatWrapping,
+        anisotropy: 8,
+      }),
+    },
+    lettering: { value: lettering() },
+    nightCycle: { value: scenery.blocks.night_cycle_seconds },
+    masonryDetail: { value: scenery.blocks.masonry_detail },
     rooms: artwork(roomsUrl),
     retail: artwork(retailUrl),
     blades: artwork(bladesUrl),
@@ -618,7 +690,8 @@ export class City {
     uniforms: this.uniforms,
     vertexShader: `
       attribute float fadeEnd;
-      attribute float bladeId;
+      attribute vec2 bladeId;
+      flat out float closure;
       flat out vec2 blade;
       varying vec2 signUV;
       flat out float endDistance;
@@ -629,14 +702,16 @@ export class City {
         tint=instanceColor;
         signUV=uv;
         bool side=instanceMatrix[0].x<instanceMatrix[2].z;
-        blade=vec2((side?abs(normal.x):abs(normal.z))*bladeId,dot(instanceMatrix[3].xz,vec2(.37,.61)));
-        endDistance=fadeEnd;
+        blade=vec2((side?abs(normal.x):abs(normal.z))*bladeId.x,dot(instanceMatrix[3].xz,vec2(.37,.61)));
+        endDistance=fadeEnd;closure=bladeId.y;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
     fragmentShader:
       litSurface +
       detailFade +
+      closingTime +
       `
+      flat in float closure;
       flat in float endDistance;
       flat in vec2 blade;
       varying vec2 signUV;
@@ -682,6 +757,7 @@ export class City {
             float arrow=1.-smoothstep(.009,.022,abs(mod(y,.11)-.055));
             ink=vec3(.03,1.,.5)*arrow*(.5+.5*cos(st.y*15.+t*2.));
           }
+          if(closure>=0.)gain*=1.-.96*smoothstep(.06,.4,shutter(closure));
           gl_FragColor=vec4(fog(ink*gain*signBrightness+vec3(.005,.007,.014)),1.);
           return;
         }
@@ -706,6 +782,7 @@ export class City {
   street: Street
   signage: Signage
   pavement: Pavement
+  life: CityLife
   private landmarks: Landmarks
   private waterways: Waterways
   ground: T.Mesh
@@ -748,6 +825,7 @@ export class City {
       new T.PlaneGeometry(groundSpan, groundSpan, 32, 32),
       new T.ShaderMaterial(ground),
     )
+    this.life = new CityLife(scene, shared, this.uniforms)
     this.landmarks = new Landmarks(scene, shared, this.uniforms)
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
     this.street = new Street(scene, this.uniforms, shared)
@@ -774,6 +852,7 @@ export class City {
     if (!section || section === 'blocks' || section === 'visibility') this.corridor.invalidate()
     u.areaTint.value = [0, 1, 2].map(localTint)
     u.districtStrength.value = b.district_strength
+    this.life.cells = undefined
     u.residentialWarmth.value = b.residential_warmth
     u.squareLight.value = b.square_lighting
     u.squareEnd.value = visibility.facade_end
@@ -786,6 +865,8 @@ export class City {
       (section === 'blocks' && !key)
     )
       this.last = undefined
+    u.nightCycle.value = b.night_cycle_seconds
+    u.masonryDetail.value = b.masonry_detail
     u.cladding.value = b.cladding_strength
     u.windowRecess.value = b.window_recess
     u.cornerTrim.value = b.corner_trim

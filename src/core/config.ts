@@ -34,8 +34,37 @@ export function validateVisualSettings(
   haze = core.graphics.street_haze_layer,
   life = scenery.interiors,
   render = skycraft.render,
+  blocks = scenery.blocks,
+  clouds = core.graphics.cloud_layer_m,
 ) {
   const finite = (v: number) => Number.isFinite(v) && v >= 0
+  if (
+    clouds.length !== 2 ||
+    !clouds.every(finite) ||
+    clouds[0] >= clouds[1] ||
+    !finite(core.graphics.cloud_drift_mps)
+  )
+    throw new RangeError('Invalid cloud layer in core.json')
+  for (const key of [
+    'masonry_detail',
+    'cloud_cover',
+    'runoff_strength',
+    'ferry_seconds',
+    'terrace_chance',
+    'night_cycle_seconds',
+  ] as const) {
+    const [lo, hi] = sceneryEditor.ranges[key]
+    if (!finite(blocks[key]) || blocks[key] < lo || blocks[key] > hi)
+      throw new RangeError('Invalid scenery.blocks.' + key)
+  }
+  if (
+    !finite(worldgen.buildings.heritage_max_height) ||
+    !finite(worldgen.buildings.renovation_chance) ||
+    worldgen.buildings.renovation_chance > 1 ||
+    !finite(audio.sfx.environment.harbour_range) ||
+    audio.sfx.environment.harbour_range === 0
+  )
+    throw new RangeError('Invalid neighbourhood configuration')
   const rgb = (v: number[]) => v.length === 3 && v.every(finite)
   if (
     !Object.values(haze).every((v) => (Array.isArray(v) ? rgb(v) : finite(v))) ||

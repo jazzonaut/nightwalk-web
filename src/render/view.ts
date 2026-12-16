@@ -220,6 +220,8 @@ export class View {
       core.weather.rain_enabled &&
       weather.rain > 0 &&
       rain.geometry.instanceCount > 0
+    u.stratus.value.w = scenery.blocks.cloud_cover * weather.fog
+    u.waterFlow.value = showRain ? scenery.blocks.runoff_strength * weather.rain : 0
     rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain
     const azimuth = (this.lightning.x - 0.5) * Math.PI * 2,
       elevation = (this.lightning.y - 0.5) * Math.PI
@@ -248,6 +250,7 @@ export class View {
       this.mirror.lookAt(this.mirror.position.clone().add(dir))
     }
     this.effects.draw(g, c, t, dt, true, reflect ? this.mirror : undefined)
+    this.city.life.update(g.world, c.position, this.effects.traffic.pool, t)
     this.city.craftLights.update(this.effects.traffic.pool, c.position)
     this.grade.uniforms.time.value = t
     const max = physics.flight.speed * physics.flight.sprint_multiplier

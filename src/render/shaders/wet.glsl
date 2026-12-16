@@ -174,6 +174,12 @@ void main(){
     ivec2 address=ivec2(mod(round(vec2(ns.x,ew.x)/grid),tableSize));
     int code=int(texelFetch(crossings,address,0).r*255.+.5);
     paint=markings(p,ns,ew,code);
+    // Utility trench repairs and irregular bitumen seams follow the curb.
+    vec2 roadUV=abs(p.x-ns.x)<ns.y?p-vec2(ns.x,0.):p.yx-vec2(ew.x,0.);
+    vec2 trench=abs(vec2(roadUV.x-3.1,mod(roadUV.y,37.)-16.))-vec2(.78,2.25);
+    float cut=max(trench.x,trench.y)+.17*wear;
+    float repair=surfaceWear*(1.-smoothstep(.04,.24,footprint));
+    base*=1.-repair*(.24*(1.-smoothstep(-.03,.03,cut))+.4*exp(-abs(cut)*31.));
     vec2 border=abs(p-vec2(ns.x,ew.x))-vec2(ns.y,ew.y);
     bool vertical=border.x<border.y;
     float along=vertical?p.y:p.x;
@@ -275,7 +281,7 @@ void main(){
         float radius=size.y*rough;
         vec2 spread=radius*vec2(.011,.04)/size;
         vec2 opposite=vec2(-spread.x,spread.y);
-        float lod=log2(max(1.,radius*.021));
+        float lod=log2(max(1.,radius*.023));
         vec3 ref=.4*textureLod(reflection,uv,lod).rgb;
         ref+=.15*textureLod(reflection,uv-spread,lod).rgb;
         ref+=.15*textureLod(reflection,uv+spread,lod).rgb;

@@ -1,0 +1,116 @@
+import * as T from 'three'
+import type { World } from '../core/world.ts'
+import type { Craft } from '../core/traffic.ts'
+import { lampHead } from './lamp.ts'
+import { nightShift } from './nightShift.ts'
+import { gathering } from './afterHours.ts'
+import { harbour, type Route } from './harbour.ts'
+import { pier, vessel } from './vessels.ts'
+import { pairAt } from '../core/waterways.ts'
+import { scenery, core, worldgen } from '../core/config.ts'
+import { chunkSize } from '../core/roads.ts'
+import { V, StreetKit } from './streetKit.ts'
+import { renovation, renovating } from './renovation.ts'
+import { StreetAir, gutter } from './streetAir.ts'
+
+export class CityLife {
+  readonly boats: T.Vector3[] = []
+  private routes: Route[] = []
+  private wakes: T.Vector4[]
+  private wakeCount: T.IUniform<number>
+  private fixed: StreetKit
+  private moving: StreetKit
+  private air: StreetAir
+  private stops: T.Vector3[] = []
+  private cups: T.Vector3[] = []
+  private lamps: T.Vector3[] = []
+  private lights: T.Vector3[] = []
+  cells?: World['cells']
+  constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
+    this.wakes = uniforms.wakes.value
+    this.wakeCount = uniforms.wakeCount
+    this.fixed = new StreetKit(scene, shared, uniforms, 16384)
+    this.moving = new StreetKit(scene, shared, uniforms, 2048)
+    this.air = new StreetAir(scene, uniforms)
+    this.fixed.name = 'Neighbourhood details'
+    this.moving.name = 'Night traffic'
+  }
+  private rebuild(world: World) {
+    this.cells = world.cells
+    this.lamps.length = this.lights.length = this.cups.length = this.stops.length = 0
+    const k = this.fixed
+    k.count = 0
+    for (const cell of world.cells.values()) {
+      const dist =
+        Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) * chunkSize
+      if (dist > Math.max(scenery.visibility.aerial_end, scenery.visibility.facade_end) + chunkSize)
+        continue
+      if (dist <= scenery.visibility.facade_end + chunkSize)
+        for (const p of cell.street!.lamps) {
+          const { x, z } = lampHead(p.x, p.z)
+          this.lamps.push(new V(x, worldgen.street_lights.light_height - 0.44, z))
+        }
+      for (const [i, b] of cell.blocks.entries()) {
+        const { min, max } = b.box
+        if (dist <= scenery.visibility.aerial_end + chunkSize && renovating(b)) {
+          k.range = scenery.visibility.aerial_end
+          renovation(k, b)
+        }
+        k.range = scenery.visibility.facade_end
+        if (dist <= k.range + chunkSize)
+          gathering(k, b, cell.blocks, cell.blocks[i + 1]?.id !== b.id, this.cups, this.lights)
+        const road = worldgen.roads
+        const frontage = min.z - road.major_width / 2 - road.sidewalk_width
+        if (
+          !min.y &&
+          dist <= k.range + chunkSize &&
+          max.x - min.x >= 18 &&
+          b.seed % 7 === 3 &&
+          Math.abs(frontage % road.major_spacing) < 0.01 &&
+          !renovating(b)
+        )
+          this.stops.push(new V((min.x + max.x) / 2, (b.seed % 13) / 13, min.z))
+        if (min.y === 0 && dist <= k.range + chunkSize && max.x - min.x > 9 && b.seed % 3 === 0) {
+          gutter(k, min.x + 0.65, min.z - 1.05)
+          this.lights.push(new V((min.x + max.x) / 2, 3, min.z - 1.34))
+        }
+      }
+    }
+    this.routes.length = this.boats.length = 0
+    k.range = core.graphics.waterways.detail_end
+    const pad = k.range + chunkSize + 10,
+      step = worldgen.roads.major_spacing
+    const cx = world.center.x * chunkSize,
+      cz = world.center.z * chunkSize
+    for (let id = pairAt(cz - pad); id <= pairAt(cz + pad); id += 2) {
+      for (let n = Math.floor((cx - pad) / step); n <= Math.floor((cx + pad) / step); n++) {
+        const route = harbour(id, n)
+        if (!route || route.high < cz - pad || route.low > cz + pad) continue
+        this.routes.push(route)
+        this.boats.push(new V())
+        pier(k, route, id)
+      }
+    }
+    k.flush()
+  }
+  update(world: World, eye: T.Vector3, traffic: Craft[], t: number) {
+    if (this.cells !== world.cells) this.rebuild(world)
+    this.moving.count = 0
+    this.moving.range = scenery.visibility.facade_end
+    for (const p of this.stops) nightShift(this.moving, p, t)
+    this.moving.range = core.graphics.waterways.detail_end
+    let count = 0
+    this.routes.forEach((r, i) => {
+      const p = vessel(this.moving, r, t)
+      this.boats[i].set(p.x, 1, p.z)
+      if (
+        count < this.wakes.length &&
+        this.boats[i].distanceTo(eye) < this.moving.range + p.length / 2
+      )
+        this.wakes[count++].set(p.x, p.z, p.speed, p.length / 2)
+    })
+    this.wakeCount.value = count
+    this.moving.flush()
+    this.air.update(eye, traffic, this.lamps, this.lights, this.cups, t)
+  }
+}

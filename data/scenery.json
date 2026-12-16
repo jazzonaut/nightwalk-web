@@ -40,6 +40,12 @@
     "window_glow": 0.55
   },
   "blocks": {
+    "masonry_detail": 1,
+    "cloud_cover": 0.48,
+    "runoff_strength": 0.8,
+    "ferry_seconds": 72,
+    "terrace_chance": 0.48,
+    "night_cycle_seconds": 300,
     "crown_height": 15,
     "residential_warmth": 0.74,
     "square_lighting": 1,

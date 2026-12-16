@@ -35,6 +35,9 @@ vec2 shoreDistances(vec2 p){
     }
     return vec2(bank.x,road);
 }
+uniform vec4 wakes[8];
+uniform int wakeCount;
+uniform float boatEnd;
 vec3 river(vec2 p,vec2 edge,float pixel){
     vec3 ray=normalize(P-cameraPosition);
     float flow=time*waterLook.y;
@@ -60,6 +63,15 @@ vec3 river(vec2 p,vec2 edge,float pixel){
     float glint=pow(max(0.,.53+wave*.8),5.);
     water+=shallowColor*(glint*.48+rim*.32);
     water+=mix(quayColor,deckColor,step(edge.y,-edge.x))*rim*glint*.43;
+    for(int i=0;i<wakeCount;i++){
+        vec4 boat=wakes[i];
+        vec2 d=p-boat.xy;
+        float aft=-d.y*sign(boat.z)-boat.w;
+        float trail=abs(d.x)-2.-.22*aft;
+        float fade=1.-smoothstep(detailFadeStart*boatEnd,boatEnd,distance(vec3(boat.x,1.,boat.y),detailEye));
+        float foam=exp(-abs(trail+wave)*1.7)*smoothstep(-3.,0.,aft)*(1.-smoothstep(0.,31.,aft));
+        water+=vec3(.15,.26,.32)*foam*abs(boat.z)*fade*(.37+glint);
+    }
     return water;
 }
 #endif

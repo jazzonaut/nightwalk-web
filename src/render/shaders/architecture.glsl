@@ -27,10 +27,25 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal){
         float sweep=.5+.5*cos(local.x*4.-time*signSpeed*(.85+.17*float(tile))+phase);
         color*=1.+smoothstep(.74,.8,local.y)*(.32*pow(sweep,5.)-.08);
     }
+    // Independent closing times per bay. Leave the all-night shop lit.
+    if(tile==0u||tile==2u||tile==4u){
+        float shut=shutter(float(code%97u)+97.*floor(x));
+        float edge=.77*(1.-shut);
+        float rib=.5+.5*cos((local.y-edge)*192.);
+        vec3 steel=vec3(.021,.029,.048)*(.7+.6*rib+.21*weathering(vec2(u,height)));
+        color*=1.-.96*smoothstep(.06,.4,shut);
+        if(local.y>edge&&local.y<.77&&shut>0.)color=steel+vec3(.054)*step(local.y,edge+.013);
+    }
     // Runoff collects at the base of shop windows and under the shutters.
     float dirt=weathering(vec2(u*2.,height*.55));
     color*=1.-curbGrime*clamp(.4+dirt,0.,1.)*(1.-smoothstep(.0,.32,st.y));
     if(tile==3u||tile==7u){
+        if(seed%25u==0u){
+            float plank=abs(local.y-.39-.26*(local.x-.5));
+            color*=.29;
+            if(plank<.032||abs(local.y-.55+.16*local.x)<.033)
+                color=vec3(.074,.035,.022)*(.74+dirt);
+        }
         // Paper and paint sit on the closed doors, clear of the shop signage.
         uint id=(code+uint(floor(x))*5u+3u)%8u;
         vec2 origin=vec2(id%4u,id/4u);
@@ -40,6 +55,26 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal){
         float mask=step(max(abs(rel.x-.5),abs(rel.y-.5)),.49);
         color=mix(color,art.rgb*vec3(.49,.48,.63)*(.85+dirt*.32),
                   mask*art.a*decalStrength*(1.-smoothstep(2.,5.,lod)));
+    }
+    // The two sheltered counters share a backlit frosted transom.
+    if(face==2u&&width>=18.&&(seed%10u==5u||seed%10u==4u)&&abs(u-width*.5)<4.2){
+        float panel=abs(fract((u-width*.5)/1.4+.5)-.5);
+        vec3 glass=vec3(.45,.186,.054)*(.65+.21*dirt+.13*cos(u*5.));
+        float counter=u-width*.5;
+        // Silhouettes of canisters behind steamed glass at the coffee counter.
+        if(seed%10u==4u&&counter<-.5){
+            vec2 rack=vec2(counter*3.,height*2.2);
+            float jar=length((fract(rack)-vec2(.5,.32))*vec2(1.,.82));
+            glass*=.58+.42*smoothstep(.21,.36,jar)*smoothstep(.02,.14,fract(rack.y));
+        }
+        float bulb=length(vec2(fract(counter/2.8+.5)-.5,(local.y-.564)*1.62));
+        glass+=vec3(.88,.49,.18)*exp(-bulb*14.);
+        vec2 guest=vec2(counter-1.9-.07*sin(time),height-1.91);
+        float silhouette=min(length(guest)-.18,length((guest+vec2(.04,.52))*vec2(.67,.46))-.21);
+        glass*=.36+.64*smoothstep(-.05,.08,silhouette);
+        glass*=mix(.31,1.,smoothstep(.33,.36,local.y));
+        float bars=step(.46,panel)+step(.68,local.y)+step(local.y,.16);
+        color=mix(glass,vec3(.045,.016,.012),min(1.,bars));
     }
     return color;
 }

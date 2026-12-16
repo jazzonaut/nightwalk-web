@@ -13,6 +13,8 @@
     "film_grain_enabled": false,
     "vignette_enabled": false,
     "fog_density": 0.0044,
+    "cloud_layer_m": [85, 155],
+    "cloud_drift_mps": 1.25,
     "skyline_trim_fraction": 0.31,
     "skyline_glass_tint": "#435875",
     "waterways": {

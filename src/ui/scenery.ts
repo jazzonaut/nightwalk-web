@@ -15,6 +15,8 @@ const groups: Record<Group, string> = {
   hologram: 'Globe',
 }
 const labels: Record<string, string> = {
+  night_cycle_seconds: 'Night cycle · s',
+  ferry_seconds: 'Boat round trip · s',
   crown_height: 'Crown height · m',
   resident_cycle_seconds: 'Resident cycle · s',
   cycle_jitter_seconds: 'Cycle variation · s',
