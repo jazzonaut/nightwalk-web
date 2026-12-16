@@ -123,7 +123,7 @@
   "street": {
     "pedestrian_scale": 1,
     "street_haze": 1.15,
-    "pedestrian_chance": 0.54,
+    "pedestrian_chance": 0.62,
     "cyclist_density": 1.4,
     "cycle_spacing_m": 16,
     "pavement_spacing_m": 12,
@@ -131,6 +131,7 @@
     "pace_variation": 0.31,
     "umbrella_fraction": 0.35,
     "phone_fraction": 0.36,
+    "regular_fraction": 0.22,
     "height_variation": 0.059,
     "build_variation": 0.115,
     "pedestrian_coats": [

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { Batch, uploadInstances } from './batch.ts'
 import { scenery, roadTraffic } from '../core/config.ts'
-import { walkingModel } from './wardrobe.ts'
+import { outfit } from './outfits.ts'
+import { walkingModel, regular, regulars, type Regular } from './wardrobe.ts'
 import { fraction, hash } from '../core/seed.ts'
 import type { CameraVolumes } from './visibility.ts'
 import { shadowShader } from './shadows.ts'
@@ -33,6 +34,9 @@ attribute vec4 tangent;
 varying vec3 U,B;
 #endif
 varying vec3 local;
+#ifdef KIT
+varying vec3 fabricColor;
+#endif
 varying vec2 st;
 flat out float part;
 #endif
@@ -46,6 +50,9 @@ void main(){
  #endif
 #else
  local=p;st=uv;part=_rig;
+ #ifdef KIT
+ fabricColor=color;
+ #endif
  #ifdef CLEANER
  // Weight is one on the broom and gloves, falling to zero at the shoulders.
  p.x+=_rig*state.r;
@@ -131,7 +138,7 @@ void main(){
  #ifdef PASSENGER
  float head=smoothstep(1.39,1.48,position.y);
  #else
- float head=(_rig==0.||_rig==7.)?smoothstep(1.49,1.61,position.y):0.;
+ float head=(_rig==0.||_rig==7.||_rig==9.)?smoothstep(1.49,1.61,position.y):0.;
  #endif
  float yaw=reach*.22*upper*(1.-head)+attention.x*head;
  mat2 turn=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw));
@@ -164,6 +171,9 @@ uniform sampler2D relief, surface;
 varying vec3 U,B;
 #endif
 varying vec3 local;
+#ifdef KIT
+varying vec3 fabricColor;
+#endif
 varying vec2 st;
 flat in float part;
 #endif
@@ -192,7 +202,13 @@ void main(){
  if(threshold<state.g)discard;
  #endif
  #endif
- #ifdef PLATFORM
+ #ifdef KIT
+ vec3 n=normalize(N),eye=normalize(cameraPosition-P);
+ float key=max(dot(n,normalize(vec3(-.37,.89,.47))),0.);
+ vec3 base=fabricColor*(.84+.32*brushStroke(local));
+ vec3 col=base*(vec3(.32,.34,.46)+key*vec3(.72,.68,.6))*ambientScale*skyExposure(P,n);
+ col+=lampLight(n,eye,base,.63,.24)+paintedRim(n,eye,.42);
+ #elif defined(PLATFORM)
  vec3 clothColor=albedo;
  #ifndef FARCYCLE
  if(local.y>.56 && local.y<1.42 && albedo.r<.16)clothColor=fabric(state.b)*(.39+4.*albedo.g);
@@ -304,9 +320,10 @@ export class Pedestrians {
     readonly cyclist: Batch,
     readonly farCycle: Batch,
     readonly cleaner: Batch,
+    private kits: Map<Regular, Batch>,
     private end: T.IUniform<number>,
   ) {
-    this.walking = [walker, stroller, commuter]
+    this.walking = [walker, stroller, commuter, ...kits.values()]
     this.batches = [...this.walking, passenger, platform, cyclist, farCycle, cleaner]
   }
   static async load(
@@ -319,14 +336,20 @@ export class Pedestrians {
     const loader = new GLTFLoader()
     const [glb, workers] = await Promise.all([loader.loadAsync(asset), loader.loadAsync(crew)])
     const end = { value: 0 }
-    const make = (name: string) => {
-      const moving = ['walker', 'stroller', 'commuter'].includes(name)
-      const source = name === 'commuter' ? 'passenger' : name
+    const make = (name: string, kit?: Regular) => {
+      const moving = !!kit || ['walker', 'stroller', 'commuter'].includes(name)
+      const source = kit
+        ? kit === 'headphones'
+          ? 'passenger'
+          : 'stroller'
+        : name === 'commuter'
+          ? 'passenger'
+          : name
       const { geometry: original, material } = (glb.scene.getObjectByName(source) ??
         workers.scene.getObjectByName(name)) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
       // Walking and waiting passengers share vertex buffers, never instance data.
-      const geometry = name === 'commuter' ? new T.BufferGeometry() : original
-      if (geometry !== original) {
+      const geometry = kit ? outfit(kit) : name === 'commuter' ? new T.BufferGeometry() : original
+      if (name === 'commuter') {
         for (const [key, a] of Object.entries(original.attributes)) geometry.setAttribute(key, a)
         geometry.setIndex(original.index)
       }
@@ -335,9 +358,10 @@ export class Pedestrians {
       geometry.computeBoundingSphere()
       const shader = new T.ShaderMaterial({
         side: name === 'walker' ? T.DoubleSide : T.FrontSide,
-        vertexColors: distant,
+        vertexColors: distant || !!kit,
         defines: {
           [source.toUpperCase()]: 1,
+          ...(kit ? { KIT: 1 } : {}),
           ...(moving ? { WALKER: 1 } : {}),
           ...(distant ? { PLATFORM: 1 } : {}),
         },
@@ -371,6 +395,7 @@ export class Pedestrians {
       make('cyclist'),
       make('farCycle'),
       make('cleaner'),
+      new Map(regulars.map((name) => [name, make(name, name)])),
       end,
     )
     for (const b of people.batches) await prepare(b)
@@ -415,14 +440,33 @@ export class Pedestrians {
   ) {
     const scale = this.size(variant)
     const model = this[walkingModel(variant, this.rain)]
-    if (this.visible(model, p, rotation, this.end.value, scale)) {
-      model.geometry.attributes.attention.setXY(
-        model.count,
-        look,
-        0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
-      )
-      model.put(p, scale, this.state.setRGB(reach / scale.z, lift, variant), rotation)
-    }
+    const role = regular(variant)
+    const kit = role ? this.kits.get(role) : undefined
+    if (
+      !this.visible(model, p, rotation, this.end.value, scale) &&
+      !(kit && this.visible(kit, p, rotation, this.end.value, scale))
+    )
+      return
+    this.step(model, p, rotation, scale, reach, lift, variant, look, time)
+    if (kit) this.step(kit, p, rotation, scale, reach, lift, variant, look, time)
+  }
+  private step(
+    model: Batch,
+    p: T.Vector3,
+    rotation: T.Quaternion,
+    scale: T.Vector3,
+    reach: number,
+    lift: number,
+    variant: number,
+    look: number,
+    time: number,
+  ) {
+    model.geometry.attributes.attention.setXY(
+      model.count,
+      look,
+      0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
+    )
+    model.put(p, scale, this.state.setRGB(reach / scale.z, lift, variant), rotation)
   }
   wait(
     p: T.Vector3,

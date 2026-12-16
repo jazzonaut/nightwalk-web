@@ -1,4 +1,5 @@
-import { walkingModel } from '../src/render/wardrobe.ts'
+import { outfit } from '../src/render/outfits.ts'
+import { walkingModel, regular, regulars } from '../src/render/wardrobe.ts'
 import { Game } from '../src/core/game.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -45,6 +46,7 @@ test('cyclist slots are repeatable, separated, face along their travel and honou
   for (const edit of [
     { walking_speed: 0 },
     { pace_variation: 1 },
+    { regular_fraction: 1.1 },
     { height_variation: 1 },
     { build_variation: -1 },
     { umbrella_fraction: 0.8, phone_fraction: 0.5 },
@@ -219,4 +221,23 @@ test('a seeded street mixes outfits and paces and keeps identities through a dry
   )
   const speeds = sim.walkers.map((w) => w.tempo)
   assert.ok(Math.min(...speeds) < -0.75 && Math.max(...speeds) > 0.75)
+})
+
+test('regulars keep compatible head and torso props when it rains', () => {
+  const roles = new Set()
+  for (let i = 0; i < 1000; i++) {
+    const sample = i / 1000,
+      role = regular(sample)
+    if (!role) continue
+    roles.add(role)
+    for (const rain of [0, 0.5, 1])
+      assert.equal(walkingModel(sample, rain), role === 'headphones' ? 'commuter' : 'stroller')
+  }
+  assert.deepEqual(roles, new Set(regulars))
+  for (const role of roles) {
+    const mesh = outfit(role)
+    mesh.computeBoundingSphere()
+    assert.ok(Number.isFinite(mesh.boundingSphere.radius) && mesh.boundingSphere.radius > 0)
+    assert.ok(mesh.attributes._rig.array.every((v) => v === 8 || v === 9))
+  }
 })

@@ -231,9 +231,13 @@ After the surface textures load, `View` precompiles both instanced meshes before
 
 ### Street pedestrians
 
+Vehicle body styles in `render/motorModels.ts` use the same ID on every frame, including on parked vehicles and the motorway. The shooting brake, classic and rally bodies use the coupé footprint. The produce truck uses the van footprint. All reuse the parent’s driving, collision, light and boarding logic.
+
 The street crowd draws from three walking meshes or poses. The stroller mirrors the relaxed half of the jacket mesh at the centreline and swings both sleeves. It shares the jacket texture and optional knit cap (rig 7) with the umbrella walker. The commuter shares the stationary passenger’s geometry, with the leg movement blended into the long coat hem. The same person keeps their clothing, body proportions and pace when the rain changes.
 
 In `scenery.json`, `street.phone_fraction` and `umbrella_fraction` are shares of the whole crowd between zero and one. Their sum cannot exceed one. Umbrella use falls with rain strength and reaches zero in dry weather. `height_variation`, `build_variation` and `pace_variation` give the fractional deviation on either side of the base size or walking speed, from zero up to but excluding one. `pedestrian_coats` contains at least one six-digit hex colour.
+
+In `scenery.json`, `street.regular_fraction` sets the target fraction of walkers with distinctive gear from zero to one. Headphones go to phone users. The busker, photographer and backpacker draw from the walkers who never carry umbrellas, so their share is capped by the space left after phone and umbrella allocations. Their gear uses instanced batches in `render/outfits.ts`. Joints 8 and 9 follow the torso and head respectively and use the same stride, attention and scale as the wearer.
 
 The two adults in `pedestrians.glb` came from Scenario Rodin Gen-2.5. The walker has a locally built umbrella and a mesh attribute named `_RIG` that distinguishes the legs, free sleeve and umbrella parts. The passenger also has a simplified version for distant platforms. Both models face positive Z and stand on local Y = 0. The native heights are in metres. The existing `street.pedestrian_scale` multiplies the whole figure about the soles, including at boarding and loading sites.
 

@@ -20,6 +20,8 @@ export function validateCrowd(s = street) {
     s.pace_variation < 1 &&
     s.umbrella_fraction >= 0 &&
     s.phone_fraction >= 0 &&
+    s.regular_fraction >= 0 &&
+    s.regular_fraction <= 1 &&
     s.phone_fraction + s.umbrella_fraction <= 1 &&
     s.height_variation >= 0 &&
     s.height_variation < 1 &&

@@ -17,6 +17,8 @@ import {
   cyclist,
   stopSign,
   motorModel,
+  bodyStyles,
+  vehicleBody,
   signalModel,
   platformModel,
   bayMark,
@@ -152,6 +154,7 @@ export class Motors {
       this.pools.set(name, batch)
     }
     for (const k of Object.keys(c.fleet)) add(k, motorModel(k as Kind))
+    for (const style of bodyStyles) add(style, motorModel(style))
     add('stopSign', stopSign())
     add('signal', signalModel())
     for (const air of [false, true]) {
@@ -259,7 +262,7 @@ export class Motors {
       motorwayCars(eye.x, range, time, (p, yaw, pitch, kind, id) => {
         orient(yaw, pitch)
         put(
-          kind,
+          vehicleBody(kind, id),
           p,
           paint.set(scenery.fleet.paint[Math.abs(id) % scenery.fleet.paint.length]),
           0,
@@ -311,7 +314,7 @@ export class Motors {
           Math.min(v.dwell, c.dwell_seconds - v.dwell) / scenery.fleet.door_seconds,
         )
         put(
-          v.kind,
+          vehicleBody(v.kind, v.id),
           pos,
           paint.set(
             servicePaint(v.kind) ??
