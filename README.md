@@ -77,10 +77,19 @@ Try **Observer** and **Silence** to learn the controls without costs. Walk forwa
 | Right click         | Remove the targeted cable, editable prism or decoy, or cancel a pending anchor   |
 | E                   | Start or cancel a sync near a beacon, aim a prism or leave its view              |
 | Wheel in prism view | Zoom                                                                             |
-| F                   | Board a passing vehicle or step onto its roof                                    |
-| G                   | Switch between passenger and driver                                              |
-| W, S                | Accelerate or brake while driving. Hold S at rest to reverse within a clear lane |
-| A, D                | Request a left or right turn before committing to the junction                   |
+| F                   | Board a parked or moving vehicle or step onto its roof                           |
+| G                   | Take the wheel or return to passenger mode in an open lane                       |
+| W, S                | Accelerate or brake while driving. S reverses immediately at rest                |
+| A, D                | Steer on the road or roll in the air                                             |
+| Q while driving     | Apply the handbrake                                                              |
+| Shift while driving | Hold for progressively stronger Nitro                                            |
+| Space while driving | Jump with all four wheels loaded                                                 |
+| Q + Space           | High jump for flips                                                              |
+| Q + W / S in air    | Pitch forward / backward                                                         |
+| Q + A / D in air    | Fast barrel roll                                                                 |
+| E while driving     | Right a stopped, overturned vehicle                                              |
+| Shift+G             | Start guided driving as a passenger                                              |
+| M                   | Request or cancel a motorway ramp                                                |
 | C, R                | Start a courier job or checkpoint race. Press either again to cancel             |
 | N                   | Enter the street tour. Any key returns                                           |
 | 1–9                 | Switch visual preset and save the choice                                         |
@@ -94,12 +103,20 @@ Open **Settings → Controls → Driving & public transport** for the current ke
 
 Press **T** to find a nearby N07 bus stop, again for A02 and once more to hide the guide. At a stop, **T** points to a connecting line. Follow the arrow and the lit marker. Press **F** at the platform to board or join the queue. Walk away or press **F** again to cancel.
 
-- **N07** runs north and south. Amber stops show how far away the next bus is. Press **F** in motion to request the next stop, or while the doors are open to step onto the pavement. **Space** climbs onto the roof.
+- **N07** runs north and south. Amber stops show how far away the next bus is. Press **E** to request or cancel the next stop, or to step onto the pavement while the doors are open. **F** exits to the roof, just like in a car.
 - **A02** flies east and west between paired cyan platforms on dry avenues. The board counts down to arrival. Stay aboard through the turn and descent for automatic exit at the other end.
 
 ### Street runs
 
-At the starting intersection, look along the avenue for a teal N07 bus. Walk up to the door and press **F**. As a passenger you can ride the route hands-free. Press **G** for lane-assisted driving. You control speed and choose legal turns. The vehicle handles steering through bends, signals, crossings and queue spacing. Heavy vehicles stay on main roads.
+At the starting intersection, look along the avenue for a teal N07 bus. Walk up to the door and press **F**. As a passenger you can ride the route hands-free. Press **G** to take the wheel on city streets. Steer with **A/D** and accelerate with **W**. Hold **Shift** to accelerate with Nitro, even from a stop. Release it to coast or press **S** to brake before a corner. To drift, steer into the turn and briefly hold **Q**, then release it and steer into the slide. Rain reduces grip. Watch for crossing traffic and parked vehicles.
+
+Carry speed over a raised bridge to launch off the crest, or tap **Space** on the road to jump. Let go of **A/D** for a level jump. While airborne, use short taps to roll and countersteer to slow the rotation. The suspension compresses on landing. A hard impact can tip the car onto its roof. Wait until it stops, then press **E** to right it.
+
+For a front flip, hold **Q**, tap **Space** and hold **W**. As the roof turns toward the ground, switch from **W** to **S** for about the same amount of time to slow the rotation. Release **Q** before touchdown. Reverse the order for a backflip, or use **A/D** for a barrel roll. Rotation continues after you release the keys.
+
+The condition percentage next to your speed drops after hard impacts. Look for dents on the struck panels and expect slower acceleration and a lower top speed. Recovery leaves the damage in place. Even at zero condition you can limp to a stop and board another car.
+
+To hand control back, line up with an open lane and press **G**. Press **F** to climb onto the roof and let the car brake to a stop. As a passenger, **Shift+G** starts guided driving. Use **A/D** to choose turns and **Shift+A/D** to change lanes on avenues. **M** requests a ramp from an open lane and switches to guided driving. You can also steer directly onto a ramp to stay in free driving. Once back on a city street, switch to passenger mode and press **G** again to steer freely.
 
 Step onto a roof and jump to a different vehicle within four seconds for a chain bonus. Gold parcels pay once when you land or board. Press **C** to mark a delivery, then catch it before its timer or travel allowance runs out. Press **R** to race through six cyan gates in order on foot, by jetpack or in traffic. Switch off flight to score a gate. In Resonance, a high-sided van, bus or truck can hide you from a Seeker.
 

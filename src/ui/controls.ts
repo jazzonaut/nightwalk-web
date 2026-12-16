@@ -31,11 +31,18 @@ export function action(code: string) {
 export function keyName(action: string) {
   return bindings[action].replace(/^Key/, '').replace(/^(Shift|Control|Alt)Left$/, '$1')
 }
+// Keep action placeholders intact until the HUD builds its keycaps.
+export function hintTemplate(id: keyof typeof settings.hints, values: Record<string, string> = {}) {
+  return settings.hints[id].replace(/\{(\w+)\}/g, (match, token) => values[token] ?? match)
+}
+export function hintKey(token: string) {
+  return keyName(actions[token as Action])
+}
+export function expandHint(template: string) {
+  return template.replace(/\{(\w+)\}/g, (_, token) => hintKey(token))
+}
 export function drivingHint(id: keyof typeof settings.hints, values: Record<string, string> = {}) {
-  return settings.hints[id].replace(
-    /\{(\w+)\}/g,
-    (_, token: Action) => values[token] ?? keyName(actions[token]),
-  )
+  return expandHint(hintTemplate(id, values))
 }
 function drivingHelp() {
   const help = document.createElement('details')

@@ -4,7 +4,7 @@ import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { laneHalf, localLinks } from '../core/streetPlan.ts'
-import { type MotorTraffic, type Kind } from '../core/motor.ts'
+import { type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
 import type { Game } from '../core/game.ts'
 import { commuter, Model } from './nightModels.ts'
 import { Batch, uploadInstances } from './batch.ts'
@@ -55,10 +55,13 @@ const vertex = `
 attribute float joint;
 attribute vec2 label;
 attribute vec4 state;
+attribute vec4 springs;
+attribute vec4 dents;
+attribute vec2 panel;
 varying vec2 uvSign;
 varying vec3 P,N,tint,local;
 flat out float part;
-uniform float motorTime;
+uniform float motorTime, crushFraction;
 void main(){
  part=joint;local=position;uvSign=label;
  vec3 p=position;
@@ -68,6 +71,15 @@ void main(){
  if(joint==7.){
  float theta=state.z/label.x;
  p.yz=label+mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*(p.yz-label);
+   vec2 axle=label.y>0.?springs.zw:springs.xy;
+   p.y+=p.x>0.?axle.y:axle.x;
+ }else if(any(greaterThan(dents,vec4(0.)))){
+   vec2 hit=vec2(panel.x>0.?dents.w:dents.z,panel.y>0.?dents.x:dents.y);
+   vec2 crush=hit*smoothstep(vec2(.32),vec2(1.),abs(panel));
+   float damage=max(crush.x,crush.y);
+   p.xz*=1.-crush*crushFraction;
+   p.y*=1.-damage*crushFraction*(.5+.5*sin(19.*p.x+13.*p.z));
+   tint*=1.-damage*.65;
  }
  if(joint==3.)tint=state.x<0.?vec3(.082):vec3(2.9,3.3,3.8);
  if(joint==4.)tint=vec3(1.7,.027,.01)*(state.x<0.?.1:1.+min(state.x,1.)*1.8);
@@ -122,10 +134,12 @@ function robot() {
 }
 export class Motors {
   pools = new Map<string, Batch>()
+  private crush = { value: scenery.fleet.crush_fraction }
   private clock = { value: 0 }
   private shine: Batch
   private shade: Batch
   private trails: Batch
+  private jets: Batch
   private links: ReturnType<typeof localLinks> extends Generator<infer L> ? L[] : never = []
   private center = new V(Infinity, 0, Infinity)
   constructor(scene: T.Scene, air: { shader: string; uniforms: Record<string, T.IUniform> }) {
@@ -135,6 +149,7 @@ export class Motors {
         ...air.uniforms,
         detailFadeStart: { value: c.fade_start / c.fade_end },
         motorTime: this.clock,
+        crushFraction: this.crush,
         plates: { value: atlas() },
       },
       vertexShader: vertex,
@@ -142,7 +157,15 @@ export class Motors {
     })
     const add = (name: string, g: T.BufferGeometry) => {
       const size = c.capacity * 4
-      g.setAttribute('state', new T.InstancedBufferAttribute(new Float32Array(size * 4), 4))
+      for (const key of ['state', 'springs', 'dents'])
+        g.setAttribute(key, new T.InstancedBufferAttribute(new Float32Array(size * 4), 4))
+      const pos = g.attributes.position
+      const panel = new T.BufferAttribute(new Float32Array(pos.count * 2), 2)
+      const dims = c.fleet[name as Kind]
+      if (dims)
+        for (let i = 0; i < pos.count; i++)
+          panel.setXY(i, (2 * pos.getX(i)) / dims[1], (2 * pos.getZ(i)) / dims[0])
+      g.setAttribute('panel', panel)
       if (!g.attributes.label)
         g.setAttribute(
           'label',
@@ -190,28 +213,103 @@ export class Motors {
     this.shine = patch(false)
     this.shade = patch(true)
     this.trails = patch(false, true)
+    // Two camera-facing ribbons share the player's interpolated chassis transform.
+    this.jets = new Batch(
+      scene,
+      new T.PlaneGeometry(),
+      1,
+      2,
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        forceSinglePass: true,
+        blending: T.AdditiveBlending,
+        uniforms: { motorTime: this.clock },
+        vertexShader: `
+        varying vec2 plume;
+        varying float energy;
+        void main(){
+          vec3 nozzle=instanceMatrix[3].xyz, axis=-instanceMatrix[2].xyz;
+          vec3 side=cross(cameraPosition-nozzle,axis);
+          side/=max(.0001,length(side));
+          vec3 p=nozzle+axis*uv.y+side*position.x*length(instanceMatrix[0].xyz);
+          plume=vec2(uv.x*2.-1.,uv.y);
+          energy=instanceColor.r;
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+        fragmentShader: `
+        varying vec2 plume;
+        varying float energy;
+        uniform float motorTime;
+        void main(){
+          float y=plume.y, t=motorTime;
+          float wave=sin(23.*y-35.*t)+.5*sin(45.*y-53.*t);
+          float x=plume.x+.05*y*wave;
+          float radius=abs(x)/(.52+.48*(1.-y)+.08*wave);
+          float flame=1.-smoothstep(.05,1.,y+radius*.47);
+          float core=exp(-36.*radius*radius)*flame;
+          float halo=exp(-5.*x*x)*(1.-y);
+          vec3 tint=mix(vec3(.005,.85,1.),vec3(.38,.018,1.),smoothstep(.22,.72,y+abs(x)));
+          vec3 light=tint*(halo*.32+exp(-10.*radius*radius)*flame*3.);
+          light+=vec3(1.6,3.,5.)*core*core;
+          // Short streaks diverge from the jet as they cool.
+          for(int i=0;i<6;i++){
+            float seed=float(i)*.618;
+            float age=fract(t*(2.6+seed*.23)+seed);
+            float spread=(.34+.48*fract(seed*2.3))*(mod(float(i),2.)*2.-1.);
+            vec2 delta=vec2(plume.x-spread*(.25+.75*y), y-age);
+            delta*=vec2(45.,13.);
+            light+=vec3(.22,.72,1.)*exp(-dot(delta,delta))*sin(age*3.14159);
+          }
+          gl_FragColor=vec4(light*energy,1.);
+        }`,
+      }),
+    )
   }
   update(t: MotorTraffic, eye: T.Vector3, g: Game, lag: number, view: CameraVolumes) {
     const bounds = new T.Sphere(),
       position = new V(),
       sprayRotation = new T.Quaternion()
+    this.crush.value = scenery.fleet.crush_fraction
     const time = (this.clock.value = t.time)
     for (const b of this.pools.values()) b.count = 0
-    this.shine.count = this.shade.count = this.trails.count = 0
+    this.shine.count = this.shade.count = this.trails.count = this.jets.count = 0
     const rot = new T.Quaternion(),
       angles = new T.Euler(),
       loc = new V(),
       size = new V(),
       paint = new T.Color()
     const orient = (yaw: number, pitch = 0) => rot.setFromEuler(angles.set(pitch, yaw, 0, 'YXZ'))
-    const put = (key: string, p: T.Vector3, color = white, a = 0, b = 0, d = 0, e = 0) => {
+    const put = (
+      key: string,
+      p: T.Vector3,
+      color = white,
+      a = 0,
+      b = 0,
+      d = 0,
+      e = 0,
+      car?: Motor,
+    ) => {
       const batch = this.pools.get(key)!
       if (batch.count >= batch.instanceMatrix.count) return
       bounds.copy(batch.geometry.boundingSphere!)
       bounds.center.applyQuaternion(rot).add(p)
-      bounds.radius += doorTravel
+      bounds.radius += doorTravel + (car?.free ? c.driving.travel_m : 0)
       if (!view.intersects(bounds) || bounds.distanceToPoint(eye) > c.fade_end) return
       batch.geometry.attributes.state.setXYZW(batch.count, a, b, d, e)
+      if (car) {
+        const wheels = car.free?.wheels,
+          dents = car.dents
+        batch.geometry.attributes.springs.setXYZW(
+          batch.count,
+          wheels?.[0] ?? 0,
+          wheels?.[1] ?? 0,
+          wheels?.[2] ?? 0,
+          wheels?.[3] ?? 0,
+        )
+        batch.geometry.attributes.dents.setXYZW(batch.count, dents[0], dents[1], dents[2], dents[3])
+      }
       batch.put(p, one, color, rot)
     }
 
@@ -222,7 +320,13 @@ export class Motors {
         const pos = position.lerpVectors(v.p, v.prev, lag)
         const yaw =
           v.yaw + Math.atan2(Math.sin(v.lastYaw - v.yaw), Math.cos(v.lastYaw - v.yaw)) * lag
-        orient(yaw, v.pitch)
+        const suspension = v.free
+        if (suspension) {
+          rot.copy(suspension.orientation).slerp(suspension.previousOrientation, lag)
+          // Model origins are at tyre level. Rotate about the chassis centre.
+          pos.y += v.height / 2
+          pos.add(loc.set(0, -v.height / 2, 0).applyQuaternion(rot))
+        } else orient(yaw, v.pitch)
         const point = (x: number, y: number, z: number) =>
           loc.set(x, y, z).applyQuaternion(rot).add(pos)
         const indicator =
@@ -248,8 +352,36 @@ export class Motors {
               : indicator,
           v.distance,
           door,
+          v,
         )
         const fade = 1 - T.MathUtils.smoothstep(dist, c.fade_start, c.fade_end)
+        const boost = v === g.street.seat?.car ? g.street.nitro : 0
+        const energy = boost > 0 ? fade * scenery.fleet.nitro_glow * Math.sqrt(boost) : 0
+        const jetLength = scenery.fleet.nitro_length_m * (0.3 + 0.7 * boost)
+        const rear = -v.length * 0.5 * (1 - v.dents[1] * this.crush.value)
+        if (energy > 0) {
+          for (const side of [-1, 1]) {
+            const pulse = 1 + 0.08 * Math.sin(41 * time + side)
+            this.jets.put(
+              point(side * v.width * 0.3, 0.32, rear),
+              size.set(scenery.fleet.nitro_width_m * pulse, 1, jetLength * pulse),
+              paint.setScalar(energy),
+              rot,
+            )
+          }
+        }
+        if (suspension) {
+          orient(yaw)
+          pos.lerpVectors(v.p, v.prev, lag)
+          pos.y = suspension.surface
+        }
+        if (energy > 0)
+          this.shine.put(
+            point(0, 0.05, rear - jetLength / 2),
+            size.set(v.width + 2 * scenery.fleet.nitro_width_m, 1, 2 * jetLength),
+            paint.setRGB(0.25, 0.9, 3.2).multiplyScalar(energy),
+            rot,
+          )
         if (fade > 0) {
           this.shade.put(
             point(0, 0.037, 0),
@@ -257,7 +389,7 @@ export class Motors {
             paint.set(0x030312),
             rot,
           )
-          if (!v.parked)
+          if (!v.parked && (!suspension || suspension.grounded > 0))
             for (const side of [-1, 1]) {
               this.shine.put(
                 point(side * v.width * 0.28, 0.044, v.length * 0.5 + 2.16),
@@ -420,10 +552,12 @@ export class Motors {
     }
     for (const b of this.pools.values()) {
       b.flush()
-      uploadInstances(b.geometry.attributes.state as T.BufferAttribute, b.count)
+      for (const key of ['state', 'springs', 'dents'])
+        uploadInstances(b.geometry.attributes[key] as T.BufferAttribute, b.count)
     }
     this.shine.flush()
     this.shade.flush()
     this.trails.flush()
+    this.jets.flush()
   }
 }

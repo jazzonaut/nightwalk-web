@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 as V } from 'three'
+import { deckProfile } from '../src/core/terrain.ts'
 import { Game } from '../src/core/game.ts'
 import { Motor, MotorTraffic, validateTraffic } from '../src/core/motor.ts'
 import { aspect, Network, Turn } from '../src/core/lanes.ts'
@@ -10,6 +11,23 @@ const dt = 1 / 60
 test('traffic rejects invalid timing, dimensions and streaming budgets', () => {
   for (const options of [
     { capacity: Infinity },
+    { driving: { ...c.driving, nitro_ramp_seconds: 0 } },
+    { driving: { ...c.driving, nitro_launch_multiplier: 0.5 } },
+    { driving: { ...c.driving, nitro_launch_multiplier: 8 } },
+    { driving: { ...c.driving, nitro_top_speed_mps: c.driving.top_speed_mps } },
+    { driving: { ...c.driving, nitro_acceleration_mps2: c.driving.acceleration_mps2 } },
+    { driving: { ...c.driving, stunt_jump_mps: 0 } },
+    { driving: { ...c.driving, body_friction: 1.01 } },
+    { driving: { ...c.driving, stunt_torque_rad_s2: Infinity } },
+    { driving: { ...c.driving, damping_ratio: 0 } },
+    { driving: { ...c.driving, spring_hz: 100 } },
+    { driving: { ...c.driving, travel_m: 2 } },
+    { driving: { ...c.driving, wreck_mps: c.driving.damage_start_mps } },
+    { driving: { ...c.driving, limp_power: 1.1 } },
+    { driving: { ...c.driving, steer_angle_rad: Math.PI / 2 } },
+    { driving: { ...c.driving, handbrake_grip: 1.1 } },
+    { driving: { ...c.driving, grip_seconds: 0 } },
+    { driving: { ...c.driving, restitution: 2 } },
     { street_lane_change_m: 3 },
     { pull_in_fraction: 0.5 },
     { spawn_cutoffs: { ...c.spawn_cutoffs, north_south_taxi: 1.1 } },
@@ -182,13 +200,16 @@ test('driver can request legal turns, brake and reverse with clearance', () => {
   v.pose()
   g.p.copy(v.p)
   g.key('KeyF')
+  g.keys.add('ShiftLeft')
   g.key('KeyG')
+  g.keys.clear()
   assert.equal(g.street.seat.car, v)
   g.key('KeyD')
   assert.equal(v.indicator, 1)
   g.keys.add('KeyS')
-  for (let i = 0; i < 90; i++) g.tick(dt)
+  g.tick(dt)
   assert.ok(v.s < l.length / 2)
+  for (let i = 1; i < 90; i++) g.tick(dt)
   g.keys.clear()
   g.keys.add('KeyW')
   for (let i = 0; i < 1800 && v.lane === l; i++) g.tick(dt)
@@ -279,4 +300,322 @@ test('straight traffic can cross an avenue junction side by side', () => {
   }
   assert.ok(parallel)
   assert.ok(!a.inner && b.inner)
+})
+
+function freeCar(speed = 0) {
+  const { g, t, add } = avenue()
+  const v = add(10, false)
+  v.speed = speed
+  g.p.copy(v.p)
+  g.street.seat = { car: v, drive: false, keys: g.keys }
+  g.key('KeyG')
+  assert.ok(v.free)
+  t.parked = []
+  const run = (ticks, ...actions) => {
+    const keys = new Set(actions)
+    for (let i = 0; i < ticks; i++) v.free.advance(v, keys, t, g.world, dt)
+  }
+  return { v, t, g, add, run }
+}
+test('a parked car can be boarded and reversed out without respawning in its bay', () => {
+  const g = new Game(1)
+  g.tick(dt)
+  const t = g.street.traffic
+  const v = t.parked.find((car) => car.kind === 'coupe')
+  const bay = v.lane.key
+  const origin = v.p.clone()
+  g.p.copy(origin).add(new V(0, 0, v.lane.X * 2))
+  const d = origin
+    .clone()
+    .setY(origin.y + v.height / 2)
+    .sub(g.eye)
+  g.yaw = Math.atan2(-d.x, -d.z)
+  g.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z))
+  assert.equal(g.street.focus(g)?.car, v)
+  assert.equal(g.street.nearest(g.p), v)
+  g.key('KeyF')
+  assert.equal(g.street.seat.car, v)
+  t.stream(origin.clone().add(new V(65, 0, 0)))
+  g.tick(dt)
+  assert.ok(t.parked.includes(v))
+  g.key('KeyG')
+  assert.ok(v.free && g.street.seat.drive && !v.parked)
+  assert.ok(t.cars.includes(v))
+  g.keys.add('KeyS')
+  g.tick(dt)
+  assert.ok(v.step < 0 && v.p.distanceTo(origin) > 0)
+  assert.ok(!t.parked.includes(v))
+  t.stream(origin.clone().add(new V(c.radius * 2, 0, 0)))
+  t.stream(origin)
+  assert.ok(t.bays.some((b) => b.lane.key === bay))
+  assert.ok(!t.parked.some((car) => car.lane.key === bay))
+})
+test('free driving accelerates, coasts, brakes, then reverses immediately', () => {
+  const { v, run } = freeCar()
+  const x = v.p.x
+  run(60, 'KeyW')
+  assert.ok(v.speed > 7 && v.speed < 8 && v.p.x > x + 3)
+  const peak = v.speed
+  run(30)
+  assert.ok(v.speed < peak && v.speed > peak - 1)
+  for (let i = 0; i < 60 && v.speed > 0; i++) run(1, 'KeyS')
+  assert.equal(v.speed, 0)
+  const stop = v.p.x
+  run(1, 'KeyS')
+  assert.ok(v.p.x < stop && v.step < 0)
+})
+test('Nitro launches from rest, builds thrust, then coasts above normal top speed', () => {
+  const { v, g, run } = freeCar()
+  g.key('ShiftLeft')
+  run(1, 'ShiftLeft')
+  assert.ok(v.speed / dt > 15.6 && v.speed / dt < 16)
+  run(59, 'ShiftLeft')
+  const first = v.speed
+  assert.ok(v.free.ready && first > c.driving.acceleration_mps2)
+  run(60, 'ShiftLeft', 'KeyW')
+  assert.ok(v.speed - first > first)
+  run(120, 'ShiftLeft')
+  const peak = v.speed
+  assert.ok(peak > c.driving.top_speed_mps && peak <= c.driving.nitro_top_speed_mps)
+  run(1, 'KeyW')
+  assert.ok(v.speed < peak && v.speed > c.driving.top_speed_mps)
+  run(30, 'ShiftLeft', 'KeyS')
+  assert.ok(v.speed < peak - 5)
+})
+test('braking interrupts the Nitro ramp and airborne cars cannot boost', () => {
+  const { v, g, run } = freeCar()
+  run(60, 'ShiftLeft')
+  run(1, 'ShiftLeft', 'KeyS')
+  const speed = v.speed
+  run(1, 'ShiftLeft')
+  assert.equal(v.free.nitro, dt / c.driving.nitro_ramp_seconds)
+  assert.ok(
+    v.speed > speed &&
+      v.speed - speed < (c.driving.acceleration_mps2 * c.driving.nitro_launch_multiplier + 1) * dt,
+  )
+  g.key('Space')
+  const launch = v.speed
+  run(15, 'ShiftLeft')
+  assert.ok(!v.free.touching && Math.abs(v.speed - launch) < 1e-6)
+})
+test('steering leaves the lane, handbrake increases slip and tyres recover', () => {
+  const slip = (v) =>
+    Math.abs(v.free.velocity.x * Math.cos(v.yaw) - v.free.velocity.z * Math.sin(v.yaw))
+  function corner(rain, hand) {
+    const { t, v, run } = freeCar(20)
+    t.rain = rain
+    const z = v.p.z
+    run(36, 'KeyD', ...(hand ? ['KeyQ'] : []))
+    assert.ok(v.p.z > z && v.yaw < Math.PI / 2)
+    const slide = slip(v)
+    run(120)
+    assert.ok(slip(v) < 0.2)
+    return slide
+  }
+  const dry = corner(0, false)
+  assert.ok(corner(1, false) > dry)
+  assert.ok(corner(0, true) > dry * 2)
+})
+test('a thin wall stops a fast coupe, and a glancing hit preserves lateral movement', () => {
+  const { g, v, run } = freeCar(c.driving.top_speed_mps)
+  const wall = v.p.x + v.length / 2 + 0.1
+  g.world.obstacles = [{ box: { min: new V(wall, 0, -20), max: new V(wall + 0.01, 4, 20) } }]
+  v.free.velocity.z = 4
+  run(1)
+  assert.ok(v.p.x + v.length / 2 <= wall + 1e-8)
+  assert.ok(v.free.velocity.x < 0 && v.free.velocity.z > 3)
+})
+test('rear impact transfers forward momentum while a parked car stays fixed', () => {
+  for (const parked of [false, true]) {
+    const { v, run, add } = freeCar(20)
+    const other = add(10 + v.length + 0.05, false)
+    other.speed = 0
+    other.parked = parked
+    run(1)
+    if (parked) {
+      assert.equal(other.speed, 0)
+      assert.ok(v.free.velocity.x < 0)
+    } else {
+      assert.ok(other.speed > v.speed)
+      assert.ok(Math.abs(v.speed + other.speed - 20) < 0.1)
+    }
+  }
+})
+test('oriented traffic bodies block the driver, including parked cars', () => {
+  for (const parked of [true, false]) {
+    const { t, v, run, add } = freeCar(25)
+    const other = add(18, false)
+    other.yaw = Math.PI / 4
+    other.parked = parked
+    if (parked) t.parked.push(t.cars.pop())
+    run(12, 'KeyW')
+    assert.ok(v.speed < 10)
+    assert.ok(v.p.x + v.length / 2 < other.p.x)
+  }
+})
+test('rejoining traffic requires alignment and an open lane', () => {
+  const { g, t, v, add } = freeCar()
+  const heading = v.yaw
+  v.yaw += Math.PI / 2
+  g.key('KeyG')
+  assert.ok(v.free && g.street.seat.drive)
+  v.yaw = heading
+  add(11, false)
+  g.key('KeyG')
+  assert.ok(v.free)
+  t.cars.pop()
+  g.key('KeyG')
+  assert.ok(!v.free && !g.street.seat.drive)
+})
+
+test('spring load moves between wheels, unloads on launch and settles after landing', () => {
+  const { v, g, run } = freeCar(12)
+  const f = v.free
+  run(12, 'KeyS', 'KeyD')
+  assert.ok(v.pitch > 0 && f.roll < 0)
+  assert.ok(f.wheels[2] > f.wheels[0] && f.wheels[3] > f.wheels[2])
+  run(90)
+  const speed = v.speed,
+    road = v.p.y
+  g.key('Space')
+  run(20, 'KeyS')
+  assert.equal(f.grounded, 0)
+  assert.ok(v.p.y > road + 1.4)
+  assert.ok(Math.abs(v.speed - speed) < 1e-6)
+  const vertical = f.vertical
+  g.key('Space')
+  g.key('KeyG')
+  assert.equal(f.vertical, vertical)
+  assert.ok(g.street.seat.drive)
+  let compression = 0
+  for (let i = 0; i < 100; i++) {
+    run(1)
+    compression = Math.max(compression, ...f.wheels)
+  }
+  assert.ok(compression > 0.05 && compression <= c.driving.travel_m)
+  assert.ok(f.ready && Math.abs(v.p.y - road) < 0.001)
+  assert.equal(v.damage, 0)
+})
+
+test('speed alone carries a coupe off the crest of a raised bridge', () => {
+  const { v, run } = freeCar(36)
+  const deck = deckProfile(0, 1)
+  v.p.set(160, 0.05, deck.low - 10)
+  v.yaw = 0
+  v.free.velocity.set(0, 0, 36)
+  let flew = false
+  for (let i = 0; i < 170; i++) {
+    run(1, 'KeyW')
+    if (v.p.y > deck.rise + 0.5 && !v.free.touching) flew = true
+  }
+  assert.ok(flew && v.free.ready)
+  assert.ok(Math.abs(v.p.y - deck.rise - 0.05) < 0.01)
+})
+
+test('air roll lands roof down, prevents acceleration and allows recovery at rest', () => {
+  const { v, g, run } = freeCar()
+  g.key('Space')
+  run(120, 'KeyD')
+  assert.ok(v.free.overturned && v.free.touching)
+  assert.equal(v.free.grounded, 0)
+  run(60, 'KeyW')
+  assert.equal(v.speed, 0)
+  assert.ok(v.damage > 0)
+  const damage = v.damage
+  g.key('KeyE')
+  assert.ok(v.free.ready)
+  assert.equal(v.damage, damage)
+  run(60, 'KeyW')
+  assert.ok(v.speed > 0)
+})
+
+test('a side impact overturns the chassis and damaged panels survive recovery and handoff', () => {
+  const { v, g, run } = freeCar()
+  const wall = v.p.z + v.width / 2 + 0.1
+  g.world.obstacles = [{ box: { min: new V(0, 0, wall), max: new V(200, 5, wall + 1) } }]
+  v.free.velocity.z = 24
+  run(150)
+  assert.ok(v.free.overturned)
+  assert.ok(v.dents[2] > 0 && v.dents[0] === 0)
+  const loss = v.damage
+  g.key('KeyE')
+  assert.ok(v.free.ready)
+  g.key('KeyG')
+  assert.ok(!v.free)
+  g.key('KeyG')
+  assert.equal(v.damage, loss)
+  run(60, 'KeyW')
+  assert.ok(v.speed < 6 && v.speed > 0)
+})
+
+test('vertical impacts respect low ceilings, and a hard drop damages the car', () => {
+  const { g, v, run } = freeCar()
+  g.world.obstacles = [{ box: { min: new V(0, 2, -30), max: new V(200, 3, 30) } }]
+  g.key('Space')
+  run(6)
+  assert.ok(v.roof <= 2 && v.free.vertical <= 0)
+  g.world.obstacles = []
+  v.p.y = 9
+  run(120)
+  assert.ok(v.damage > 0 && v.free.ready)
+})
+
+test('front flips, back flips and barrel rolls carry momentum through inversion and land upright', () => {
+  for (const [input, opposite] of [
+    ['KeyW', 'KeyS'],
+    ['KeyS', 'KeyW'],
+    ['KeyA', 'KeyD'],
+    ['KeyD', 'KeyA'],
+  ]) {
+    const { g, v, run } = freeCar(10)
+    const f = v.free
+    const start = f.orientation.clone()
+    g.keys.add('KeyQ')
+    g.key('Space')
+    run(15, 'KeyQ', input)
+    if (input === 'KeyW') assert.ok(v.pitch > 0)
+    if (input === 'KeyS') assert.ok(v.pitch < 0)
+    run(16, 'KeyQ', input)
+    assert.ok(f.overturned && !f.touching)
+    assert.ok(start.angleTo(f.orientation) > 2.9)
+    assert.ok(Math.abs(v.speed - 10) < 1e-6)
+    run(31, 'KeyQ', opposite)
+    assert.ok(f.spin.length() < 0.01 && !f.touching)
+    run(70)
+    assert.ok(f.ready && f.orientation.angleTo(start) < 0.005)
+    assert.ok(Math.abs(v.p.y - 0.05) < 0.001)
+  }
+})
+test('a half somersault preserves the reversed nose on a roof landing', () => {
+  const { v, run } = freeCar()
+  const f = v.free
+  const forward = new V(0, 0, 1).applyQuaternion(f.orientation)
+  f.launch(true)
+  run(22, 'KeyQ', 'KeyW')
+  run(22, 'KeyQ', 'KeyS')
+  run(130)
+  assert.ok(f.overturned && f.touching)
+  assert.ok(forward.dot(new V(0, 0, 1).applyQuaternion(f.orientation)) < -0.95)
+  assert.equal(f.spin.length(), 0)
+})
+test('combined-axis tumbling stays normalized and settles for each vehicle shape', () => {
+  for (const kind of Object.keys(c.fleet)) {
+    const { g, t, l } = avenue()
+    const v = new Motor(3000, kind, l, 10, t.network)
+    t.cars = [v]
+    t.parked = []
+    t.takeWheel(v)
+    const f = v.free
+    f.launch(true)
+    const stunt = new Set(['KeyQ', 'KeyA', 'KeyW']),
+      release = new Set()
+    for (let i = 0; i < 600; i++) {
+      f.advance(v, i < 60 ? stunt : release, t, g.world, dt)
+      assert.ok(Math.abs(f.orientation.length() - 1) < 1e-6 && Number.isFinite(v.p.y), kind)
+    }
+    assert.ok(f.touching && (f.ready || f.overturned), kind)
+    assert.ok(f.spin.length() < 0.1, kind)
+    if (f.overturned) assert.ok(f.right(v), kind)
+    assert.ok(f.ready, kind)
+  }
 })

@@ -231,7 +231,7 @@ export class ExpressTraffic {
         )
         const hold = exitHold
         for (const u of t.cars) {
-          if (u.lane.key === lane.key && u.occupies(false)) {
+          if (!u.free && u.lane.key === lane.key && u.occupies(false)) {
             const gap = u.s - e.streetS - (u.length + v.length) / 2 - c.gap
             room = Math.min(room, remaining + gap)
             if (remaining >= hold && gap < 0) room = Math.min(room, remaining - hold)

@@ -35,6 +35,10 @@
   },
   "fleet": {
     "drive_glow": 0.78,
+    "nitro_length_m": 2.15,
+    "nitro_width_m": 0.86,
+    "nitro_glow": 1,
+    "crush_fraction": 0.22,
     "taxi_paint": "#f5a12f",
     "bus_paint": "#127f89",
     "rescue_paint": "#f3ede1",

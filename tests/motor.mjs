@@ -33,6 +33,10 @@ try {
     const shuttle = g.street.traffic.transit.shuttles.find((s) => s.id === 'A02/0,0/0')
     aim(shuttle.p)
     const stop = read()
+    const parked = g.street.traffic.parked.find((v) => v.kind === 'coupe')
+    g.p.copy(parked.p).add({ x: 0, y: 0, z: parked.lane.X * 2 })
+    aim(parked.p.clone().setY(parked.p.y + parked.height / 2))
+    const parkingHint = read()
     const car = g.street.traffic.cars.find((v) => v.kind === 'coupe')
     g.p.copy(car.p).add({ x: 4, y: 0, z: 0 })
     aim(car.p.clone().setY(car.roof / 2))
@@ -44,17 +48,56 @@ try {
     const ride = read()
     g.key('KeyG')
     const drive = read()
+    const keycaps = [...document.querySelectorAll('#hint kbd')].map((key) => [
+      key.dataset.action,
+      key.textContent,
+    ])
     applySettings({ ...defaults, mph: true, vehicleHints: false })
     const hidden = read(),
       speed = document.querySelector('#gear').textContent
     applySettings(defaults)
-    return { near, away, ride, drive, stop, hidden, speed }
+    car.free.velocity.setScalar(0)
+    g.key('Space')
+    g.keys.add('KeyA')
+    for (let i = 0; i < 24; i++) g.tick(1 / 60)
+    const flying = read()
+    for (let i = 0; i < 96; i++) g.tick(1 / 60)
+    const inverted = read()
+    g.keys.clear()
+    g.key('KeyE')
+    const recovered = read()
+    return {
+      parkingHint,
+      near,
+      away,
+      ride,
+      drive,
+      stop,
+      hidden,
+      speed,
+      flying,
+      inverted,
+      recovered,
+      keycaps,
+    }
   })
   assert.match(prompts.stop, /A02/)
+  assert.match(prompts.parkingHint, /F +Board coupe/)
   assert.match(prompts.near, /F +Board coupe/)
   assert.doesNotMatch(prompts.away, /Board/)
   assert.match(prompts.ride, /G +Drive/)
-  assert.match(prompts.drive, /Brake.*reverse/)
+  assert.match(prompts.drive, /Brake.*reverse.*Steer.*Shift +Nitro.*Q +Handbrake.*Space +Jump/)
+  assert.deepEqual(
+    prompts.keycaps.filter(([action]) => ['board', 'drive', 'jump'].includes(action)),
+    [
+      ['board', 'F'],
+      ['drive', 'G'],
+      ['jump', 'Space'],
+    ],
+  )
+  assert.match(prompts.flying, /Roll in the air/)
+  assert.match(prompts.inverted, /Right car/)
+  assert.match(prompts.recovered, /Handbrake.*Jump/)
   assert.equal(prompts.hidden, '')
   assert.match(prompts.speed, /mph/)
   await page.evaluate(async () => {
@@ -99,8 +142,16 @@ try {
     if (g.street.aboard !== car) throw new Error('Failed to board the targeted coupe')
     g.key('KeyG')
     g.keys.add('KeyW')
+    let tick = 0
     window.travel = (ticks) => {
-      for (let i = 0; i < ticks; i++) g.tick(1 / 60)
+      // Move into the passing lane to clear the bus at the first stop.
+      for (let i = 0; i < ticks; i++, tick++) {
+        if (tick === 40) g.keys.add('KeyA')
+        if (tick === 60) g.keys.delete('KeyA')
+        if (tick === 79) g.keys.add('KeyD')
+        if (tick === 101) g.keys.delete('KeyD')
+        g.tick(1 / 60)
+      }
       return {
         image: render(),
         distance: car.distance,
@@ -108,6 +159,30 @@ try {
         error: v.renderer.getContext().getError(),
         x: g.p.x,
         z: g.p.z,
+      }
+    }
+    window.checkNitro = () => {
+      // Start on level ground, away from the final collision on the long route.
+      const game = new Game(1)
+      game.tick(1 / 60)
+      const coupe = game.street.traffic.parked.find((car) => car.kind === 'coupe')
+      game.p.copy(coupe.p)
+      game.pitch = 1.5
+      game.key('KeyF')
+      game.key('KeyG')
+      game.keys.add('ShiftLeft')
+      for (let i = 0; i < 30; i++) game.tick(1 / 60)
+      v.draw(game, 0, game.time, 'game', true)
+      const jets = v.motors.jets.count
+      const speedEffect = v.grade.uniforms.speed.value
+      game.keys.delete('ShiftLeft')
+      game.tick(1 / 60)
+      v.draw(game, 0, game.time, 'game', true)
+      return {
+        jets,
+        speedEffect,
+        released: v.motors.jets.visible,
+        error: v.renderer.getContext().getError(),
       }
     }
     window.rideShuttle = () => {
@@ -159,6 +234,7 @@ try {
     assert.equal(error, 0)
     assert.equal(driver, true)
     console.log(name, { distance, x, z })
+    if (name === 'drive') assert.ok(x > -4 && x < 0 && z > 30)
     if (name === 'district') assert.ok(distance > 64)
     await writeFile('artifacts/road-' + name + '.jpg', Buffer.from(image, 'base64'))
   }
@@ -170,6 +246,11 @@ try {
   assert.ok(shuttle)
   await writeFile('artifacts/road-shuttle.jpg', Buffer.from(shuttle, 'base64'))
   assert.deepEqual(await page.evaluate(() => cityEffects()), [0, 0, 0, 0.25, false])
+  const boost = await page.evaluate(() => checkNitro())
+  assert.equal(boost.jets, 2)
+  assert.ok(boost.speedEffect > 0)
+  assert.equal(boost.released, false)
+  assert.equal(boost.error, 0)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

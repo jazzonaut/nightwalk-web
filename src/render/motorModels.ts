@@ -123,6 +123,14 @@ export function motorModel(kind: Kind) {
   const belt = car ? h * 0.62 : 1.16
   const rear = truck ? z - 2.32 : -z
   m.box(0, 0.37, 0, width - 0.4, 0.34, length - 0.15, ink)
+  // Underbody rails, axle housings and the centre tunnel show in a roll.
+  for (const side of [-1, 1]) {
+    m.box(side * x * 0.58, 0.185, 0, 0.095, 0.07, length * 0.8, steel)
+    m.box(0, 0.19, side * z * cfg.wheelbase_fraction, width - 0.25, 0.095, 0.16, steel)
+    m.box(0, 0.16, side * z * cfg.wheelbase_fraction, 0.42, 0.12, 0.35, ink)
+  }
+  m.box(0, 0.17, 0, 0.15, 0.09, length * cfg.wheelbase_fraction, steel)
+  m.box(0, 0.16, z * 0.34, width * 0.42, 0.11, z * 0.33, 0x343949)
   m.joint = 1
   loft(m, ivory, [
     [0.28, x - 0.17, rear + 0.13, z - 0.17],

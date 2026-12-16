@@ -448,6 +448,31 @@ export function motorwayCell(i: number, j: number) {
     (r) => r.cells.get(key) ?? [],
   )
 }
+// Sample the highest road below the chassis centre. Adjacent chords share
+// their end cross-sections, so tyres on the outside of a bend see no steps.
+export function motorwayHeight(chords: Chord[], x: number, z: number, below: number) {
+  let height = -Infinity
+  if (Math.abs(x) < oldEnd && Math.abs(z) <= m.bend_m + half && below >= m.height_m - m.rise_m) {
+    const deck = section(x)
+    if (deck.y <= below && Math.abs(z - deck.z) <= deck.half) height = deck.y
+  }
+  for (const { a, b } of chords) {
+    if (Math.min(a.p.y, b.p.y) > below || Math.max(a.p.y, b.p.y) <= height) continue
+    const dx = x - a.p.x,
+      dz = z - a.p.z
+    const start = dx * a.normal.z - dz * a.normal.x
+    const end = (b.p.x - x) * b.normal.z - (b.p.z - z) * b.normal.x
+    if (start < 0 || end < 0 || start + end === 0) continue
+    const t = start / (start + end)
+    const lateral =
+      (dx * a.normal.x + dz * a.normal.z) * (1 - t) +
+      ((x - b.p.x) * b.normal.x + (z - b.p.z) * b.normal.z) * t
+    if (Math.abs(lateral) > lerp(a.half, b.half, t)) continue
+    const y = lerp(a.p.y, b.p.y, t)
+    if (y <= below) height = Math.max(height, y)
+  }
+  return height
+}
 export function ceiling(chords: Chord[], x: number, z: number, X: number, Z: number) {
   let limit = Infinity
   for (const { a, b, pier } of chords) {

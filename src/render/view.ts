@@ -359,7 +359,10 @@ export class View {
         ? gameplay.flyby_camera.base_speed / max
         : player && g.flight
           ? Math.min(1, g.velocity.length() / max)
-          : 0
+          : player && g.street.nitro
+            ? g.street.nitro *
+              Math.min(1, (g.street.seat?.car.speed ?? 0) / roadTraffic.driving.top_speed_mps)
+            : 0
     const rainVisible = rain.visible
     u.wet.value = 0
     if (reflect) {

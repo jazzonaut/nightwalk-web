@@ -154,7 +154,8 @@ try {
   await capture('driving-help')
   await page.locator('.bindings button').first().click()
   await page.keyboard.press('i')
-  assert.equal(await help.locator('[data-action=KeyW]').textContent(), 'I')
+  const forwardKeys = await help.locator('[data-action=KeyW]').allTextContents()
+  assert.ok(forwardKeys.length > 0 && forwardKeys.every((key) => key === 'I'))
   await page
     .locator('.bindings label')
     .filter({ hasText: 'Transit guide' })
@@ -185,7 +186,9 @@ try {
   assert.equal(await page.locator('#alert').isVisible(), false)
   await page.keyboard.press('j')
   await page.waitForFunction(
-    () => document.querySelector('#hint').textContent.includes('J  Find air shuttle'),
+    () =>
+      document.querySelector('#hint kbd[data-action=transit]')?.textContent === 'J' &&
+      document.querySelector('#hint').textContent.includes('Find air shuttle'),
     null,
     { timeout: 3000 },
   )

@@ -22,7 +22,7 @@
     },
     "run": {
       "key": "ShiftLeft",
-      "label": "Run"
+      "label": "Run / Nitro"
     },
     "flight": {
       "key": "Tab",
@@ -30,7 +30,7 @@
     },
     "overhead": {
       "key": "KeyQ",
-      "label": "Overhead"
+      "label": "Overhead / handbrake"
     },
     "city_tour": {
       "key": "KeyN",
@@ -46,7 +46,7 @@
     },
     "board": {
       "key": "KeyF",
-      "label": "Board / exit"
+      "label": "Board / exit to roof"
     },
     "drive": {
       "key": "KeyG",
@@ -66,7 +66,7 @@
   "help": [
     {
       "title": "Motorways",
-      "text": "While driving, press {motorway} to take the next motorway entrance or branch. Press again to cancel. On the motorway use {left} to pass and {right} to return to the outside lane. Follow CITY signs to leave."
+      "text": "While driving, press {motorway} to take the next motorway entrance or branch. Press again to cancel. In guided motorway driving use {left} to pass and {right} to return to the outside lane. Follow CITY signs to leave."
     },
     {
       "title": "Vehicles",
@@ -74,7 +74,11 @@
     },
     {
       "title": "Driving",
-      "text": "{forward} Accelerate   {back} Brake or hold to reverse   {left} / {right} Choose a turn at the next junction. Hold {run} with {left} or {right} to change lanes on an avenue."
+      "text": "{forward} Accelerate   {back} Brake / reverse   {left} / {right} Steer. Hold {run} for Nitro. The longer you hold it, the faster you accelerate. Hold {overhead} while turning to drift, then release and countersteer. Tap {jump} to jump. Hold {overhead} and tap {jump} for a higher jump. In the air, hold {overhead} with {forward}/{back} to flip or {left}/{right} for a fast roll. Reverse the input to stop spinning. Use {interact} when stopped upside down to recover. Damage reduces power and stays with the vehicle. Align with an open lane to resume riding or request a motorway ramp."
+    },
+    {
+      "title": "Guided driving",
+      "text": "As a passenger, press {run}+{drive} for guided driving. Choose turns with {left}/{right} or hold {run} to change lanes on avenues. Steer onto a ramp yourself to keep free driving."
     },
     {
       "title": "Stops",
@@ -82,7 +86,7 @@
     },
     {
       "title": "Passengers",
-      "text": "On N07, {board} requests or cancels a stop. Press it while the doors are open to get off. {jump} climbs onto the roof. A02 lets you off automatically on arrival."
+      "text": "On N07, {board} exits to the roof. Use {interact} to request or cancel a stop, or to get off when the doors are open. A02 lets you off automatically on arrival."
     },
     {
       "title": "Street runs",
@@ -100,17 +104,20 @@
     "bus": "N07 bus"
   },
   "hints": {
-    "board": "{board}  Board {vehicle}   •   {drive}  Drive after boarding   •   {courier}  Courier   •   {race}  Race",
-    "approach": "{vehicle}   •   Move closer to board with {board}   •   {transit}  Transit guide",
+    "board": "{board}  Board {vehicle}",
+    "approach": "Move closer to board the {vehicle}",
     "ride": "{board}  Exit to roof   •   {drive}  Drive",
-    "express": "{board}  Exit to roof   •   {forward}/{back}  Speed   •   {left}/{right}  Lane   •   {motorway}  Next ramp",
-    "queued": "{motorway}  Cancel next ramp   •   {forward}/{back}  Speed   •   {board}  Exit to roof",
-    "drive": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}  Accelerate   {back}  Brake / reverse   {left}/{right}  Turn   {run}+{left}/{right}  Change lane   •   {motorway}  Motorway",
+    "express": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Lane   •   {motorway}  Next ramp",
+    "queued": "{board}  Exit to roof   •   {drive}  Ride   •   {motorway}  Cancel ramp   •   {forward}/{back}  Speed",
+    "recover": "{board}  Exit to roof   •   {interact}  Right car when stopped",
+    "air_roll": "{left}/{right}  Roll in the air   •   {overhead}+{forward}/{back}  Flip",
+    "free": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}  Accelerate   •   {back}  Brake / reverse   •   {left}/{right}  Steer   •   {run}  Nitro   •   {overhead}  Handbrake   •   {jump}  Jump",
+    "drive": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Turn   •   {run}+{left}/{right}  Lane   •   {motorway}  Ramp",
     "airborne": "A02 air shuttle   •   {transit}  Find a stop",
     "leave_shuttle": "{board}  Leave shuttle",
     "shuttle_arrival": "Automatic exit at the next platform",
-    "bus": "{board}  {status}     •     {jump}  Roof     •     {drive}  Drive",
-    "alight": "Alight",
+    "bus": "{board}  Exit to roof   •   {drive}  Drive   •   {interact}  {status}",
+    "alight": "Get off at stop",
     "request_stop": "Request stop",
     "cancel_stop": "Cancel stop",
     "platform": "{board}  {status}   •   {transit}  Routes",

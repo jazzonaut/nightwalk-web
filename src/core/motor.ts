@@ -1,3 +1,4 @@
+import { FreeDrive, clearanceAhead } from './driving.ts'
 import { ExpressTraffic, exitHold, type Journey } from './expressTraffic.ts'
 import { Transit, busPlatform, busStop } from './transit.ts'
 import { Vector3 as V, MathUtils, Box3, Ray } from 'three'
@@ -12,16 +13,39 @@ import { touchesChannel } from './waterways.ts'
 export type Kind = keyof typeof c.fleet
 const { clamp, smoothstep } = MathUtils
 export function validateTraffic(s = c) {
-  const { fleet, spawn_cutoffs: mix, shuttle_body, shelter_target, ...numbers } = s
+  const { driving, fleet, spawn_cutoffs: mix, shuttle_body, shelter_target, ...numbers } = s
   const ordered = (...values: number[]) =>
     values.every((v, i) => v >= (values[i - 1] ?? 0) && v <= 1)
   const { minor, major, bay } = mix
   if (
     ![
       ...Object.values(numbers),
+      ...Object.values(driving),
       ...Object.values(shuttle_body),
       ...Object.values(shelter_target),
     ].every((v) => Number.isFinite(v) && v > 0) ||
+    driving.spring_hz > 6 ||
+    driving.air_roll_rad_s2 > 4 * Math.PI ||
+    driving.stunt_jump_mps < physics.jump.force ||
+    driving.stunt_jump_mps > driving.top_speed_mps ||
+    driving.stunt_torque_rad_s2 > 12 * Math.PI ||
+    driving.body_friction > 1 ||
+    driving.impact_roll_gain > 1 ||
+    driving.damping_ratio > 1 ||
+    driving.track_fraction > 1 ||
+    driving.travel_m > Math.min(...Object.values(fleet).map((v) => v[2])) / 2 ||
+    driving.load_transfer > 1 ||
+    driving.limp_power > 1 ||
+    driving.wreck_mps <= driving.damage_start_mps ||
+    driving.steer_angle_rad >= Math.PI / 2 ||
+    driving.handbrake_grip > 1 ||
+    driving.restitution > 1 ||
+    driving.reverse_mps > driving.top_speed_mps ||
+    driving.nitro_top_speed_mps <= driving.top_speed_mps ||
+    driving.nitro_top_speed_mps > 100 ||
+    driving.nitro_launch_multiplier < 1 ||
+    driving.nitro_acceleration_mps2 <=
+      driving.acceleration_mps2 * driving.nitro_launch_multiplier ||
     !ordered(minor.bike, minor.van, minor.sweeper) ||
     !ordered(major.rescue, major.freight, major.van, major.bike) ||
     !ordered(major.freight, mix.quay_freight) ||
@@ -89,6 +113,17 @@ function pullOver(f: number) {
   return smoothstep(f, 0, c.pull_in_fraction) * (1 - smoothstep(f, 1 - c.pull_in_fraction, 1))
 }
 export class Motor {
+  free?: FreeDrive
+  damage = 0
+  // Local front, rear, left and right crush, retained across driver changes.
+  dents = [0, 0, 0, 0]
+  hit(speed: number, zone: number) {
+    const { damage_start_mps: start, wreck_mps: end } = c.driving
+    if (speed <= start) return
+    const loss = (speed * speed - start * start) / (end * end - start * start)
+    this.damage = Math.min(1, this.damage + loss)
+    this.dents[zone] = Math.min(1, this.dents[zone] + loss)
+  }
   journey?: Journey
   motorwayRequested = false
   id: number
@@ -154,11 +189,12 @@ export class Motor {
     return this.kind === 'bus' || this.kind === 'freight'
   }
   get indicator() {
+    if (this.free) return 0
     if (this.journey) return this.motorwayRequested ? 1 : 0
     return (this.next.d + 4 - this.lane.d) % 4
   }
   get roof() {
-    return this.p.y + this.height
+    return this.p.y + this.height + (this.free?.bodyLift ?? 0)
   }
   route(net: Network) {
     const choices = net.exits(this.lane, this.heavy)
@@ -229,6 +265,7 @@ export class MotorTraffic {
   transit = new Transit()
   cars: Motor[] = []
   parked: Motor[] = []
+  private vacatedBays = new Set<string>()
   bays: Bay[] = []
   signals: Node[] = []
   stops: Lane[] = []
@@ -317,7 +354,7 @@ export class MotorTraffic {
     if (
       this.owners.has(l.a.key) ||
       this.cars.some((u) => {
-        if (!u.turn && u.lane.key === l.key) return u.occupies(v.inner)
+        if (!u.free && !u.turn && u.lane.key === l.key) return u.occupies(v.inner)
         return (
           u.turn?.to.key === l.key ||
           u.p.distanceToSquared(p) <
@@ -360,6 +397,8 @@ export class MotorTraffic {
       this.time,
       (l) => this.express.entries.has(l.key) || this.express.exits.has(l.key),
     )
+    // Keep passengers and roof riders attached to the same car across chunk boundaries.
+    const parked = new Map(this.parked.map((v) => [v.lane.key, v]))
     this.parked = []
     this.bays = []
     this.signals = []
@@ -443,7 +482,13 @@ export class MotorTraffic {
           l.point(l.length / 2, p, 1)
           p.y = roadHeight(p)
           this.bays.push({ lane: l, kind, p })
-          if (stop || kind === 'works') continue
+          if (stop || kind === 'works' || this.vacatedBays.has(l.key)) continue
+          const existing = parked.get(l.key)
+          if (existing) {
+            existing.lane = l
+            this.parked.push(existing)
+            continue
+          }
           const v = new Motor(
             -l.seed,
             kind === 'loading'
@@ -479,6 +524,21 @@ export class MotorTraffic {
   }
   private release(v: Motor) {
     this.free(v.lane.a.key, v)
+  }
+  takeWheel(v: Motor) {
+    if (v.parked) {
+      this.vacatedBays.add(v.lane.key)
+      this.parked = this.parked.filter((car) => car !== v)
+      v.parked = false
+      this.cars.push(v)
+    }
+    this.release(v)
+    this.free(v.lane.b.key, v)
+    v.turn = undefined
+    v.changingAt = undefined
+    v.motorwayRequested = false
+    v.pull = v.reverse = 0
+    v.free ??= new FreeDrive(v)
   }
   committed(v: Motor) {
     return this.owners.get(v.lane.b.key)?.has(v) ?? false
@@ -596,7 +656,12 @@ export class MotorTraffic {
     }
     this.queues.clear()
     this.pending.clear()
+    const independent: Motor[] = []
     for (const v of this.cars) {
+      if (v.free) {
+        independent.push(v)
+        continue
+      }
       if (v.turn) continue
       let q = this.queues.get(v.lane.key)
       if (!q) this.queues.set(v.lane.key, (q = this.spareQueues.pop() ?? []))
@@ -689,6 +754,7 @@ export class MotorTraffic {
     if (player)
       people.push({ ...player, yaw: 0, stride: 0, future: { ...player, yaw: 0, stride: 0 } })
     for (const v of this.cars) {
+      if (v.free) continue
       v.prev.copy(v.p)
       v.lastYaw = v.yaw
       const l = v.lane,
@@ -804,6 +870,10 @@ export class MotorTraffic {
           limit(ahead - v.length / 2 - c.gap)
       }
       v.waiting = v.speed < c.stopped_mps ? v.waiting + dt : 0
+      for (const car of independent) {
+        const gap = clearanceAhead(v, car)
+        if (gap < Infinity) limit(Math.max(0, gap - c.gap))
+      }
       v.brake = target < v.speed - 0.05 || v.speed < 0.15
       if (l.span && !v.turn) target = Math.min(target, c.turn_mps)
       const backing =
@@ -819,17 +889,12 @@ export class MotorTraffic {
       v.speed += clamp(target - v.speed, -c.braking * dt, c.acceleration * dt)
       const step = Math.max(0, Math.min(room, ((old + v.speed) * dt) / 2))
       if (step === 0 && room <= 0) v.speed = 0
-      v.reverse = backing
-        ? Math.min(
-            c.reverse_mps + c.reverse_delay_seconds * c.acceleration,
-            v.reverse + c.acceleration * dt,
-          )
-        : 0
+      v.reverse = backing ? Math.min(c.reverse_mps, v.reverse + c.acceleration * dt) : 0
       v.step = step
       if (v.reverse > 0) {
         const behind = this.queues.get(l.key)!.find((u) => u.s < v.s && u.occupies(v.inner))
         const clearance = v.s - v.length / 2 - c.gap
-        const speed = Math.max(0, v.reverse - c.reverse_delay_seconds * c.acceleration)
+        const speed = v.reverse
         if (
           !behind ||
           behind.s + behind.length / 2 + behind.speed * c.headway_seconds + speed * dt < clearance
@@ -841,6 +906,7 @@ export class MotorTraffic {
     // Keep all lane coordinates at the start of the tick while evaluating
     // followers. A leader starting a turn resets its longitudinal coordinate.
     for (const v of this.cars) {
+      if (v.free) continue
       const l = v.lane,
         driver = control?.car === v && control.drive
       v.s += v.step

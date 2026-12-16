@@ -1,3 +1,4 @@
+import { rejoin, nearestLane } from './driving.ts'
 import type { Platform, Shuttle } from './transit.ts'
 import { Box3, Ray, Vector3 as V } from 'three'
 import { MotorTraffic, type Motor, type Controls } from './motor.ts'
@@ -37,6 +38,9 @@ export class StreetPlay {
   get aboard() {
     return this.air ?? this.seat?.car
   }
+  get nitro() {
+    return this.seat?.drive ? (this.seat.car.free?.nitro ?? 0) : 0
+  }
   get publicBus() {
     return this.seat && !this.seat.drive && this.seat.car.kind === 'bus' ? this.seat.car : undefined
   }
@@ -58,6 +62,7 @@ export class StreetPlay {
       range = Infinity
     for (const v of this.traffic.cars) {
       if (
+        v.free ||
         v.kind !== 'bus' ||
         v.lane.d !== stop.lane.d ||
         v.lane.a.x !== stop.lane.a.x ||
@@ -126,16 +131,10 @@ export class StreetPlay {
       return true
     }
     if (this.seat) {
-      if (this.publicBus && key === 'KeyF') {
+      if (this.publicBus && key === 'KeyE') {
         const stop = this.busAt(this.publicBus)
         if (stop) this.alight(g, stop)
         else this.stopRequested = !this.stopRequested
-        return true
-      }
-      if (this.publicBus && key === 'Space') {
-        this.seat = undefined
-        this.stopRequested = false
-        g.say('On the roof')
         return true
       }
       return false
@@ -174,8 +173,7 @@ export class StreetPlay {
     return true
   }
 
-  // Pick the first solid body under the crosshair. Parked cars block the
-  // view, even though only the moving fleet accepts passengers.
+  // Pick the first solid body under the crosshair.
   focus(g: Game): Focus | undefined {
     if (this.aboard || this.waiting || g.bird || g.pov || g.flyby) return
     const eye = g.eye,
@@ -207,9 +205,7 @@ export class StreetPlay {
     for (const fleet of [this.traffic.cars, this.traffic.express.cars, this.traffic.parked])
       for (const car of fleet)
         if (intersects(car.p, car.yaw, car.width, car.length, 0, car.height))
-          target = car.parked
-            ? undefined
-            : { car, inRange: distanceToBody(car, g.p) < cfg.boarding_range }
+          target = { car, inRange: distanceToBody(car, g.p) < cfg.boarding_range }
     for (const air of this.traffic.transit.shuttles)
       if (intersects(air.p, air.yaw, air.width, air.length, -air.width / 2, air.roof - air.p.y))
         target = air.at ? { stop: air.at } : { air }
@@ -234,7 +230,7 @@ export class StreetPlay {
   nearest(p: V) {
     let distance = cfg.boarding_range,
       best: Motor | undefined
-    for (const v of [...this.traffic.cars, ...this.traffic.express.cars]) {
+    for (const v of [...this.traffic.cars, ...this.traffic.express.cars, ...this.traffic.parked]) {
       if (v.p.distanceToSquared(p) > (cfg.boarding_range + v.length) ** 2) continue
       const d = distanceToBody(v, p)
       if (d < distance) {
@@ -261,6 +257,7 @@ export class StreetPlay {
     if (key === 'KeyF') {
       if (this.seat) {
         this.seat = undefined
+        this.stopRequested = false
         this.steering = 0
         g.say('On the roof')
       } else {
@@ -313,7 +310,7 @@ export class StreetPlay {
           g.say('Leave the motorway to start a street run')
           return true
         }
-        let edge: Lane = car.next
+        let edge: Lane = car.free ? (nearestLane(car, this.traffic)?.lane ?? car.next) : car.next
         for (let i = 0; i < cfg.race_blocks; i++) {
           const point = edge.point(edge.length / 2)
           point.y = roadHeight(point)
@@ -329,8 +326,17 @@ export class StreetPlay {
     if (!this.seat) return false
     const v = this.seat.car
     if (key === 'KeyG') {
+      const guided = g.keys.has('ShiftLeft')
+      if (
+        (v.parked && guided) ||
+        (v.free && (this.seat.drive || guided) && !rejoin(v, this.traffic))
+      ) {
+        g.say('Line up with an open traffic lane first')
+        return true
+      }
       this.stopRequested = false
       this.seat.drive = !this.seat.drive
+      if (this.seat.drive && !guided && !v.journey) this.traffic.takeWheel(v)
       v.requestedInner = undefined
       this.steering = 0
       v.dwell = 0
@@ -339,6 +345,10 @@ export class StreetPlay {
     if (this.seat.drive && key === 'KeyM') {
       if (v.kind === 'bus') {
         g.say('Bus route only')
+        return true
+      }
+      if (v.free && !rejoin(v, this.traffic)) {
+        g.say('Line up with an open traffic lane first')
         return true
       }
       v.requestedInner = undefined
@@ -350,6 +360,13 @@ export class StreetPlay {
             : 'Taking next motorway entrance'
           : 'Ramp cancelled',
       )
+      return true
+    }
+    if (v.free) {
+      if (this.seat.drive && key === 'Space') v.free.launch(g.keys.has('KeyQ'))
+      if (this.seat.drive && key === 'KeyE' && v.free.overturned) {
+        g.say(v.free.right(v) ? 'Back on wheels' : 'Wait for the car to stop')
+      }
       return true
     }
     if (v.journey) {
@@ -399,9 +416,26 @@ export class StreetPlay {
       else this.board(g, this.waiting)
     }
     const v = this.seat?.car
-    if (v && !v.journey && this.seat?.drive && !v.turn && !this.traffic.committed(v))
+    if (v && !v.free && !v.journey && this.seat?.drive && !v.turn && !this.traffic.committed(v))
       this.setTurn(v)
     this.traffic.tick(dt, g.p, this.seat, this.aboard ? undefined : g.p)
+    for (const car of this.traffic.cars) {
+      if (!car.free) continue
+      const driving = car === v && this.seat?.drive
+      if (
+        !driving &&
+        !car.speed &&
+        car.free.ready &&
+        Math.abs(car.free.vertical) < 0.001 &&
+        car.free.spin.lengthSq() < 1e-6
+      ) {
+        car.prev.copy(car.p)
+        car.lastYaw = car.yaw
+        car.step = 0
+        continue
+      }
+      car.free.advance(car, driving ? g.keys : undefined, this.traffic, g.world, dt)
+    }
     if (this.air) {
       const s = this.air
       if (s.at && s.at.id !== this.origin) {
@@ -427,7 +461,9 @@ export class StreetPlay {
       if (v.turn) this.steering = 0
       this.surf = v
       g.yaw = Math.atan2(-Math.sin(v.yaw), -Math.cos(v.yaw))
-      g.pitch = -cfg.driver_pitch_radians - v.pitch
+      g.pitch =
+        -cfg.driver_pitch_radians -
+        (v.free ? Math.sin(v.pitch) * cfg.driver_pitch_radians : v.pitch)
       g.velocity.setScalar(0)
       g.p.copy(v.p)
       g.p.y = v.roof

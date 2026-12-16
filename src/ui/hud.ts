@@ -1,6 +1,6 @@
 import type { Platform } from '../core/transit.ts'
 import { timestep, type Game } from '../core/game.ts'
-import { keyName, drivingHint } from './controls.ts'
+import { hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
 import { core, gameplay, roadTraffic, controlSettings, scenery } from '../core/config.ts'
 
 const el = (id: string) => document.getElementById(id)!
@@ -11,6 +11,34 @@ const hud = el('hud'),
   mode = el('mode')
 function text(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value
+}
+const hint = el('hint')
+let lastHint = '',
+  lastLabel = ''
+function showHint(template: string) {
+  const label = expandHint(template)
+  if (template === lastHint && label === lastLabel) return
+  lastHint = template
+  lastLabel = label
+  hint.replaceChildren()
+  if (!template) return
+  for (const part of template.split('•')) {
+    const group = document.createElement('span')
+    for (const [i, value] of part
+      .trim()
+      .split(/\{(\w+)\}/)
+      .entries()) {
+      if (i % 2 === 0) {
+        group.append(value)
+        continue
+      }
+      const key = document.createElement('kbd')
+      key.dataset.action = value
+      key.textContent = hintKey(value)
+      group.append(key)
+    }
+    hint.append(group)
+  }
 }
 const board = el('transit')
 const heading = board.querySelector('strong')!
@@ -39,7 +67,7 @@ function publicTransport(g: Game, lookedAt?: Platform) {
         ? 'Departs in ' + Math.ceil(roadTraffic.dwell_seconds - air.clock) + ' s'
         : 'Landing in ' + Math.ceil(air.eta(air.next)) + ' s',
     )
-    return drivingHint(air.at ? 'leave_shuttle' : 'shuttle_arrival')
+    return hintTemplate(air.at ? 'leave_shuttle' : 'shuttle_arrival')
   }
   if (bus) {
     const at = street.busAt(bus),
@@ -55,7 +83,7 @@ function publicTransport(g: Game, lookedAt?: Platform) {
     const status = drivingHint(
       at ? 'alight' : street.stopRequested ? 'cancel_stop' : 'request_stop',
     )
-    return drivingHint('bus', { status })
+    return hintTemplate('bus', { status })
   }
   if (!stop) return ''
   const shuttle = street.shuttle(stop),
@@ -76,11 +104,11 @@ function publicTransport(g: Game, lookedAt?: Platform) {
   )
   if (near) {
     const status = drivingHint(waiting ? 'leave_queue' : ready ? 'board_now' : 'join_queue')
-    return drivingHint('platform', { status })
+    return hintTemplate('platform', { status })
   }
-  if (local) return drivingHint('transfer', { line: local.line })
-  if (guide) return drivingHint(line === 'N07' ? 'find_shuttle' : 'hide_guide')
-  return drivingHint('approach_stop', { line })
+  if (local) return hintTemplate('transfer', { line: local.line })
+  if (guide) return hintTemplate(line === 'N07' ? 'find_shuttle' : 'hide_guide')
+  return hintTemplate('approach_stop', { line })
 }
 
 function indicator(id: string) {
@@ -226,35 +254,45 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
             (Math.abs(seat.car.step / timestep) * 3.6) / (core.ui.speed_in_mph ? 1.609344 : 1),
           ) +
           (core.ui.speed_in_mph ? ' mph  ' : ' km/h  ') +
-          (turn === 3 ? '←' : turn === 1 ? '→' : '↑')
+          (seat.car.free
+            ? 'Condition ' + Math.round((1 - seat.car.damage) * 100) + '%'
+            : turn === 3
+              ? '←'
+              : turn === 1
+                ? '→'
+                : '↑')
         : g.tool),
   )
   const focus = core.ui.vehicle_hints ? g.street.focus(g) : undefined
   const routeHint = publicTransport(g, focus && 'stop' in focus ? focus.stop : undefined)
   let transit = routeHint
   if (seat && !g.street.publicBus) {
-    transit = drivingHint(
+    transit = hintTemplate(
       !seat.drive
         ? 'ride'
         : seat.car.motorwayRequested
           ? 'queued'
           : seat.car.journey
             ? 'express'
-            : 'drive',
+            : seat.car.free
+              ? !seat.car.free.touching
+                ? 'air_roll'
+                : seat.car.free.overturned
+                  ? 'recover'
+                  : 'free'
+              : 'drive',
     )
   } else if (focus && 'car' in focus && (focus.inRange || !g.street.nearbyStop(g.p))) {
-    transit = drivingHint(focus.inRange ? 'board' : 'approach', {
+    transit = hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: controlSettings.vehicles[focus.car.kind],
     })
   } else if (focus && 'air' in focus && !routeHint) {
-    transit = drivingHint('airborne')
+    transit = hintTemplate('airborne')
   }
   if (!core.ui.vehicle_hints) transit = ''
   el('reticle').hidden = g.bird || (!g.tool && !g.pov && !focus)
   text(el('notice'), g.time < g.until && !/^[+-]\d/.test(g.message) ? g.message : '')
-  const interact = keyName('KeyE')
-  text(
-    el('hint'),
+  showHint(
     g.bird
       ? ''
       : g.street.aboard || g.street.waiting
@@ -262,16 +300,14 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
         : g.charge
           ? 'Charging ' + g.charge.toFixed(1)
           : g.pov
-            ? interact + '   Exit view     •     Wheel   Zoom'
+            ? '{interact}   Exit view     •     Wheel   Zoom'
             : g.hovered
-              ? interact +
-                '   Aim prism' +
+              ? '{interact}   Aim prism' +
                 (g.tool === 'Prism'
                   ? '     •     Drag   Rotate     •     Right click   Remove'
                   : '')
               : g.nearby
-                ? interact +
-                  '   ' +
+                ? '{interact}   ' +
                   (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
                 : g.anchor
                   ? 'Click   Set second anchor'

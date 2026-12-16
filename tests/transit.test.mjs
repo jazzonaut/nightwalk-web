@@ -92,7 +92,7 @@ test('N07 carries the passenger across chunks and honours a stop request', () =>
   g.key('KeyF')
   assert.ok(s.publicBus)
   for (let i = 0; i < 360; i++) g.tick(dt)
-  g.key('KeyF')
+  g.key('KeyE')
   assert.ok(s.stopRequested)
   for (let i = 0; i < 60 * 80 && s.aboard; i++) g.tick(dt)
   assert.ok(!s.aboard)
@@ -126,4 +126,29 @@ test('later N07 departures serve the starting platform', () => {
       if (v.kind === 'bus' && v.lane.key === '0,0/1' && v.dwell > 0) arrivals.add(v.id)
   }
   assert.ok(arrivals.size >= 2)
+})
+
+test('N07 uses the road vehicle roof key and a separate stop interaction', () => {
+  const g = start(),
+    s = g.street
+  const stop = s.traffic.transit.closest(g.p, 'N07')
+  g.p.copy(stop.kerb)
+  g.key('KeyF')
+  assert.ok(s.publicBus)
+  g.key('KeyE')
+  assert.ok(!s.aboard)
+  g.key('KeyF')
+  const bus = s.publicBus
+  assert.ok(bus)
+  for (let i = 0; i < 360; i++) g.tick(dt)
+  g.key('Space')
+  assert.equal(s.publicBus, bus)
+  g.key('KeyE')
+  assert.ok(s.stopRequested)
+  g.key('KeyE')
+  assert.ok(!s.stopRequested)
+  g.key('KeyE')
+  g.key('KeyF')
+  assert.ok(!s.aboard && !s.stopRequested)
+  assert.equal(s.surf, bus)
 })

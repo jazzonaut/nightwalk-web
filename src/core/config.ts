@@ -115,12 +115,21 @@ export function validateVisualSettings(
   bloomPeak = core.graphics.bloom_peak_limit,
 ) {
   if (!(
+    Number.isFinite(scenery.fleet.nitro_length_m) &&
+    scenery.fleet.nitro_length_m > 0 &&
+    Number.isFinite(scenery.fleet.nitro_width_m) &&
+    scenery.fleet.nitro_width_m > 0 &&
+    scenery.fleet.nitro_glow >= 0 &&
+    scenery.fleet.nitro_glow <= 2 &&
+    Number.isFinite(scenery.fleet.crush_fraction) &&
+    scenery.fleet.crush_fraction >= 0 &&
+    scenery.fleet.crush_fraction <= 1 &&
     scenery.fleet.door_seconds > 0 &&
     Number.isFinite(scenery.fleet.door_seconds) &&
     scenery.fleet.marker_radians_per_second >= 0 &&
     Number.isFinite(scenery.fleet.marker_radians_per_second)
   ))
-    throw RangeError('Invalid fleet animation timing')
+    throw RangeError('Invalid fleet animation settings')
   const finite = (v: number) => Number.isFinite(v) && v >= 0
   // Linear RGB. Leave room above every preset's threshold and stay
   // within the finite range of the half-float bloom buffer.

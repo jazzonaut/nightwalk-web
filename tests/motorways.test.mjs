@@ -7,9 +7,11 @@ import {
   networkNear,
   validateNetwork,
   motorwayCell,
+  motorwayHeight,
   motorwayContacts,
 } from '../src/core/motorways.ts'
 import { laneHalf, laneWidth, passingCenter, outsideCenter } from '../src/core/streetPlan.ts'
+import { rejoin } from '../src/core/driving.ts'
 import { sample } from '../src/core/expressTraffic.ts'
 import { generate, World } from '../src/core/world.ts'
 import { clear, footways } from '../src/render/footways.ts'
@@ -98,6 +100,64 @@ test('loop and directional ramps clear buildings, barriers, rail and columns at 
     assert.equal(top(), y)
     w.update(new V(-1900, 0, 960))
     assert.equal(top(), y)
+  }
+})
+test('free driving follows the entrance and exit slopes with solid barriers and no guided handoff', () => {
+  const t = new MotorTraffic()
+  const world = new World()
+  for (const kind of ['entry', 'exit']) {
+    const edge = junction().edges.find((e) => e.kind === kind && e.street.X === 1)
+    const car = new Motor(987, 'coupe', edge.street, edge.streetS, t.network)
+    if (kind === 'exit') car.p.copy(edge.points[0].p)
+    car.speed = 7
+    t.takeWheel(car)
+    // Steer using normal driver inputs, without snapping the car to the route.
+    let index = 0
+    const points = edge.points
+    for (let i = 0; i < 60 * 100 && index < points.length - 1; i++) {
+      world.update(car.p)
+      while (
+        index + 1 < points.length &&
+        points[index + 1].p.distanceToSquared(car.p) < points[index].p.distanceToSquared(car.p)
+      )
+        index++
+      const target = sample(edge, points[index].s + 6, 0)
+      const turn = Math.atan2(target.x - car.p.x, target.z - car.p.z) - car.yaw
+      const keys = new Set()
+      if (car.speed < 7) keys.add('KeyW')
+      if (Math.abs(turn) > 0.04) keys.add(turn > 0 ? 'KeyA' : 'KeyD')
+      car.free.advance(car, keys, t, world, 1 / 60)
+      assert.ok(car.speed > 6, kind + ' blocked at ' + car.p.toArray())
+    }
+    assert.equal(index, points.length - 1)
+    assert.ok(Math.abs(car.p.y - points[index].p.y) < 0.1)
+    assert.ok(car.free.ready && !car.journey && car.damage === 0)
+  }
+})
+test('motorway support selects the reachable deck at stacked crossings and leaves the street clear', () => {
+  const chords = motorwayCell(25, 0)
+  assert.equal(motorwayHeight(chords, 1600, 0, 1), -Infinity)
+  assert.equal(motorwayHeight(chords, 1600, 0, 50), 49)
+  assert.equal(motorwayHeight(chords, 1600, 0, 62), 61)
+  assert.equal(motorwayHeight([], 0, 0, 50), 49)
+  assert.equal(motorwayHeight([], 0, 0, 1), -Infinity)
+})
+test('free driving stays on the correct level above and below the central viaduct', () => {
+  const t = new MotorTraffic(),
+    world = new World()
+  const lane = t.network.lane(t.network.node(0, 0), 0)
+  for (const elevated of [false, true]) {
+    const car = new Motor(100, 'coupe', lane, 10, t.network)
+    if (elevated) car.p.y = motorwayHeight([], car.p.x, car.p.z, Infinity)
+    t.takeWheel(car)
+    world.update(car.p)
+    const keys = new Set(['KeyW'])
+    for (let i = 0; i < 90; i++) car.free.advance(car, keys, t, world, 1 / 60)
+    assert.ok(car.speed > 10 && car.free.ready)
+    if (elevated) {
+      assert.ok(car.p.y > 45)
+      assert.ok(!rejoin(car, t))
+    } else assert.ok(car.p.y < 0.1)
   }
 })
 test('drive from an avenue through two merges and leave on a different surface link', () => {
