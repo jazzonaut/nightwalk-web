@@ -1,3 +1,4 @@
+import type { CameraVolumes } from './visibility.ts'
 import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
@@ -96,8 +97,9 @@ export class CityLife {
     }
     k.flush()
   }
-  update(world: World, eye: T.Vector3, traffic: Craft[], t: number) {
+  update(world: World, eye: T.Vector3, traffic: Craft[], t: number, view: CameraVolumes) {
     if (this.cells !== world.cells) this.rebuild(world)
+    this.fixed.visibleRounds.filter(view, eye)
     this.fleet.begin()
     let count = 0
     this.routes.forEach((r, i) => {

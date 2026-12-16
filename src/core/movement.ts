@@ -157,6 +157,7 @@ function collide(game: Game, dt: number) {
     }
   }
   const previous = p.y
+  game.street.separate(game, previous)
   p.y += vel.y * dt
   const deck = deckAt(p.x, p.z)
   const ceiling = deck ? deck.height(p.z) - thickness : Infinity
@@ -183,6 +184,7 @@ function collide(game: Game, dt: number) {
       vel.y = 0
     }
   }
+  floor = game.street.floor(game, previous, floor)
   // Follow descending grades without alternating between falling and walking.
   if (grounded && vel.y <= 0 && previous > 0 && previous - floor <= body.radius)
     p.y = Math.min(p.y, floor)

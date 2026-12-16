@@ -1,3 +1,4 @@
+import type { CameraVolumes } from './visibility.ts'
 import { WindDebris } from './windDebris.ts'
 import { castCityShadow, CityShadows, shadowShader } from './shadows.ts'
 import { Landmarks, crownRange } from './landmarks.ts'
@@ -463,7 +464,6 @@ function interiorUniforms() {
 
     roomDepth: s.room_depth,
     shopkeeperChance: s.shopkeeper_chance,
-    interiorStrength: s.interior_strength,
     residentChance: s.resident_chance,
     activitySpeed: s.activity_speed,
     shopDepth: s.shop_depth,
@@ -472,8 +472,8 @@ function interiorUniforms() {
     signSpeed: s.sign_speed,
   }
 }
-function artwork(url: string) {
-  return { value: Object.assign(new T.TextureLoader().load(url), { colorSpace: T.SRGBColorSpace }) }
+function artwork(loader: T.TextureLoader, url: string) {
+  return { value: Object.assign(loader.load(url), { colorSpace: T.SRGBColorSpace }) }
 }
 export class City {
   get atmosphere() {
@@ -492,11 +492,17 @@ export class City {
   private counterTint = new T.Color()
   private debris: WindDebris
   shadows = new CityShadows()
+  readonly textureManager = new T.LoadingManager()
+  readonly texturesReady = new Promise<void>((resolve) => {
+    this.textureManager.onLoad = () => resolve()
+  })
+  private textures = new T.TextureLoader(this.textureManager)
   uniforms = {
     ...this.shadows.uniforms,
     ...Object.fromEntries(
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
     ),
+    interiorStrength: { value: scenery.interiors.interior_strength },
     mutedNeon: { value: 0 },
     boatEnd: { value: core.graphics.waterways.detail_end },
     wakes: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
@@ -511,7 +517,7 @@ export class City {
     },
     waterFlow: { value: 0 },
     masonryMap: {
-      value: Object.assign(new T.TextureLoader().load(masonry), {
+      value: Object.assign(this.textures.load(masonry), {
         wrapS: T.RepeatWrapping,
         wrapT: T.RepeatWrapping,
         anisotropy: 8,
@@ -520,21 +526,21 @@ export class City {
     lettering: { value: lettering() },
     nightCycle: { value: scenery.blocks.night_cycle_seconds },
     masonryDetail: { value: scenery.blocks.masonry_detail },
-    rooms: artwork(roomsUrl),
-    retail: artwork(retailUrl),
-    blades: artwork(bladesUrl),
+    rooms: artwork(this.textures, roomsUrl),
+    retail: artwork(this.textures, retailUrl),
+    blades: artwork(this.textures, bladesUrl),
     aggregate: {
-      value: Object.assign(new T.TextureLoader().load(aggregateUrl), {
+      value: Object.assign(this.textures.load(aggregateUrl), {
         wrapS: T.MirroredRepeatWrapping,
         wrapT: T.MirroredRepeatWrapping,
         anisotropy: 4,
       }),
     },
     flyers: {
-      value: Object.assign(new T.TextureLoader().load(flyersUrl), { colorSpace: T.SRGBColorSpace }),
+      value: Object.assign(this.textures.load(flyersUrl), { colorSpace: T.SRGBColorSpace }),
     },
     roadDecals: {
-      value: Object.assign(new T.TextureLoader().load(roadDecalsUrl), {
+      value: Object.assign(this.textures.load(roadDecalsUrl), {
         colorSpace: T.SRGBColorSpace,
         anisotropy: 4,
       }),
@@ -571,7 +577,7 @@ export class City {
     counterCenters: this.counters.uniforms.objectCenters,
     counterPower: this.counters.uniforms.objectPower,
     shops: {
-      value: Object.assign(new T.TextureLoader().load(shopsUrl), { colorSpace: T.SRGBColorSpace }),
+      value: Object.assign(this.textures.load(shopsUrl), { colorSpace: T.SRGBColorSpace }),
     },
     wallMaterials: {
       value: variants.map(
@@ -591,7 +597,7 @@ export class City {
         windows.accent_chance,
       ),
     },
-    windowMasks: { value: new T.TextureLoader().load('window-masks.png') },
+    windowMasks: { value: this.textures.load('window-masks.png') },
     skyMap: { value: this.skyMap.target.texture },
     skyTop: { value: new T.Color(gfx.sky_top_color).multiplyScalar(gfx.sky_energy) },
     skyHorizon: { value: new T.Color(gfx.sky_horizon_color).multiplyScalar(gfx.sky_energy) },
@@ -904,6 +910,7 @@ export class City {
     this.pavement = new Pavement(
       scene,
       new T.ShaderMaterial({ ...ground, defines: { SIDEWALK: 1 } }),
+      this.textures,
     )
     // Shorter triangles keep interpolated pavement coordinates stable at grazing angles.
     this.waterways = new Waterways(
@@ -920,7 +927,7 @@ export class City {
     )
     this.life = new CityLife(scene, litSurface, this.uniforms)
     this.landmarks = new Landmarks(scene, shared, this.uniforms)
-    this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
+    this.furnishings = new Furnishings(scene, this.uniforms, litSurface, this.texturesReady)
     this.debris = new WindDebris(scene, this.uniforms, shared)
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
@@ -1004,6 +1011,10 @@ export class City {
       (section === 'visibility' && (!key || key === 'model_end' || key === 'model_step'))
     )
       this.furnishings.refreshScenery(section)
+  }
+  filterStreet(view: CameraVolumes, eye: T.Vector3) {
+    this.waterways.filter(view, eye)
+    this.street.visibleLamps.filter(view, eye)
   }
   update(game: Game, eye: T.Vector3) {
     this.uniforms.detailEye.value.copy(eye)

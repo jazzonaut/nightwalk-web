@@ -1,5 +1,7 @@
+import { lineAt } from './rail.ts'
 import { MathUtils, Vector3 as V } from 'three'
-import { skycraft as cfg } from './config.ts'
+import { skycraft as cfg, worldgen } from './config.ts'
+import { approachClearance } from './streetPlan.ts'
 import { nearestRoad, nextRoad } from './roads.ts'
 import { random, type World } from './world.ts'
 import { Destinations, type Destination, type Profile } from './destinations.ts'
@@ -29,6 +31,32 @@ function offset(lane: Lane) {
 function heading(lane: Lane) {
   return new V().setComponent(lane.axis === 'x' ? 0 : 2, lane.direction)
 }
+// Only the median of a straight avenue has room for a taxi between
+// opposing lanes. Never settle over the zebra markings or on a turn.
+export function medianPad(p: V) {
+  const road = roadAt(p),
+    cross = nearestRoad(p[road.axis])
+  return (
+    Math.abs(p.x - lineAt(p.x)) > cfg.render.wash_radius + cfg.turn.lane_offset_magnitude &&
+    road.half === worldgen.roads.major_width / 2 &&
+    road.position === p[across(road.axis)] &&
+    Math.abs(p[road.axis] - cross.position) >
+      cross.half + approachClearance + cfg.render.wash_radius
+  )
+}
+export type Flight = { shuttle?: boolean } & Pick<
+  Craft,
+  | 'p'
+  | 'scale'
+  | 'profile'
+  | 'pitch'
+  | 'yaw'
+  | 'phase'
+  | 'speed'
+  | 'hue'
+  | 'landingHeight'
+  | 'fleetId'
+>
 const delta = new V()
 export class Craft {
   p = new V()
@@ -165,7 +193,12 @@ export class Craft {
     if (length > 0) this.p.addScaledVector(d, Math.min(1, (this.speed * dt) / length))
     return this.p.distanceToSquared(this.goal) < 0.001
   }
-  advance(dt: number, points: Destinations) {
+  get occupiedPad() {
+    return this.profile === 'drifter' && this.phase !== 'cruise' && this.phase !== 'return'
+      ? this.destination.point
+      : undefined
+  }
+  advance(dt: number, points: Destinations, others: Craft[] = []) {
     if (!this.destination || dt <= 0) return
     const tier = cfg[this.profile],
       r = this.rng,
@@ -206,7 +239,16 @@ export class Craft {
         if (Math.hypot(this.p.x - this.goal.x, this.p.z - this.goal.z) >= landing.approach_radius)
           return
         // Godot compares the raw TOML threshold to NextDouble, including values above one.
-        if (!this.immunity && this.destination.landing && r() < tier.landing_chance) {
+        const available =
+          this.profile !== 'drifter' ||
+          (medianPad(target) &&
+            !others.some(
+              (other) =>
+                other !== this &&
+                other.occupiedPad &&
+                other.occupiedPad.distanceToSquared(target) < (2 * cfg.render.wash_radius) ** 2,
+            ))
+        if (!this.immunity && this.destination.landing && r() < tier.landing_chance && available) {
           this.phase = 'approach'
           this.goal.copy(target)
           this.goal.y += landing.takeoff_clearance * 0.5
@@ -223,6 +265,19 @@ export class Craft {
         }
         break
       case 'land':
+        if (this.profile === 'drifter') {
+          // Align with the median during descent, taking the shorter turn.
+          const angle = roadAt(target).axis === 'x' ? Math.PI / 2 : 0
+          const error = angle - this.yaw
+          const turn = 0.5 * Math.atan2(Math.sin(2 * error), Math.cos(2 * error))
+          this.yaw +=
+            turn *
+            Math.min(
+              1,
+              (landing.descent_speed * dt) /
+                Math.max(0.001, this.p.y - target.y - cfg.drifter.altitude_min),
+            )
+        }
         this.p.y = Math.max(
           target.y + landing.settle_altitude,
           this.p.y - landing.descent_speed * dt,
@@ -289,7 +344,7 @@ export class Traffic {
       const craft = this.pool[i]
       if (Math.hypot(craft.p.x - center.x, craft.p.z - center.z) > pool.despawn_radius)
         this.recycle(i)
-      else craft.advance(dt, this.points)
+      else craft.advance(dt, this.points, this.pool)
     }
   }
 }

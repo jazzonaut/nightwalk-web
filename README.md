@@ -29,6 +29,13 @@ Pushes to `main` run the tests and production build, then publish `dist/` throug
 
 The blue number shows your score and the orange multiplier shows your combo. The eight cyan blocks show remaining jetpack fuel. In Resonance, orange and red bars appear when alert or exposure rises. Observer hides the score. **Settings → Gameplay** lets you hide FPS, adjust mouse sensitivity or show both game modes as cards. **Reset All** restores browser defaults including key bindings.
 
+Use **Jump to section** on wider screens to find a group in Settings. On smaller screens, scroll within the selected tab. Preferences are saved in this browser.
+
+- **Gameplay → Vehicles & transit** adjusts road traffic from 25% to 150% and the extra chase camera gap from 1 to 10 metres. Changes to road density take effect as vehicles enter and leave. Bus and shuttle service continues. You can use mph, hide driving prompts or hide optional courier markers. Active route boards and objectives remain available.
+- **Gameplay → Camera** lets you invert vertical look and disable the widening field of view during flight. To reduce motion further, turn off **Graphics → Color & motion → Speed effects**.
+- **Graphics → City detail** controls shadow strength, apartment interiors and windblown debris. **Weather & sky** separates lightning flashes, ground mist, street haze and aurora. **Color & motion** adjusts the strength of Muted Neon.
+- **Audio → City sound mix** has separate levels for road and air traffic, elevated trains, the waterfront and street life. Enable SFX and spatial city sounds to use them.
+
 **Settings → Graphics → Resolution Scale** defaults to 150%. A 1920 × 1080 window renders at 2880 × 1620 before the browser scales the game back to the window. Existing profiles keep their saved scale. For a lighter GPU workload, try 100%.
 
 Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled. The default is 4× or the highest supported lower level, with FXAA enabled. Turn on TAA to reduce shimmer during movement. It can leave trails on fast-moving objects, so it starts off. Color grading, chromatic aberration, vignette and film grain can each be switched independently of the selected preset.
@@ -68,11 +75,31 @@ Try **Observer** and **Silence** to learn the controls without costs. Walk forwa
 | Right click         | Remove the targeted cable, editable prism or decoy, or cancel a pending anchor   |
 | E                   | Start or cancel a sync near a beacon, aim a prism or leave its view              |
 | Wheel in prism view | Zoom                                                                             |
+| F                   | Board a passing vehicle or step onto its roof                                    |
+| G                   | Switch between passenger and driver                                              |
+| W, S                | Accelerate or brake while driving. Hold S at rest to reverse within a clear lane |
+| A, D                | Request a left or right turn before committing to the junction                   |
+| C, R                | Start a courier job or checkpoint race. Press either again to cancel             |
 | N                   | Enter the street tour. Any key returns                                           |
 | 1–9                 | Switch visual preset and save the choice                                         |
 | Escape              | Pause or release the pointer                                                     |
 
 The spotlight shines while equipped. Prism view is for aiming and zooming. Exit it before placing another prism. **Explorer** charges 10 points per prism including the first one. Removing a prism gives no refund. **Wanderer** and **Architect** increase costs and reduce rewards. In **Resonance**, pickups attract Seekers. Hold the decoy tool on a distant spot to lure them away. When the Warden core turns orange, keep a beam on it for four seconds.
+
+### Public transport
+
+Open **Settings → Controls → Driving & public transport** for the current key bindings. Aim at a vehicle or shelter to see what you can do there. When several vehicles are in reach, looking at one selects it for boarding.
+
+Press **T** to find a nearby N07 bus stop, again for A02 and once more to hide the guide. At a stop, **T** points to a connecting line. Follow the arrow and the lit marker. Press **F** at the platform to board or join the queue. Walk away or press **F** again to cancel.
+
+- **N07** runs north and south. Amber stops show how far away the next bus is. Press **F** in motion to request the next stop, or while the doors are open to step onto the pavement. **Space** climbs onto the roof.
+- **A02** flies east and west between paired cyan platforms on dry avenues. The board counts down to arrival. Stay aboard through the turn and descent for automatic exit at the other end.
+
+### Street runs
+
+At the starting intersection, look along the avenue for a teal N07 bus. Walk up to the door and press **F**. As a passenger you can ride the route hands-free. Press **G** for lane-assisted driving. You control speed and choose legal turns. The vehicle handles steering through bends, signals, crossings and queue spacing. Heavy vehicles stay on main roads.
+
+Step onto a roof and jump to a different vehicle within four seconds for a chain bonus. Gold parcels pay once when you land or board. Press **C** to mark a delivery, then catch it before its timer or travel allowance runs out. Press **R** to race through six cyan gates in order on foot, by jetpack or in traffic. Switch off flight to score a gate. In Resonance, a high-sided van, bus or truck can hide you from a Seeker.
 
 ## Development
 

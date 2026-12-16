@@ -98,6 +98,8 @@
     "street_haze": [0, 2, 0.05],
     "lamplight": [0, 1, 0.01],
     "drive_glow": [0, 2, 0.01],
+    "door_seconds": [0.1, 2, 0.05],
+    "marker_radians_per_second": [0, 10, 0.1],
     "trim_strength": [0, 2, 0.01],
     "window_glow": [0, 1, 0.01],
     "masonry_detail": [0, 1.5, 0.05],

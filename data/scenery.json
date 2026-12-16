@@ -29,6 +29,16 @@
   },
   "fleet": {
     "drive_glow": 0.78,
+    "taxi_paint": "#f5a12f",
+    "bus_paint": "#127f89",
+    "rescue_paint": "#f3ede1",
+    "sweeper_paint": "#d96b35",
+    "shuttle_paint": "#147780",
+    "shuttle_accent": "#57fff4",
+    "shuttle_route_color": "#74fff3",
+    "bus_route_color": "#ffbd65",
+    "door_seconds": 0.5,
+    "marker_radians_per_second": 3,
     "paint": [
       "#fff2cd",
       "#17dfcd",

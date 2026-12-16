@@ -16,12 +16,14 @@ export class SkyMap {
   private clock = { value: 0 }
   private quad: T.Mesh
   private tick = -1
+  private aurora = { value: c.aurora_enabled }
   constructor() {
     const uniforms: Record<string, T.IUniform> = { time: this.clock }
     for (const [key, value] of Object.entries(c)) {
       if (key.startsWith('aurora_') || key.startsWith('light_pollution_'))
         uniforms[key] = { value: typeof value === 'string' ? new T.Color(value) : value }
     }
+    uniforms.aurora_enabled = this.aurora
     this.quad = new T.Mesh(
       new T.PlaneGeometry(2, 2),
       new T.ShaderMaterial({
@@ -34,9 +36,19 @@ export class SkyMap {
     )
     this.quad.frustumCulled = false
   }
+  prepare(renderer: T.WebGLRenderer, scene: T.Scene) {
+    const previous = renderer.getRenderTarget()
+    try {
+      renderer.setRenderTarget(this.target)
+      return renderer.compileAsync(this.quad, this.camera, scene)
+    } finally {
+      renderer.setRenderTarget(previous)
+    }
+  }
   update(renderer: T.WebGLRenderer, time: number) {
     const tick = Math.floor(time * 24)
-    if (tick === this.tick) return
+    if (tick === this.tick && this.aurora.value === c.aurora_enabled) return
+    this.aurora.value = c.aurora_enabled
     this.tick = tick
     this.clock.value = tick / 24
     const previous = renderer.getRenderTarget()

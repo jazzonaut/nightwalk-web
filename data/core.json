@@ -1,7 +1,20 @@
 {
-  "ui": { "show_fps": true, "show_mode_cards": false },
+  "ui": {
+    "show_fps": true,
+    "show_mode_cards": false,
+    "vehicle_hints": true,
+    "parcel_markers": true,
+    "speed_in_mph": false,
+    "invert_look_y": false
+  },
   "graphics": {
     "render_scale": 1.5,
+    "street_reflections": true,
+    "wind_debris_enabled": true,
+    "apartment_interiors": true,
+    "street_haze_enabled": true,
+    "ground_mist_enabled": true,
+    "speed_effects": true,
     "reflection_scale": 0.6,
     "reflection_fade_altitude": [40, 65],
     "overscan_fraction": 0.06,

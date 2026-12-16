@@ -19,13 +19,13 @@ import { crossingHalf, pairAt } from '../core/waterways.ts'
 import { deckProfile } from '../core/terrain.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
-import { type Road, chunkSize, roadsBetween } from '../core/roads.ts'
-import { systemRandom } from '../core/seed.ts'
+import { chunkSize, roadsBetween } from '../core/roads.ts'
+import { crossing, sidewalkTop } from '../core/crosswalks.ts'
+export { crossing, sidewalkTop }
 import { core, worldgen as cfg } from '../core/config.ts'
 import { uploadInstances } from './batch.ts'
 
 const { roads, street_lights: lights, road_markings: paint } = cfg
-export const sidewalkTop = roads.sidewalk_height + roads.curb_height
 const tile = 16,
   span =
     2 *
@@ -38,17 +38,6 @@ const capacity = 32
 const tableSize =
   2 * Math.ceil(((cfg.chunks.load_radius + 2) * chunkSize) / roads.minor_spacing) + 2
 const grid = roads.minor_spacing
-export function crossing(col: Road, row: Road) {
-  const mask = junction(col, row)
-  if (!(mask & 3) || !(mask & 12)) return 0
-  if ((mask & 3) !== 3) return 1
-  if ((mask & 12) !== 12) return 2
-  const x = col.position,
-    z = row.position
-  const rng = systemRandom(Math.round(x / grid) + 10000 * Math.round(z / grid))
-  return rng() < paint.crosswalk_chance ? (rng() > 0.5 ? 1 : 2) : 0
-}
-
 // Local X is a fraction of the usable link. The two curb extensions are
 // related by a half turn. Interpolate the curb paint along each segment.
 function curbWings(hand: number) {
@@ -117,8 +106,8 @@ export class Pavement {
   private origin = new T.Vector2()
   private edges = new T.InstancedBufferAttribute(new Float32Array(4096 * 4), 4)
   plots: T.InstancedMesh
-  constructor(scene: T.Scene, material: T.ShaderMaterial) {
-    const noise = new T.TextureLoader().load('puddle.png')
+  constructor(scene: T.Scene, material: T.ShaderMaterial, textures: T.TextureLoader) {
+    const noise = textures.load('puddle.png')
     noise.wrapS = noise.wrapT = T.RepeatWrapping
     noise.flipY = false
     noise.anisotropy = 8

@@ -94,6 +94,7 @@ export class AntiAlias {
       this.target = new T.WebGLRenderTarget(width, height, {
         ...hdr,
         samples,
+        resolveDepthBuffer: taa,
         depthTexture: taa ? new T.DepthTexture(width, height, T.UnsignedIntType) : null,
       })
       this.uniforms.sceneColor.value = this.target.texture

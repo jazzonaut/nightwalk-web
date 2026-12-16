@@ -3,8 +3,9 @@ import { SkycraftRenderer } from './skycraft.ts'
 import { Aliveness } from './aliveness.ts'
 import { Rain } from './rain.ts'
 import * as T from 'three'
+import type { Shuttle } from '../core/transit.ts'
 import type { Game } from '../core/game.ts'
-import { Traffic } from '../core/traffic.ts'
+import { Traffic, type Flight } from '../core/traffic.ts'
 import { Batch } from './batch.ts'
 import { Objects } from './objects.ts'
 import { gameplay, resonance } from '../core/config.ts'
@@ -13,6 +14,8 @@ const bright = (color: string, power = 3) => new T.Color(color.slice(0, 7)).mult
 export class Effects {
   objects: Objects
   traffic = new Traffic()
+  flights: Flight[] = []
+  private shuttlePoses = new WeakMap<Shuttle, Flight>()
   fleet: SkycraftRenderer
   activity: Aliveness
   private session?: Game
@@ -50,7 +53,16 @@ export class Effects {
     }
     scene.add(this.rain)
   }
-  draw(g: Game, camera: T.Camera, t: number, dt: number, playing: boolean, mirror?: T.Camera) {
+  draw(
+    g: Game,
+    camera: T.Camera,
+    t: number,
+    dt: number,
+    playing: boolean,
+    mirror?: T.Camera,
+    shuttles: Shuttle[] = [],
+    lag = 0,
+  ) {
     for (const b of this.batches) b.count = 0
     const [cone, shard, core, ring] = this.batches
     const c = gameplay.collectibles,
@@ -97,7 +109,23 @@ export class Effects {
       this.traffic = new Traffic()
     }
     this.traffic.update(camera.position, dt, g.world)
-    this.fleet.update(this.traffic.pool, camera, mirror, t)
+    // Keep the cabin, lamps and lift jets in step with the passenger camera
+    // between simulation ticks. Leave timetable and boarding positions intact.
+    this.flights.length = 0
+    this.flights.push(...this.traffic.pool)
+    for (const s of shuttles) {
+      let pose = this.shuttlePoses.get(s)
+      if (!pose) {
+        pose = { ...s, p: s.p.clone() }
+        this.shuttlePoses.set(s, pose)
+      }
+      pose.p.lerpVectors(s.p, s.prev, lag)
+      pose.yaw = T.MathUtils.lerp(s.yaw, s.lastYaw, lag)
+      pose.speed = s.speed
+      pose.phase = s.phase
+      this.flights.push(pose)
+    }
+    this.fleet.update(this.flights, camera, mirror, t)
     this.activity.update(g, t)
     for (const b of this.batches) b.flush()
   }

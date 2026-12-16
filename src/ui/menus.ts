@@ -1,5 +1,5 @@
-import type { Preferences } from '../main.ts'
-import { difficulties } from '../core/config.ts'
+import { type Preferences, type Setting, sections, dependencies } from './preferences.ts'
+import { difficulties, settingsMenu } from '../core/config.ts'
 import { controls } from './controls.ts'
 
 const levels = [
@@ -147,10 +147,17 @@ function settings(
   save: () => void,
   samples: number[],
 ) {
-  type Key = Exclude<keyof Preferences, 'bindings' | 'mode' | 'level'>
-  function setting(k: Key, title: string, description: string, min = 0, max = 1, step = 0.01) {
+  const inputs = new Map<Setting, HTMLInputElement>()
+  function refresh() {
+    for (const [item, input] of inputs)
+      input.disabled = dependencies(item).some((key) => !prefs[key])
+  }
+  function setting(item: Setting) {
+    const { key: k, title, hint: description } = item
+    const [min, max, step] = item.range ?? settingsMenu.slider_range
     const row = document.createElement('label'),
       input = document.createElement('input')
+    if (item.requires) inputs.set(item, input)
     row.className = 'setting'
     row.textContent = title
     input.setAttribute('aria-label', title)
@@ -175,6 +182,7 @@ function settings(
       input.checked = value
       input.onchange = () => {
         Object.assign(prefs, { [k]: input.checked })
+        refresh()
         save()
       }
     } else {
@@ -190,7 +198,12 @@ function settings(
         Object.assign(prefs, { [k]: v })
         input.style.setProperty('--fill', (100 * (v - min)) / (max - min) + '%')
         output.value =
-          k === 'sensitivity' ? v.toFixed(4) : Math.round(k === 'density' ? v : v * 100) + '%'
+          k === 'sensitivity'
+            ? v.toFixed(4)
+            : item.unit === 'metres'
+              ? v + ' m'
+              : Math.round(item.unit === 'percent' ? v : v * 100) + '%'
+        input.setAttribute('aria-valuetext', output.value)
       }
       update()
       input.oninput = update
@@ -201,66 +214,36 @@ function settings(
     row.append(hint)
     root.append(row)
   }
-  if (tab === 'Audio') {
-    setting('musicEnabled', 'Music Enabled', 'Enable background music playback')
-    setting('music', 'Music Volume', 'Volume level for background music')
-    setting('sfxEnabled', 'SFX Enabled', 'Enable sound effects and ambient sounds')
-    setting('sfx', 'SFX Volume', 'Volume level for sound effects')
-    setting(
-      'spatial',
-      'Spatial city sounds',
-      'Hear trains, vents, rain on roofs, shops and couriers around you',
-    )
-    setting('loop', 'Loop current song', 'Turn off to crossfade through all three songs')
-    setting(
-      'ambience',
-      'Extra rain, hum and movement',
-      'Add city ambience, footsteps and jump sounds',
-    )
-  } else if (tab === 'Graphics') {
-    setting('density', 'Skycraft Density', 'Number of active skycraft', 0, 100, 1)
-    setting('scale', 'Resolution Scale', 'Internal render resolution', 0.5, 1.5, 0.05)
-    setting(
-      'msaa',
-      'Anti-Aliasing',
-      'Smooth geometry edges. Available sample counts depend on your GPU.',
-    )
-    setting('fxaa', 'FXAA', 'Smooth high-contrast edges in the final image')
-    setting('taa', 'TAA', 'Combine frames to reduce shimmer. Fast motion may leave trails.')
-    setting('shadows', 'City Shadows', 'Cast soft shadows from buildings and street furniture')
-    setting('bloom', 'Bloom', 'Glow around bright lights')
-    setting(
-      'mutedNeon',
-      'Muted Neon',
-      'Subdue background colors and keep bright neon accents. Press 0 in game to compare.',
-    )
-    setting('grading', 'Color Grading', 'Apply the preset contrast, saturation and color tint')
-    setting('chromatic', 'Chromatic Aberration', 'Separate colors near the edges of the screen')
-    setting('grain', 'Film Grain', 'Add fine moving noise')
-    setting('vignette', 'Vignette', 'Shade the corners of the screen')
-    setting('rain', 'Rain', 'Show rain and enable rain ambience when selected')
-    setting(
-      'dynamicWeather',
-      'Changing weather',
-      'Let rain, mist and clear spells alternate during the night',
-    )
-    setting('wet', 'Street Reflections', 'Reflect the city on wet streets')
-  } else if (tab === 'Gameplay') {
-    setting('showFps', 'Show FPS', 'Display the frame rate in the upper right')
-    setting(
-      'showModes',
-      'Show Game Modes',
-      'Show Silence and Resonance cards above the difficulty choices',
-    )
-    setting(
-      'sensitivity',
-      'Mouse Sensitivity',
-      'Adjust first-person look speed',
-      0.0005,
-      0.006,
-      0.0001,
-    )
-  } else {
+  const jump = document.createElement('select')
+  jump.setAttribute('aria-label', 'Jump to section')
+  jump.className = 'section-jump'
+  jump.add(new Option('Jump to section', ''))
+  const headings: HTMLElement[] = []
+  for (const section of sections) {
+    if (section.tab !== tab) continue
+    const heading = document.createElement('h3')
+    heading.textContent = section.heading
+    heading.tabIndex = -1
+    jump.add(new Option(section.heading, String(headings.length)))
+    headings.push(heading)
+    root.append(heading)
+    section.items.forEach(setting)
+  }
+  if (headings.length > 1) {
+    jump.onchange = () => {
+      if (!jump.value) return
+      const heading = headings[Number(jump.value)]
+      heading.focus({ preventScroll: true })
+      root.scrollTop +=
+        heading.getBoundingClientRect().top -
+        root.getBoundingClientRect().top -
+        parseFloat(getComputedStyle(root).paddingTop)
+      jump.value = ''
+    }
+    root.parentElement!.querySelector('nav')!.append(jump)
+  }
+  refresh()
+  if (tab === 'Controls') {
     controls(root, save)
     root.insertAdjacentHTML(
       'beforeend',

@@ -2,7 +2,6 @@ import { castCityShadow, shadowShader } from './shadows.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { World } from '../core/world.ts'
 import { sidewalkTop } from './pavement.ts'
 import { uploadInstances } from './batch.ts'
@@ -269,8 +268,26 @@ export class Furnishings {
   }
   private lastEye = new T.Vector3(Infinity, 0, 0)
   private cells?: World['cells']
+  prepare?: (mesh: T.InstancedMesh) => Promise<unknown>
   readonly ready: Promise<void[]>
-  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, lighting: string) {
+  constructor(
+    scene: T.Scene,
+    uniforms: Record<string, T.IUniform>,
+    lighting: string,
+    texturesReady: Promise<void>,
+  ) {
+    this.ready = this.loadModels(scene, uniforms, lighting, texturesReady)
+    this.ready.catch((error) => console.warn('City model unavailable', error))
+  }
+  private async loadModels(
+    scene: T.Scene,
+    uniforms: Record<string, T.IUniform>,
+    lighting: string,
+    texturesReady: Promise<void>,
+  ) {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+    // Give the surface textures the connection before requesting optional props.
+    await texturesReady
     const loader = new GLTFLoader()
     const load = async (name: Model) => {
       const url = models[name],
@@ -302,14 +319,14 @@ export class Furnishings {
       batch.name = name
       batch.frustumCulled = false
       castCityShadow(batch)
-      this.batches.set(name, batch)
       footprint(batch, name, size, shader.uniforms)
       if (name === 'kiosk') globe(batch, shader.uniforms)
+      if (this.prepare) await this.prepare(batch)
+      this.batches.set(name, batch)
       scene.add(batch)
       this.refreshScenery()
     }
-    this.ready = Promise.all(names.map(load))
-    this.ready.catch((error) => console.warn('City model unavailable', error))
+    return Promise.all(names.map(load))
   }
   update(world: World, eye: T.Vector3) {
     const { model_end: modelEnd, model_step: modelStep } = visibility

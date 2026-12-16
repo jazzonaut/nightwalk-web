@@ -1,3 +1,4 @@
+import { StaticInstances } from './visibility.ts'
 import { castCityShadow } from './shadows.ts'
 import finish from './shaders/finish.glsl?raw'
 import * as T from 'three'
@@ -19,6 +20,8 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
 export class Street {
+  readonly visibleLamps: StaticInstances
+  private lampShadows: T.InstancedMesh
   lamps: T.InstancedMesh
   covers: T.InstancedMesh
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
@@ -45,7 +48,17 @@ export class Street {
       }),
       1024,
     )
-    castCityShadow(this.lamps)
+    // Offscreen lamps can still cast visible shadows.
+    this.visibleLamps = new StaticInstances(this.lamps)
+    this.lampShadows = new T.InstancedMesh(
+      this.lamps.geometry,
+      this.lamps.material,
+      this.lamps.instanceMatrix.count,
+    )
+    castCityShadow(this.lampShadows)
+    this.lampShadows.layers.disable(0)
+    this.lampShadows.frustumCulled = false
+    scene.add(this.lampShadows)
     this.covers = new T.InstancedMesh(
       new T.CircleGeometry(cover.cover_diameter / 2, 20).rotateX(-Math.PI / 2),
       new T.ShaderMaterial({
@@ -89,6 +102,11 @@ export class Street {
     }
     this.lamps.count = lights
     this.covers.count = covers
-    this.lamps.instanceMatrix.needsUpdate = this.covers.instanceMatrix.needsUpdate = true
+    this.visibleLamps.capture()
+    this.lampShadows.count = lights
+    this.lampShadows.instanceMatrix.array.set(
+      this.lamps.instanceMatrix.array.subarray(0, lights * 16),
+    )
+    this.lampShadows.instanceMatrix.needsUpdate = this.covers.instanceMatrix.needsUpdate = true
   }
 }

@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test:loading": "node tests/loading.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:menus": "node tests/menus.mjs",
     "test:scenery": "node tests/scenery.mjs",
@@ -20,6 +21,7 @@
     "test:graphics": "node tests/graphics.mjs",
     "benchmark": "node tests/benchmark.mjs",
     "test:performance": "node tests/performance.mjs",
+    "test:motor": "node tests/motor.mjs",
     "test:traffic": "node tests/traffic.mjs"
   },
   "license": "GPL-3.0-only",

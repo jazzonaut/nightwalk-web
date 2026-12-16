@@ -33,6 +33,10 @@
     },
     "environment": {
       "spatial_volume": 0.46,
+      "traffic_volume": 1,
+      "rail_volume": 1,
+      "waterfront_volume": 1,
+      "street_volume": 1,
       "audible_range": 24,
       "train_range": 86,
       "harbour_range": 110,

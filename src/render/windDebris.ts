@@ -197,7 +197,11 @@ export class WindDebris {
     } = street
     const dims = this.dimensions
     dims.debrisLift.value = lift
-    if (!chance || Math.abs(eye.y - floor) > range + lift + margin) {
+    if (
+      !core.graphics.wind_debris_enabled ||
+      !chance ||
+      Math.abs(eye.y - floor) > range + lift + margin
+    ) {
       mesh.visible = false
       return
     }

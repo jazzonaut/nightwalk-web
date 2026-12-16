@@ -32,7 +32,14 @@ export class Resonance {
       )
     this.pings.unshift({ p: p.clone(), life: lure ? c.decoy_duration : s.ping_noise_expiry, lure })
   }
-  tick(dt: number, player: V, world: World, path: V[], score: (n: number) => void) {
+  tick(
+    dt: number,
+    player: V,
+    world: World,
+    path: V[],
+    score: (n: number) => void,
+    traffic?: import('./motor.ts').MotorTraffic,
+  ) {
     this.time += dt
     this.calm -= dt
     this.quiet -= dt
@@ -120,6 +127,7 @@ export class Resonance {
           const sees =
             to.length() < s.scan_cone_range &&
             axis.angleTo(to) < (s.scan_cone_angle * Math.PI) / 180 &&
+            !traffic?.occludes(unit.p, player) &&
             world.hit(unit.p, to.clone().normalize(), to.length()).distanceTo(player) < 0.1
           unit.seen = sees ? unit.seen + dt : 0
           if (unit.seen > s.detection_grace_period) {

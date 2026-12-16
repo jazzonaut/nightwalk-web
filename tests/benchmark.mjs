@@ -35,12 +35,14 @@ await build({
       enforce: 'pre',
       transform(code, id) {
         if (!id.endsWith('/src/main.ts')) return
+        // Measure through the end of the gameplay frame regardless of the
+        // current audio arguments. Fail at build time if the hook moves.
+        const draw = /^  sound\.update\(game, playing && !tour,.*$/m
+        if (!code.includes('game.advance(dt)') || !draw.test(code))
+          throw Error('Missing frame timing hook')
         return code
           .replace('game.advance(dt)', 'window.measureStart?.(game,view);game.advance(dt)')
-          .replace(
-            'sound.update(game, playing && !tour, prefs)',
-            'sound.update(game, playing && !tour, prefs); window.measureEnd?.()',
-          )
+          .replace(draw, (call) => call + '; window.measureEnd?.()')
       },
     },
   ],
@@ -57,6 +59,7 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   for (const name of ['Enter', 'Observer'])
     await page.getByRole('button', { name, exact: true }).click()
+  await page.locator('#boot').waitFor({ state: 'detached' })
   await page.waitForTimeout(1800)
   const results = await page.evaluate(async () => {
     const gl = document.querySelector('canvas').getContext('webgl2')

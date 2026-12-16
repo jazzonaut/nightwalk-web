@@ -1,6 +1,7 @@
 import * as T from 'three'
+import { shuttleCapacity } from '../core/transit.ts'
 import { scenery, skycraft, worldgen } from '../core/config.ts'
-import type { Craft } from '../core/traffic.ts'
+import type { Flight as Craft } from '../core/traffic.ts'
 import { ends, models, passengerWidth, liftStations, type Model } from './airframes.ts'
 import { uploadInstances } from './batch.ts'
 
@@ -58,7 +59,7 @@ export class DriveEffects {
  gl_FragColor=vec4(glow,a);
  }`,
     }),
-    skycraft.pool.max_pool_size * 7,
+    (skycraft.pool.max_pool_size + shuttleCapacity) * 7,
   )
   constructor() {
     this.mesh.frustumCulled = false

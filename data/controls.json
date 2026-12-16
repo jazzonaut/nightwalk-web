@@ -1,0 +1,118 @@
+{
+  "bindings": {
+    "forward": {
+      "key": "KeyW",
+      "label": "Forward"
+    },
+    "back": {
+      "key": "KeyS",
+      "label": "Back"
+    },
+    "left": {
+      "key": "KeyA",
+      "label": "Left"
+    },
+    "right": {
+      "key": "KeyD",
+      "label": "Right"
+    },
+    "jump": {
+      "key": "Space",
+      "label": "Jump / jetpack"
+    },
+    "run": {
+      "key": "ShiftLeft",
+      "label": "Run"
+    },
+    "flight": {
+      "key": "Tab",
+      "label": "Flight"
+    },
+    "overhead": {
+      "key": "KeyQ",
+      "label": "Overhead"
+    },
+    "city_tour": {
+      "key": "KeyN",
+      "label": "City tour"
+    },
+    "interact": {
+      "key": "KeyE",
+      "label": "Interact"
+    },
+    "transit": {
+      "key": "KeyT",
+      "label": "Transit guide"
+    },
+    "board": {
+      "key": "KeyF",
+      "label": "Board / exit"
+    },
+    "drive": {
+      "key": "KeyG",
+      "label": "Drive / ride"
+    },
+    "courier": {
+      "key": "KeyC",
+      "label": "Courier run"
+    },
+    "race": {
+      "key": "KeyR",
+      "label": "Street race"
+    }
+  },
+  "help_title": "Driving & public transport",
+  "help": [
+    {
+      "title": "Vehicles",
+      "text": "Look at a nearby vehicle and press {board} to board. Use {drive} to switch between driving and riding. Press {board} to exit onto the roof."
+    },
+    {
+      "title": "Driving",
+      "text": "{forward} Accelerate   {back} Brake or hold to reverse   {left} / {right} Choose a turn at the next junction. Steering and signals are automatic."
+    },
+    {
+      "title": "Stops",
+      "text": "{transit} Find an N07 bus or A02 air shuttle. Press again to cycle routes. At a stop, {board} boards or joins the queue. Press again to leave the queue."
+    },
+    {
+      "title": "Passengers",
+      "text": "On N07, {board} requests or cancels a stop. Press it while the doors are open to get off. {jump} climbs onto the roof. A02 lets you off automatically on arrival."
+    },
+    {
+      "title": "Street runs",
+      "text": "{courier} Intercept a courier   {race} Race through the gates. Press either key to cancel an active run."
+    }
+  ],
+  "vehicles": {
+    "coupe": "coupe",
+    "taxi": "taxi",
+    "van": "van",
+    "freight": "truck",
+    "rescue": "rescue vehicle",
+    "sweeper": "street sweeper",
+    "bike": "bike",
+    "bus": "N07 bus"
+  },
+  "hints": {
+    "board": "{board}  Board {vehicle}   •   {drive}  Drive after boarding   •   {courier}  Courier   •   {race}  Race",
+    "approach": "{vehicle}   •   Move closer to board with {board}   •   {transit}  Transit guide",
+    "ride": "{board}  Exit to roof   •   {drive}  Drive",
+    "drive": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}  Accelerate   {back}  Brake / reverse   {left}/{right}  Turn",
+    "airborne": "A02 air shuttle   •   {transit}  Find a stop",
+    "leave_shuttle": "{board}  Leave shuttle",
+    "shuttle_arrival": "Automatic exit at the next platform",
+    "bus": "{board}  {status}     •     {jump}  Roof     •     {drive}  Drive",
+    "alight": "Alight",
+    "request_stop": "Request stop",
+    "cancel_stop": "Cancel stop",
+    "platform": "{board}  {status}   •   {transit}  Routes",
+    "leave_queue": "Leave queue",
+    "board_now": "Board",
+    "join_queue": "Wait and board",
+    "transfer": "{board}  Use {line}   •   {transit}  Routes",
+    "find_shuttle": "{transit}  Find air shuttle",
+    "hide_guide": "{transit}  Hide guide",
+    "approach_stop": "Approach the {line} stop   •   {board}  Board there   •   {transit}  Routes"
+  }
+}

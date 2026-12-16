@@ -268,6 +268,31 @@ article {
   scrollbar-color: #535360 transparent;
   scrollbar-gutter: stable;
 }
+article > h3 {
+  color: var(--accent);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  margin: 24px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+article > h3:first-child {
+  margin-top: 0;
+}
+article > h3::after {
+  content: '';
+  height: 1px;
+  background: #00ffff38;
+  flex: 1;
+}
+.setting:has(input:disabled) {
+  opacity: 0.55;
+}
+.setting input:disabled {
+  cursor: not-allowed;
+}
 .setting {
   display: grid;
   grid-template-columns: minmax(150px, auto) minmax(40px, 1fr) 58px;
@@ -276,7 +301,7 @@ article {
   min-height: 54px;
   border-bottom: 1px solid #ffffff14;
   padding-bottom: 6px;
-  margin-bottom: 36px;
+  margin-bottom: 15px;
 }
 .setting:last-child {
   margin-bottom: 0;
@@ -288,7 +313,7 @@ output {
   text-align: right;
 }
 .setting:has([type='range']) {
-  grid-template-columns: 150px minmax(40px, 1fr) 58px;
+  grid-template-columns: minmax(150px, 1fr) minmax(40px, 1fr) 58px;
 }
 input {
   margin: 0;
@@ -330,6 +355,36 @@ input {
   width: 14px;
   height: 14px;
   border-radius: 50%;
+}
+.driving-help {
+  margin-bottom: 16px;
+  border-bottom: 1px solid #ffffff24;
+  padding-bottom: 12px;
+}
+.driving-help summary {
+  color: cyan;
+  cursor: pointer;
+  font-size: 17px;
+}
+.driving-help p {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #dddde3;
+}
+.driving-help strong {
+  display: block;
+  color: white;
+}
+.driving-help kbd {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid #00ffff63;
+  border-radius: 3px;
+  background: #003333db;
+  color: cyan;
+  font: inherit;
+  font-size: 14px;
 }
 .bindings {
   display: grid;
@@ -448,7 +503,18 @@ p {
 .setting:has(select) {
   grid-template-columns: 1fr auto;
 }
-.setting select {
+.section-jump {
+  margin: auto 0 auto auto;
+  max-width: 175px;
+  font-size: 14px;
+}
+@media (max-width: 650px) {
+  .section-jump {
+    display: none;
+  }
+}
+.setting select,
+.section-jump {
   font: inherit;
   color: inherit;
   background: #111924;
@@ -456,6 +522,7 @@ p {
   border-radius: 4px;
   padding: 5px 10px;
 }
-.setting select:focus-visible {
+.setting select:focus-visible,
+.section-jump:focus-visible {
   outline: 2px solid cyan;
 }

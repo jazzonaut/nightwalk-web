@@ -1,0 +1,302 @@
+{
+  "slider_range": [0, 1, 0.01],
+  "sections": [
+    {
+      "tab": "Audio",
+      "heading": "Playback",
+      "items": [
+        {
+          "key": "musicEnabled",
+          "title": "Music Enabled",
+          "hint": "Enable background music playback"
+        },
+        {
+          "key": "music",
+          "title": "Music Volume",
+          "hint": "Volume level for background music",
+          "requires": "musicEnabled"
+        },
+        {
+          "key": "loop",
+          "title": "Loop current song",
+          "hint": "Turn off to crossfade through all three songs",
+          "requires": "musicEnabled"
+        },
+        {
+          "key": "sfxEnabled",
+          "title": "SFX Enabled",
+          "hint": "Enable sound effects and ambient sounds"
+        },
+        {
+          "key": "sfx",
+          "title": "SFX Volume",
+          "hint": "Volume level for sound effects",
+          "requires": "sfxEnabled"
+        },
+        {
+          "key": "ambience",
+          "title": "Extra rain, hum and movement",
+          "hint": "Add city ambience, footsteps and jump sounds",
+          "requires": "sfxEnabled"
+        }
+      ]
+    },
+    {
+      "tab": "Audio",
+      "heading": "City sound mix",
+      "items": [
+        {
+          "key": "spatial",
+          "title": "Spatial city sounds",
+          "hint": "Pan nearby sounds as you move through the city",
+          "requires": "sfxEnabled"
+        },
+        {
+          "key": "trafficVolume",
+          "title": "Road & air traffic",
+          "hint": "Engines, tyres, horns and air shuttles",
+          "requires": "sfxEnabled spatial"
+        },
+        {
+          "key": "railVolume",
+          "title": "Elevated trains",
+          "hint": "Trains passing along the raised railway",
+          "requires": "sfxEnabled spatial"
+        },
+        {
+          "key": "waterfrontVolume",
+          "title": "Waterfront",
+          "hint": "Water and ferry horns along the canals",
+          "requires": "sfxEnabled spatial"
+        },
+        {
+          "key": "streetVolume",
+          "title": "Street life",
+          "hint": "Shops, vents, drones and rain on shelters",
+          "requires": "sfxEnabled spatial"
+        }
+      ]
+    },
+    {
+      "tab": "Graphics",
+      "heading": "Display",
+      "items": [
+        {
+          "key": "scale",
+          "title": "Resolution Scale",
+          "hint": "Internal render resolution",
+          "range": [0.5, 1.5, 0.05]
+        },
+        {
+          "key": "msaa",
+          "title": "Anti-Aliasing",
+          "hint": "Smooth geometry edges. Available sample counts depend on your GPU."
+        },
+        {
+          "key": "fxaa",
+          "title": "FXAA",
+          "hint": "Smooth high-contrast edges in the final image"
+        },
+        {
+          "key": "taa",
+          "title": "TAA",
+          "hint": "Combine frames to reduce shimmer. Fast motion may leave trails."
+        }
+      ]
+    },
+    {
+      "tab": "Graphics",
+      "heading": "City detail",
+      "items": [
+        {
+          "key": "density",
+          "title": "Skycraft Density",
+          "hint": "Ambient flying vehicles. Scheduled air shuttles keep running.",
+          "range": [0, 100, 1],
+          "unit": "percent"
+        },
+        {
+          "key": "shadows",
+          "title": "City Shadows",
+          "hint": "Cast soft shadows from buildings and street furniture"
+        },
+        {
+          "key": "shadowStrength",
+          "title": "Shadow strength",
+          "hint": "Darkness of shadows cast on the city",
+          "requires": "shadows"
+        },
+        {
+          "key": "interiors",
+          "title": "Apartment interiors",
+          "hint": "Show rooms and residents behind nearby windows"
+        },
+        {
+          "key": "windDebris",
+          "title": "Windblown debris",
+          "hint": "Animate loose leaves and paper near the pavement"
+        },
+        {
+          "key": "wet",
+          "title": "Street Reflections",
+          "hint": "Reflect the city on wet streets"
+        }
+      ]
+    },
+    {
+      "tab": "Graphics",
+      "heading": "Weather & sky",
+      "items": [
+        {
+          "key": "rain",
+          "title": "Rain",
+          "hint": "Show rain and enable rain ambience when selected"
+        },
+        {
+          "key": "dynamicWeather",
+          "title": "Changing weather",
+          "hint": "Let rain, mist and clear spells alternate during the night"
+        },
+        {
+          "key": "lightning",
+          "title": "Lightning flashes",
+          "hint": "Allow storm flashes to illuminate the sky and streets"
+        },
+        {
+          "key": "mist",
+          "title": "Ground mist",
+          "hint": "Show low fog along the pavement"
+        },
+        {
+          "key": "haze",
+          "title": "Street haze",
+          "hint": "Add light scattering along distant avenues"
+        },
+        {
+          "key": "aurora",
+          "title": "Aurora",
+          "hint": "Show moving curtains of light above the skyline"
+        }
+      ]
+    },
+    {
+      "tab": "Graphics",
+      "heading": "Color & motion",
+      "items": [
+        {
+          "key": "bloom",
+          "title": "Bloom",
+          "hint": "Glow around bright lights"
+        },
+        {
+          "key": "mutedNeon",
+          "title": "Muted Neon",
+          "hint": "Subdue background colors and keep bright neon accents. Press 0 in game to compare."
+        },
+        {
+          "key": "neonStrength",
+          "title": "Neon reduction",
+          "hint": "Strength of the Muted Neon filter",
+          "requires": "mutedNeon"
+        },
+        {
+          "key": "grading",
+          "title": "Color Grading",
+          "hint": "Apply the preset contrast, saturation and color tint"
+        },
+        {
+          "key": "chromatic",
+          "title": "Chromatic Aberration",
+          "hint": "Separate colors near the edges of the screen"
+        },
+        {
+          "key": "grain",
+          "title": "Film Grain",
+          "hint": "Add fine moving noise"
+        },
+        {
+          "key": "vignette",
+          "title": "Vignette",
+          "hint": "Shade the corners of the screen"
+        },
+        {
+          "key": "speedEffects",
+          "title": "Speed effects",
+          "hint": "Show speed lines and extra edge effects during fast flight"
+        }
+      ]
+    },
+    {
+      "tab": "Gameplay",
+      "heading": "Vehicles & transit",
+      "items": [
+        {
+          "key": "roadDensity",
+          "title": "Road traffic",
+          "hint": "Adjust ordinary traffic as vehicles enter the area. Buses keep running.",
+          "range": [0.25, 1.5, 0.05]
+        },
+        {
+          "key": "chaseGap",
+          "title": "Chase distance",
+          "hint": "Extra camera distance behind vehicles and air shuttles",
+          "range": [1, 10, 0.5],
+          "unit": "metres"
+        },
+        {
+          "key": "vehicleHints",
+          "title": "Vehicle prompts",
+          "hint": "Show boarding and driving keys. Route boards stay available."
+        },
+        {
+          "key": "parcelMarkers",
+          "title": "Courier markers",
+          "hint": "Mark delivery vehicles even outside an active run"
+        },
+        {
+          "key": "mph",
+          "title": "Use mph",
+          "hint": "Show driving speed in miles per hour instead of km/h"
+        }
+      ]
+    },
+    {
+      "tab": "Gameplay",
+      "heading": "Camera",
+      "items": [
+        {
+          "key": "sensitivity",
+          "title": "Mouse Sensitivity",
+          "hint": "Adjust first-person look speed",
+          "range": [0.0005, 0.006, 0.0001]
+        },
+        {
+          "key": "invertY",
+          "title": "Invert vertical look",
+          "hint": "Reverse vertical mouse movement when looking around"
+        },
+        {
+          "key": "flightFov",
+          "title": "Flight field of view",
+          "hint": "Widen your view as flight speed increases"
+        }
+      ]
+    },
+    {
+      "tab": "Gameplay",
+      "heading": "Interface",
+      "items": [
+        {
+          "key": "showFps",
+          "title": "Show FPS",
+          "hint": "Display the frame rate in the upper right"
+        },
+        {
+          "key": "showModes",
+          "title": "Show Game Modes",
+          "hint": "Show Silence and Resonance cards above the difficulty choices"
+        }
+      ]
+    }
+  ]
+}

@@ -1,14 +1,46 @@
-import { audio, scenery } from '../core/config.ts'
-import { lineAt, linePhase } from '../render/districts.ts'
+import { audio, scenery, roadTraffic } from '../core/config.ts'
+import { lineAt, linePhase } from '../core/rail.ts'
 import type { View } from '../render/view.ts'
 import { banksAt, pairAt } from '../core/waterways.ts'
 import { Rng } from '../core/seed.ts'
 
 const env = audio.sfx.environment
 const tau = Math.PI * 2
-const layers = ['train', 'vent', 'kitchen', 'vinyl', 'canopy', 'rotor', 'water', 'horn'] as const
+const layers = [
+  'train',
+  'vent',
+  'kitchen',
+  'vinyl',
+  'canopy',
+  'rotor',
+  'water',
+  'horn',
+  'engine',
+  'tyres',
+  'beep',
+  'shuttle',
+] as const
 type Layer = (typeof layers)[number]
 type Point = { x: number; y: number; z: number }
+
+// Read the current mix on each spatial update so existing loops fade
+// to the new level without replacing their buffers.
+export function layerVolume(kind: Layer) {
+  switch (kind) {
+    case 'engine':
+    case 'tyres':
+    case 'beep':
+    case 'shuttle':
+      return env.traffic_volume
+    case 'train':
+      return env.rail_volume
+    case 'water':
+    case 'horn':
+      return env.waterfront_volume
+    default:
+      return env.street_volume
+  }
+}
 
 // Short mono beds feed a bounded number of moving stereo sources. Generate
 // once, with a deterministic noise stream independent of world generation.
@@ -38,7 +70,13 @@ function loop(ctx: BaseAudioContext, kind: Layer) {
     }
     const tap = drop * Math.exp(-(t - hit) * 143)
     let v = 0
-    if (kind === 'horn') {
+    if (kind === 'engine') v = 0.16 * tone(48) + 0.085 * tone(96) + 0.06 * tone(145) + 0.18 * low
+    else if (kind === 'shuttle')
+      v = 0.09 * tone(92) + 0.07 * tone(94) + 0.045 * tone(276) + 0.17 * low
+    else if (kind === 'tyres') v = 0.24 * mid + 0.08 * n
+    else if (kind === 'beep')
+      v = (0.21 * tone(405) + 0.15 * tone(478)) * Math.exp(-(((t % 1) - 0.3) ** 2) * 310)
+    else if (kind === 'horn') {
       v = (0.12 * tone(92) + 0.065 * tone(138) + 0.055 * tone(93)) * Math.exp(-((t - 3) ** 2) * 1.7)
     } else if (kind === 'water') {
       const surge = 0.5 + 0.28 * tone(0.25) + 0.18 * tone(0.625)
@@ -94,10 +132,9 @@ function voice(ctx: BaseAudioContext, out: AudioNode, kind: Layer) {
 export class Soundscape {
   private voices
   private next = 0
-  constructor(
-    private ctx: BaseAudioContext,
-    out: AudioNode,
-  ) {
+  private ctx: BaseAudioContext
+  constructor(ctx: BaseAudioContext, out: AudioNode) {
+    this.ctx = ctx
     this.voices = layers.map((k) => voice(ctx, out, k))
   }
   update(view?: View, when = this.ctx.currentTime) {
@@ -136,6 +173,12 @@ export class Soundscape {
       city.nightlife.drones,
       banks,
       city.life?.boats ?? [],
+      view.traffic?.cars.map((v) => v.p) ?? [],
+      view.traffic?.cars.filter((v) => v.speed > 2).map((v) => v.p) ?? [],
+      view.traffic?.cars
+        .filter((v) => v.waiting > 5 && v.waiting < 6 && v.id % 5 === 0)
+        .map((v) => v.p) ?? [],
+      view.traffic?.transit.shuttles.map((s) => s.p) ?? [],
     ]
     for (const [i, list] of sources.entries()) {
       const kind = layers[i]
@@ -145,6 +188,7 @@ export class Soundscape {
         dy = 0,
         dz = 0,
         d2 = radius * radius
+      let speedRatio = 0
       for (const p of list) {
         const a = p.x - x,
           b = p.y - y,
@@ -155,12 +199,26 @@ export class Soundscape {
           dy = b
           dz = c
           d2 = dist
+          if (kind === 'shuttle') {
+            const s = view.traffic.transit.shuttles.find((s) => s.p === p)!
+            speedRatio =
+              s.phase === 'rest' ? 0 : s.phase === 'cruise' ? s.speed / roadTraffic.speed_mps : 1
+          }
+          if (kind === 'engine' || kind === 'tyres')
+            speedRatio =
+              (view.traffic.cars.find((car) => car.p === p)?.speed ?? 0) / roadTraffic.speed_mps
         }
       }
       const v = this.voices[i]
       const d = Math.sqrt(d2)
       const pan = (dx * right[0] + dy * right[1] + dz * right[2]) / Math.max(d, 1)
-      let level = env.spatial_volume * (1 - d / radius) ** 2
+      let level = env.spatial_volume * layerVolume(kind) * (1 - d / radius) ** 2
+      if (kind === 'engine') v.rate.setTargetAtTime(0.76 + speedRatio * 1.5, when, 0.13)
+      if (kind === 'shuttle') {
+        level *= 0.32 + speedRatio
+        v.rate.setTargetAtTime(0.85 + 0.55 * speedRatio, when, 0.18)
+      }
+      if (kind === 'tyres') level *= speedRatio * (1 + weather.rain)
       if (kind === 'horn' && when % 64 >= 8) level = 0
       if (kind === 'canopy')
         level *=

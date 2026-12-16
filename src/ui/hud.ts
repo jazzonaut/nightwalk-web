@@ -1,6 +1,7 @@
-import type { Game } from '../core/game.ts'
-import { keyName } from './controls.ts'
-import { gameplay } from '../core/config.ts'
+import type { Platform } from '../core/transit.ts'
+import { timestep, type Game } from '../core/game.ts'
+import { keyName, drivingHint } from './controls.ts'
+import { core, gameplay, roadTraffic, controlSettings, scenery } from '../core/config.ts'
 
 const el = (id: string) => document.getElementById(id)!
 const hud = el('hud'),
@@ -11,6 +12,77 @@ const hud = el('hud'),
 function text(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value
 }
+const board = el('transit')
+const heading = board.querySelector('strong')!
+const arrival = board.querySelector('span')!
+function bearing(g: Game, p: { x: number; z: number }) {
+  const angle = Math.atan2(p.x - g.p.x, g.p.z - p.z) + g.yaw
+  return ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8]
+}
+function publicTransport(g: Game, lookedAt?: Platform) {
+  const street = g.street
+  const { air, publicBus: bus, waiting } = street
+  const local = street.nearbyStop(g.p)
+  const guide = street.guide(g.p)
+  const stop = guide ?? local ?? lookedAt
+  const near = local && stop?.id === local.id
+  board.hidden = !!(g.bird || g.pov || (!air && !bus && (!stop || street.seat)))
+  if (board.hidden) return ''
+  const line = air ? 'A02' : bus ? 'N07' : stop!.line
+  const accent = line === 'A02' ? scenery.fleet.shuttle_route_color : scenery.fleet.bus_route_color
+  if (board.style.getPropertyValue('--route') !== accent) board.style.setProperty('--route', accent)
+  if (air) {
+    text(heading, 'A02  ·  ' + air.stops[air.index].heading + 'bound')
+    text(
+      arrival,
+      air.at
+        ? 'Departs in ' + Math.ceil(roadTraffic.dwell_seconds - air.clock) + ' s'
+        : 'Landing in ' + Math.ceil(air.eta(air.next)) + ' s',
+    )
+    return drivingHint(air.at ? 'leave_shuttle' : 'shuttle_arrival')
+  }
+  if (bus) {
+    const at = street.busAt(bus),
+      next = street.nextBusStop(bus)
+    text(heading, 'N07  ·  ' + (bus.lane.Z > 0 ? 'South' : 'North') + 'bound')
+    text(
+      arrival,
+      at
+        ? 'Doors open  ·  ' + Math.ceil(bus.dwell) + ' s'
+        : (street.stopRequested ? 'Stop requested' : 'Next stop') +
+            (next ? '  ·  ' + Math.round(next.p.distanceTo(g.p)) + ' m' : ''),
+    )
+    const status = drivingHint(
+      at ? 'alight' : street.stopRequested ? 'cancel_stop' : 'request_stop',
+    )
+    return drivingHint('bus', { status })
+  }
+  if (!stop) return ''
+  const shuttle = street.shuttle(stop),
+    incoming = street.bus(stop)
+  const ready = shuttle?.at?.id === stop.id || (incoming && street.busAt(incoming)?.id === stop.id)
+  const info = ready
+    ? 'Boarding'
+    : shuttle
+      ? 'Arrives in ' + Math.ceil(shuttle.eta(stop)) + ' s'
+      : incoming
+        ? 'Bus  ' + Math.round(incoming.p.distanceTo(stop.p)) + ' m away'
+        : 'Awaiting dispatch'
+  text(heading, line + '  ·  ' + stop.heading + 'bound')
+  text(
+    arrival,
+    (near ? '' : bearing(g, stop.kerb) + ' ' + Math.ceil(stop.kerb.distanceTo(g.p)) + ' m   ·   ') +
+      info,
+  )
+  if (near) {
+    const status = drivingHint(waiting ? 'leave_queue' : ready ? 'board_now' : 'join_queue')
+    return drivingHint('platform', { status })
+  }
+  if (local) return drivingHint('transfer', { line: local.line })
+  if (guide) return drivingHint(line === 'N07' ? 'find_shuttle' : 'hide_guide')
+  return drivingHint('approach_stop', { line })
+}
+
 function indicator(id: string) {
   const bar = el(id)
   bar.className = 'segments'
@@ -92,7 +164,7 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
       loss = 0
     }
     // Apply Godot's tenth-of-the-gap count at the simulation rate.
-    for (let n = Math.round((g.time - lastTime) * 60); n > 0 && displayed !== target; n--) {
+    for (let n = Math.round((g.time - lastTime) / timestep); n > 0 && displayed !== target; n--) {
       const diff = target - displayed
       displayed +=
         Math.sign(diff) * Math.min(Math.abs(diff), Math.max(1, Math.floor(Math.abs(diff) / 10)))
@@ -109,45 +181,94 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
     alert(r.alert, r.alert >= 0.7)
     exposure(r.exposure, r.exposure > 0)
   }
-  const view = g.bird
-    ? "Bird's Eye"
-    : g.pov
-      ? 'Prism POV'
-      : g.ride
-        ? 'Riding'
-        : g.flight
-          ? 'Flight'
-          : 'Walk'
+  const view = g.street.air
+    ? 'Air shuttle'
+    : g.street.seat
+      ? g.street.seat.drive
+        ? 'Driving'
+        : 'Passenger'
+      : g.bird
+        ? "Bird's Eye"
+        : g.pov
+          ? 'Prism POV'
+          : g.ride
+            ? 'Riding'
+            : g.flight
+              ? 'Flight'
+              : 'Walk'
   if (previous !== view) {
     previous = view
     modeUntil = g.time + 4
     text(mode, 'Mode: ' + view)
   }
   mode.style.opacity = String(Math.max(0, Math.min(1, modeUntil - g.time)))
-  text(el('gear'), g.tool)
-  el('reticle').hidden = g.bird || (!g.tool && !g.pov)
+  const { seat, goal, deadline, courier, race } = g.street
+  const turn = seat?.car.indicator
+  const arrow = goal ? bearing(g, goal) : ''
+  const objective = goal
+    ? (courier ? 'Courier' : 'Gates ' + race.length) +
+      '  ' +
+      arrow +
+      ' ' +
+      Math.ceil(goal.distanceTo(g.p)) +
+      ' m  ' +
+      Math.ceil(deadline - g.time) +
+      ' s'
+    : ''
+  text(
+    el('gear'),
+    objective ||
+      (seat
+        ? seat.car.kind.toUpperCase() +
+          '   ' +
+          (seat.car.step < 0 ? 'R ' : '') +
+          Math.round(
+            (Math.abs(seat.car.step / timestep) * 3.6) / (core.ui.speed_in_mph ? 1.609344 : 1),
+          ) +
+          (core.ui.speed_in_mph ? ' mph  ' : ' km/h  ') +
+          (turn === 3 ? '←' : turn === 1 ? '→' : '↑')
+        : g.tool),
+  )
+  const focus = core.ui.vehicle_hints ? g.street.focus(g) : undefined
+  const routeHint = publicTransport(g, focus && 'stop' in focus ? focus.stop : undefined)
+  let transit = routeHint
+  if (seat && !g.street.publicBus) {
+    transit = drivingHint(seat.drive ? 'drive' : 'ride')
+  } else if (focus && 'car' in focus && (focus.inRange || !g.street.nearbyStop(g.p))) {
+    transit = drivingHint(focus.inRange ? 'board' : 'approach', {
+      vehicle: controlSettings.vehicles[focus.car.kind],
+    })
+  } else if (focus && 'air' in focus && !routeHint) {
+    transit = drivingHint('airborne')
+  }
+  if (!core.ui.vehicle_hints) transit = ''
+  el('reticle').hidden = g.bird || (!g.tool && !g.pov && !focus)
   text(el('notice'), g.time < g.until && !/^[+-]\d/.test(g.message) ? g.message : '')
   const interact = keyName('KeyE')
   text(
     el('hint'),
     g.bird
       ? ''
-      : g.charge
-        ? 'Charging ' + g.charge.toFixed(1)
-        : g.pov
-          ? interact + '   Exit view     •     Wheel   Zoom'
-          : g.hovered
-            ? interact +
-              '   Aim prism' +
-              (g.tool === 'Prism' ? '     •     Drag   Rotate     •     Right click   Remove' : '')
-            : g.nearby
+      : g.street.aboard || g.street.waiting
+        ? transit
+        : g.charge
+          ? 'Charging ' + g.charge.toFixed(1)
+          : g.pov
+            ? interact + '   Exit view     •     Wheel   Zoom'
+            : g.hovered
               ? interact +
-                '   ' +
-                (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
-              : g.anchor
-                ? 'Click   Set second anchor'
-                : r?.vulnerable
-                  ? 'CORE OPEN   ' + r.contact.toFixed(1) + 's'
-                  : '',
+                '   Aim prism' +
+                (g.tool === 'Prism'
+                  ? '     •     Drag   Rotate     •     Right click   Remove'
+                  : '')
+              : g.nearby
+                ? interact +
+                  '   ' +
+                  (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
+                : g.anchor
+                  ? 'Click   Set second anchor'
+                  : r?.vulnerable
+                    ? 'CORE OPEN   ' + r.contact.toFixed(1) + 's'
+                    : transit,
   )
 }

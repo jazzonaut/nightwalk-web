@@ -1,13 +1,14 @@
 import { landing } from './airframes.ts'
 import * as T from 'three'
 import { skycraft } from '../core/config.ts'
-import type { Craft } from '../core/traffic.ts'
+import type { Motor } from '../core/motor.ts'
+import type { Flight as Craft } from '../core/traffic.ts'
 const c = skycraft.render
 const limit = 4
 
 /** A bounded set of shadowless spot and tail lights for the custom city materials. */
 export class CraftLights {
-  private nearby: Craft[] = []
+  private nearby: (Craft | Motor)[] = []
   uniforms = {
     craftCount: { value: 0 },
     craftPosition: { value: Array.from({ length: limit }, () => new T.Vector4()) },
@@ -15,17 +16,21 @@ export class CraftLights {
     headColor: { value: new T.Color(c.headlight_color) },
     tailColor: { value: new T.Color(c.backlight_color) },
   }
-  update(pool: Craft[], eye: T.Vector3) {
+  update(pool: Craft[], eye: T.Vector3, motors: Motor[] = []) {
     this.nearby.length = 0
     for (const craft of pool)
       if (eye.distanceToSquared(craft.p) < c.near_tier_distance ** 2) this.nearby.push(craft)
+    for (const v of motors)
+      if (eye.distanceToSquared(v.p) < c.near_tier_distance ** 2) this.nearby.push(v)
     this.nearby.sort((a, b) => a.p.distanceToSquared(eye) - b.p.distanceToSquared(eye))
     const u = this.uniforms
     const end = this.nearby[limit]?.p.distanceTo(eye) ?? c.near_tier_distance
     u.craftCount.value = Math.min(limit, this.nearby.length)
     for (let i = 0; i < u.craftCount.value; i++) {
-      const { p, yaw, pitch } = this.nearby[i],
-        { idle, drop } = landing(this.nearby[i]),
+      const vehicle = this.nearby[i]
+      const { p, yaw } = vehicle,
+        pitch = 'brake' in vehicle ? -vehicle.pitch : vehicle.pitch,
+        { idle, drop } = 'brake' in vehicle ? { idle: 0, drop: -0.76 } : landing(vehicle),
         fade = 1 - T.MathUtils.smoothstep(p.distanceTo(eye), end - 6, end)
       u.craftPosition.value[i].set(
         p.x,
@@ -37,7 +42,12 @@ export class CraftLights {
         Math.sin(yaw) * Math.cos(pitch),
         Math.sin(pitch),
         Math.cos(yaw) * Math.cos(pitch),
-        fade * T.MathUtils.lerp(c.backlight_energy, c.backlight_dwell_energy, idle),
+        fade *
+          ('brake' in vehicle
+            ? vehicle.brake
+              ? 0.23
+              : 0.085
+            : T.MathUtils.lerp(c.backlight_energy, c.backlight_dwell_energy, idle)),
       )
     }
   }

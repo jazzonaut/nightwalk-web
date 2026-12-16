@@ -1,3 +1,4 @@
+import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import * as T from 'three'
 import { core, worldgen } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
@@ -152,9 +153,20 @@ export class Waterways {
     this.structures = new Batch(scene, this.furniture.geometry, 1, 8192, structuralMaterial)
     this.structures.name = 'Bridge structures'
     this.structures.visible = false
+    this.visibleQuays = new StaticInstances(this.furniture)
+    this.visibleHardware = new StaticInstances(this.hardware)
+    this.visibleStructures = new StaticInstances(this.structures)
   }
   private chunkX = NaN
   private chunkZ = NaN
+  private visibleQuays: StaticInstances
+  private visibleHardware: StaticInstances
+  private visibleStructures: StaticInstances
+  filter(view: CameraVolumes, eye: T.Vector3) {
+    this.visibleQuays.filter(view, eye, look.detail_end)
+    this.visibleHardware.filter(view, eye, look.detail_end)
+    this.visibleStructures.filter(view, eye, look.bridge_structure_end)
+  }
   update(eye: T.Vector3) {
     const i = Math.floor(eye.x / chunkSize),
       j = Math.floor(eye.z / chunkSize)
@@ -377,9 +389,9 @@ export class Waterways {
       }
     }
     if (this.walk.count) uploadInstances(this.walk.instanceMatrix, this.walk.count)
-    this.hardware.flush()
-    this.structures.flush()
-    b.flush()
+    this.visibleQuays.capture()
+    this.visibleHardware.capture()
+    this.visibleStructures.capture()
     this.table.needsUpdate = true
   }
 }

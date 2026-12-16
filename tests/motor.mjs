@@ -1,0 +1,172 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.route('**/fixture.html', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }),
+  )
+  await page.goto('http://localhost:5181/fixture.html')
+  const prompts = await page.evaluate(async () => {
+    const html = await (await fetch('/')).text()
+    document.body.append(new DOMParser().parseFromString(html, 'text/html').querySelector('#hud'))
+    const { Game } = await import('/src/core/game.ts')
+    const { updateHud } = await import('/src/ui/hud.ts')
+    const { defaults, applySettings } = await import('/src/ui/preferences.ts')
+    const g = new Game(1)
+    g.tick(1 / 60)
+    const read = () => {
+      updateHud(g, false, performance.now())
+      return document.querySelector('#hint').textContent
+    }
+    const aim = (p) => {
+      const d = p.clone().sub(g.eye)
+      g.yaw = Math.atan2(-d.x, -d.z)
+      g.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z))
+    }
+    const shuttle = g.street.traffic.transit.shuttles.find((s) => s.id === 'A02/0,0/0')
+    aim(shuttle.p)
+    const stop = read()
+    const car = g.street.traffic.cars.find((v) => v.kind === 'coupe')
+    g.p.copy(car.p).add({ x: 4, y: 0, z: 0 })
+    aim(car.p.clone().setY(car.roof / 2))
+    const near = read()
+    g.pitch = 1.5
+    const away = read()
+    aim(car.p.clone().setY(car.roof / 2))
+    g.key('KeyF')
+    const ride = read()
+    g.key('KeyG')
+    const drive = read()
+    applySettings({ ...defaults, mph: true, vehicleHints: false })
+    const hidden = read(),
+      speed = document.querySelector('#gear').textContent
+    applySettings(defaults)
+    return { near, away, ride, drive, stop, hidden, speed }
+  })
+  assert.match(prompts.stop, /A02/)
+  assert.match(prompts.near, /F +Board coupe/)
+  assert.doesNotMatch(prompts.away, /Board/)
+  assert.match(prompts.ride, /G +Drive/)
+  assert.match(prompts.drive, /Brake.*reverse/)
+  assert.equal(prompts.hidden, '')
+  assert.match(prompts.speed, /mph/)
+  await page.evaluate(async () => {
+    const { Game } = await import('/src/core/game.ts'),
+      { View } = await import('/src/render/view.ts')
+    const g = new Game(1),
+      v = new View()
+    v.resize(1)
+    const { defaults, applySettings } = await import('/src/ui/preferences.ts')
+    window.cityEffects = () => {
+      applySettings({
+        ...defaults,
+        mist: false,
+        haze: false,
+        interiors: false,
+        shadowStrength: 0.25,
+        windDebris: false,
+      })
+      v.draw(g, 0, g.time, 'game', true)
+      const u = v.city.uniforms
+      const values = [
+        u.mistDensity.value,
+        u.streetHaze.value,
+        u.interiorStrength.value,
+        u.shadowStrength.value,
+        v.city.debris.mesh.visible,
+      ]
+      applySettings(defaults)
+      return values
+    }
+    const render = () => {
+      v.draw(g, 1 / 60, g.time, 'game', true)
+      return v.renderer.domElement.toDataURL('image/jpeg', 0.93).split(',')[1]
+    }
+    g.tick(1 / 60)
+    const car = g.street.traffic.cars.find((v) => v.kind === 'coupe')
+    g.p.copy(car.p)
+    g.key('KeyF')
+    g.key('KeyG')
+    g.keys.add('KeyW')
+    window.travel = (ticks) => {
+      for (let i = 0; i < ticks; i++) g.tick(1 / 60)
+      return {
+        image: render(),
+        distance: car.distance,
+        driver: g.street.seat?.drive,
+        error: v.renderer.getContext().getError(),
+        x: g.p.x,
+        z: g.p.z,
+      }
+    }
+    window.rideShuttle = () => {
+      g.keys.clear()
+      g.flight = false
+      g.velocity.setScalar(0)
+      g.p.set(0, 0, 0)
+      g.tick(1 / 60)
+      const stop = g.street.traffic.transit.platforms.find((s) => s.id === 'A02/0,0/0')
+      g.p.copy(stop.kerb)
+      g.key('KeyF')
+      for (let i = 0; i < 60 * 60; i++) {
+        g.tick(1 / 60)
+        if (g.street.air?.phase === 'cruise' && g.street.air.speed > 10) return render()
+      }
+    }
+    window.finish = () => {
+      g.keys.clear()
+      g.key('KeyF')
+      g.tick(1 / 60)
+      const roof = g.street.surf === car
+      g.key('Tab')
+      g.keys.add('KeyW')
+      g.yaw = 0
+      g.pitch = 0.32
+      for (let i = 0; i < 100; i++) g.advance(0.1)
+      g.pitch = -0.94
+      const flight = render()
+      g.flight = false
+      const site = g.world.sites
+        .filter((s) => s.p.y > 20 && s.p.y < 60)
+        .sort((a, b) => a.p.distanceToSquared(g.p) - b.p.distanceToSquared(g.p))[0]
+      g.p.copy(site.p)
+      g.p.y += 6
+      g.yaw = Math.atan2(g.p.x - car.p.x, g.p.z - car.p.z)
+      g.pitch = -0.83
+      g.renderOffset.setScalar(0)
+      return { flight, roof, rooftop: render() }
+    }
+    render()
+  })
+  for (const [name, ticks] of [
+    ['board', 1],
+    ['drive', 240],
+    ['crossing', 1200],
+    ['district', 1800],
+  ]) {
+    const { image, driver, distance, error, x, z } = await page.evaluate((n) => travel(n), ticks)
+    assert.equal(error, 0)
+    assert.equal(driver, true)
+    console.log(name, { distance, x, z })
+    if (name === 'district') assert.ok(distance > 64)
+    await writeFile('artifacts/road-' + name + '.jpg', Buffer.from(image, 'base64'))
+  }
+  const { flight, roof, rooftop } = await page.evaluate(() => finish())
+  assert.ok(roof)
+  for (const [name, image] of Object.entries({ flight, rooftop }))
+    await writeFile('artifacts/road-' + name + '.jpg', Buffer.from(image, 'base64'))
+  const shuttle = await page.evaluate(() => rideShuttle())
+  assert.ok(shuttle)
+  await writeFile('artifacts/road-shuttle.jpg', Buffer.from(shuttle, 'base64'))
+  assert.deepEqual(await page.evaluate(() => cityEffects()), [0, 0, 0, 0.25, false])
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

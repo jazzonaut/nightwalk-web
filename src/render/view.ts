@@ -1,3 +1,5 @@
+import { Motors } from './motors.ts'
+import { MotorTraffic } from '../core/motor.ts'
 import { gradingPass, setPreset } from './presets.ts'
 import bloomFragment from './shaders/bloom.glsl?raw'
 import menuFragment from './menu.frag?raw'
@@ -14,6 +16,7 @@ import { City } from './city.ts'
 import { bankDistance } from '../core/waterways.ts'
 import { Effects } from './effects.ts'
 import {
+  roadTraffic,
   worldgen,
   beacons,
   tools,
@@ -41,11 +44,14 @@ export class View {
   climate = { fog: 0, volume: 0 }
   weather = weatherAt(0, 0, 0)
   tour = new Tour()
+  private tourTraffic = new MotorTraffic()
+  traffic = new MotorTraffic()
   renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
   scene = new T.Scene()
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   mist = new Mist(this.scene)
   city = new City(this.scene)
+  motors = new Motors(this.scene, this.city.atmosphere)
   effects = new Effects(this.scene, this.city)
   camera = new T.PerspectiveCamera(75, 1, 0.07, 1400)
   mirror = this.camera.clone()
@@ -67,6 +73,7 @@ export class View {
   private blendPosition = new V()
   private blendRotation = new T.Quaternion()
   constructor() {
+    this.city.furnishings.prepare = (mesh) => this.compileCity(mesh)
     this.menu.frustumCulled = false
     document.body.prepend(this.renderer.domElement)
     this.renderer.toneMapping = T.ACESFilmicToneMapping
@@ -76,6 +83,8 @@ export class View {
     filter.uniforms.crop = { value: this.crop }
     filter.uniforms.peakLimit = { value: core.graphics.bloom_peak_limit }
     filter.fragmentShader = bloomFragment
+    // All composer passes are fullscreen. Scene depth stays in the AA target.
+    this.composer.renderTarget1.depthBuffer = this.composer.renderTarget2.depthBuffer = false
     this.composer.addPass(this.aa.input)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
@@ -104,9 +113,28 @@ export class View {
     this.city.mirror.setSize(mirrorSize(width), mirrorSize(height))
     this.city.uniforms.resolution.value.set(w, h)
   }
+  // Compile for the linear HDR target used by both city passes. Restore the
+  // screen immediately so the title can keep drawing during compilation.
+  prepareCity(g: Game, wet: boolean) {
+    // Build streamed batches first. Instance colors change the shader variant.
+    this.populate(g, 0, 0, 'game', wet)
+    this.camera.updateProjectionMatrix()
+    return Promise.all([
+      this.compileCity(this.scene),
+      this.city.skyMap.prepare(this.renderer, this.scene),
+    ])
+  }
+  private compileCity(object: T.Object3D) {
+    const previous = this.renderer.getRenderTarget()
+    try {
+      this.renderer.setRenderTarget(this.city.mirror)
+      return this.renderer.compileAsync(object, this.camera, this.scene)
+    } finally {
+      this.renderer.setRenderTarget(previous)
+    }
+  }
   draw(g: Game, dt: number, t: number, screen: 'title' | 'tour' | 'game', wet: boolean) {
-    const c = this.camera,
-      u = this.city.uniforms
+    const c = this.camera
     const player = screen === 'game' && !g.flyby
     if (!player || this.playerView !== g) this.blendStart = -Infinity
     else if (this.prism !== g.pov) {
@@ -123,6 +151,13 @@ export class View {
       this.renderer.render(this.menu, c)
       return
     }
+    const { showRain, reflect } = this.populate(g, dt, t, screen, wet)
+    this.render(g, t, dt, player, showRain, reflect)
+  }
+  private populate(g: Game, dt: number, t: number, screen: 'tour' | 'game', wet: boolean) {
+    const c = this.camera,
+      u = this.city.uniforms,
+      player = screen === 'game' && !g.flyby
     if (screen === 'tour') {
       this.tour.move(c, dt)
     } else if (g.flyby) {
@@ -172,6 +207,20 @@ export class View {
       c.position.copy(g.eye).addScaledVector(g.renderOffset, g.interpolationLag)
       c.rotation.set(g.pitch, g.yaw, 0, 'YXZ')
       c.fov = g.camera.fov
+      if (g.street.aboard) {
+        const car = g.street.aboard
+        c.position.y -= g.eyeHeight
+        c.position.y += roadTraffic.driver_view_height
+        const delta = Math.atan2(Math.sin(car.lastYaw - car.yaw), Math.cos(car.lastYaw - car.yaw))
+        if (!g.street.air) c.rotation.y += delta * g.interpolationLag
+        const backward = c.getWorldDirection(new V()).negate()
+        const desired = car.length + roadTraffic.driver_view_gap
+        const hit = g.world.hit(c.position, backward, desired)
+        c.position.addScaledVector(
+          backward,
+          Math.max(0, c.position.distanceTo(hit) - physics.body.radius),
+        )
+      }
     }
     const elapsed = g.time - this.blendStart
     if (elapsed < beacons.prism.pov_transition_duration) {
@@ -186,9 +235,12 @@ export class View {
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
     this.aa.jitter(c)
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
+    this.traffic = screen === 'tour' ? this.tourTraffic : g.street.traffic
+    if (screen === 'tour') this.traffic.tick(dt, c.position)
+    else if (!this.traffic.cars.length) this.traffic.stream(g.p)
     this.city.update(g, c.position)
     this.city.corridor.update(c.position, t)
-    this.city.nightlife.update(g.world, c.position, t)
+    this.city.nightlife.update(g.world, c.position, t, this.traffic.time)
     this.city.furnishings.update(g.world, c.position)
     this.mist.update(c.position, t, g.world, this.city.vents)
     this.city.sky.position.copy(c.position)
@@ -200,17 +252,22 @@ export class View {
       u.torchOrigin.value
         .copy(c.position)
         .addScaledVector(u.facing.value, -tools.spotlight.offset_z)
-    this.city.skyMap.update(this.renderer, t)
     const weather = (this.weather = weatherAt(t, c.position.x, c.position.z))
+
     u.flash.value = this.lightning.sample(t) * weather.lightning
     const water = core.graphics.waterways
     const open =
       1 - T.MathUtils.smoothstep(bankDistance(c.position.x, c.position.z), 0, water.bank_fade)
     const air = T.MathUtils.lerp(1, water.open_air_density, open)
-    u.streetHaze.value = scenery.street.street_haze * air
+    u.streetHaze.value = core.graphics.street_haze_enabled ? scenery.street.street_haze * air : 0
+    u.interiorStrength.value = core.graphics.apartment_interiors
+      ? scenery.interiors.interior_strength
+      : 0
     u.fogDensity.value = this.climate.fog * weather.fog * air
     u.volumeDensity.value = this.climate.volume * weather.fog * air
-    u.mistDensity.value = core.graphics.ground_mist_density * weather.fog * air
+    u.mistDensity.value = core.graphics.ground_mist_enabled
+      ? core.graphics.ground_mist_density * weather.fog * air
+      : 0
     // Keep the built-in materials and air traffic in the same weather as the walls.
     this.sceneFog.color.copy(u.fogTint.value)
     this.sceneFog.density = u.fogDensity.value
@@ -221,6 +278,7 @@ export class View {
       core.weather.rain_enabled &&
       weather.rain > 0 &&
       rain.geometry.instanceCount > 0
+    this.traffic.rain = showRain ? weather.rain : 0
     u.stratus.value.w = scenery.blocks.cloud_cover * weather.fog
     u.waterFlow.value = showRain ? scenery.blocks.runoff_strength * weather.rain : 0
     rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain
@@ -250,10 +308,37 @@ export class View {
       dir.y *= -1
       this.mirror.lookAt(this.mirror.position.clone().add(dir))
     }
-    this.effects.draw(g, c, t, dt, true, reflect ? this.mirror : undefined)
-    this.city.life.update(g.world, c.position, this.effects.traffic.pool, t)
+    const lag = screen === 'tour' ? 0 : g.interpolationLag
+    this.effects.draw(
+      g,
+      c,
+      t,
+      dt,
+      true,
+      reflect ? this.mirror : undefined,
+      this.traffic.transit.shuttles,
+      lag,
+    )
+    const volumes = this.effects.fleet.visibility
+    this.city.filterStreet(volumes, c.position)
+    this.city.life.update(g.world, c.position, this.effects.traffic.pool, t, volumes)
     this.city.nightlife.updateCrew(this.city.life.stops, c.position, t)
-    this.city.craftLights.update(this.effects.traffic.pool, c.position)
+    this.motors.update(this.traffic, c.position, g, lag, volumes)
+    this.city.craftLights.update(this.effects.flights, c.position, this.traffic.cars)
+    return { showRain, reflect }
+  }
+  private render(
+    g: Game,
+    t: number,
+    dt: number,
+    player: boolean,
+    showRain: boolean,
+    reflect: boolean,
+  ) {
+    const c = this.camera,
+      u = this.city.uniforms,
+      rain = this.effects.rain
+    this.city.skyMap.update(this.renderer, t)
     this.city.shadows.update(
       this.renderer,
       this.scene,
@@ -262,11 +347,13 @@ export class View {
     )
     this.grade.uniforms.time.value = t
     const max = physics.flight.speed * physics.flight.sprint_multiplier
-    this.grade.uniforms.speed.value = g.flyby
-      ? gameplay.flyby_camera.base_speed / max
-      : player && g.flight
-        ? Math.min(1, g.velocity.length() / max)
-        : 0
+    this.grade.uniforms.speed.value = !core.graphics.speed_effects
+      ? 0
+      : g.flyby
+        ? gameplay.flyby_camera.base_speed / max
+        : player && g.flight
+          ? Math.min(1, g.velocity.length() / max)
+          : 0
     const rainVisible = rain.visible
     u.wet.value = 0
     if (reflect) {

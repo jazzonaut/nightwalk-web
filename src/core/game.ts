@@ -1,3 +1,4 @@
+import { StreetPlay } from './streetPlay.ts'
 import type { Cue } from '../audio/synth.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
 import { move } from './movement.ts'
@@ -19,11 +20,12 @@ const { flight: f } = physics,
 const { scoring: s } = cfg
 const { clamp } = MathUtils
 const pitchLimit = Math.PI / 2 - physics.movement.pitch_margin
-const timestep = 1 / 60
+export const timestep = 1 / 60
 const baseTools = ['', 'Spotlight', 'Prism', 'Zipline'] as const
 const resonanceTools = [...baseTools, 'Decoy'] as const
 type Tool = (typeof resonanceTools)[number]
 export class Game {
+  street = new StreetPlay()
   world: World
   readonly cues: Cue[] = []
   thrustTime = 0
@@ -198,6 +200,7 @@ export class Game {
     return true
   }
   look(dx: number, dy: number) {
+    if (this.street.aboard) return
     const lens = this.pov ?? this.rotating
     if (lens) {
       const d = lens.dir
@@ -211,6 +214,7 @@ export class Game {
     this.pitch = clamp(this.pitch - dy, -pitchLimit, pitchLimit)
   }
   wheel(step: number) {
+    if (this.street.aboard) return
     if (this.pov)
       this.zoom = clamp(
         this.zoom + step * b.prism.pov_zoom_step,
@@ -234,6 +238,7 @@ export class Game {
       if (key === 'KeyE' || key === 'Escape') this.pov = undefined
       return
     }
+    if (!this.bird && this.street.key(this, key)) return
     if (key === 'KeyQ' || (this.bird && key === 'Tab')) {
       if (this.bird && !this.camera.overhead) return
       this.flight = false
@@ -364,7 +369,7 @@ export class Game {
     this.charge = 0
   }
   click(right = false) {
-    if (this.bird || this.flyby) return
+    if (this.street.aboard || this.bird || this.flyby) return
     if (this.pov) {
       if (right) this.pov = undefined
       return
@@ -476,11 +481,13 @@ export class Game {
       this.bursts.shift()
     if (this.delay < 0) this.combo = Math.max(1, this.combo - s.combo_decay_rate * dt)
     if (this.flyby) return
+    this.street.advance(this, dt)
     this.camera.update(dt)
     if (this.pov) this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, 10 * dt))
     if (!this.bird && !this.pov) {
       this.world.update(this.p)
-      move(this, dt)
+      if (!this.street.aboard) move(this, dt)
+      this.street.update(this)
       this.camera.updateFov(dt, this.flight ? this.velocity.length() : 0)
     }
     this.thrustTime =
@@ -560,7 +567,7 @@ export class Game {
           this.release()
         }
       }
-      this.mode.tick(dt, this.p, this.world, this.beam, (n) => this.award(n))
+      this.mode.tick(dt, this.p, this.world, this.beam, (n) => this.award(n), this.street.traffic)
     }
   }
 }

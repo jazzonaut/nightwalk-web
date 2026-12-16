@@ -47,8 +47,9 @@ try {
   await click('Enter')
   await capture('new')
   await click('Explorer')
+  await page.locator('#boot').waitFor({ state: 'detached' })
   await page.waitForFunction(
-    () => !document.querySelector('#fps').textContent.includes('--'),
+    () => /^FPS: \d+/.test(document.querySelector('#fps').textContent),
     null,
     { timeout: 6000 },
   )
@@ -68,6 +69,17 @@ try {
     return { median: durations[15], p95: durations[28] }
   })
   console.log('Street frame time (ms)', timing)
+  for (const line of ['N07', 'A02', '']) {
+    await page.keyboard.press('t')
+    await page.waitForFunction(
+      (line) => {
+        const board = document.querySelector('#transit')
+        return line ? !board.hidden && board.textContent.includes(line) : board.hidden
+      },
+      line,
+      { timeout: 3000 },
+    )
+  }
   const presets = [
     'Default',
     'Clean',
@@ -135,8 +147,20 @@ try {
   await page.keyboard.press('Escape')
   await click('Settings')
   await click('Controls')
+  const help = page.locator('.driving-help')
+  await help.locator('summary').click()
+  assert.match(await help.innerText(), /N07/)
+  assert.match(await help.innerText(), /A02/)
+  await capture('driving-help')
   await page.locator('.bindings button').first().click()
   await page.keyboard.press('i')
+  assert.equal(await help.locator('[data-action=KeyW]').textContent(), 'I')
+  await page
+    .locator('.bindings label')
+    .filter({ hasText: 'Transit guide' })
+    .locator('button')
+    .click()
+  await page.keyboard.press('j')
   await click('Audio')
   await click('Graphics')
   await click('Back')
@@ -164,6 +188,14 @@ try {
   await click('Observer')
   await page.waitForSelector('#hud')
   assert.equal(await page.locator('#alert').isVisible(), false)
+  await page.keyboard.press('j')
+  await page.waitForFunction(
+    () => document.querySelector('#hint').textContent.includes('J  Find air shuttle'),
+    null,
+    { timeout: 3000 },
+  )
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
   await page.keyboard.down('i')
   await page.waitForSelector('#alert', { timeout: 12000 })
   await page.keyboard.up('i')

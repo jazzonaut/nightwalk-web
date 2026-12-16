@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { controlSettings, validateControls, scenery, sceneryEditor } from '../src/core/config.ts'
+import { action, bindings, drivingHint } from '../src/ui/controls.ts'
+
+test('control defaults and remapped hints use the same physical keys', () => {
+  const initial = controlSettings.bindings.board.key
+  assert.equal(action(initial), 'KeyF')
+  try {
+    bindings.KeyF = 'KeyB'
+    assert.equal(action('KeyB'), 'KeyF')
+    assert.match(drivingHint('board', { vehicle: 'coupe' }), /^B +Board coupe/)
+    assert.equal(controlSettings.bindings.board.key, initial)
+  } finally {
+    bindings.KeyF = initial
+  }
+})
+
+test('control data rejects duplicate defaults, reserved keys and invalid placeholders', () => {
+  for (const code of ['Escape', 'Digit4', 'F2', '', controlSettings.bindings.drive.key]) {
+    const bad = structuredClone(controlSettings)
+    bad.bindings.board.key = code
+    assert.throws(() => validateControls(bad), RangeError)
+  }
+  const bad = structuredClone(controlSettings)
+  bad.help[0].text = '{not_an_action}'
+  assert.throws(() => validateControls(bad), RangeError)
+  const prompt = structuredClone(controlSettings)
+  prompt.hints.drive = '{vehicle}'
+  assert.throws(() => validateControls(prompt), RangeError)
+})
+
+test('fleet animation defaults fit the live editor', () => {
+  for (const [name, value] of Object.entries(scenery.fleet)) {
+    if (typeof value !== 'number') continue
+    const [min, max, step] = sceneryEditor.ranges[name]
+    assert.ok(value >= min && value <= max && step > 0, name)
+  }
+  assert.ok(sceneryEditor.ranges.door_seconds[0] > 0)
+})

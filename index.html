@@ -5,12 +5,159 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="icon" href="/icon.jpg" />
     <title>Nightwalk</title>
+    <style>
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-content: center;
+        color: #ceebf5;
+        text-align: center;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        background: radial-gradient(ellipse at 50% 45%, #152744, #080b15 68%);
+      }
+      #boot .station {
+        width: min(316px, 82vw);
+      }
+      #boot svg {
+        display: block;
+        width: 100%;
+      }
+      #boot b {
+        display: block;
+        margin: 8px 0 20px;
+        color: #0ff;
+        font:
+          800 clamp(24px, 8vw, 42px)/1.2 system-ui,
+          sans-serif;
+        letter-spacing: 0.08em;
+        text-shadow: 0 0 24px #00ffff42;
+      }
+      #boot .track {
+        height: 3px;
+        background: #93ecff26;
+        overflow: hidden;
+        margin-bottom: 12px;
+      }
+      #boot .track i {
+        display: block;
+        width: 35%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, #0ff 74%, #e1ffff);
+        animation: arrival 1.25s ease-in-out infinite;
+      }
+      @keyframes arrival {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(300%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot .track i {
+          animation: none;
+          width: 100%;
+        }
+      }
+      #boot a {
+        color: #0ff;
+        display: inline-block;
+        padding: 10px;
+      }
+      #boot a[hidden],
+      #boot.failed .track {
+        display: none;
+      }
+      main:not([hidden]) ~ #boot.live {
+        inset: auto auto 16px 16px;
+        background: none;
+        text-align: left;
+        pointer-events: none;
+        font-size: 12px;
+        text-shadow: 1px 1px #000;
+      }
+      main:not([hidden]) ~ #boot.live .station {
+        width: min(210px, 65vw);
+      }
+      main:not([hidden]) ~ #boot.live :is(svg, b) {
+        display: none;
+      }
+      main:not([hidden]) ~ #boot.live .track {
+        margin-bottom: 4px;
+      }
+      @media (max-height: 520px) {
+        main:not([hidden]) ~ #boot.live {
+          display: none;
+        }
+      }
+    </style>
+    <script>
+      // This listener must be available even if the module graph fails to load.
+      window.addEventListener(
+        'error',
+        function startupError(event) {
+          const loader = document.getElementById('boot')
+          if (!loader || loader.classList.contains('live')) return
+          if (event.target !== window && !(event.target instanceof HTMLScriptElement)) return
+          loader.className = 'failed'
+          loader.querySelector('span').textContent =
+            'Nightwalk could not start. Check your connection and WebGL support.'
+          loader.querySelector('a').hidden = false
+        },
+        true,
+      )
+    </script>
   </head>
   <body>
-    <main>
-      <section id="panel">Loading city…</section>
+    <main hidden>
+      <section id="panel"></section>
       <footer>v0.1.0</footer>
     </main>
+    <div id="boot" role="status" aria-live="polite">
+      <div class="station">
+        <svg viewBox="0 0 320 82" aria-hidden="true" fill="none">
+          <defs>
+            <linearGradient id="horizon">
+              <stop stop-color="#09c3ed" stop-opacity="0" />
+              <stop offset=".34" stop-color="#00e5ff" />
+              <stop offset=".7" stop-color="#ec72e7" />
+              <stop offset="1" stop-color="#ec72e7" stop-opacity="0" />
+            </linearGradient>
+            <pattern id="windows" width="9" height="8" patternUnits="userSpaceOnUse">
+              <path d="M1 2h4" stroke="#8ddbff" opacity=".32" stroke-width="2" />
+            </pattern>
+          </defs>
+          <circle cx="187" cy="43" r="29" fill="#fa6edd" opacity=".36" />
+          <path
+            fill="#0e182d"
+            stroke="url(#horizon)"
+            d="M0 80h29V65h22V46h19v15h15V33h16V14h16v37h11V36h13V22h14v42h12V49h26v11h12V35h18v27h11V51h19v20h24v9h43"
+          />
+          <path
+            fill="url(#windows)"
+            d="M53 49h14v31H53zM103 18h12v62h-12zM143 24h10v56h-10zM169 52h22v28h-22zM207 38h14v42h-14zM236 54h14v26h-14z"
+          />
+          <path stroke="#00e7ff" d="M109 14V3M85 44h16M155 22v28" />
+          <path stroke="#ff69e2" d="M214 35V19M223 40v10M167 60h26" />
+          <path stroke="url(#horizon)" d="M0 80h320" />
+        </svg>
+        <b>NIGHTWALK</b>
+        <div class="track" aria-hidden="true"><i></i></div>
+        <span>Starting Nightwalk…</span>
+        <a hidden href="">Try again</a>
+      </div>
+    </div>
+    <noscript
+      ><style>
+        #boot {
+          display: none;
+        }</style
+      >Nightwalk requires JavaScript.</noscript
+    >
     <div id="hud" hidden>
       <aside>
         <div id="points">
@@ -30,6 +177,7 @@
       <div id="mode"></div>
       <div id="reticle" hidden></div>
       <div id="notice" role="status"></div>
+      <section id="transit" hidden><strong></strong><span></span></section>
       <div id="hint"></div>
       <div id="popups"></div>
     </div>

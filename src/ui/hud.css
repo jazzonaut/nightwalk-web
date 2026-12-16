@@ -113,6 +113,26 @@
   color: #fffe;
   font-size: 15px;
 }
+#transit {
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%);
+  max-width: 94vw;
+  padding: 9px 16px;
+  background: linear-gradient(105deg, #091326f7, #0b1934df);
+  border-left: 3px solid var(--route);
+  box-shadow: 0 4px 16px #03081875;
+  color: #f2f6ff;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  width: max-content;
+  text-align: center;
+}
+#transit strong {
+  color: var(--route);
+  letter-spacing: 0.055em;
+  margin-right: 12px;
+}
 #reticle {
   left: 50%;
   top: 50%;

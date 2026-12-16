@@ -78,7 +78,7 @@ export class PlayerCamera {
     const factor = Math.min(1, speed / (flight.speed * flight.sprint_multiplier))
     this.fov = MathUtils.lerp(
       this.fov,
-      flight.base_fov + flight.max_fov_increase * factor,
+      flight.base_fov + (flight.dynamic_fov ? flight.max_fov_increase * factor : 0),
       Math.min(1, dt * flight.fov_lerp_speed),
     )
   }

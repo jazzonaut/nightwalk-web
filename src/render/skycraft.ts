@@ -1,27 +1,31 @@
+import { CameraVolumes } from './visibility.ts'
+import { shuttleCapacity } from '../core/transit.ts'
 import type { City } from './city.ts'
 import * as T from 'three'
-import { scenery, skycraft as cfg } from '../core/config.ts'
-import type { Craft } from '../core/traffic.ts'
+import detailFade from './shaders/detail-fade.glsl?raw'
+import { roadTraffic, scenery, skycraft as cfg } from '../core/config.ts'
+import type { Flight as Craft } from '../core/traffic.ts'
 import { airframe, landing, identity, models, ends } from './airframes.ts'
 import { uploadInstances } from './batch.ts'
 
 import finishShader from './shaders/finish.glsl?raw'
 import { DriveEffects } from './driveEffects.ts'
+const capacity = cfg.pool.max_pool_size + shuttleCapacity
 const render = cfg.render
-// A single 4x3 glyph sheet serves all fleet numbers and both destination boards.
+// A single 4x4 glyph sheet serves all fleet numbers and both destination boards.
 function lettering() {
   const sheet = document.createElement('canvas')
   sheet.width = 512
-  sheet.height = 192
+  sheet.height = 256
   const ctx = sheet.getContext('2d')!
-  ctx.fillRect(0, 0, 512, 192)
+  ctx.fillRect(0, 0, 512, 256)
   ctx.fillStyle = 'white'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 13; i++) {
     ctx.font = '900 58px Arial'
     ctx.fillText(
-      i === 10 ? 'T A X I' : i === 11 ? 'NORTHLINE' : String(i),
+      i === 10 ? 'T A X I' : i === 11 ? 'NORTHLINE' : i === 12 ? 'A02 AIR' : String(i),
       128 * (i % 4) + 64,
       64 * Math.floor(i / 4) + 35,
       113,
@@ -61,6 +65,7 @@ function finish(atmosphere: City['atmosphere']) {
     fragmentShader:
       atmosphere.shader +
       finishShader +
+      detailFade +
       `
  uniform float trimStrength,windowGlow;
  uniform sampler2D lettering;
@@ -70,14 +75,15 @@ function finish(atmosphere: City['atmosphere']) {
  varying vec3 N,paint,local,vLocalNormal;
  varying vec2 st;
  float glyph(float id, vec2 uv){
- return texture2D(lettering,(vec2(mod(id,4.),2.-floor(id/4.))+(.03+.94*uv))/vec2(4.,3.)).r;
+ return texture2D(lettering,(vec2(mod(id,4.),3.-floor(id/4.))+(.03+.94*uv))/vec2(4.,4.)).r;
  }
  void main(){
  vec3 view=cameraPosition-P,n=normalize(N),v=normalize(view),r=reflect(-v,n);
+ if(state.w<0.)fadeDetail(${roadTraffic.fade_end.toFixed(3)});
  float idle=state.y;
  float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
  float sky=max(0.,r.y);
- vec3 neon=mix(accent,vec3(.04,.88,1.),state.w)*trimStrength;
+ vec3 neon=mix(accent,vec3(.04,.88,1.),max(state.w,0.))*trimStrength;
  vec3 metal=vec3(.13,.17,.27);
  vec3 spec=vec3(.24,.41,.72)*(edge*.65+sky*sky*.68)+vec3(.58,.22,.46)*pow(max(0.,1.-abs(r.y-.18)),24.)*.54;
  vec3 color=paint*(.265+.235*n.y+.34*sky+flash)*(.83+.17*sin(local.y*13.))+spec*.5;
@@ -101,7 +107,7 @@ function finish(atmosphere: City['atmosphere']) {
  if(tag==7.)color=neon*(1.8-1.71*idle);
  if(tag==8.)color=vec3(1.65,.42,.035);
  if(tag==9.)color=vec3(1.6,.77,.07)*(1.08-glyph(10.,st));
- if(tag==11.)color=metal*.08+vec3(1.5,.54,.08)*glyph(11.,st);
+ if(tag==11.)color=metal*.08+vec3(1.5,.54,.08)*glyph(state.z==2.?12.:11.,st);
  if(tag==10.||tag==15.){
  float j=floor(st.x*3.);
  float digit=mod(floor(state.z/pow(10.,2.-j)),10.);
@@ -148,7 +154,7 @@ export class SkycraftRenderer {
  void main(){float r=length(offset);gl_FragColor=vec4(tint,(1.-smoothstep(.05,1.,r))/(1.+90.*r*r));}
  `,
     }),
-    cfg.pool.max_pool_size * 4,
+    capacity * 4,
   )
   constructor(scene: T.Scene, atmosphere: City['atmosphere']) {
     this.material = finish(atmosphere)
@@ -156,14 +162,14 @@ export class SkycraftRenderer {
       const geometry = airframe(name)
       geometry.setAttribute(
         'service',
-        new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 4), 4),
+        new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4),
       )
       geometry.setAttribute(
         'lightTint',
-        new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 3), 3),
+        new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3),
       )
       geometry.computeBoundingSphere()
-      const batch = new T.InstancedMesh(geometry, this.material, cfg.pool.max_pool_size)
+      const batch = new T.InstancedMesh(geometry, this.material, capacity)
       batch.frustumCulled = false
       return batch
     })
@@ -179,18 +185,10 @@ export class SkycraftRenderer {
   private offset = new T.Vector3()
   private angles = new T.Euler()
   private bounds = new T.Sphere()
-  private direct = new T.Frustum()
-  private reflected = new T.Frustum()
-  private prepare(frustum: T.Frustum, camera: T.Camera) {
-    camera.updateMatrixWorld()
-    frustum.setFromProjectionMatrix(
-      this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    )
-  }
+  readonly visibility = new CameraVolumes()
   update(crafts: Craft[], eye: T.Camera, mirror?: T.Camera, time = 0) {
     this.drives.begin(time)
-    this.prepare(this.direct, eye)
-    if (mirror) this.prepare(this.reflected, mirror)
+    this.visibility.update(eye, mirror)
     const camera = eye.position
     const u = this.material.uniforms
     u.trimStrength.value = scenery.fleet.trim_strength
@@ -234,21 +232,23 @@ export class SkycraftRenderer {
         travel * scale +
         Math.max(headSize, tailSize) * Math.SQRT1_2 +
         0.1 * scale
-      if (
-        !this.direct.intersectsSphere(bounds) &&
-        !(mirror && this.reflected.intersectsSphere(bounds))
-      )
-        continue
+      if (craft.shuttle && bounds.distanceToPoint(camera) > roadTraffic.fade_end) continue
+      if (!this.visibility.intersects(bounds)) continue
       mesh.setMatrixAt(mesh.count, m)
-      mesh.setColorAt(mesh.count, this.tint.set(scenery.fleet.paint[paint]))
-      this.tint.set(cfg[profile].accent_color).offsetHSL(craft.hue, 0, 0)
+      mesh.setColorAt(
+        mesh.count,
+        this.tint.set(craft.shuttle ? scenery.fleet.shuttle_paint : scenery.fleet.paint[paint]),
+      )
+      this.tint
+        .set(craft.shuttle ? scenery.fleet.shuttle_accent : cfg[profile].accent_color)
+        .offsetHSL(craft.hue, 0, 0)
       mesh.geometry.attributes.lightTint.setXYZ(mesh.count, this.tint.r, this.tint.g, this.tint.b)
       mesh.geometry.attributes.service.setXYZW(
         mesh.count++,
         travel,
         idle,
-        number,
-        profile === 'drifter' && paint % 2 === 0 ? 0.87 : 0,
+        craft.shuttle ? 2 : number,
+        craft.shuttle ? -1 : profile === 'drifter' && paint % 2 === 0 ? 0.87 : 0,
       )
       const distance = camera.distanceTo(p)
       const fade =
@@ -259,7 +259,8 @@ export class SkycraftRenderer {
           render.near_tier_distance + render.near_tier_hysteresis,
         )
       if (!fade) continue
-      if (profile === 'drifter') this.drives.add(craft, models[model], this.origin, rot, fade, idle)
+      if (profile === 'drifter' || craft.shuttle)
+        this.drives.add(craft, models[model], this.origin, rot, fade, idle)
       const facing = this.direction
         .set(0, 0, -1)
         .applyQuaternion(rot)

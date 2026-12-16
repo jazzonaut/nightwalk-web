@@ -28,6 +28,7 @@
     "sprint_multiplier": 5.0,
     "fov_lerp_speed": 8,
     "base_fov": 75.0,
+    "dynamic_fov": true,
     "max_fov_increase": 15.0,
     "score_drain_rate": 100.0
   }

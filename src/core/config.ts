@@ -4,6 +4,42 @@ import physics from '../../data/physics.json' with { type: 'json' }
 export { physics }
 import worldgen from '../../data/worldgen.json' with { type: 'json' }
 export { worldgen }
+import settingsMenu from '../../data/settings.json' with {type:'json'}
+export {settingsMenu}
+import controlSettings from '../../data/controls.json' with { type: 'json' }
+export { controlSettings }
+export function canBind(code: string) {
+  return (
+    typeof code === 'string' &&
+    !!code &&
+    code !== 'Escape' &&
+    code !== 'F2' &&
+    !/^Digit[0-9]$/.test(code)
+  )
+}
+export function validateControls(s = controlSettings) {
+  const keys = Object.values(s.bindings).map((b) => b.key)
+  if (new Set(keys).size !== keys.length || !keys.every(canBind))
+    throw RangeError('Duplicate or reserved control binding')
+  function check(text: string, extra: string[] = []) {
+    for (const [, token] of text.matchAll(/\{(\w+)\}/g))
+      if (!Object.hasOwn(s.bindings, token) && !extra.includes(token))
+        throw RangeError('Unknown control token ' + token)
+  }
+  for (const row of s.help) check(row.text)
+  const fields: Record<string, string[]> = {
+    board: ['vehicle'],
+    approach: ['vehicle'],
+    platform: ['status'],
+    bus: ['status'],
+    transfer: ['line'],
+    approach_stop: ['line'],
+  }
+  for (const [id, text] of Object.entries(s.hints)) check(text, fields[id])
+}
+validateControls()
+import roadTraffic from '../../data/road-traffic.json' with { type: 'json' }
+export { roadTraffic }
 import scenery from '../../data/scenery.json' with { type: 'json' }
 export { scenery }
 import sceneryEditor from '../../data/scenery-editor.json' with { type: 'json' }
@@ -78,6 +114,13 @@ export function validateVisualSettings(
   clouds = core.graphics.cloud_layer_m,
   bloomPeak = core.graphics.bloom_peak_limit,
 ) {
+  if (!(
+    scenery.fleet.door_seconds > 0 &&
+    Number.isFinite(scenery.fleet.door_seconds) &&
+    scenery.fleet.marker_radians_per_second >= 0 &&
+    Number.isFinite(scenery.fleet.marker_radians_per_second)
+  ))
+    throw RangeError('Invalid fleet animation timing')
   const finite = (v: number) => Number.isFinite(v) && v >= 0
   // Linear RGB. Leave room above every preset's threshold and stay
   // within the finite range of the half-float bloom buffer.

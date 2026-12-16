@@ -1,0 +1,126 @@
+import { core, audio, skycraft, roadTraffic, physics, settingsMenu } from '../core/config.ts'
+import { bindings } from './controls.ts'
+export const defaults = {
+  bindings: { ...bindings },
+  showFps: core.ui.show_fps,
+  showModes: core.ui.show_mode_cards,
+  musicEnabled: audio.music.enabled,
+  sfxEnabled: audio.sfx.enabled,
+  density: skycraft.density,
+  scale: core.graphics.render_scale,
+  msaa: core.graphics.msaa,
+  fxaa: core.graphics.fxaa,
+  taa: core.graphics.taa,
+  wet: core.graphics.street_reflections,
+  shadowStrength: core.graphics.city_shadows.strength,
+  neonStrength: core.graphics.muted_neon_strength,
+  lightning: core.sky_effects.lightning_enabled,
+  aurora: core.sky_effects.aurora_enabled,
+  windDebris: core.graphics.wind_debris_enabled,
+  interiors: core.graphics.apartment_interiors,
+  haze: core.graphics.street_haze_enabled,
+  mist: core.graphics.ground_mist_enabled,
+  speedEffects: core.graphics.speed_effects,
+  vehicleHints: core.ui.vehicle_hints,
+  parcelMarkers: core.ui.parcel_markers,
+  mph: core.ui.speed_in_mph,
+  invertY: core.ui.invert_look_y,
+  chaseGap: roadTraffic.driver_view_gap,
+  roadDensity: roadTraffic.density_scale,
+  flightFov: physics.flight.dynamic_fov,
+  trafficVolume: audio.sfx.environment.traffic_volume,
+  railVolume: audio.sfx.environment.rail_volume,
+  waterfrontVolume: audio.sfx.environment.waterfront_volume,
+  streetVolume: audio.sfx.environment.street_volume,
+  shadows: core.graphics.city_shadows.enabled,
+  bloom: core.graphics.bloom_enabled,
+  grading: core.graphics.color_grading_enabled,
+  mutedNeon: core.graphics.muted_neon_enabled,
+  chromatic: core.graphics.chromatic_aberration_enabled,
+  vignette: core.graphics.vignette_enabled,
+  grain: core.graphics.film_grain_enabled,
+  rain: core.weather.rain_enabled,
+  dynamicWeather: core.weather.dynamic_weather,
+  sensitivity: physics.movement.mouse_sensitivity,
+  music: audio.music.master_volume,
+  sfx: audio.sfx.master_volume,
+  ambience: audio.sfx.extra_ambience,
+  spatial: audio.sfx.spatial_ambience,
+  loop: audio.music.loop_enabled,
+  level: 1,
+  mode: 0,
+  preset: 0,
+}
+export type Preferences = typeof defaults
+
+export type SettingKey = Exclude<keyof Preferences, 'bindings' | 'level' | 'mode' | 'preset'>
+export type Setting = {
+  key: SettingKey
+  title: string
+  hint: string
+  range?: number[]
+  unit?: string
+  requires?: string
+}
+export const sections = settingsMenu.sections as {
+  tab: string
+  heading: string
+  items: Setting[]
+}[]
+export function dependencies(item: Setting) {
+  return (item.requires?.split(' ') ?? []) as SettingKey[]
+}
+export function normalizeSettings(prefs: Preferences) {
+  for (const section of sections)
+    for (const item of section.items) {
+      const { key } = item
+      const value = prefs[key]
+      if (
+        !Object.hasOwn(defaults, key) ||
+        dependencies(item).some((k) => typeof defaults[k] !== 'boolean')
+      )
+        throw RangeError('Unknown menu setting or dependency ' + key)
+      if (typeof defaults[key] === 'boolean') {
+        if (typeof value !== 'boolean') Object.assign(prefs, { [key]: defaults[key] })
+      } else if (key !== 'msaa') {
+        const [min, max, step] = item.range ?? settingsMenu.slider_range
+        if (!(Number.isFinite(min + max + step) && min < max && step > 0))
+          throw RangeError('Invalid menu slider ' + key)
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)
+          Object.assign(prefs, { [key]: defaults[key] })
+      }
+    }
+}
+// Keep the editor's scenery values separate from player effect switches.
+export function applySettings(prefs: Preferences) {
+  skycraft.density = prefs.density
+  core.graphics.city_shadows.enabled = prefs.shadows
+  core.graphics.color_grading_enabled = prefs.grading
+  core.graphics.muted_neon_enabled = prefs.mutedNeon
+  core.graphics.chromatic_aberration_enabled = prefs.chromatic
+  core.graphics.vignette_enabled = prefs.vignette
+  core.graphics.film_grain_enabled = prefs.grain
+  core.weather.rain_enabled = prefs.rain
+  core.weather.dynamic_weather = prefs.dynamicWeather
+
+  core.graphics.city_shadows.strength = prefs.shadowStrength
+  core.graphics.muted_neon_strength = prefs.neonStrength
+  core.sky_effects.lightning_enabled = prefs.lightning
+  core.sky_effects.aurora_enabled = prefs.aurora
+  core.graphics.wind_debris_enabled = prefs.windDebris
+  core.graphics.apartment_interiors = prefs.interiors
+  core.graphics.ground_mist_enabled = prefs.mist
+  core.graphics.street_haze_enabled = prefs.haze
+  core.graphics.speed_effects = prefs.speedEffects
+  core.ui.vehicle_hints = prefs.vehicleHints
+  core.ui.parcel_markers = prefs.parcelMarkers
+  core.ui.speed_in_mph = prefs.mph
+  roadTraffic.driver_view_gap = prefs.chaseGap
+  roadTraffic.density_scale = prefs.roadDensity
+  physics.flight.dynamic_fov = prefs.flightFov
+  const env = audio.sfx.environment
+  env.traffic_volume = prefs.trafficVolume
+  env.rail_volume = prefs.railVolume
+  env.waterfront_volume = prefs.waterfrontVolume
+  env.street_volume = prefs.streetVolume
+}

@@ -1,3 +1,4 @@
+import { StaticInstances } from './visibility.ts'
 import { shadowShader } from './shadows.ts'
 import * as T from 'three'
 import { Batch, uploadInstances } from './batch.ts'
@@ -22,6 +23,7 @@ export class StreetKit extends Batch {
   readonly details: T.InstancedBufferAttribute
   range = scenery.visibility.facade_end
   private rounds: Batch
+  readonly visibleRounds: StaticInstances
   private roundSpec: T.InstancedBufferAttribute
   private transformPart = new T.Matrix4()
   constructor(
@@ -147,6 +149,7 @@ export class StreetKit extends Batch {
     this.roundSpec = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2)
     drum.setAttribute('spec', this.roundSpec)
     this.rounds = new Batch(scene, drum, 1, capacity, this.material as T.ShaderMaterial)
+    this.visibleRounds = new StaticInstances(this.rounds, this.roundSpec)
     this.rounds.name = 'Round fittings'
   }
   box(x: number, y: number, z: number, w: number, h: number, d: number, c: T.Color, kind = 0) {
@@ -183,8 +186,7 @@ export class StreetKit extends Batch {
     this.rounds.putMatrix(m, c)
   }
   override flush() {
-    this.rounds.flush()
-    uploadInstances(this.roundSpec, this.rounds.count)
+    this.visibleRounds.capture()
     super.flush()
     if (this.count) uploadInstances(this.details, this.count)
   }

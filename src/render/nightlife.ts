@@ -272,7 +272,7 @@ export class Nightlife {
       this.rotation.setFromAxisAngle(up, yaw),
     )
   }
-  update(world: World, eye: T.Vector3, time: number) {
+  update(world: World, eye: T.Vector3, time: number, walkTime = time) {
     const { model_end, model_step } = scenery.visibility
     const end = (this.range.value = Math.min(model_end, scenery.blocks.activity_range))
     const b = this.batches
@@ -313,7 +313,7 @@ export class Nightlife {
         this.put(this.shadows, p.x - 0.46, p.y + 0.015, p.z + 0.81)
     if (eye.y < end + 4)
       for (const w of this.sites.walks) {
-        const p = walkAt(w, time)
+        const p = walkAt(w, walkTime)
         if (this.p.set(p.x, p.y, p.z).distanceToSquared(eye) > (end + 3) ** 2) continue
         this.put(b.umbrella, p.x, p.y, p.z, p.yaw, p.stride, w.offset > 0.5 ? 1 : 0)
         this.put(this.shadows, p.x, p.y + 0.016, p.z, p.yaw)

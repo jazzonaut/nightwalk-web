@@ -1,13 +1,18 @@
 import { setPreset } from './render/presets.ts'
-import './ui/style.css'
+import styles from './ui/style.css?inline'
 import { updateHud } from './ui/hud.ts'
-import { createSceneryPanel } from './ui/scenery.ts'
+import type { createSceneryPanel } from './ui/scenery.ts'
 import { createMenus } from './ui/menus.ts'
 import { action, bindings } from './ui/controls.ts'
 import { Game } from './core/game.ts'
-import { presets, skycraft, core, audio, physics, beacons } from './core/config.ts'
+import { defaults, normalizeSettings, applySettings } from './ui/preferences.ts'
+import { presets, core, beacons } from './core/config.ts'
 import { View } from './render/view.ts'
 import { Sound } from './audio.ts'
+// Keep the startup screen independent of the main stylesheet request.
+const sheet = document.createElement('style')
+sheet.textContent = styles
+document.head.append(sheet)
 const el = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const main = el('main'),
   panel = el('#panel'),
@@ -15,60 +20,21 @@ const main = el('main'),
   sound = new Sound()
 const view = new View(),
   canvas = view.renderer.domElement
-const defaults = {
-  bindings: { ...bindings },
-  showFps: core.ui.show_fps,
-  showModes: core.ui.show_mode_cards,
-  musicEnabled: audio.music.enabled,
-  sfxEnabled: audio.sfx.enabled,
-  density: skycraft.density,
-  scale: core.graphics.render_scale,
-  msaa: core.graphics.msaa,
-  fxaa: core.graphics.fxaa,
-  taa: core.graphics.taa,
-  wet: true,
-  shadows: core.graphics.city_shadows.enabled,
-  bloom: core.graphics.bloom_enabled,
-  grading: core.graphics.color_grading_enabled,
-  mutedNeon: core.graphics.muted_neon_enabled,
-  chromatic: core.graphics.chromatic_aberration_enabled,
-  vignette: core.graphics.vignette_enabled,
-  grain: core.graphics.film_grain_enabled,
-  rain: core.weather.rain_enabled,
-  dynamicWeather: core.weather.dynamic_weather,
-  sensitivity: physics.movement.mouse_sensitivity,
-  music: audio.music.master_volume,
-  sfx: audio.sfx.master_volume,
-  ambience: audio.sfx.extra_ambience,
-  spatial: audio.sfx.spatial_ambience,
-  loop: audio.music.loop_enabled,
-  level: 1,
-  mode: 0,
-  preset: 0,
-}
-export type Preferences = typeof defaults
 const prefs = { ...defaults, bindings }
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem('nightwalk') ?? '{}'))
 } catch {}
+normalizeSettings(prefs)
 if (!Number.isInteger(prefs.preset) || !presets[prefs.preset]) prefs.preset = 0
 for (const code of Object.keys(bindings)) {
   if (prefs.bindings?.[code]) bindings[code] = prefs.bindings[code]
 }
 prefs.bindings = bindings
 function apply() {
-  skycraft.density = prefs.density
+  applySettings(prefs)
   prefs.msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
   view.resize(prefs.scale)
-  core.graphics.city_shadows.enabled = prefs.shadows
   view.bloom.enabled = prefs.bloom
-  core.graphics.color_grading_enabled = prefs.grading
-  core.graphics.muted_neon_enabled = prefs.mutedNeon
-  core.graphics.chromatic_aberration_enabled = prefs.chromatic
-  core.graphics.vignette_enabled = prefs.vignette
-  core.graphics.film_grain_enabled = prefs.grain
-  core.weather.rain_enabled = prefs.rain
-  core.weather.dynamic_weather = prefs.dynamicWeather
   view.effects.rain.visible = prefs.rain
   setPreset(view, prefs.preset)
   save()
@@ -89,20 +55,33 @@ let game = new Game(),
   session = false,
   time = 0,
   last = performance.now()
-const editor = createSceneryPanel((group, key) => {
-  view.city.refreshScenery(group, key)
-  view.aa.reset()
-}, closeEditor)
-
-function openEditor() {
-  game.clearInput()
-  editor.show()
-  document.exitPointerLock()
-  main.hidden = true
-  hud.hidden = true
+let editor: ReturnType<typeof createSceneryPanel> | undefined
+let openingEditor = false
+async function openEditor() {
+  if (openingEditor) return
+  openingEditor = true
+  try {
+    if (!editor) {
+      const { createSceneryPanel } = await import('./ui/scenery.ts')
+      editor = createSceneryPanel((group, key) => {
+        view.city.refreshScenery(group, key)
+        view.aa.reset()
+      }, closeEditor)
+    }
+    game.clearInput()
+    editor.show()
+    document.exitPointerLock()
+    main.hidden = true
+    hud.hidden = true
+  } catch (error) {
+    console.error(error)
+    game.say('Scenery editor unavailable')
+  } finally {
+    openingEditor = false
+  }
 }
 function closeEditor() {
-  editor.hide()
+  editor?.hide()
   if (tour) {
     if (playing) captureMouse()
     return
@@ -157,23 +136,23 @@ function leaveTour() {
   else menu('title')
 }
 document.addEventListener('pointerlockchange', () => {
-  if (!editor.open && playing && !document.pointerLockElement) pause()
+  if (!editor?.open && playing && !document.pointerLockElement) pause()
 })
 window.addEventListener('blur', () => {
-  if (playing && !editor.open) pause()
+  if (playing && !editor?.open) pause()
 })
 window.addEventListener('keydown', (e) => {
   if (e.code === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault()
-    if (!e.repeat) editor.open ? closeEditor() : openEditor()
+    if (!e.repeat) editor?.open ? closeEditor() : openEditor()
     return
   }
   if (e.repeat) return
   const toggle =
     e.code === 'Digit0' &&
     !action(e.code) &&
-    (editor.open ? !(e.target instanceof HTMLInputElement) : playing || tour)
-  if (toggle || (!editor.open && /^Digit[1-9]$/.test(e.code))) {
+    (editor?.open ? !(e.target instanceof HTMLInputElement) : playing || tour)
+  if (toggle || (!editor?.open && /^Digit[1-9]$/.test(e.code))) {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     e.preventDefault()
     if (toggle) {
@@ -194,7 +173,7 @@ window.addEventListener('keydown', (e) => {
       () => label.classList.remove('showing')
     return
   }
-  if (editor.open) return
+  if (editor?.open) return
   if (tour) {
     leaveTour()
     return
@@ -207,7 +186,7 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (!playing) {
-    if (main.classList.contains('title') && e.code === 'KeyN') menu('tour')
+    if (main.classList.contains('title') && action(e.code) === 'KeyN') menu('tour')
     return
   }
   e.preventDefault()
@@ -223,15 +202,18 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => game.keys.delete(action(e.code)))
 canvas.onmousemove = (e) => {
-  if (editor.open) return
+  if (editor?.open) return
   if (playing && !tour && (document.pointerLockElement || e.buttons)) {
     const scale =
       game.pov || game.rotating ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
-    game.look(e.movementX * scale, e.movementY * scale)
+    game.look(
+      e.movementX * scale,
+      e.movementY * scale * (prefs.invertY && !game.pov && !game.rotating ? -1 : 1),
+    )
   }
 }
 canvas.onmousedown = (e) => {
-  if (editor.open) return
+  if (editor?.open) return
   if (tour) {
     leaveTour()
     return
@@ -246,12 +228,44 @@ canvas.onmousedown = (e) => {
 window.onmouseup = () => game.release()
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onwheel = (e) => {
-  if (!editor.open && playing && !tour) game.wheel(Math.sign(e.deltaY))
+  if (!editor?.open && playing && !tour) game.wheel(Math.sign(e.deltaY))
+}
+const boot = el('#boot'),
+  status = el('#boot span')
+let ready = false
+const textures = view.city.texturesReady
+status.textContent = 'Loading city textures…'
+view.city.textureManager.onProgress = (_, done, total) => {
+  status.textContent =
+    done === total ? 'Preparing lighting…' : 'Loading city textures · ' + done + ' / ' + total
+}
+async function prepare() {
+  try {
+    await Promise.all([textures, view.prepareCity(game, prefs.wet)])
+  } catch (error) {
+    // Let the ordinary draw path compile synchronously if precompilation is unavailable.
+    console.warn('City precompilation unavailable', error)
+    await textures
+  }
+
+  ready = true
+  if (main.hidden) status.textContent = 'Entering the city…'
+}
+function titleFrame(now: number) {
+  if (ready) {
+    boot.remove()
+    frame(now)
+    return
+  }
+  time += Math.min(0.1, (now - last) / 1000)
+  last = now
+  view.draw(game, 0, time, 'title', prefs.wet)
+  requestAnimationFrame(titleFrame)
 }
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
-  if (editor.open) {
+  if (editor?.open) {
     // Freeze gameplay and the tour camera while shaders keep animating.
     time += dt
     const preview = editor.preview
@@ -276,18 +290,8 @@ function frame(now: number) {
   requestAnimationFrame(frame)
 }
 menu('title')
-requestAnimationFrame(frame)
-// Let the title assets finish loading before the first city shader compilation.
-window.addEventListener(
-  'load',
-  () =>
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (!editor.open && !session && !tour) {
-          view.draw(game, 0, time, 'game', prefs.wet)
-          view.draw(game, 0, time, 'title', prefs.wet)
-        }
-      }),
-    ),
-  { once: true },
-)
+requestAnimationFrame((now) => {
+  titleFrame(now)
+  boot.classList.add('live')
+  requestAnimationFrame(prepare)
+})
