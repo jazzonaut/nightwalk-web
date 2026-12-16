@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { core, scenery, worldgen } from '../core/config.ts'
 import { roadsBetween } from '../core/roads.ts'
 import { onStreet, onTable, laneHalf } from '../core/streetPlan.ts'
@@ -76,15 +77,18 @@ export function* debrisPaths(
           const count = 2 + rng.int(4)
           for (let k = 0; k < count; k++) {
             const paper = k === 0 && rng.double() < 0.58
+            // Separate stream so changing a scrap never reseeds its neighbours.
+            const seed = rng.double()
+            const response = new Rng(hash(rng.state, k, 0x414952))
             yield [
               X,
               Z,
               dx * Math.sign(speed),
               dz * Math.sign(speed),
-              phase + 0.036 * k,
-              period,
-              rng.double(),
-              paper ? rng.int(8) : -1,
+              phase + (k ? response.range(-0.105, 0.14) : 0),
+              period * response.range(0.88, 1.15),
+              seed,
+              paper ? rng.int(8) : -1 - response.int(4),
             ]
           }
         }
@@ -93,67 +97,131 @@ export function* debrisPaths(
   }
 }
 
-const vertexShader = `
+const varyings = (direction: 'out' | 'in') => `
+varying vec2 st;
+varying float opacity;
+flat ${direction} float sheet, variety, contact;
+`
+const vertexShader =
+  varyings('out') +
+  `
 attribute vec4 lane, gust;
 uniform float time,detailFadeStart;
 uniform vec3 detailEye;
 uniform float debrisTravel,debrisLift,debrisRange;
 varying vec3 P;
-varying vec2 st;
-varying float sheet, opacity, shade;
 mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+// One gust has a quick onset and a longer tail. The next can catch a
+// different edge of the scrap, even on a route with the same prevailing wind.
+float puff(float t,float start,float peak,float end){
+  return smoothstep(start,peak,t)*(1.-smoothstep(peak,end,t));
+}
 void main(){
-  float seed=gust.z,angle=seed*6.283185;
-  sheet=gust.w;
+  float clock=time/gust.y+gust.x;
+  float phase=fract(clock);
+  float seed=gust.z;
+  vec4 r=fract(vec4(seed)*vec4(13.17,29.43,41.83,87.31)
+             +floor(clock)*vec4(.618,.414,.732,.287));
+  // A new scrap enters only at zero opacity.
+  bool paper=gust.w>=0.;
+  sheet=paper?mod(gust.w+floor(clock)*3.,8.):-1.-mod(-gust.w-1.+floor(clock),4.);
+  variety=r.w;
   st=uv;
-  float phase=fract(time/gust.y+gust.x);
-  // Smooth launch, two diminishing hops, then a slide and a rest.
-  float u=clamp((phase-.09)/.69,0.,1.);
-  float run=smoothstep(0.,1.,u);
-  float arc=abs(sin(6.283185*u));
-  float hop=arc*(1.-.72*u)*(.36+.64*seed);
-  float air=smoothstep(0.,.18,hop);
+  float angle=6.283185*seed;
+  float delay=.065+.13*r.x;
+  float u=clamp((phase-delay)/(.58+.19*r.y),0.,1.);
+  float peak=.22+.28*r.z;
+  float blast=puff(u,.03,peak,.58+.14*r.x);
+  float eddy=puff(u,.49,.66+.13*r.x,.99);
+  // Damp paper mostly skids. Light dry leaves catch a second updraft.
+  float freedom=paper ? .12+.55*r.y : .23+.77*r.w;
+  float drift=smoothstep(0.,.54+.27*r.x,u);
+  float run=mix(drift,smoothstep(.43,.98,u),.10+.4*r.z);
+  float carry=.46+.54*r.y;
+  float along=(run-.5)*carry+(1.-carry)*(r.w-.5);
+  float wave=angle+u*(7.+6.*r.y);
+  float lift=freedom*(blast*(.18+.78*r.x)+eddy*(.06+.61*r.z));
+  float h=lift*debrisLift;
+  float air=smoothstep(.0,.17,h);
+  float sway=.31*(r.y-.5)+.27*sin(angle+run*4.)+.23*air*sin(wave);
   vec2 axis=lane.zw;
-  float sway=.36*sin(angle+run*5.)+.23*air*sin(angle+u*11.);
-  vec2 center=lane.xy+axis*(.6*(seed-.5)+(run-.5)*(debrisTravel-.6))+vec2(-axis.y,axis.x)*sway;
-  float h=hop*debrisLift;
-  float size=(sheet<0.?.19:.39)*(.8+.5*seed);
-  vec3 p=vec3(position.x,abs(position.x)*.22+position.y*position.y*.25,position.y);
-  p.y*=.65+.35*sin(angle+u*26.);
-  p.yz=turn(air*(angle+u*9.)+.13*sin(angle))*p.yz;
-  p.xz=turn(angle+run*(4.+6.*seed))*p.xz;
-  p*=size;
-  p.y=max(-h,p.y);
-  P=vec3(center.x,${floor.toFixed(5)}+.018+h,center.y)+p;
+  vec2 center=lane.xy+axis*(along*debrisTravel)+vec2(-axis.y,axis.x)*sway;
+  float size=paper ? .29+.17*seed : .115+.135*seed;
+  float yaw=angle+(r.z-.5)*run*(paper?4.:10.)+.48*blast*sin(wave);
+  contact=position.z<0.?1.:0.;
+  vec3 p=vec3(position.x,0.,position.y);
+  if(contact>.5){
+    p.xz*=size*(1.12+2.*h);
+  }else{
+    // Curl around an off-centre crease. The free tip flexes with the wind.
+    float curl=paper?.16+.29*r.x:.24+.37*r.z;
+    p.x*=paper?.68+.4*r.w:.63+.48*r.y;
+    p.y=abs(p.x+.09*p.z)*curl+p.z*p.z*(.16+.28*r.w);
+    p.y+=p.z*p.z*air*.24*sin(wave*2.3+4.*p.z);
+    float tilt=air*(.6*sin(wave)+.46*cos(wave*1.8));
+    p.xy=turn(tilt)*p.xy;
+    // Complete whole turns rather than rewinding the rotation on landing.
+    float impulse=debrisLift*freedom*(.18+.78*r.x);
+    float flips=step(paper?.44:.31,impulse)*sign(r.y-.5);
+    float roll=flips*6.283185*smoothstep(.04+.1*r.z,.56+.12*r.x,u);
+    roll+=air*(paper?.32:.72)*sin(wave*1.8+angle);
+    p.yz=turn(roll+.41*air*cos(wave*1.41))*p.yz;
+    p.xz=turn(yaw)*p.xz;
+    p*=size;
+    p.y+=max(h,.5*size*abs(sin(roll)));
+    p.y=max(.004,p.y);
+  }
+  P=vec3(center.x,${floor.toFixed(5)}+.009,center.y)+p;
   float dist=distance(P,detailEye);
-  float endM=debrisRange;
-  opacity=(1.-smoothstep(detailFadeStart*endM,endM,dist))*smoothstep(0.,.08,phase)*(1.-smoothstep(.84,.98,phase));
-  shade=(.78+.22*sin(angle+u*13.))*(.76+.24*uv.x);
+  opacity=(1.-smoothstep(detailFadeStart*debrisRange,debrisRange,dist))
+          *smoothstep(0.,delay,phase)*(1.-smoothstep(.84,1.,phase));
+  if(contact>.5)opacity*=.57*(1.-smoothstep(0.,.34,h));
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
-const fragment = `
+
+const fragment =
+  varyings('in') +
+  `
 uniform sampler2D roadDecals;
-varying vec2 st;
-varying float sheet,opacity,shade;
+uniform vec3 shadowLight;
 void main(){
+  vec2 q=st*2.-1.;
+  if(contact>.5){
+    gl_FragColor=vec4(.001,.001,.003,opacity*(1.-smoothstep(.04,.92,dot(q,q))));
+    return;
+  }
   vec3 color;
   float alpha=opacity;
   if(sheet>=0.){
     vec2 tile=vec2(mod(sheet,4.),floor(sheet/4.));
     vec4 tex=texture2D(roadDecals,(tile+st)*.25);
-    color=tex.rgb*vec3(.55,.58,.72)+vec3(.019,.02,.028);
+    color=tex.rgb*mix(vec3(.45,.53,.67),vec3(.76,.66,.54),variety)+vec3(.025);
     alpha*=tex.a;
   }else{
-    vec2 q=st*2.-1.;
-    float edge=.51*(1.-q.y*q.y)-abs(q.x+.07*sin(q.y*3.));
+    // Bent stem, asymmetric blade, torn margins and branching veins.
+    float t=clamp((q.y+.76)/1.76,0.,1.);
+    float vein=q.x+.2*(variety-.5)*sin(t*4.);
+    float blade=4.*t*(1.-t);
+    float width=sheet== -1.?.34*blade:sheet== -2.?.74*blade*(1.35-t):
+       sheet== -3.?.65*blade*(.8+.2*cos(t*21.)):.63*blade*(.5+t);
+    float notch=.045*abs(sin(t*36.+sign(vein)*variety*12.))*blade;
+    float edge=max(width-notch-abs(vein),min(.021-abs(vein),.45-t));
     float aa=max(.012,fwidth(edge));
     alpha*=smoothstep(-aa,aa,edge);
-    color=mix(vec3(.26,.074,.022),vec3(.47,.255,.061),shade);
-    color*=.65+.35*st.y+.35*(1.-smoothstep(.01,.05+aa,abs(q.x)));
+    vec3 base=mix(vec3(.125,.045,.018),vec3(.54,.253,.052),variety);
+    if(sheet== -2.)base=mix(base,vec3(.33,.063,.021),.66);
+    if(sheet== -4.)base=mix(base,vec3(.124,.132,.039),.72);
+    float rib=abs(fract(t*6.-abs(vein)*1.6)-.5);
+    color=base*(.71+.29*t+.32*(1.-smoothstep(.01,.045+aa,abs(vein)))+
+       .14*(1.-smoothstep(.015,.08,rib))*(1.-smoothstep(.02,.14,aa)));
   }
-  gl_FragColor=vec4(fog(color*shade*ambientScale+color*flashPower*flash*.17),alpha);
+  vec3 n=normalize(cross(dFdx(P),dFdy(P)));
+  if(n.y<0.)n=-n;
+  float sky=.51+.49*abs(dot(n,shadowLight));
+  vec3 lit=color*(sky*ambientScale+flashPower*flash*.17);
+  lit+=lampLight(n,normalize(cameraPosition-P),color,.86,.05);
+  gl_FragColor=vec4(fog(lit),alpha);
 }`
-
 export class WindDebris {
   private mesh: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
   private anchor = new T.Vector3(Infinity, 0, 0)
@@ -167,7 +235,11 @@ export class WindDebris {
   private spacing = 0
   private chance = -1
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
-    const plane = new T.PlaneGeometry(1, 1, 2, 4)
+    // A negative local Z marks the contact quad. Draw it first in the same batch.
+    const plane = mergeGeometries([
+      new T.PlaneGeometry().translate(0, 0, -1),
+      new T.PlaneGeometry(1, 1, 4, 6),
+    ])!
     const geometry = new T.InstancedBufferGeometry()
     geometry.index = plane.index
     geometry.setAttribute('position', plane.attributes.position)

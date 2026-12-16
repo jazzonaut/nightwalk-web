@@ -928,7 +928,7 @@ export class City {
     this.life = new CityLife(scene, litSurface, this.uniforms)
     this.landmarks = new Landmarks(scene, shared, this.uniforms)
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface, this.texturesReady)
-    this.debris = new WindDebris(scene, this.uniforms, shared)
+    this.debris = new WindDebris(scene, this.uniforms, litSurface)
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
     scene.add(distantCity(shared, this.uniforms))

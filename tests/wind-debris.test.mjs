@@ -30,6 +30,19 @@ test('wind debris stays on dry roads and follows the wind', () => {
   }
   assert.ok(paper && leaf)
 })
+test('neighbouring scraps have independent timing and distinct leaf shapes', () => {
+  const paths = [...debrisPaths(0, 0)]
+  const leaves = new Set(paths.map((p) => p[7]).filter((tile) => tile < 0))
+  assert.equal(leaves.size, 4)
+  for (let i = 1; i < paths.length; i++) {
+    const a = paths[i - 1],
+      b = paths[i]
+    if (a[0] === b[0] && a[1] === b[1]) {
+      assert.notEqual(a[4], b[4])
+      assert.notEqual(a[5], b[5])
+    }
+  }
+})
 test('gusts stay anchored across uploads and disappear at altitude', () => {
   const scene = new Scene(),
     batch = new WindDebris(scene, {}, '')
