@@ -179,3 +179,9 @@ With the development server running, use `pnpm test:performance`. The script war
 The two [courier views](nightwalk/index.html#courier) use difficulty 1, seed 12345, Default, 1280 × 720 at 100% and render time 4 seconds. After one tick, keep the first active bike and clear parked traffic. Set its current and previous position to (6.3, 0.05, 16), with zero pitch and yaw. For angle a in radians, the eye is (6.3 − 1.88 cos a, 1.25, 16 + 1.88 sin a), yaw is a − π/2 and pitch is −0.15. Use 0.72 for the front view and 0 for the profile. The original images use 9fc8df2.
 
 Run `pnpm test:motor` to check the bike fits its simulation envelope and both detail levels render through the transition. Check the wheel spokes in motion, the warm front light, the brake lamp and the parked state. The original mesh remains available during loading.
+
+### Street pedestrians
+
+The [pedestrian comparisons](nightwalk/index.html#rainwalk) use seed 12345, difficulty 1, Default, 1280 × 720, render scale 100%, one tick and render time 4 seconds. The original views use 733ae36. Keep the first active car and clear parked traffic. Place a single raised walk along Z at (10.35, 17.5), half-width 4 m, offset 0. Set the traffic clock to (5.4 + 0.19) / 1.23 seconds. The walker camera uses eye (8.39, 1.64, 19.26), yaw −0.9 and pitch −0.1. The waiting passenger camera uses eye (9.5, 1.86, 28.62), yaw −1.16 and pitch −0.22.
+
+The graphics check measures each person's height from the soles, excluding umbrella parts. At default scale the walker is 1.84 m and the passenger is 1.72 m. Compare them with the 2.00 m vending machine and 2.85 m shelter. In F2 change the pedestrian scale under Street and check that feet stay on the same surface. Check the gait in the Rain walk clip and the pause at either kerb in Crosswalk.

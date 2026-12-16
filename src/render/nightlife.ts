@@ -1,3 +1,4 @@
+import type { Pedestrians } from './pedestrians.ts'
 import { castCityShadow, shadowShader } from './shadows.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
@@ -137,6 +138,7 @@ export class Nightlife {
     return this.sites?.shelters ?? []
   }
   readonly drones: T.Vector3[] = []
+  private feet = { reach: 0, lift: 0 }
   private p = new V()
   private scale = new V()
   private tint = new T.Color()
@@ -272,7 +274,7 @@ export class Nightlife {
       this.rotation.setFromAxisAngle(up, yaw),
     )
   }
-  update(world: World, eye: T.Vector3, time: number, walkTime = time) {
+  update(world: World, eye: T.Vector3, time: number, walkTime = time, people?: Pedestrians) {
     const { model_end, model_step } = scenery.visibility
     const end = (this.range.value = Math.min(model_end, scenery.blocks.activity_range))
     const b = this.batches
@@ -295,9 +297,10 @@ export class Nightlife {
       for (const p of this.sites.gardens)
         if (p.distanceToSquared(eye) < (end + model_step + 6) ** 2)
           this.put(b.garden, p.x, p.y, p.z)
-      for (const p of this.sites.waiting)
-        if (p.distanceToSquared(eye) < (end + model_step + 4) ** 2)
-          this.put(b.commuter, p.x - 0.46, p.y, p.z + 0.81, -1.4)
+      if (!people)
+        for (const p of this.sites.waiting)
+          if (p.distanceToSquared(eye) < (end + model_step + 4) ** 2)
+            this.put(b.commuter, p.x - 0.46, p.y, p.z + 0.81, -1.4)
       for (const r of this.sites.routes)
         if (Math.abs(r.y - eye.y) < end + model_step + 4) {
           this.put(b.dock, r.left, r.y, r.z, Math.PI / 2)
@@ -309,13 +312,26 @@ export class Nightlife {
     }
     this.shadows.count = b.umbrella.count = b.courier.count = b.parcel.count = 0
     if (eye.y < end + 4)
-      for (const p of this.sites.waiting)
+      for (const p of this.sites.waiting) {
+        people?.wait(
+          this.p.set(p.x - 0.46, p.y, p.z + 0.81),
+          this.rotation.setFromAxisAngle(up, -1.4),
+        )
         this.put(this.shadows, p.x - 0.46, p.y + 0.015, p.z + 0.81)
+      }
     if (eye.y < end + 4)
       for (const w of this.sites.walks) {
-        const p = walkAt(w, walkTime)
+        const p = walkAt(w, walkTime, this.feet)
         if (this.p.set(p.x, p.y, p.z).distanceToSquared(eye) > (end + 3) ** 2) continue
-        this.put(b.umbrella, p.x, p.y, p.z, p.yaw, p.stride, w.offset > 0.5 ? 1 : 0)
+        if (people)
+          people.walk(
+            this.p,
+            this.rotation.setFromAxisAngle(up, p.yaw),
+            this.feet.reach,
+            this.feet.lift,
+            w.offset,
+          )
+        else this.put(b.umbrella, p.x, p.y, p.z, p.yaw, p.stride, w.offset > 0.5 ? 1 : 0)
         this.put(this.shadows, p.x, p.y + 0.016, p.z, p.yaw)
       }
     this.drones.length = 0

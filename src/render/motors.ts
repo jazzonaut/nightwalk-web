@@ -1,3 +1,4 @@
+import type { Pedestrians } from './pedestrians.ts'
 import { loadCourier } from './courier.ts'
 import { motorwayCars } from '../core/viaduct.ts'
 import type { CameraVolumes } from './visibility.ts'
@@ -213,7 +214,14 @@ export class Motors {
     this.pools.set('bike', near)
     this.pools.set('distant', far)
   }
-  update(t: MotorTraffic, eye: T.Vector3, g: Game, lag: number, view: CameraVolumes) {
+  update(
+    t: MotorTraffic,
+    eye: T.Vector3,
+    g: Game,
+    lag: number,
+    view: CameraVolumes,
+    people?: Pedestrians,
+  ) {
     const bounds = new T.Sphere(),
       position = new V(),
       sprayRotation = new T.Quaternion()
@@ -238,7 +246,8 @@ export class Motors {
     }
 
     const put = (key: string, p: T.Vector3, color = white, a = 0, b = 0, d = 0, e = 0) => {
-      if (key === 'bike' && this.pools.has('distant')) {
+      if (key === 'rider' && people) people.wait(p, rot, c.fade_end, 0.45)
+      else if (key === 'bike' && this.pools.has('distant')) {
         const { model_end, fade_start_fraction } = scenery.visibility
         // Use one weight for the entire bike, including the mirrors and wheels.
         const blend = T.MathUtils.smoothstep(
@@ -374,7 +383,13 @@ export class Motors {
         }
         if (v.dwell > 0 && v.kind === 'bus') {
           const f = 1 - v.dwell / c.dwell_seconds
-          if (f < 0.84) put('rider', point(-3.1 + 2 * f, 0, 3.55))
+          if (f < 0.84) {
+            const offset = 3.1 - 2 * f
+            const rise =
+              worldgen.roads.curb_height *
+              T.MathUtils.smoothstep(offset, c.parking_clearance - 0.14, c.parking_clearance + 0.14)
+            put('rider', point(-offset, rise, 3.55))
+          }
         }
         if (v.cargo && (core.ui.parcel_markers || g.street.courier === v)) {
           orient(time * 1.6)
@@ -463,18 +478,18 @@ export class Motors {
       if (kind === 'works')
         for (const z of [-3, 3]) put('works', loc.set(0, 0, z).applyQuaternion(rot).add(p))
       if (kind === 'loading') {
-        const f = Math.sin(time * 0.75)
-        put(
-          'rider',
-          loc
-            .set(-1.62 - 0.47 * f, 0.22, -3.84)
-            .applyQuaternion(rot)
-            .add(p),
-        )
+        // Keep both feet on the sidewalk during the hand-off.
+        const x = -c.parking_clearance - 0.72 - 0.47 * Math.sin(time * 0.75)
+        const z = -3.84
+        put('rider', loc.set(x, worldgen.roads.curb_height, z).applyQuaternion(rot).add(p))
         put(
           'parcel',
           loc
-            .set(-1.62 - 0.47 * f, 1.24, -3.46)
+            .set(
+              x,
+              worldgen.roads.curb_height + 1.17 * scenery.street.pedestrian_scale,
+              z + 0.4 * scenery.street.pedestrian_scale,
+            )
             .applyQuaternion(rot)
             .add(p),
           paint.set(0xc18f5c),

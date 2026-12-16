@@ -67,3 +67,25 @@ test('commuters, couriers and gardens retain their locations after streaming', (
   g.world.update(camera)
   assert.deepEqual(scan(), before)
 })
+
+test('crossing shoes stay planted through a step and come to rest at both kerbs', () => {
+  const w = { x: 0, z: 0, alongX: false, raised: true, half: 4, offset: 0 }
+  const feet = { reach: 0, lift: 0 }
+  const speed = scenery.street.walking_speed
+  const span = 2 * (w.half + 1.4)
+  const duration = span / speed
+  const leg = duration + scenery.street.curb_wait_seconds
+  for (const start of [0, leg]) {
+    for (const time of [start, start + duration + 0.5]) {
+      walkAt(w, time, feet)
+      assert.ok(Math.abs(feet.reach) < 1e-6 && Math.abs(feet.lift) < 1e-6)
+    }
+    const planted = (t) => {
+      const p = walkAt(w, start + t / speed, feet)
+      assert.ok(feet.lift > 0)
+      assert.deepEqual(p, walkAt(w, start + t / speed))
+      return p.z - Math.cos(p.yaw) * feet.reach
+    }
+    assert.ok(Math.abs(planted(0.05) - planted(0.25)) < 1e-6)
+  }
+})

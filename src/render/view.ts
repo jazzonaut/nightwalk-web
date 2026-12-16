@@ -1,4 +1,5 @@
 import { Viaduct } from './viaduct.ts'
+import { Pedestrians } from './pedestrians.ts'
 import { Motors } from './motors.ts'
 import { MotorTraffic } from '../core/motor.ts'
 import { gradingPass, setPreset } from './presets.ts'
@@ -67,6 +68,8 @@ export class View {
     core.graphics.bloom_radius,
     presets[0].bloom_threshold,
   )
+  readonly pedestriansReady: Promise<void>
+  private pedestrians?: Pedestrians
   readonly courierReady: Promise<void>
   flight?: T.CatmullRomCurve3
   path?: T.Vector3[]
@@ -77,6 +80,17 @@ export class View {
   private blendRotation = new T.Quaternion()
   constructor() {
     this.city.furnishings.prepare = (mesh) => this.compileCity(mesh)
+    this.pedestriansReady = this.city.texturesReady
+      .then(async () => {
+        this.pedestrians = await Pedestrians.load(
+          this.scene,
+          litSurface,
+          this.city.uniforms,
+          (mesh) => this.compileCity(mesh),
+        )
+        this.city.nightlife.invalidate()
+      })
+      .catch((error) => console.warn('Using fallback pedestrians', error))
     this.courierReady = this.city.texturesReady
       .then(() => this.motors.loadCourier(litSurface, (mesh) => this.compileCity(mesh)))
       .catch((error) => console.warn('Using the fallback courier', error))
@@ -248,7 +262,6 @@ export class View {
     this.viaduct.update(g.world)
     if (screen === 'game') g.railTime = t
     this.city.corridor.update(c.position, t)
-    this.city.nightlife.update(g.world, c.position, t, this.traffic.time)
     this.city.furnishings.update(g.world, c.position)
     this.mist.update(c.position, t, g.world, this.city.vents)
     this.city.sky.position.copy(c.position)
@@ -332,8 +345,11 @@ export class View {
     this.viaduct.filter(volumes, c.position)
     this.city.filterStreet(volumes, c.position)
     this.city.life.update(g.world, c.position, this.effects.traffic.pool, t, volumes)
+    this.pedestrians?.begin(c.position, volumes)
+    this.city.nightlife.update(g.world, c.position, t, this.traffic.time, this.pedestrians)
     this.city.nightlife.updateCrew(this.city.life.stops, c.position, t)
-    this.motors.update(this.traffic, c.position, g, lag, volumes)
+    this.motors.update(this.traffic, c.position, g, lag, volumes, this.pedestrians)
+    this.pedestrians?.flush()
     this.city.craftLights.update(this.effects.flights, c.position, this.traffic.cars)
     return { showRain, reflect }
   }

@@ -96,7 +96,7 @@ try {
       return mean.map(Math.round)
     }
     // Check the local GLBs in the same street and roof views as the catalog.
-    await view.city.furnishings.ready
+    await Promise.all([view.city.furnishings.ready, view.pedestriansReady])
     // Compare the gap at the vanishing point with the distant facades
     // flanking it. Stay above the road and below moving air traffic.
     const stripCanvas = document.createElement('canvas')
@@ -186,6 +186,30 @@ try {
       }
     }
     const { scenery, sceneryEditor } = await import('/src/core/config.ts')
+    // Measure the people alone. The umbrella is a separate part above the crown.
+    for (const [name, height] of [
+      ['walker', scenery.interiors.staff_height],
+      ['passenger', 1.72],
+      ['platform', 1.72],
+    ]) {
+      const mesh = view.scene.getObjectByName(name)
+      if (!mesh) throw Error('Missing pedestrian ' + name)
+      const { position, _rig } = mesh.geometry.attributes
+      let sole = Infinity,
+        crown = -Infinity,
+        canopy = Infinity
+      for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i)
+        if (name === 'walker' && _rig.getX(i) >= 3) {
+          if (_rig.getX(i) >= 4) canopy = Math.min(canopy, y)
+          continue
+        }
+        sole = Math.min(sole, y)
+        crown = Math.max(crown, y)
+      }
+      if (Math.abs(sole) > 0.01 || Math.abs(crown - height) > 0.01 || canopy < crown + 0.05)
+        throw Error('Pedestrian scale or ground contact failed for ' + name)
+    }
     // A negative interpolated lamp weight once poisoned the entire bloom pass.
     for (const name of [
       'Confluence',

@@ -95,7 +95,8 @@ export function crossings(eye: V, radius: number) {
   return out.walks
 }
 
-export function walkAt(w: Walk, time: number) {
+// Render-only foot offsets are optional so the traffic lookahead only evaluates the path.
+export function walkAt(w: Walk, time: number, feet?: { reach: number; lift: number }) {
   const span = 2 * (w.half + 1.4)
   const duration = span / scenery.street.walking_speed
   const leg = duration + scenery.street.curb_wait_seconds
@@ -113,6 +114,16 @@ export function walkAt(w: Walk, time: number) {
       )
   const turn = MathUtils.smoothstep(phase, leg - 1, leg)
   const yaw = (w.alongX ? Math.PI / 2 : 0) + (forward === 1 ? 0 : Math.PI) + turn * Math.PI
-  const stride = Math.sin(travel * 2 * Math.PI * Math.round(span / 1.44))
+  const cycles = Math.round(span / 1.44)
+  const gait = travel * 2 * Math.PI * cycles
+  const stride = Math.sin(gait)
+  if (feet) {
+    // A planted shoe moves back exactly as fast as the body moves forward.
+    // Round to whole cycles so the feet come together at both kerbs.
+    const cycle = span / Math.max(1, cycles)
+    feet.reach = (Math.asin(stride) * cycle) / (2 * Math.PI)
+    feet.lift =
+      Math.cos(gait) * MathUtils.smoothstep(Math.min(travel, 1 - travel) * span, 0, cycle / 4)
+  }
   return { x: w.x + (w.alongX ? offset : 0), y, z: w.z + (w.alongX ? 0 : offset), yaw, stride }
 }
