@@ -62,7 +62,9 @@ test('new footprints preserve site order, beacon positions and all existing clea
   assert.ok(slim < oldSlim / 2)
   assert.ok(thinBothWays < oldThinBothWays / 8)
   const median = heights.sort((a, b) => a - b)[Math.floor(heights.length / 2)]
-  assert.ok(Math.abs(median - 80) <= worldgen.facades.floor_height)
+  assert.ok(
+    Math.abs(median - worldgen.buildings.massing.highrise_height) <= worldgen.facades.floor_height,
+  )
 })
 test('an offset terrace is solid locally and after cell eviction', () => {
   const world = new World()
@@ -82,6 +84,9 @@ test('reject invalid podium and setback dimensions', () => {
   for (const change of [
     { podium_floors: 0 },
     { podium_floors: 3.5 },
+    { highrise_height: 0 },
+    { highrise_height: Infinity },
+    { highrise_height: worldgen.buildings.massing.slab_max_height + 1 },
     { slab_min_aspect: 1 },
     { slab_max_height: 0 },
     { slab_max_height: Infinity },

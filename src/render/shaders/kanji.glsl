@@ -48,10 +48,9 @@ float draw_arc_segment(vec2 uv, vec2 p1, vec2 p2, float time, float seed, float 
     vec2 arc_point = p1 + norm * t * len + perp * jag_offset;
     float dist = length(uv - arc_point);
 
-    // Sharp falloff for electric look
-    float arc = smoothstep(thickness, thickness * 0.2, dist);
-
-    return arc;
+    // Filter subpixel sparks and preserve their energy as the camera turns.
+    float width = max(thickness, length(fwidth(uv)));
+    return (1.0 - smoothstep(0.2 * width, width, dist)) * thickness / width;
 }
 
 vec3 electrical_arc_effect(float time, vec2 uv) {
@@ -108,7 +107,9 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
                 );
             }
 
-            arc_total += draw_arc_segment(uv, prev, next, time, arc_seed + float(seg), 0.006);
+            // Connected segments share a single luminous core. Summing coverage
+            // at a joint would amplify it cubically in the glow calculation.
+            arc_total = max(arc_total, draw_arc_segment(uv, prev, next, time, arc_seed + float(seg), 0.006));
             prev = next;
         }
 
@@ -125,7 +126,7 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
             for (int bseg = 0; bseg < 3; bseg++) {
                 float bseg_t = float(bseg + 1) / 3.0;
                 vec2 branch_next = mix(branch_start, branch_end, bseg_t);
-                arc_total += draw_arc_segment(uv, branch_prev, branch_next, time, arc_seed + 100.0 + float(bseg), 0.004) * 0.5;
+                arc_total = max(arc_total, draw_arc_segment(uv, branch_prev, branch_next, time, arc_seed + 100.0 + float(bseg), 0.004) * 0.5);
                 branch_prev = branch_next;
             }
         }
@@ -137,7 +138,7 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
         float core_glow = arc_total * arc_total * 2.0;
         arc_color += vec3(0.3, 0.4, 0.5) * core_glow;
 
-        total_arcs += arc_color * arc_total * arc_flicker * broken_intensity * 15.0;
+        total_arcs = max(total_arcs, arc_color * arc_total * arc_flicker * broken_intensity * 15.0);
     }
 
     // Add occasional bright flash at random point
@@ -148,8 +149,8 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
             hash11(flash_time * 0.456 + glyph_seed)
         );
         float flash_dist = length(uv - flash_pos);
-        float flash = smoothstep(0.08, 0.0, flash_dist);
-        total_arcs += vec3(1.0, 0.95, 0.9) * flash * 10.0;
+        float flash = 1.0 - smoothstep(0.0, 0.08, flash_dist);
+        total_arcs = max(total_arcs, vec3(1.0, 0.95, 0.9) * flash * 10.0);
     }
 
     return total_arcs;

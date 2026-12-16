@@ -9,6 +9,7 @@ const { ground_floor_height: ground, floor_height: floor } = worldgen.facades
 export function validateMassing(m = cfg) {
   if (
     ![
+      m.highrise_height,
       m.slab_min_aspect,
       m.slab_max_height,
       m.midrise_ratio,
@@ -19,7 +20,8 @@ export function validateMassing(m = cfg) {
       m.court_fraction,
     ].every(Number.isFinite) ||
     m.slab_min_aspect <= 1 ||
-    m.slab_max_height < worldgen.buildings.min_height ||
+    m.highrise_height < worldgen.buildings.min_height ||
+    m.slab_max_height < m.highrise_height ||
     m.midrise_ratio <= 0 ||
     m.tower_ratio < m.midrise_ratio ||
     m.tower_min_span < m.min_wing_span ||
@@ -37,6 +39,7 @@ validateMassing()
 
 // Apply only cuts to the already drawn envelope. A beam that cleared the
 // original building still clears it, even across unloaded chunk boundaries.
+// Return the height allowance so rooftop rooms respect the same proportions.
 export function shapeTower(blocks: Block[], first: number) {
   const base = blocks[first],
     { min, max } = base.box
@@ -88,19 +91,34 @@ export function shapeTower(blocks: Block[], first: number) {
     short >= cfg.tower_min_span && (form !== 0 || blockRoll > 0.5 || blocks.length > first + 1)
   const ratio = tower ? cfg.tower_ratio : cfg.midrise_ratio * (0.82 + 0.36 * blockRoll)
   const long = Math.max(max.x - min.x, max.z - min.z)
-  const maxSupport = short * 1.5
+  const maxSupport = short * 1.75
   const support = tower ? short : Math.min(maxSupport, Math.sqrt(short * long))
   // Give a long frontage credit for its full length up to the slab ceiling.
-  // Square lots get no bonus. Cap the effective span at the same 1.5x
+  // Square lots get no bonus. Cap the effective span at the same 1.75x
   // used above so a long wall cannot turn into a very tall, thin blade.
   const slab =
     long >= short * cfg.slab_min_aspect
       ? Math.min(long * cfg.midrise_ratio, maxSupport * cfg.tower_ratio, cfg.slab_max_height)
       : 0
-  const heightLimit = Math.max(slab, Math.min(support * ratio, short * cfg.tower_ratio))
+  // Preserve high-rise sites within one storey of the target. Let narrow
+  // slabs use their long side when the short side alone cannot support it.
+  const target = cfg.highrise_height
+  const original = blocks.at(-1)!.box.max.y
+  const highrise = original >= target - floor
+  let limit = short * cfg.tower_ratio
+  if (highrise && limit < target) {
+    if (long >= wing) limit = Math.min(long * cfg.tower_ratio, Math.max(target, slab))
+    // Only the tallest original shafts get a spire on a compact lot.
+    else if (original >= 2 * cfg.slab_max_height) limit = target
+  }
+  const variation = tower ? 0 : ((base.seed % 3) - 1) * floor
+  const heightLimit = Math.min(
+    limit,
+    Math.max(highrise ? target : 0, slab, support * ratio + variation),
+  )
   const storeys = Math.max(
     Math.ceil((worldgen.buildings.min_height - ground) / floor),
-    Math.floor((heightLimit - ground) / floor) + (tower ? 0 : (base.seed % 3) - 1),
+    Math.floor((heightLimit - ground) / floor),
   )
   const cap = ground + storeys * floor
   for (let k = first; k < blocks.length; k++) {
@@ -116,14 +134,14 @@ export function shapeTower(blocks: Block[], first: number) {
   }
   // Split an uninterrupted shaft into a street wall and offset wings.
   // Original stepped towers already have distinct upper sections.
-  if (blocks.length !== first + 1 || form === 0) return
+  if (blocks.length !== first + 1 || form === 0) return limit
   const height = max.y
   const shoulder = ground + cfg.podium_floors * floor
-  if (height < shoulder + 2 * floor) return
+  if (height < shoulder + 2 * floor) return limit
   const run = max[longAxis] - min[longAxis]
   const core = tower ? cfg.tower_min_span : wing
   const terrace = Math.min(run * cfg.terrace_fraction, run - core)
-  if (terrace < worldgen.facades.window_spacing) return
+  if (terrace < worldgen.facades.window_spacing) return limit
   function retreat(level: number, axis: 'x' | 'z', amount: number, fromMax: boolean) {
     const lower = blocks[blocks.length - 1]
     const box = lower.box.clone()
@@ -134,9 +152,10 @@ export function shapeTower(blocks: Block[], first: number) {
   }
   retreat(shoulder, longAxis, terrace, form === 1 ? nearMin : !nearMin)
   const upper = shoulder + Math.floor(((height - shoulder) / floor) * 0.58) * floor
-  if (upper - shoulder < 2 * floor || height - upper < 2 * floor) return
+  if (upper - shoulder < 2 * floor || height - upper < 2 * floor) return limit
   if (form === 2 && run - 2 * terrace >= core) retreat(upper, longAxis, terrace, !nearMin)
   const cross = Math.min(depth * cfg.terrace_fraction, depth - core)
   if (form === 3 && cross >= worldgen.facades.window_spacing)
     retreat(upper, shortAxis, cross, (base.seed & 1) === 1)
+  return limit
 }

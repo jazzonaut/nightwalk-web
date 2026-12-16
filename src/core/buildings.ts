@@ -140,13 +140,14 @@ export function generate(i: number, j: number, decorate = false, massing = b.mas
         oldZ = cz,
         oldWidth = width,
         oldDepth = depth
-      shapeTower(blocks, first)
+      const roofLimit = shapeTower(blocks, first)
       const { min, max } = blocks.at(-1)!.box
       cx = (min.x + max.x) / 2
       cz = (min.z + max.z) / 2
       width = max.x - min.x
       depth = max.z - min.z
       y = max.y
+      roomHeight = Math.min(roomHeight, roofLimit - y)
       // A lowered roof room must fit under the old ceiling. For an offset
       // crown at the original height, fit the room inside its former outline.
       if (y < oldTop) {

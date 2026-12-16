@@ -45,6 +45,8 @@ The Brass and enamel comparisons in the [catalog](nightwalk/index.html) use the 
 
 The Café lighting comparisons use the same settings with Muted Neon on. Use Night coffee for Kissa and eye (−26.5, 2, −6), yaw −0.015 and pitch 0.03375 for Blue Hour. The left views show the original sign and fitting shaders.
 
+The **100 m skyline** pairs compare the 80 m and 98.5 m medians from the square and south block cameras below. The downtown test checks that the measured median lies within one floor of the configured high-rise target.
+
 The **80 m skyline** pairs compare the 60.1 m and 80 m medians with the City blocks capture settings. Use the same square view and the avenue at (−94, 83, 49, −0.93, −0.46).
 
 The **Taller skyline** pairs reuse the square and east block cameras and settings from City blocks, comparing the first stepped skyline with the taller version.
