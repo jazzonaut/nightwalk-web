@@ -17,6 +17,7 @@ import sacks from './models/sacks.glb?url'
 import { hash } from '../core/seed.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
+import { shelterAt } from './places.ts'
 
 const { visibility, hologram } = scenery
 type Model = keyof typeof scenery.model_scale
@@ -317,8 +318,8 @@ export class Furnishings {
         for (const [x, z, X, Z] of cell.plots) {
           const w = X - x,
             d = Z - z
-          if (x % chunkSize !== 0 && w >= 10 && d >= 18 && cell.chunkSeed % 3 === 2)
-            put('shelter', x + 1.9, sidewalkTop, (z + Z) / 2, -Math.PI / 2)
+          const shelter = shelterAt(x, z, X, Z, cell.chunkSeed)
+          if (shelter) put('shelter', shelter.x, shelter.y, shelter.z, -Math.PI / 2)
           if (z % chunkSize !== 0 && d >= 10 && w >= 16 && cell.chunkSeed % 4 < 2)
             put('kiosk', x + w * 0.71, sidewalkTop, z + 1.15, Math.PI)
         }

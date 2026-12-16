@@ -21,6 +21,22 @@ try {
     view.draw(g, 0, 0, 'game', true)
     const traffic = view.effects.traffic
     for (let i = 0; i < 12; i++) traffic.update(g.p, 0.1, g.world)
+    window.visibility = () => {
+      const fleet = view.effects.fleet
+      const taxi = traffic.pool.find((c) => c.profile === 'drifter')
+      const direct = view.camera.clone(),
+        reflection = direct.clone()
+      direct.position.set(0, 2, 0)
+      reflection.position.set(0, -2, 0)
+      direct.lookAt(0, -48, -20)
+      reflection.lookAt(0, 48, -20)
+      taxi.p.set(0, 48, -20)
+      const count = (mirror) => {
+        fleet.update([taxi], direct, 0, mirror)
+        return fleet.batches.reduce((sum, b) => sum + b.count, 0)
+      }
+      return [count(), count(reflection)]
+    }
     g.yaw = 0
     g.pitch = 0.27
     view.draw(g, 0, 1.2, 'game', true)
@@ -77,6 +93,8 @@ try {
     await page.screenshot({ path: 'artifacts/' + name + '.jpg', quality: 94 })
     assert.ok(result.change > 10)
   }
+  // A high taxi can appear only in the road reflection when looking down.
+  assert.deepEqual(await page.evaluate(() => window.visibility()), [0, 1])
 } finally {
   await browser.close()
 }

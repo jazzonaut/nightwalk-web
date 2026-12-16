@@ -45,8 +45,8 @@ export function setPreset(view: View, index: number) {
   // Scale relative to the browser renderer's calibrated default lighting.
   const env = view.city.uniforms
   env.fogTint.value.fromArray(p.fog_color).convertSRGBToLinear()
-  env.fogDensity.value = (gfx.fog_density * p.fog_density) / base.fog_density
-  env.volumeDensity.value =
+  view.climate.fog = (gfx.fog_density * p.fog_density) / base.fog_density
+  view.climate.volume =
     (gfx.volumetric_fog_density * p.volumetric_fog_density) / base.volumetric_fog_density
   env.ambientScale.value
     .fromArray(p.ambient_color)

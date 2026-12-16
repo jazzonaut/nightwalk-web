@@ -206,6 +206,11 @@ function settings(
     setting('music', 'Music Volume', 'Volume level for background music')
     setting('sfxEnabled', 'SFX Enabled', 'Enable sound effects and ambient sounds')
     setting('sfx', 'SFX Volume', 'Volume level for sound effects')
+    setting(
+      'spatial',
+      'Spatial city sounds',
+      'Hear trains, vents, rain on roofs, shops and couriers around you',
+    )
     setting('loop', 'Loop current song', 'Turn off to crossfade through all three songs')
     setting(
       'ambience',
@@ -228,6 +233,11 @@ function settings(
     setting('grain', 'Film Grain', 'Add fine moving noise')
     setting('vignette', 'Vignette', 'Shade the corners of the screen')
     setting('rain', 'Rain', 'Show rain and enable rain ambience when selected')
+    setting(
+      'dynamicWeather',
+      'Changing weather',
+      'Let rain, mist and clear spells alternate during the night',
+    )
     setting('wet', 'Street Reflections', 'Reflect the city on wet streets')
   } else if (tab === 'Gameplay') {
     setting('showFps', 'Show FPS', 'Display the frame rate in the upper right')

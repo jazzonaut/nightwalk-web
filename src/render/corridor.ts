@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { scenery, worldgen } from '../core/config.ts'
-import { boulevard, lineAt, district } from './districts.ts'
+import { boulevard, lineAt, district, linePhase } from './districts.ts'
 import { uploadInstances } from './batch.ts'
 import { nearestRoad, roadsBetween } from '../core/roads.ts'
 import { fraction, hash } from '../core/seed.ts'
@@ -82,7 +82,7 @@ export class Corridor {
       void main(){
         P=(instanceMatrix*vec4(position,1.)).xyz;
         if(kind>=1.){
-          float phase=service.x+instanceMatrix[3].x*.32;
+          float phase=service.x+instanceMatrix[3].x*${linePhase};
           float repeatLength=service.y;
           P.z+=phase+floor((detailEye.z-phase)/repeatLength+.5)*repeatLength;
         }

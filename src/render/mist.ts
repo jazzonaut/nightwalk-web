@@ -9,6 +9,7 @@ import type { World } from '../core/world.ts'
 const layers = 8
 const ventRange = 42
 export class Mist {
+  readonly outlets: T.Vector3[] = []
   private cells?: World['cells']
   private vents?: Vent[]
   private chance = -1
@@ -94,6 +95,7 @@ void main(){
     this.center.copy(p)
     const m = new T.Matrix4()
     let count = 0
+    this.outlets.length = 0
     // The shader uses the first two columns for the exhaust direction and local colour.
     const emit = (x: number, y: number, z: number, dx: number, dz: number, c: T.Color) => {
       m.set(dx, c.r, 0, x, 0, c.g, 0, y, dz, c.b, 1, z, 0, 0, 0, 1)
@@ -110,8 +112,10 @@ void main(){
         }
     for (const { x, y, z, dx, dz, light } of vents) {
       if ((x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2 > (ventRange + 8) ** 2) continue
-      if (fraction(hash(Math.round(x), Math.round(y), Math.round(z)), 831) < this.chance)
+      if (fraction(hash(Math.round(x), Math.round(y), Math.round(z)), 831) < this.chance) {
         emit(x, y, z, dx, dz, light)
+        this.outlets.push(new T.Vector3(x, y, z))
+      }
     }
     this.mesh.count = count
     uploadInstances(this.mesh.instanceMatrix, count)

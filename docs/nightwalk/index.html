@@ -310,16 +310,21 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Ember Market</option>
-          <option value="6">Northline</option>
-          <option value="12">Iris Court</option>
-          <option value="16">After hours</option>
-          <option value="22">Street details</option>
-          <option value="27">Street models</option>
-          <option value="30">Rooftop models</option>
-          <option value="32">Facades</option>
-          <option value="37">First models</option>
-          <option value="41">Atmosphere</option></select
+          <option value="0">Sky taxis</option>
+          <option value="3">Air transit</option>
+          <option value="5">Night shift</option>
+          <option value="10">City sounds</option>
+          <option value="13">Weather</option>
+          <option value="15">Ember Market</option>
+          <option value="21">Northline</option>
+          <option value="27">Iris Court</option>
+          <option value="31">After hours</option>
+          <option value="37">Street details</option>
+          <option value="42">Street models</option>
+          <option value="45">Rooftop models</option>
+          <option value="47">Facades</option>
+          <option value="52">First models</option>
+          <option value="56">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -328,11 +333,108 @@
     <footer>
       Drag to compare · A / D to change scenes · 1 / 2 / 3 for before, split and after<br />In-game
       stills · 1440 × 810 · Default preset · Matched camera and simulation time<br />
-      Play clips in the three neighbourhoods and After hours to see the new details in motion.
+      Listen plays a stereo clip with the soundtrack off. Try headphones and use the video controls
+      to mute the city.
     </footer>
   </main>
   <script>
     const neighbourhoods = [
+      [
+        'crown',
+        'Crown taxi',
+        'Last fare at the junction',
+        'The gold saloon settles onto four short struts. Watch its headlights dip and the cabin warm up. These fleet previews use staged routes with a shorter stop for the clip.',
+      ],
+      [
+        'lantern',
+        'Lantern taxi',
+        'Night market pickup',
+        'The ivory high-roof cab has twin round lamps, a wide windscreen and rails above the passenger compartment. Follow the checker stripe to its fleet number.',
+      ],
+      [
+        'comet',
+        'Comet taxi',
+        'The fast route home',
+        'A low fastback in hot pink passes the shop signs. Look for the split spoiler, triple tail lamps and two rings of light around each rear drive.',
+      ],
+      [
+        'skybus',
+        'Northline shuttle',
+        'Above the commuter line',
+        'The longer shuttle carries an illuminated Northline board and a bank of cooling vents above the full-length passenger windows.',
+      ],
+      [
+        'needle',
+        'Needle express',
+        'At 241 metres',
+        'Twin engine housings and swept wings frame a narrow canopy. Follow the express between the tallest towers.',
+      ],
+      [
+        'terrace',
+        'Roof garden',
+        'A seat above Iris Court',
+        'At 223 metres, two planted troughs frame a sheltered bench. Look for the cyan grow lights, tiny flowers and leaves stirring above the deck.',
+      ],
+      [
+        'zebra',
+        'Crosswalk',
+        'A break in traffic',
+        'Follow the umbrella along the painted crossing. The walker steps up onto the curb and waits before returning.',
+      ],
+      [
+        'commuter',
+        'Shelter',
+        'Waiting out the rain',
+        'A commuter checks a phone beneath the transit map. Listen for rain tapping the canopy and music from the nearby record shop.',
+        true,
+      ],
+      [
+        'dispatch',
+        'Courier flight',
+        'Across the service lane',
+        'Watch the courier pick up its parcel, lift clear of the pad and cross the street. The rotor sound follows it between buildings.',
+        true,
+      ],
+      [
+        'handoff',
+        'Delivery pad',
+        'Parcel drop',
+        'The courier settles on the cyan ring, unloads and turns back for the next pickup. Watch the space between the landing skids.',
+        true,
+      ],
+      [
+        'passing',
+        'Night train',
+        'Northline in stereo',
+        'Listen as the train approaches, crosses the centre of the view and recedes down the boulevard. The pitch falls as it passes.',
+        true,
+      ],
+      [
+        'kitchen',
+        'Sizzle',
+        'Under the lanterns',
+        'The kitchen was already here. Listen for the hiss and crackle at the serving counter as the camera moves along the street.',
+        true,
+      ],
+      [
+        'vinyl',
+        'Shop radio',
+        'A song through glass',
+        'A muffled keyboard phrase drifts out of the record store. Listen for the rain hitting the nearby shelter on the other side of the stereo field.',
+        true,
+      ],
+      [
+        'front',
+        'Mist bank',
+        'Weather rolling in',
+        'At 12× speed, watch a rainstorm give way to a bank of fog, then look for the far towers as the mist lifts.',
+      ],
+      [
+        'break',
+        'Clearing',
+        'The skyline returns',
+        'The same view during a clear spell. The clip runs at 6× speed as the edges of distant buildings come back into focus.',
+      ],
       [
         'noodles',
         'Noodle counter',
@@ -679,7 +781,7 @@
     function closeStudio() {
       clip.pause()
       clip.hidden = true
-      motion.textContent = 'Play clip'
+      motion.textContent = scenes[current][4] ? 'Listen' : 'Play clip'
       motion.setAttribute('aria-pressed', false)
       studio.hidden = true
       range.disabled = false
@@ -688,6 +790,7 @@
     motion.onclick = () => {
       if (!clip.hidden) return reveal(+range.value)
       clip.src = scenes[current][0] + '.mp4'
+      clip.muted = !scenes[current][4]
       clip.hidden = false
       range.disabled = true
       motion.textContent = 'Close clip'

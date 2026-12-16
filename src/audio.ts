@@ -1,6 +1,8 @@
 import { audio, gameplay, presets } from './core/config.ts'
 import type { Game } from './core/game.ts'
 import { Music } from './audio/music.ts'
+import { Soundscape } from './audio/soundscape.ts'
+import type { View } from './render/view.ts'
 import type { Cue } from './audio/synth.ts'
 import motionUrl from './audio/motion.js?url&no-inline'
 
@@ -13,6 +15,7 @@ type Mix = {
   sfx: number
   loop: boolean
   ambience: boolean
+  spatial?: boolean
   rain: boolean
   preset?: number
 }
@@ -29,7 +32,8 @@ export class Sound {
   private wind?: AudioWorkletNode
   private level = -1
   private extraEnabled = false
-  private raining = false
+  private raining = 0
+  private streets?: Soundscape
   private lastJet = 0
   private lastWind = 0
   private extras?: GainNode
@@ -125,7 +129,7 @@ export class Sound {
     osc.start()
     osc.stop(ctx.currentTime + duration)
   }
-  update(g: Game, playing: boolean, mix: Mix) {
+  update(g: Game, playing: boolean, mix: Mix, view?: View) {
     this.music.update(mix.musicEnabled === false ? 0 : mix.music, mix.loop)
     const level = mix.sfxEnabled === false ? 0 : mix.sfx
     const ctx = this.ctx
@@ -144,6 +148,8 @@ export class Sound {
     if (playing && level) for (const cue of g.cues) this.play(cue)
     g.cues.length = 0
     const now = ctx.currentTime
+    if (mix.spatial && view && level && !this.streets) this.streets = new Soundscape(ctx, this.bus!)
+    this.streets?.update(mix.spatial && level ? view : undefined)
     if (this.level !== level) {
       this.level = level
       this.bus!.gain.setTargetAtTime(level, now, 0.015)
@@ -165,7 +171,10 @@ export class Sound {
       this.extraEnabled = mix.ambience
       this.extras.gain.setTargetAtTime(Number(mix.ambience), now, 0.08)
     }
-    const raining = mix.rain && presets[mix.preset ?? 0].rain_intensity > 0
+    const raining =
+      mix.rain && presets[mix.preset ?? 0].rain_intensity > 0
+        ? Math.round((view?.weather.rain ?? 1) * 32) / 32
+        : 0
     if (this.raining !== raining) {
       this.raining = raining
       this.rain!.gain.setTargetAtTime(

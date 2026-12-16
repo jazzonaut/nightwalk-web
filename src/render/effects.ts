@@ -50,7 +50,15 @@ export class Effects {
     }
     scene.add(this.rain)
   }
-  draw(g: Game, camera: T.Camera, t: number, dt: number, playing: boolean, flash: number) {
+  draw(
+    g: Game,
+    camera: T.Camera,
+    t: number,
+    dt: number,
+    playing: boolean,
+    flash: number,
+    mirror?: T.Camera,
+  ) {
     for (const b of this.batches) b.count = 0
     const [cone, shard, core, ring] = this.batches
     const c = gameplay.collectibles,
@@ -97,7 +105,7 @@ export class Effects {
       this.traffic = new Traffic()
     }
     this.traffic.update(camera.position, dt, g.world)
-    this.fleet.update(this.traffic.pool, camera.position, flash)
+    this.fleet.update(this.traffic.pool, camera, flash, mirror)
     this.activity.update(g, t)
     for (const b of this.batches) b.flush()
   }

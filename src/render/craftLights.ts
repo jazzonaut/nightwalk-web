@@ -1,3 +1,4 @@
+import { landing } from './airframes.ts'
 import * as T from 'three'
 import { skycraft } from '../core/config.ts'
 import type { Craft } from '../core/traffic.ts'
@@ -23,20 +24,20 @@ export class CraftLights {
     const end = this.nearby[limit]?.p.distanceTo(eye) ?? c.near_tier_distance
     u.craftCount.value = Math.min(limit, this.nearby.length)
     for (let i = 0; i < u.craftCount.value; i++) {
-      const { p, phase, yaw, pitch } = this.nearby[i],
-        parked = phase === 'rest',
+      const { p, yaw, pitch } = this.nearby[i],
+        { idle, drop } = landing(this.nearby[i]),
         fade = 1 - T.MathUtils.smoothstep(p.distanceTo(eye), end - 6, end)
       u.craftPosition.value[i].set(
         p.x,
-        p.y,
+        p.y - drop,
         p.z,
-        fade * (parked ? c.headlight_dwell_energy : c.headlight_energy),
+        fade * T.MathUtils.lerp(c.headlight_energy, c.headlight_dwell_energy, idle),
       )
       u.craftForward.value[i].set(
         Math.sin(yaw) * Math.cos(pitch),
         Math.sin(pitch),
         Math.cos(yaw) * Math.cos(pitch),
-        fade * (parked ? c.backlight_dwell_energy : c.backlight_energy),
+        fade * T.MathUtils.lerp(c.backlight_energy, c.backlight_dwell_energy, idle),
       )
     }
   }

@@ -47,8 +47,13 @@ export class Craft {
   private goal = new V()
   private bend?: { center: V; from: V; to: V; radius: number; angle: number; next: Lane }
   private local = false
+  readonly fleetId: number
+  get landingHeight() {
+    return this.destination?.point.y ?? 0
+  }
   constructor(index: number, profile: Profile, center: V, points: Destinations, slot = Infinity) {
     this.profile = profile
+    this.fleetId = index
     this.rng = random(index, 813)
     this.spawn(center, points)
     // Populate both directions at the starting junction before distant traffic arrives.

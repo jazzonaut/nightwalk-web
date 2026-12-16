@@ -20,6 +20,7 @@
     "enabled": true,
     "master_volume": 1.0,
     "extra_ambience": false,
+    "spatial_ambience": true,
     "player": {
       "jetpack_delay": 0.12,
       "jetpack_fade_in": 0.18,
@@ -31,6 +32,9 @@
       "run_pitch_multiplier": 1.15
     },
     "environment": {
+      "spatial_volume": 0.46,
+      "audible_range": 24,
+      "train_range": 86,
       "rain_crossfade_duration": 1.5,
       "city_ambient_volume": 0.3
     }

@@ -1,114 +1,130 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { skycraft as cfg } from '../core/config.ts'
-import type { Profile } from '../core/destinations.ts'
+import { scenery, skycraft as cfg } from '../core/config.ts'
 import type { Craft } from '../core/traffic.ts'
+import { airframe, landing, identity, models, ends } from './airframes.ts'
+import { uploadInstances } from './batch.ts'
 
 const render = cfg.render
-const profiles: Profile[] = ['express', 'commuter', 'drifter']
-// Nightwalk SkycraftMeshFactory, in metres with the nose pointing toward -Z.
-// Merge each profile once. The surface tag selects chassis, trim or glass.
-function body(profile: Profile) {
-  const parts: T.BufferGeometry[] = []
-  function part(geometry: T.BufferGeometry, x: number, y: number, z: number, tag = 0) {
-    const surface = new Float32Array(geometry.attributes.position.count).fill(tag)
-    geometry.setAttribute('surface', new T.BufferAttribute(surface, 1))
-    parts.push(geometry.translate(x, y, z))
+// A single 4x3 glyph sheet serves all fleet numbers and both destination boards.
+function lettering() {
+  const sheet = document.createElement('canvas')
+  sheet.width = 512
+  sheet.height = 192
+  const ctx = sheet.getContext('2d')!
+  ctx.fillRect(0, 0, 512, 192)
+  ctx.fillStyle = 'white'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (let i = 0; i < 12; i++) {
+    ctx.font = '900 58px Arial'
+    ctx.fillText(
+      i === 10 ? 'T A X I' : i === 11 ? 'NORTHLINE' : String(i),
+      128 * (i % 4) + 64,
+      64 * Math.floor(i / 4) + 35,
+      113,
+    )
   }
-  const box = (x: number, y: number, z: number, w: number, h: number, d: number, tag = 0) =>
-    part(new T.BoxGeometry(w, h, d), x, y, z, tag)
-  const pod = (
-    x: number,
-    y: number,
-    z: number,
-    r1: number,
-    r2: number,
-    h: number,
-    n: number,
-    tag = 0,
-  ) => part(new T.CylinderGeometry(r1, r2, h, n).rotateX(-Math.PI / 2), x, y, z, tag)
-  const glass = (y: number, z: number, r: number, sy: number, sz: number) =>
-    part(new T.SphereGeometry(r, 18, 9).scale(1, sy, sz), 0, y, z, 2)
-  if (profile === 'express') {
-    box(0, 0, 0, 1.2, 0.5, 5)
-    box(0, -0.28, 0.1, 1.5, 0.18, 4.4)
-    pod(0, 0, -3.5, 0.04, 0.6, 2, 12)
-    box(0, -0.1, 0.8, 3.2, 0.08, 0.9)
-    box(0, 0.6, 2, 0.08, 0.7, 1)
-    glass(0.3, -1, 0.5, 0.55, 1.8)
-    box(0, -0.38, 0.1, 0.18, 0.04, 4.4, 1)
-    for (const x of [-0.62, 0.62]) box(x, -0.08, 0.1, 0.03, 0.04, 4.4, 1)
-    box(0, -0.06, 0.36, 3, 0.03, 0.05, 1)
-    pod(0, -0.05, 2.55, 0.36, 0.36, 0.08, 16, 1)
-  } else if (profile === 'commuter') {
-    part(new T.SphereGeometry(1, 20, 10).scale(0.95, 0.7, 1.6), 0, 0, 0)
-    for (const [y, z, r] of [
-      [-0.3, 0, 2.5],
-      [0, -0.3, 2.2],
-      [0.3, -0.6, 1.9],
-    ]) {
-      part(new T.CylinderGeometry(r, r, 0.1, 3).rotateY(Math.PI), 0, y, z)
-      box(0, y, z + r * 0.5 + 0.03, r * Math.sqrt(3), 0.1, 0.04, 1)
-    }
-    glass(0.55, -0.4, 0.55, 0.7, 1.2)
-    for (const x of [-0.55, 0.55]) box(x, -0.05, 1, 0.18, 0.08, 0.3, 1)
-  } else {
-    box(0, -0.2, 0, 2, 0.4, 3.6)
-    box(0, 0.18, 0.1, 1.7, 0.35, 2.8)
-    box(0, 0.5, 1.8, 2.2, 0.05, 0.4)
-    for (const side of [-1, 1]) {
-      pod(side * 0.78, -0.1, 2.15, 0.3, 0.32, 0.6, 14)
-      for (const z of [2, 2.3])
-        part(new T.TorusGeometry(0.355, 0.025, 6, 24), side * 0.78, -0.1, z, 1)
-      box(side * 1.015, -0.02, 0, 0.03, 0.08, 3.4, 1)
-    }
-    glass(0.5, -0.5, 0.6, 0.45, 1.5)
-    box(0, 0.05, -1.83, 0.8, 0.06, 0.05, 1)
-    box(0, -0.42, 0, 1.2, 0.04, 3, 1)
-  }
-  return mergeGeometries(parts)
+  return new T.CanvasTexture(sheet)
 }
-
-function fleet(profile: Profile) {
-  const material = new T.ShaderMaterial({
+function finish() {
+  return new T.ShaderMaterial({
     uniforms: {
-      chassis: { value: new T.Color(profile === 'drifter' ? '#1a2e59' : '#12141c') },
       flash: { value: 0 },
+      trimStrength: { value: 1 },
+      windowGlow: { value: 1 },
+      lettering: { value: lettering() },
     },
     vertexShader: `
  attribute float surface;
+ attribute vec4 service;
+ attribute vec3 lightTint;
+ flat out vec3 accent;
  flat out float tag;
- varying vec3 N,P,accent;
+ flat out vec4 state;
+ varying vec3 N,P,paint,local;
+ varying vec2 st;
  void main(){
- tag=surface;N=normalize(mat3(instanceMatrix)*normal);accent=instanceColor;
- P=(instanceMatrix*vec4(position,1.)).xyz;
+ tag=surface; state=service;accent=lightTint;
+ if((tag==9.||tag==15.)&&abs(normal.z)<.5 || tag==10.&&abs(normal.x)<.5 || tag==11.&&abs(normal.y)>.5)tag=1.;
+ local=position;
+ if(tag==2.&&abs(normal.z)>.82)local.z=position.x;
+ if(tag==12.)local.y-=service.x*clamp((-.565-position.y)/.25,0.,1.);
+ if(tag==13.)local.y-=service.x;
+ N=normalize(mat3(instanceMatrix)*normal);paint=instanceColor;st=uv;
+ P=(instanceMatrix*vec4(local,1.)).xyz;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
     fragmentShader: `
- uniform vec3 chassis;
- uniform float flash;
+ uniform float flash,trimStrength,windowGlow;
+ uniform sampler2D lettering;
  flat in float tag;
- varying vec3 N,P,accent;
+ flat in vec4 state;
+ flat in vec3 accent;
+ varying vec3 N,P,paint,local;
+ varying vec2 st;
+ float glyph(float id, vec2 uv){
+ return texture2D(lettering,(vec2(mod(id,4.),2.-floor(id/4.))+(.03+.94*uv))/vec2(4.,3.)).r;
+ }
  void main(){
- vec3 view=cameraPosition-P;
- float face=max(dot(normalize(N),normalize(view)),0.);
- float edge=pow(1.-face,3.);
- float sky=max(0.,reflect(-normalize(view),normalize(N)).y);
- vec3 color=chassis*(.38+.52*sky+flash)+vec3(.06,.09,.2)*(edge*.4+sky*.16);
- if(tag==1.)color=accent*4.5*(.4+.6*pow(face,.8));
- if(tag==2.)color=accent*(.08+edge*.35)+vec3(.16,.23,.39)*pow(sky,4.);
- float d=length(view);
- gl_FragColor=vec4(mix(color,vec3(.019,.021,.084),1.-exp(-d*.008)),1.);
+ vec3 view=cameraPosition-P,n=normalize(N),v=normalize(view),r=reflect(-v,n);
+ float idle=state.y;
+ float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
+ float sky=max(0.,r.y);
+ vec3 neon=mix(accent,vec3(.04,.88,1.),state.w)*trimStrength;
+ vec3 metal=vec3(.13,.17,.27);
+ vec3 spec=vec3(.24,.41,.72)*(edge*.65+sky*sky*.68)+vec3(.58,.22,.46)*pow(max(0.,1.-abs(r.y-.18)),24.)*.54;
+ vec3 color=paint*(.265+.235*n.y+.34*sky+flash)*(.83+.17*sin(local.y*13.))+spec*.5;
+ if(tag==1.||tag==13.)color=metal*.089+spec*.16;
+ if(tag==3.||tag==12.)color=metal*(.44+.31*n.y+flash)+spec;
+ if(tag==2.){
+ float band=sin(r.x*14.+r.z*17.+P.y*.04);
+ float reflection=smoothstep(.76,1.,band);
+ // Tinted side windows with rows of seat backs and headrests.
+ float row=abs(fract(local.z+.47)-.5);
+ float seats=(1.-smoothstep(.13,.175,row))*(1.-smoothstep(.44,.52,local.y));
+ float cabin=smoothstep(.05,.95,local.y)*windowGlow*(.22+.78*idle);
+ float inside=cabin*(1.-seats*.95);
+ spec*=.41;
+ color=vec3(.009,.027,.063)+spec+vec3(.69,.31,.12)*inside+reflection*vec3(.04,.13,.23)*(.3+sky);
+ }
+ if(tag==4.)color=neon*1.2;
+ if(tag==5.)color=vec3(1.3,1.86,2.5)*(1.-.8*idle);
+ if(tag==6.)color=vec3(1.75,.034,.013)*(.68+idle);
+ if(tag==7.)color=neon*(1.8-1.71*idle);
+ if(tag==8.)color=vec3(1.65,.42,.035);
+ if(tag==9.)color=vec3(1.6,.77,.07)*(1.08-glyph(10.,st));
+ if(tag==11.)color=metal*.08+vec3(1.5,.54,.08)*glyph(11.,st);
+ if(tag==10.||tag==15.){
+ float j=floor(st.x*3.);
+ float digit=mod(floor(state.z/pow(10.,2.-j)),10.);
+ color=metal*.084+vec3(.98,.82,.48)*glyph(digit,vec2(.28+.44*fract(st.x*3.),st.y));
+ }
+ if(tag==14.){
+ vec2 cell=vec2(local.z,local.y+.071)*16.;
+ float checker=mod(floor(cell.x)+floor(cell.y),2.);
+ color=mix(vec3(.013,.017,.03),paint,mix(checker,.5,smoothstep(.32,1.,fwidth(cell.x))));
+ }
+ gl_FragColor=vec4(mix(vec3(.019,.021,.084),color,exp(-length(view)*.008)),1.);
  }`,
   })
-  const batch = new T.InstancedMesh(body(profile), material, cfg.pool.max_pool_size)
-  batch.frustumCulled = false
-  return batch
 }
-
 export class SkycraftRenderer {
-  private batches = profiles.map(fleet)
-  private near = new WeakSet<Craft>()
+  private material = finish()
+  private batches = models.map((name) => {
+    const geometry = airframe(name)
+    geometry.setAttribute(
+      'service',
+      new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 4), 4),
+    )
+    geometry.setAttribute(
+      'lightTint',
+      new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 3), 3),
+    )
+    geometry.computeBoundingSphere()
+    const batch = new T.InstancedMesh(geometry, this.material, cfg.pool.max_pool_size)
+    batch.frustumCulled = false
+    return batch
+  })
   private matrix = new T.Matrix4()
   private tint = new T.Color()
   private scale = new T.Vector3()
@@ -135,80 +151,136 @@ export class SkycraftRenderer {
  void main(){float r=length(offset);gl_FragColor=vec4(tint,(1.-smoothstep(.05,1.,r))/(1.+90.*r*r));}
  `,
     }),
-    cfg.pool.max_pool_size * 3,
+    cfg.pool.max_pool_size * 4,
   )
   constructor(scene: T.Scene) {
     for (const mesh of [...this.batches, this.lights]) mesh.setColorAt(0, new T.Color())
     this.lights.frustumCulled = false
     scene.add(...this.batches, this.lights)
   }
-  update(crafts: Craft[], camera: T.Vector3, flash: number) {
-    for (const mesh of this.batches) {
-      mesh.count = 0
-      mesh.material.uniforms.flash.value = flash
-    }
+
+  private origin = new T.Vector3()
+  private direction = new T.Vector3()
+  private offset = new T.Vector3()
+  private angles = new T.Euler()
+  private bounds = new T.Sphere()
+  private direct = new T.Frustum()
+  private reflected = new T.Frustum()
+  private prepare(frustum: T.Frustum, camera: T.Camera) {
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(
+      this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+  }
+  update(crafts: Craft[], eye: T.Camera, flash: number, mirror?: T.Camera) {
+    this.prepare(this.direct, eye)
+    if (mirror) this.prepare(this.reflected, mirror)
+    const camera = eye.position
+    const u = this.material.uniforms
+    u.flash.value = flash
+    u.trimStrength.value = scenery.fleet.trim_strength
+    u.windowGlow.value = scenery.fleet.window_glow
+    for (const mesh of this.batches) mesh.count = 0
     this.lights.count = 0
     const m = this.matrix,
       rot = this.rotation
     const light = (
-      p: T.Vector3,
+      craft: Craft,
       x: number,
       z: number,
       size: number,
       color: string,
       energy: number,
     ) => {
-      const pos = new T.Vector3(x, -0.1, z).applyQuaternion(rot).add(p)
+      const pos = this.offset
+        .set(x, -0.08, z)
+        .multiplyScalar(craft.scale)
+        .applyQuaternion(rot)
+        .add(this.origin)
       this.lights.setMatrixAt(this.lights.count, m.makeScale(size, size, 1).setPosition(pos))
       this.lights.setColorAt(this.lights.count++, this.tint.set(color).multiplyScalar(energy))
     }
+    const headSize = 2.4,
+      tailSize = render.backlight_range * 0.4
+    const beam = Math.cos(T.MathUtils.degToRad(render.headlight_cone_degrees))
     for (const craft of crafts) {
-      const { p, yaw, pitch, profile, scale, hue } = craft
-      const mesh = this.batches[profiles.indexOf(profile)]
-      rot.setFromEuler(new T.Euler(pitch, yaw + Math.PI, 0, 'YXZ'))
-      mesh.setMatrixAt(mesh.count, m.compose(p, rot, this.scale.setScalar(scale)))
-      mesh.setColorAt(mesh.count++, this.tint.set(cfg[profile].accent_color).offsetHSL(hue, 0, 0))
-      const distance = camera.distanceTo(p)
+      const { p, yaw, pitch, profile, scale } = craft
+      const { model, paint, number } = identity(profile, craft.fleetId)
+      const mesh = this.batches[model]
+      rot.setFromEuler(this.angles.set(pitch, yaw + Math.PI, 0, 'YXZ'))
+      const { idle, travel, drop } = landing(craft)
+      this.origin.copy(p).y -= drop
+      m.compose(this.origin, rot, this.scale.setScalar(scale))
+      // Both passes use the same batch. Include the moving shoes and the full
+      // diagonal of the largest lamp billboard beyond the body.
+      const bounds = this.bounds.copy(mesh.geometry.boundingSphere!).applyMatrix4(m)
+      bounds.radius += travel * scale + Math.max(headSize, tailSize) * Math.SQRT1_2 + 0.1 * scale
       if (
-        distance >
-        render.near_tier_distance +
-          (this.near.has(craft) ? render.near_tier_hysteresis : -render.near_tier_hysteresis)
-      ) {
-        this.near.delete(craft)
+        !this.direct.intersectsSphere(bounds) &&
+        !(mirror && this.reflected.intersectsSphere(bounds))
+      )
         continue
-      }
-      this.near.add(craft)
-      const parked = craft.phase === 'rest'
-      const facing = new T.Vector3(0, 0, -1)
+      mesh.setMatrixAt(mesh.count, m)
+      mesh.setColorAt(mesh.count, this.tint.set(scenery.fleet.paint[paint]))
+      this.tint.set(cfg[profile].accent_color).offsetHSL(craft.hue, 0, 0)
+      mesh.geometry.attributes.lightTint.setXYZ(mesh.count, this.tint.r, this.tint.g, this.tint.b)
+      mesh.geometry.attributes.service.setXYZW(
+        mesh.count++,
+        travel,
+        idle,
+        number,
+        profile === 'drifter' && paint % 2 === 0 ? 0.87 : 0,
+      )
+      const distance = camera.distanceTo(p)
+      const fade =
+        1 -
+        T.MathUtils.smoothstep(
+          distance,
+          render.near_tier_distance - render.near_tier_hysteresis,
+          render.near_tier_distance + render.near_tier_hysteresis,
+        )
+      if (!fade) continue
+      const facing = this.direction
+        .set(0, 0, -1)
         .applyQuaternion(rot)
-        .dot(camera.clone().sub(p).normalize())
-      const beam = Math.cos(T.MathUtils.degToRad(render.headlight_cone_degrees))
+        .dot(this.offset.subVectors(camera, p).normalize())
       const strength =
         T.MathUtils.smoothstep(facing, beam - 0.2, 1) *
         (1 - T.MathUtils.smoothstep(distance, render.headlight_range * 0.5, render.headlight_range))
-      if (strength > 0)
-        light(
-          p,
-          0,
-          profile === 'express' ? -4.55 : profile === 'drifter' ? -1.9 : -2.6,
-          3,
-          render.headlight_color,
-          strength * (parked ? render.headlight_dwell_energy : render.headlight_energy),
-        )
-      if (facing < 0)
-        for (const side of [-1, 1])
+      const [front, back] = ends[models[model]]
+      for (const side of [-1, 1]) {
+        if (strength > 0)
           light(
-            p,
-            0.6 * side,
-            profile === 'express' ? 2.65 : profile === 'drifter' ? 2.5 : 1.35,
-            render.backlight_range * 0.4,
-            render.backlight_color,
-            -facing * (parked ? render.backlight_dwell_energy : render.backlight_energy),
+            craft,
+            side * (profile === 'express' ? 0.19 : 0.56),
+            front - 0.1,
+            headSize,
+            render.headlight_color,
+            strength *
+              fade *
+              T.MathUtils.lerp(render.headlight_energy, render.headlight_dwell_energy, idle) *
+              0.5,
           )
+        if (facing < 0)
+          light(
+            craft,
+            side * (profile === 'express' ? 1.02 : 0.61),
+            back + 0.1,
+            tailSize,
+            render.backlight_color,
+            -facing *
+              fade *
+              T.MathUtils.lerp(render.backlight_energy, render.backlight_dwell_energy, idle),
+          )
+      }
+    }
+    for (const mesh of this.batches) {
+      for (const key of ['service', 'lightTint'])
+        uploadInstances(mesh.geometry.attributes[key] as T.InstancedBufferAttribute, mesh.count)
     }
     for (const mesh of [...this.batches, this.lights]) {
-      mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      uploadInstances(mesh.instanceMatrix, mesh.count)
+      if (mesh.instanceColor) uploadInstances(mesh.instanceColor, mesh.count)
     }
   }
 }

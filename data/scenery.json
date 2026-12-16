@@ -24,7 +24,25 @@
     "pipe_chance": 0.6,
     "ac_chance_per_floor": 0.15
   },
+  "fleet": {
+    "paint": [
+      "#fff2cd",
+      "#17dfcd",
+      "#fa394a",
+      "#6964ff",
+      "#f84e9a",
+      "#96d548",
+      "#fc6323",
+      "#ffba13"
+    ],
+    "trim_strength": 1,
+    "window_glow": 0.55
+  },
   "blocks": {
+    "garden_chance": 0.58,
+    "activity_range": 60,
+    "delivery_chance": 0.45,
+    "delivery_seconds": 28,
     "district_colors": ["#ff813b", "#30dfff", "#b097ff"],
     "district_strength": 0.62,
     "cladding_strength": 0.78,
@@ -59,6 +77,9 @@
     "max_brightness": 1.35
   },
   "street": {
+    "pedestrian_chance": 0.54,
+    "walking_speed": 1.23,
+    "curb_wait_seconds": 9,
     "steam_strength": 0.78,
     "vent_chance": 0.32,
     "steam_speed": 1,

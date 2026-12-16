@@ -144,6 +144,8 @@
   border: 2px solid #0a383e;
 }
 #scenery .sc-colors > div {
+  flex-wrap: wrap;
+  max-width: 145px;
   display: flex;
   gap: 5px;
 }
@@ -207,7 +209,7 @@
 }
 @media (max-width: 380px), (min-width: 651px) {
   #scenery nav button {
-    flex-basis: 22%;
+    flex-basis: 29%;
   }
 }
 @media (max-height: 440px) {

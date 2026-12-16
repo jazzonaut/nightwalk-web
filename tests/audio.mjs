@@ -85,6 +85,43 @@ try {
     update()
   })
   await page.waitForFunction(() => peak() < 0.0001)
+  // Reverse the listener at a stationary stall, then leave the city. The
+  // louder channel must swap sides and both channels must fade to silence.
+  const stereo = await page.evaluate(async () => {
+    const { Soundscape } = await import('/src/audio/soundscape.ts')
+    const ctx = new OfflineAudioContext(2, 48000, 16000)
+    const streets = new Soundscape(ctx, ctx.destination)
+    const camera = { position: { x: 0, y: 2, z: 0 }, matrixWorld: { elements: [1, 0, 0] } }
+    const city = {
+      uniforms: { time: { value: 0 } },
+      stalls: [{ x: 3, y: 2, z: 0 }],
+      records: [],
+      nightlife: { shelters: [], drones: [] },
+    }
+    const view = {
+      camera,
+      city,
+      mist: { outlets: [] },
+      effects: { rain: { visible: false } },
+      weather: { rain: 0 },
+    }
+    streets.update(view, 0)
+    camera.matrixWorld.elements[0] = -1
+    streets.update(view, 1)
+    streets.update(undefined, 2)
+    const rendered = await ctx.startRendering()
+    return [0, 1].map((channel) =>
+      [0, 1, 2].map((second) => {
+        const data = rendered
+          .getChannelData(channel)
+          .subarray(second * 16000 + 9600, (second + 1) * 16000)
+        return Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length)
+      }),
+    )
+  })
+  assert.ok(stereo[1][0] > 0.003 && stereo[0][0] < 0.0001)
+  assert.ok(stereo[0][1] > 0.003 && stereo[1][1] < 0.0001)
+  assert.ok(stereo.every((c) => c[2] < 0.0001))
   assert.deepEqual(errors, [])
   console.log('Audio output, fades, track handoff and effects mute passed')
 } finally {

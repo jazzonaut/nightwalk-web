@@ -39,6 +39,8 @@ function generate(block: Block, colors: ReturnType<typeof palette>) {
   const accent = localTint(area)
   const boxes: Detail[] = []
   const vents: Vent[] = []
+  const stalls: T.Vector3[] = []
+  const records: T.Vector3[] = []
   const box = (
     x: number,
     y: number,
@@ -77,7 +79,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>) {
       }
       box(x, y + h, z, 0.38, 0.42, 0.38, new T.Color(6, 0.035, 0.012))
     }
-    return { boxes, vents }
+    return { boxes, vents, stalls, records }
   }
 
   const r = random(Math.floor(v.x), Math.floor(v.z))
@@ -139,6 +141,16 @@ function generate(block: Block, colors: ReturnType<typeof palette>) {
         }
         for (let k = 0; k < bays; k++) {
           const tile = ((code >>> 8) + k * (3 + 2 * (code % 2))) % 8
+          if (tile === 2) {
+            const along = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
+            records.push(
+              new T.Vector3(
+                v.x + (side ? sign * face : along),
+                2,
+                v.z + (side ? along : sign * face),
+              ),
+            )
+          }
           // The takeaway counter extends an existing ramen kitchen. Keep
           // the entrance and the opposing projecting sign unobstructed.
           if (
@@ -148,6 +160,10 @@ function generate(block: Block, colors: ReturnType<typeof palette>) {
             fraction(k + 83, code) < scenery.blocks.stall_chance
           ) {
             const center = sign * (side ? -1 : 1) * width * ((k + 0.74) / bays - 0.5)
+            const out = sign * (face + 1.8)
+            stalls.push(
+              new T.Vector3(v.x + (side ? out : center), 1.6, v.z + (side ? center : out)),
+            )
             const timber = new T.Color('#432337'),
               brass = new T.Color('#934632')
             trim(center, 3.58, 1.15, 4.28, 0.17, 2.33, steel)
@@ -199,7 +215,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>) {
   if (tint < facades.pipe_chance)
     box(bounds.min.x + 1, v.y, bounds.max.z + 0.12, 0.19, size.y, 0.19, steel)
   relief(block, box, colors, vents, area)
-  return { boxes, vents }
+  return { boxes, vents, stalls, records }
 }
 
 function nearby(eye: T.Vector3, b: Detail, range: number) {
@@ -220,6 +236,8 @@ export class Architecture {
     }
   }
   vents: Vent[] = []
+  stalls: T.Vector3[] = []
+  records: T.Vector3[] = []
   private cache = new WeakMap<Block, ReturnType<typeof generate>>()
   private anchor = new T.Vector3(Infinity, 0, 0)
   private world?: World
@@ -252,6 +270,8 @@ export class Architecture {
     this.world = world
     this.anchor.copy(eye)
     this.vents = []
+    this.stalls = []
+    this.records = []
     const radius = Math.max(aerial + 18, silhouette + 2) + step
     const minX = Math.floor((eye.x - radius) / chunkSize),
       maxX = Math.floor((eye.x + radius) / chunkSize)
@@ -272,6 +292,8 @@ export class Architecture {
           this.cache.set(block, details)
         }
         this.vents.push(...details.vents)
+        this.stalls.push(...details.stalls)
+        this.records.push(...details.records)
         for (const b of details.boxes) {
           const end = visibility[b.tier]
           if (!nearby(eye, b, end + step)) continue

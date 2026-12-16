@@ -38,6 +38,11 @@
     "sky_ground_energy": 0.5
   },
   "weather": {
+    "dynamic_weather": true,
+    "cycle_seconds": 210,
+    "storm_rain_multiplier": 1.6,
+    "fog_peak_multiplier": 2.35,
+    "clear_fog_multiplier": 0.48,
     "rain_enabled": true,
     "rain_particle_count": 10000,
     "rain_coverage_radius": 40.0,

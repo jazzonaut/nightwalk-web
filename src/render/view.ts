@@ -8,6 +8,7 @@ import { AntiAlias } from './antialias.ts'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Mist } from './mist.ts'
+import { weatherAt } from './weather.ts'
 import { Tour } from './tour.ts'
 import { City } from './city.ts'
 import { Effects } from './effects.ts'
@@ -27,6 +28,8 @@ export class View {
     }),
   )
   lightning = new Lightning()
+  climate = { fog: 0, volume: 0 }
+  weather = weatherAt(0, 0, 0)
   tour = new Tour()
   renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
   scene = new T.Scene()
@@ -168,6 +171,7 @@ export class View {
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
     this.city.update(g, c.position)
     this.city.corridor.update(c.position, t)
+    this.city.nightlife.update(g.world, c.position, t)
     this.city.furnishings.update(g.world, c.position)
     this.mist.update(c.position, t, g.world, this.city.vents)
     this.city.sky.position.copy(c.position)
@@ -180,7 +184,12 @@ export class View {
         .copy(c.position)
         .addScaledVector(u.facing.value, -tools.spotlight.offset_z)
     this.city.skyMap.update(this.renderer, t)
-    u.flash.value = this.lightning.sample(t)
+    const weather = (this.weather = weatherAt(t, c.position.x, c.position.z))
+    u.flash.value = this.lightning.sample(t) * weather.lightning
+    u.fogDensity.value = this.climate.fog * weather.fog
+    u.volumeDensity.value = this.climate.volume * weather.fog
+    u.mistDensity.value = core.graphics.ground_mist_density * weather.fog
+    this.effects.rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain
     const azimuth = (this.lightning.x - 0.5) * Math.PI * 2,
       elevation = (this.lightning.y - 0.5) * Math.PI
     u.stormDirection.value.set(
@@ -197,8 +206,17 @@ export class View {
       : 0
     u.rainContact.value
       .set(scenery.street.ripple_strength, scenery.street.splash_strength)
-      .multiplyScalar(intensity)
-    this.effects.draw(g, c, t, dt, true, u.flash.value)
+      .multiplyScalar(intensity * weather.rain)
+    const reflect = wet && c.position.y < 65
+    if (reflect) {
+      // Project both pavement elevations through the reflected camera.
+      this.mirror.copy(c)
+      this.mirror.position.y = 2 * worldgen.roads.road_height - c.position.y
+      const dir = c.getWorldDirection(new V())
+      dir.y *= -1
+      this.mirror.lookAt(this.mirror.position.clone().add(dir))
+    }
+    this.effects.draw(g, c, t, dt, true, u.flash.value, reflect ? this.mirror : undefined)
     this.city.craftLights.update(this.effects.traffic.pool, c.position)
     this.grade.uniforms.time.value = t
     const max = physics.flight.speed * physics.flight.sprint_multiplier
@@ -208,13 +226,7 @@ export class View {
         ? Math.min(1, g.velocity.length() / max)
         : 0
     u.wet.value = 0
-    if (wet && c.position.y < 65) {
-      // Project both pavement elevations through the reflected camera.
-      this.mirror.copy(c)
-      this.mirror.position.y = 2 * worldgen.roads.road_height - c.position.y
-      const dir = c.getWorldDirection(new V())
-      dir.y *= -1
-      this.mirror.lookAt(this.mirror.position.clone().add(dir))
+    if (reflect) {
       this.city.pavement.plots.visible = this.city.ground.visible = false
       this.effects.rain.visible = false
       this.renderer.setRenderTarget(this.city.mirror)
@@ -226,7 +238,8 @@ export class View {
       this.renderer.setRenderTarget(null)
       this.city.pavement.plots.visible = this.city.ground.visible = true
       this.effects.rain.visible = core.weather.rain_enabled
-      u.wet.value = this.city.wetness * (1 - T.MathUtils.smoothstep(c.position.y, 40, 65))
+      u.wet.value =
+        this.city.wetness * (1 - T.MathUtils.smoothstep(c.position.y, 40, 65)) * weather.wet
     }
     this.aa.render(this.renderer, this.scene, c)
     this.composer.render(dt)

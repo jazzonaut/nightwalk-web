@@ -166,6 +166,10 @@ try {
     }
     // Hold camera and time fixed to catch stale uniforms and cached geometry.
     for (const [group, key, value, camera, clock = 4, wet = false] of [
+      ['blocks', 'garden_chance', 0, 'Roof garden'],
+      ['blocks', 'delivery_chance', 0, 'Courier flight', 24.65],
+      ['street', 'pedestrian_chance', 0, 'Crosswalk'],
+      ['street', 'pedestrian_chance', 0, 'Waiting for transit'],
       ['street', 'steam_strength', 0, 'Street steam'],
       ['street', 'vent_chance', 0, 'Wall vent', 8],
       ['street', 'splash_strength', 0, 'Rain rings'],

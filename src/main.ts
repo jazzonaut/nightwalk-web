@@ -33,10 +33,12 @@ const defaults = {
   vignette: core.graphics.vignette_enabled,
   grain: core.graphics.film_grain_enabled,
   rain: core.weather.rain_enabled,
+  dynamicWeather: core.weather.dynamic_weather,
   sensitivity: physics.movement.mouse_sensitivity,
   music: audio.music.master_volume,
   sfx: audio.sfx.master_volume,
   ambience: audio.sfx.extra_ambience,
+  spatial: audio.sfx.spatial_ambience,
   loop: audio.music.loop_enabled,
   level: 1,
   mode: 0,
@@ -62,6 +64,7 @@ function apply() {
   core.graphics.vignette_enabled = prefs.vignette
   core.graphics.film_grain_enabled = prefs.grain
   core.weather.rain_enabled = prefs.rain
+  core.weather.dynamic_weather = prefs.dynamicWeather
   view.effects.rain.visible = prefs.rain
   setPreset(view, prefs.preset)
   save()
@@ -236,7 +239,7 @@ function frame(now: number) {
     time += dt
     const preview = editor.preview
     view.draw(preview ?? game, 0, time, tour && !preview ? 'tour' : 'game', prefs.wet)
-    sound.update(game, false, prefs)
+    sound.update(game, false, prefs, view)
     requestAnimationFrame(frame)
     return
   }
@@ -252,7 +255,7 @@ function frame(now: number) {
     tour ? 'tour' : session ? 'game' : 'title',
     prefs.wet,
   )
-  sound.update(game, playing && !tour, prefs)
+  sound.update(game, playing && !tour, prefs, playing || tour ? view : undefined)
   requestAnimationFrame(frame)
 }
 menu('title')

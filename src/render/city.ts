@@ -1,4 +1,5 @@
 import { Architecture } from './architecture.ts'
+import { Nightlife } from './nightlife.ts'
 import { Corridor } from './corridor.ts'
 import { district, localTint, streetAtlas } from './districts.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
@@ -505,6 +506,13 @@ export class City {
   // Ledges and pipes share the facade's scattering, particularly during a flash.
   private architecture: Architecture
   corridor: Corridor
+  nightlife: Nightlife
+  get stalls() {
+    return this.architecture.stalls
+  }
+  get records() {
+    return this.architecture.records
+  }
   get vents() {
     return this.architecture.vents
   }
@@ -642,8 +650,11 @@ export class City {
     scene.add(this.walls, this.sky, this.ground)
     this.architecture = new Architecture(scene, this.propMaterial)
     this.corridor = new Corridor(scene, this.uniforms, shared)
+    this.nightlife = new Nightlife(scene, this.uniforms, shared)
   }
   refreshScenery(section?: keyof typeof scenery, key?: string) {
+    if (!section || section === 'blocks' || section === 'street' || section === 'visibility')
+      this.nightlife.invalidate()
     const u = this.uniforms
     const uniforms: Record<string, T.IUniform> = u
     if (!section || section === 'interiors')

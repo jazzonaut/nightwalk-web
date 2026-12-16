@@ -28,6 +28,7 @@ try {
   for (const [group, label] of Object.entries({
     visibility: 'Range',
     facades: 'Facades',
+    fleet: 'Fleet',
     blocks: 'City',
     interiors: 'Life',
     shops: 'Shops',
@@ -60,6 +61,9 @@ try {
   await click('Street')
   await fill('litter_spacing', 14)
   await fill('ripple_strength', 0.25)
+  await click('Fleet')
+  await fill('paint-7', '#cc9900')
+  await fill('window_glow', 0.3)
   await click('City')
   await fill('train_interval', 45)
   await fill('district_colors-2', '#cafeff')
@@ -76,6 +80,8 @@ try {
   assert.equal(edited.shops.bay_width, 8)
   assert.equal(edited.street.litter_spacing, 14)
   assert.equal(edited.street.ripple_strength, 0.25)
+  assert.equal(edited.fleet.paint[7], '#cc9900')
+  assert.equal(edited.fleet.window_glow, 0.3)
   assert.equal(edited.blocks.train_interval, 45)
   assert.equal(edited.blocks.district_colors[2], '#cafeff')
   assert.equal(edited.interiors.room_depth, 2.5)

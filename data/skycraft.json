@@ -52,6 +52,8 @@
     "drifter_dwell_max": 30.0
   },
   "render": {
+    "gear_height": 4.5,
+    "idle_height": 1.6,
     "near_tier_distance": 150.0,
     "near_tier_hysteresis": 20.0,
     "headlight_range": 60.0,

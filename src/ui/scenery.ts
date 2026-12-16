@@ -6,6 +6,7 @@ type Group = keyof typeof scenery
 const groups: Record<Group, string> = {
   visibility: 'Range',
   facades: 'Facades',
+  fleet: 'Fleet',
   blocks: 'City',
   interiors: 'Life',
   shops: 'Shops',
@@ -14,6 +15,10 @@ const groups: Record<Group, string> = {
   hologram: 'Globe',
 }
 const labels: Record<string, string> = {
+  delivery_seconds: 'Delivery cycle · s',
+  activity_range: 'Street and roof activity · m',
+  walking_speed: 'Walking speed · m/s',
+  curb_wait_seconds: 'Curb wait · s',
   district_colors: 'Market / Rail / Court',
   window_recess: 'Window recess · m',
   train_interval: 'Train interval · s',
