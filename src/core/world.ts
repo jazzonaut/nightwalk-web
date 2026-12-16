@@ -1,3 +1,4 @@
+import { terrainHit } from './terrain.ts'
 import { Vector3 as V, Ray } from 'three'
 import { worldgen as cfg, beacons, gameplay } from './config.ts'
 import { chunkSize as step } from './roads.ts'
@@ -24,10 +25,6 @@ export function pickup(s: Site) {
     )
 }
 export class World {
-  readonly geographyV2: boolean
-  constructor(geographyV2 = false) {
-    this.geographyV2 = geographyV2
-  }
   // Resolve frequency conflicts against already generated neighbors. Retain
   // the assignments when buildings stream out, including remote sync targets.
   private beaconCache = new Map<string, Site[]>()
@@ -45,7 +42,7 @@ export class World {
     const reach = Math.ceil(minimum / step)
     const n = beacons.beacon.frequencies.length
     this.beaconCache.set(key, result)
-    for (const q of sites ?? generate(i, j, false, this.geographyV2).sites) {
+    for (const q of sites ?? generate(i, j, false).sites) {
       if (q.frequency < 0) continue
       const used = new Set<number>()
       for (let x = i - reach; x <= i + reach; x++)
@@ -101,7 +98,7 @@ export class World {
     for (let i = x - radius; i <= x + radius; i++)
       for (let j = z - radius; j <= z + radius; j++) {
         const key = i + ',' + j,
-          cell = this.cells.get(key) ?? generate(i, j, true, this.geographyV2)
+          cell = this.cells.get(key) ?? generate(i, j, true)
         next.set(key, cell)
         this.sites.push(...cell.sites)
         if (Math.abs(i - x) <= 1 && Math.abs(j - z) <= 1) this.near.push(...cell.blocks)
@@ -133,7 +130,7 @@ export class World {
     const maxZ = Math.floor(Math.max(origin.z, end.z) / step)
     for (let x = minX; x <= maxX; x++)
       for (let z = minZ; z <= maxZ; z++) {
-        const cell = this.cells.get(x + ',' + z) ?? generate(x, z, false, this.geographyV2)
+        const cell = this.cells.get(x + ',' + z) ?? generate(x, z, false)
         for (const { box } of cell.blocks)
           if (ray.intersectBox(box, point)) {
             const d = point.distanceTo(origin)
@@ -154,6 +151,6 @@ export class World {
             }
           }
       }
-    return ray.at(distance, point)
+    return ray.at(terrainHit(ray, distance, normal), point)
   }
 }

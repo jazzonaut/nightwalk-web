@@ -7,7 +7,7 @@ import { route, cable, blocked, crystal } from '../src/core/routing.ts'
 import { Traffic } from '../src/core/traffic.ts'
 import { Resonance } from '../src/core/resonance.ts'
 const sourceRoof = (game) => game.world.sites.find((q) => q.id === '0/-1/1')
-const targetRoof = (game) => game.world.sites.find((q) => q.id === '-5/-5/1')
+const targetRoof = (game) => game.world.sites.find((q) => q.id === '4/-7/4')
 const advance = (g, n) => {
   for (let i = 0; i < n; i++) g.tick(0.01)
 }
@@ -26,9 +26,10 @@ test('walk, jump, jet drain, landing and recharge', () => {
   const g = new Game()
   advance(g, 100)
   assert.equal(g.ground, true)
+  const start = g.p.clone()
   g.keys.add('KeyW')
   advance(g, 75)
-  assert.ok(g.p.length() > 4)
+  assert.ok(g.p.distanceTo(start) > 4)
   g.keys.clear()
   g.key('Space')
   g.keys.add('Space')

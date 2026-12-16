@@ -42,6 +42,8 @@ try {
     view.draw(g, 0, 1.2, 'game', true)
     window.warmup = () => {
       for (let i = 12; i < 600; i++) traffic.update(g.p, 0.1, g.world)
+      // Moving the camera between fixtures must not despawn distant vehicles.
+      traffic.update = () => {}
     }
     const canvas = document.createElement('canvas')
     canvas.width = 480
@@ -49,7 +51,6 @@ try {
     const ctx = canvas.getContext('2d')
     window.fogContrast = (distance) => {
       const taxi = traffic.pool.find((c) => c.profile === 'drifter')
-      traffic.update = () => {}
       traffic.pool.length = 0
       g.p.set(0, 3.4 - g.eyeHeight, 0)
       g.yaw = 0

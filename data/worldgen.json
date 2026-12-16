@@ -1,7 +1,7 @@
 {
   "seed": 12345,
   "waterways": {
-    "spawn": [6, -144, -1.29, 0.08],
+    "spawn": [0, 0, -0.7853981633974483, 0],
     "first_center": -168,
     "spacing": 416,
     "sample_step": 8,
@@ -12,6 +12,22 @@
     "branch_width": [45, 84],
     "canal_width": [13, 29],
     "quay_width": 6,
+    "junction_interval_roads": 10,
+    "junction_jitter_roads": 2,
+    "junction_approach": 360,
+    "junction_half_length": 16,
+    "junction_overlap": 5,
+    "junction_flare": 28,
+    "island_chance": 0.44,
+    "island_height": [8, 24],
+    "headland_chance": 0.35,
+    "headland_height_fraction": 0.52,
+    "island_tree_chance": 0.26,
+    "island_width_fraction": [0.26, 0.53],
+    "island_clearance": 12,
+    "deck_rise": 9,
+    "deck_grade": 0.16,
+    "deck_thickness": 1.1,
     "wading_depth": 1.35,
     "wading_speed_fraction": 0.38
   },
@@ -23,6 +39,8 @@
     "major_spacing": 160.0,
     "minor_spacing": 48.0,
     "major_width": 21.0,
+    "bridge_footway_width": 3.0,
+    "crossing_ramp_length": 2.4,
     "minor_width": 10.0,
     "sidewalk_width": 4.0,
     "road_height": 0.05,
@@ -90,17 +108,17 @@
     "rooftop_feature_chance": 0.5
   },
   "windows": {
-    "emission_strength": 2.0,
+    "emission_strength": 1.8,
     "lit_percentage": 0.15,
     "variation": {
       "dark_floor_chance": 0.12,
       "fully_lit_floor_chance": 0.08,
-      "checkerboard_floor_chance": 0.06,
-      "warm_color": "#FFE0B0",
+      "checkerboard_floor_chance": 0.02,
+      "warm_color": "#ffd39c",
       "cool_color": "#D4E8FF",
       "accent_magenta": "#FF88DD",
       "accent_cyan": "#88FFEE",
-      "accent_chance": 0.03,
+      "accent_chance": 0.014,
       "curtain_chance": 0.25,
       "blinds_half_chance": 0.15,
       "blinds_closed_chance": 0.05
@@ -119,7 +137,7 @@
     "road": { "color": "#454550", "roughness": 0.75, "ambient_scale": 0.35 },
     "sidewalk": { "color": "#4A4A55", "roughness": 0.75 },
     "curb": { "color": "#524D47", "roughness": 0.25, "width": 0.5 },
-    "road_marking": { "color": "#686860", "roughness": 0.55 }
+    "road_marking": { "color": "#999689", "roughness": 0.55 }
   },
   "road_markings": {
     "enabled": true,
@@ -194,11 +212,12 @@
   },
   "street_lights": {
     "enabled": true,
-    "light_color": "#FFE8C0",
+    "light_color": "#ffdaa1",
     "light_energy": 4.0,
     "diffuse_and_fog_gain": 2.35,
     "light_range": 40.0,
     "light_height": 10.0,
+    "arm_reach": 2.35,
     "max_per_chunk": 6,
     "omni_attenuation": 1.5,
     "lod_light_fade_length": 50,

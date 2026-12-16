@@ -186,7 +186,7 @@ export class View {
     this.aa.jitter(c)
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
     this.city.update(g, c.position)
-    this.city.corridor.update(c.position, t, g.world.geographyV2)
+    this.city.corridor.update(c.position, t)
     this.city.nightlife.update(g.world, c.position, t)
     this.city.furnishings.update(g.world, c.position)
     this.mist.update(c.position, t, g.world, this.city.vents)
@@ -203,9 +203,8 @@ export class View {
     const weather = (this.weather = weatherAt(t, c.position.x, c.position.z))
     u.flash.value = this.lightning.sample(t) * weather.lightning
     const water = core.graphics.waterways
-    const open = g.world.geographyV2
-      ? 1 - T.MathUtils.smoothstep(bankDistance(c.position.x, c.position.z), 0, water.bank_fade)
-      : 0
+    const open =
+      1 - T.MathUtils.smoothstep(bankDistance(c.position.x, c.position.z), 0, water.bank_fade)
     const air = T.MathUtils.lerp(1, water.open_air_density, open)
     u.streetHaze.value = scenery.street.street_haze * air
     u.fogDensity.value = this.climate.fog * weather.fog * air

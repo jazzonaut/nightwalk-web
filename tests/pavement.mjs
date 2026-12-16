@@ -35,7 +35,7 @@ try {
       window.view.city.uniforms.windowMasks.value.image?.complete &&
       window.view.city.uniforms.shops.value.image?.complete,
   )
-  // The first corner lamp is at (11.9,10,11.9). Isolate direct light without
+  // The first corner pole is at (11.9,11.9) with its lens over the footway. Isolate direct light without
   // changing lamp geometry, emissive materials or the background.
   const spill = await page.evaluate(() => {
     const v = window.view
@@ -277,7 +277,8 @@ try {
       return { z, sky: median([471, 215, 18, 10]), rise: Math.max(...road) - road[0] }
     })
     function sample() {
-      capture([7, 3.4, -18, -0.85, -0.47])
+      // Keep the sample on asphalt after allocating the eastern footway.
+      capture([4, 3.4, -18, -0.85, -0.47])
       const closeBlue = median([415, 407, 241, 105], true)
       capture([0, 3.4, 8, 0, 0])
       const street = median([50, 360, 860, 160])
@@ -326,7 +327,10 @@ try {
         ground,
         pavement.plots,
       ])[0].point.y
+    const { laneHalf } = await import('/src/core/streetPlan.ts')
     return [
+      [laneHalf - 0.01, 15],
+      [laneHalf + 0.01, 15],
       [10.49, 15],
       [10.51, 15],
       [11, 10.49],
@@ -335,7 +339,7 @@ try {
       [12, 64.01],
     ].map(([x, z]) => +at(x, z).toFixed(3))
   })
-  assert.deepEqual(heights, [0.05, 0.45, 0.05, 0.45, 0.45, 0.45])
+  assert.deepEqual(heights, [0.05, 0.45, 0.45, 0.45, 0.05, 0.45, 0.45, 0.45])
   const walk = await page.evaluate(() => {
     const c = document.createElement('canvas')
     c.width = 480

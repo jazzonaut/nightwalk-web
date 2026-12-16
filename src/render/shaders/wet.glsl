@@ -1,3 +1,7 @@
+#if defined(SIDEWALK) && !defined(QUAY)
+varying float footway;
+varying float elevated;
+#endif
 uniform sampler2D puddleNoise, crossings;
 uniform sampler2D roadDecals;
 uniform vec2 streetSpacing;
@@ -19,22 +23,24 @@ float puddleMask(vec2 p){
 }
 
 // World-aligned dashes stop before the intersection and its seeded crosswalk.
-float markings(vec2 p,vec2 ns,vec2 ew){
+float markings(vec2 p,vec2 ns,vec2 ew,int code){
     vec2 center=vec2(ns.x,ew.x),halfRoad=vec2(ns.y,ew.y);
     vec2 delta=p-center;
-    bool north=abs(delta.x)-ns.y<abs(delta.y)-ew.y;
+    int arms=code/4;
+    bool north=(arms&3)==0||((arms&12)!=0&&abs(delta.x)-ns.y<abs(delta.y)-ew.y);
     vec2 axes=north?delta:delta.yx;
     vec2 widths=north?halfRoad:halfRoad.yx;
     float along=north?p.y:p.x;
     float across=along-axes.y;
-    float direction=texelFetch(crossings,ivec2(mod(round(center/grid),tableSize)),0).r*255.;
+    int approach=north?(delta.y<0.?4:8):(delta.x<0.?1:2);
+    float direction=float(code%4);
     bool zebra=abs(direction-(north?1.:2.))<.5;
     float gap=widths.y+(zebra?crossingDepth+dash:0.);
     float start=floor(along/cycle)*cycle;
     float paint=0.;
     vec2 aa=max(fwidth(p),vec2(.0001))*.5;
     if(!north)aa=aa.yx;
-    if(start+dash<=across-gap||start>=across+gap)
+    if(arms==12||arms==3||start+dash<=across-gap||start>=across+gap)
         paint=(1.-smoothstep(halfLine-aa.x,halfLine+aa.x,abs(axes.x)))*(1.-smoothstep(dash*.5-aa.y,dash*.5+aa.y,abs(along-start-dash*.5)));
     if(zebra){
         float n=floor((widths.x*2.-.5)/period);
@@ -43,7 +49,7 @@ float markings(vec2 p,vec2 ns,vec2 ew){
         if(abs(axes.x)<n*period*.5)
             paint=max(paint,(1.-smoothstep(stripe*.5-aa.x,stripe*.5+aa.x,dx))*(1.-smoothstep(crossingDepth*.5-aa.y,crossingDepth*.5+aa.y,dy)));
     }
-    return paint*(1.-smoothstep(markingRange-markingMargin,markingRange,distance(P,cameraPosition)));
+    return (arms&approach)==0?0.:paint*(1.-smoothstep(markingRange-markingMargin,markingRange,distance(P,cameraPosition)));
 }
 
 // Two 384px ironwork tiles above eight 192px individual paper scraps.
@@ -114,7 +120,7 @@ vec3 groundFog(vec3 color){
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
-    #ifdef WATERWAYS
+    #ifndef SIDEWALK
     vec2 shore=shoreDistances(p);
     if(shore.x<0.&&shore.y>0.){
         vec3 surface=river(p,shore,footprint);
@@ -124,6 +130,11 @@ void main(){
     #endif
     #ifdef QUAY
     fadeDetail(bankEnd);
+    #endif
+    #if defined(SIDEWALK) && !defined(QUAY)
+    if(footway<.5&&bankDistances(p).x<channelLayout.w)discard;
+    // Share the raised span's coverage mask, including in reflections.
+    if(elevated>.5)fadeDetail(structureEnd);
     #endif
     float wear=weathering(p)*surfaceWear;
     vec4 decal=vec4(0.);
@@ -159,7 +170,10 @@ void main(){
     #else
     base*=1.-.15*smoothstep(.7,.75,grain(p*.02+vec2(.5,.1)));
     vec2 ns=street(p.x),ew=street(p.y);
-    paint=markings(p,ns,ew);
+    if(mod(ns.x,major)==0.)ns.y=laneHalf;
+    ivec2 address=ivec2(mod(round(vec2(ns.x,ew.x)/grid),tableSize));
+    int code=int(texelFetch(crossings,address,0).r*255.+.5);
+    paint=markings(p,ns,ew,code);
     vec2 border=abs(p-vec2(ns.x,ew.x))-vec2(ns.y,ew.y);
     bool vertical=border.x<border.y;
     float along=vertical?p.y:p.x;
@@ -174,7 +188,10 @@ void main(){
         decal.rgb*=clamp(.32+wear,.08,.7);
     }
     #endif
-    #ifdef WATERWAYS
+    #ifndef SIDEWALK
+    bool arterial=ns.y==laneHalf;
+    float approach=arterial?1.-smoothstep(channelLayout.w,channelLayout.w*4.,shore.x):0.;
+    if((code/4&3)!=0)approach*=smoothstep(ew.y+crossingDepth,ew.y+crossingDepth+dash,abs(p.y-ew.x));
     if(shore.x<channelLayout.w){
         decal=vec4(0.);
         float aa=max(.01,footprint);
@@ -228,7 +245,19 @@ void main(){
     float overhead=smoothstep(.45,.95,V.y);
     color+=lampLight(N,V,base,rough*(1.+.12*overhead),spec*(1.+.3*overhead))+craftLight(N)+objectLight(N);
     #ifdef SIDEWALK
-    color+=counterLight(N);
+    color+=counterLight(N)+base*vec3(.09,.1,.15)*(.55+.45*surfaceNormal.y);
+    #ifndef QUAY
+    if(footway>1.5){
+        float axis=abs(p.x-major*round(p.x/major));
+        float bar=abs(mod(axis,period)-period*.5);
+        float zebra=1.-smoothstep(stripe*.5-footprint,stripe*.5+footprint,bar);
+        float band=(1.-smoothstep(laneHalf-.7,laneHalf-.4,axis))*zebra;
+        color+=vec3(.105,.096,.078)*band*(1.-smoothstep(.25,.8,footprint))*(.64+.36*variation)*float(footway<2.5&&N.y>.9);
+    }else if(footway>.5){
+        float inlay=abs(edge-.52);
+        color+=vec3(.032,.021,.011)*(.38+.62*(1.-seam))+.11*quayColor*(1.-smoothstep(.035,.035+footprint,inlay));
+    }
+    #endif
     #endif
     color+=sparkle*vec3(.13,.19,.31);
     if(wet>0.&&N.y>.5){
@@ -268,7 +297,9 @@ void main(){
     color+=quayColor*(.17*line/(1.+8.*footprint)+.16*exp(-length(vec2(rim,pool))));
     color+=quayStone*.22*curb;
     #endif
-    #ifdef WATERWAYS
+    #ifndef SIDEWALK
+    if(approach>0.&&abs(p.x-ns.x)<laneHalf)
+        color=mix(color,bridgeRoad(abs(p.x-ns.x),footprint,laneHalf,variation,quayColor),approach);
     float quayside=abs(shore.x-.45);
     float post=abs(mod(p.x+channelLayout.x*.5,channelLayout.x)-channelLayout.x*.5);
     color+=quayColor*.126*exp(-length(vec2(quayside,post))*1.43)*step(.0,shore.y);

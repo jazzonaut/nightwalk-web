@@ -1,3 +1,4 @@
+import bridgeRoad from './shaders/bridge-road.glsl?raw'
 import { Architecture } from './architecture.ts'
 import { Nightlife } from './nightlife.ts'
 import { Corridor } from './corridor.ts'
@@ -148,7 +149,12 @@ if(style==3.)pane=vec2(.44,.36);
 vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
 int area=int(floor(info.z));
 vec3 localTint=areaTint[area];
-vec3 accent=mix(trimColor(fract(info.z)),localTint,districtStrength*.46);
+// Give a few towers a signature light. Their neighbours pick up the sky.
+float landmark=1.-step(${core.graphics.skyline_trim_fraction.toFixed(4)},windowHash(vec2(seed,17.)));
+vec3 skyGlass=vec3(${new T.Color(core.graphics.skyline_glass_tint).toArray().join(',')});
+vec3 accent=mix(trimColor(fract(info.z)),localTint,districtStrength*.85);
+accent=mix(skyGlass,accent,.18+.68*landmark);
+float trim=.16+.68*landmark;
 vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
@@ -166,7 +172,7 @@ float abrasion=weathering(P.xz);
 c*=1.+surfaceWear*abrasion;
 c+=vec3(.005,.008,.013)*surfaceWear*(.58+abrasion)*stain;
 vec2 rim=min(L.xz,D.xz-L.xz);
-c+=accent*.48*strip(min(rim.x,rim.y)-.38,.055,max(footprint.x,footprint.y));
+c+=accent*trim*.48*strip(min(rim.x,rim.y)-.38,.055,max(footprint.x,footprint.y));
 c+=flash*flashPower*boltLight*.012;}
 else{
 if(detail.z<0.){
@@ -176,7 +182,7 @@ if(detail.z<0.){
     c+=vec3(.018,.03,.057)*(.22+.78*max(fins,ribs))*stain;
     // At grazing angles MSAA can shade a covered sample with the pixel
     // centre beyond the roof. Use distance so the glow can only decay.
-    c+=accent*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
+    c+=accent*trim*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 if(ground>0.&&L.y<shopTop){
     c+=shopfront(u,w,L.y,towerSeed,N);
@@ -206,7 +212,11 @@ c*=1.-.55*band;
 float rail=style==1.?mod(P.y+seed*14.,22.5)-.4:edge-.42;
 float trace=style==1.?pixel.y:pixel.x;
 float run=style==0.?0.:smoothstep(0.,.8,sin(P.y*.16+seed*53.)+.5);
-c+=accent*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
+float horizon=smoothstep(12.,165.,P.y);
+float grazing=1.-abs(dot(N,normalize(cameraPosition-P)));
+vec3 sheen=skyGlass*(.04+.16*horizon)*(.28+.72*grazing*grazing)*(.34+.66*stain);
+c+=sheen;
+c+=accent*trim*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
     +1.6*strip(crown-.48,.09,pixel.y)+.065*exp(-abs(crown-.48)));
 bool blocked=false;
 // Signs suppress whole overlapping windows, including the visible edges.
@@ -255,7 +265,7 @@ if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.
 float frame=strip(q.x,.015,a.x);
 float transom=strip(q.y-pane.y*.5,.012,a.y);
 float blinds=1.-.34*(.5+.5*cos(q.y*94.))*(1.-smoothstep(.015,.07,a.y))*step(.6,variation);
-vec3 glass=mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
+vec3 glass=sheen*(.55+.7*floorRand)+mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
 // Clip the glass against the reveal in the direction of the view ray.
 if(!reflected&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
     vec2 slope=sightline(N);
@@ -266,7 +276,7 @@ if(!reflected&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
     col=mix(col,col*.085+accent*.024,reveal);
     glass+=reveal*vec3(.012,.018,.026);
 }
-col*=mix(vec3(1.),accent,style==3.?.68:.18);
+col*=mix(vec3(1.),accent,style==3.?.32:.1);
 c=mix(c,(col*lit*blinds*(.75+.38*q.y)+glass)*(1.-.82*max(frame,transom)),mask.x*mask.y);
 }
 
@@ -306,12 +316,15 @@ uniform vec2 resolution;
 uniform float wet;
 ${pavementConstants}
 float grain(vec2 uv);
-#ifdef QUAY
+#ifdef SIDEWALK
 ${detailFade}
+#endif
+#ifdef QUAY
 uniform float bankEnd;
 uniform vec3 quayStone,quayColor;
 uniform float quayStep;
 #endif
+${bridgeRoad}
 ${waterShader}
 ${wetSurface}`
 const gfx = core.graphics,
@@ -666,10 +679,7 @@ export class City {
   street: Street
   signage: Signage
   pavement: Pavement
-  private waterways?: Waterways
-  private riverMaterial?: T.ShaderMaterial
-  private pavementMaterial: T.ShaderMaterial
-  private scene: T.Scene
+  private waterways: Waterways
   ground: T.Mesh
   sky: T.Mesh
   last?: Game['world']['cells']
@@ -698,11 +708,17 @@ export class City {
       new T.ShaderMaterial({ ...ground, defines: { SIDEWALK: 1 } }),
     )
     // Shorter triangles keep interpolated pavement coordinates stable at grazing angles.
-    this.scene = scene
-    this.pavementMaterial = new T.ShaderMaterial(ground)
+    this.waterways = new Waterways(
+      scene,
+      shared,
+      this.uniforms,
+      this.pavement.plots,
+      groundFragment,
+    )
+    Object.assign(this.uniforms, this.waterways.uniforms)
     this.ground = new T.Mesh(
       new T.PlaneGeometry(groundSpan, groundSpan, 32, 32),
-      this.pavementMaterial,
+      new T.ShaderMaterial(ground),
     )
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
     this.street = new Street(scene, this.uniforms, shared)
@@ -786,7 +802,7 @@ export class City {
     }
     this.counters.finish()
     const { world, climbed } = game
-    this.waterways?.update(world.geographyV2, eye)
+    this.waterways.update(eye)
     if (this.last === world.cells) {
       if (this.alive === climbed.size) return
       this.alive = climbed.size
@@ -801,23 +817,6 @@ export class City {
       }
       return
     }
-    if (world.geographyV2 && !this.waterways) {
-      this.waterways = new Waterways(
-        this.scene,
-        shared,
-        this.uniforms,
-        this.pavement.plots,
-        groundFragment,
-      )
-      this.riverMaterial = new T.ShaderMaterial({
-        uniforms: { ...this.uniforms, ...this.waterways.uniforms },
-        vertexShader: pavementVertex,
-        fragmentShader: groundFragment,
-        defines: { WATERWAYS: 1 },
-      })
-      this.waterways.update(true, eye)
-    }
-    this.ground.material = world.geographyV2 ? this.riverMaterial! : this.pavementMaterial
     this.signage.update(world.cells.values())
     this.last = world.cells
     this.alive = climbed.size

@@ -229,14 +229,3 @@
     display: none;
   }
 }
-
-#scenery .sc-world {
-  justify-content: flex-start;
-  gap: 8px;
-  cursor: pointer;
-  color: #e0edff;
-}
-#scenery .sc-world small {
-  margin-left: auto;
-  color: var(--mint);
-}

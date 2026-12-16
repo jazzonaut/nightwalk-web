@@ -36,8 +36,8 @@ export class Game {
   jumpPressed = false
   flightDrain = 0
   velocity = new V()
-  yaw = -Math.PI / 4
-  pitch = 0
+  yaw: number
+  pitch: number
   keys = new Set<string>()
   time = 0
   ground = false
@@ -84,14 +84,12 @@ export class Game {
   until = 0
   bursts: { site: Site; start: number }[] = []
   synced = new Set<string>()
-  constructor(level = 1, resonance = false, geographyV2 = false) {
-    this.world = new World(geographyV2)
-    if (geographyV2) {
-      const [x, z, yaw, pitch] = worldgen.waterways.spawn
-      this.p.set(x, this.p.y, z)
-      this.yaw = yaw
-      this.pitch = pitch
-    }
+  constructor(level = 1, resonance = false) {
+    this.world = new World()
+    const [x, z, yaw, pitch] = worldgen.waterways.spawn
+    this.p.set(x, this.p.y, z)
+    this.yaw = yaw
+    this.pitch = pitch
     this.difficulty = difficulties[level]
     if (resonance) this.mode = new Resonance()
     this.world.update(this.p)

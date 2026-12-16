@@ -1,6 +1,6 @@
 import { Vector3 as V, MathUtils, Euler } from 'three'
 import type { Game } from './game.ts'
-import { waterDepth } from './waterways.ts'
+import { groundHeight, deckAt } from './terrain.ts'
 import { physics, gameplay as cfg, tools, worldgen } from './config.ts'
 const { movement: m, flight: f, jetpack: j, body } = physics,
   { zipline: z } = tools
@@ -87,7 +87,7 @@ export function move(game: Game, dt: number) {
               ? m.run_speed
               : m.walk_speed,
         )
-        if (game.world.geographyV2 && game.ground && !game.flight && game.p.y < 0)
+        if (game.ground && !game.flight && game.p.y < 0)
           wish.multiplyScalar(worldgen.waterways.wading_speed_fraction)
         vel.x += clamp(wish.x - vel.x, -rate, rate)
         vel.z += clamp(wish.z - vel.z, -rate, rate)
@@ -120,11 +120,27 @@ function collide(game: Game, dt: number) {
   const { p, velocity: vel } = game
   const { radius: r, height } = body
   const grounded = game.ground
+  const thickness = worldgen.waterways.deck_thickness
+  const oldDeck = deckAt(p.x, p.z)
+  const under = oldDeck && p.y + height <= oldDeck.height(p.z) - thickness + 1e-6
   for (const axis of ['x', 'z'] as const) {
     if (!vel[axis]) continue
     const other = axis === 'x' ? 'z' : 'x'
     const before = p[axis]
     p[axis] += vel[axis] * dt
+    // Step onto a ramp from the bank, or pass under the raised span.
+    // Do not push a wading player up through the deck as the gap closes.
+    const next = deckAt(p.x, p.z)
+    if (
+      next &&
+      (under || !oldDeck) &&
+      p.y + height > next.height(p.z) - thickness + 1e-6 &&
+      next.height(p.z) > p.y + worldgen.waterways.wading_depth + body.radius
+    ) {
+      p[axis] = before
+      vel[axis] = 0
+      continue
+    }
     for (const {
       box: { min, max },
     } of game.world.near) {
@@ -142,7 +158,14 @@ function collide(game: Game, dt: number) {
   }
   const previous = p.y
   p.y += vel.y * dt
-  let floor = game.world.geographyV2 && !game.flight ? -waterDepth(p.x, p.z) : 0,
+  const deck = deckAt(p.x, p.z)
+  const ceiling = deck ? deck.height(p.z) - thickness : Infinity
+  const below = !!deck && previous + height <= ceiling + 1e-6
+  if (below && p.y + height > ceiling) {
+    p.y = ceiling - height
+    vel.y = 0
+  }
+  let floor = groundHeight(p.x, p.z, game.flight, below),
     roof: string | undefined
   for (const {
     box: { min, max },
@@ -160,6 +183,9 @@ function collide(game: Game, dt: number) {
       vel.y = 0
     }
   }
+  // Follow descending grades without alternating between falling and walking.
+  if (grounded && vel.y <= 0 && previous > 0 && previous - floor <= body.radius)
+    p.y = Math.min(p.y, floor)
   game.ground = p.y <= floor
   if (!game.ground) return
   if (roof && !game.flight) game.climbed.add(roof)

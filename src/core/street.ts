@@ -1,3 +1,4 @@
+import { onStreet, onTable } from './streetPlan.ts'
 import { worldgen as cfg } from './config.ts'
 import { roadsBetween, chunkSize as size } from './roads.ts'
 import { hash, fraction } from './seed.ts'
@@ -10,7 +11,7 @@ export function chunkRoads(i: number, j: number) {
 }
 export function streetFurniture(i: number, j: number) {
   const lamps: Point[] = [],
-    covers: (Point & { smoke: boolean })[] = []
+    covers: (Point & { y: number; smoke: boolean })[] = []
   const x0 = i * size,
     z0 = j * size
   const inside = (x: number, z: number) => x >= x0 && z >= z0 && x <= x0 + size && z <= z0 + size
@@ -43,8 +44,15 @@ export function streetFurniture(i: number, j: number) {
         across = road.position + (fraction(s, 3) * 2 - 1) * road.half * 0.7
       const x = index < ew.length ? x0 + along : across,
         z = index < ew.length ? across : z0 + along
-      if (inside(x, z))
-        covers.push({ x, z, smoke: c.smoke_enabled && fraction(s, 7004) < c.smoke_chance })
+      if (inside(x, z) && !onTable(x, z))
+        covers.push({
+          x,
+          z,
+          y: onStreet(x, z)
+            ? cfg.roads.road_height
+            : cfg.roads.sidewalk_height + cfg.roads.curb_height,
+          smoke: c.smoke_enabled && fraction(s, 7004) < c.smoke_chance,
+        })
     }
   return { lamps, covers }
 }

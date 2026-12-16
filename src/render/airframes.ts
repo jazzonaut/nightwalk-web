@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { landform } from '../core/terrain.ts'
+import { pairAt, crossingHalf } from '../core/waterways.ts'
 import type { Craft } from '../core/traffic.ts'
-import { scenery, skycraft, worldgen } from '../core/config.ts'
+import { core, scenery, skycraft, worldgen } from '../core/config.ts'
 import type { Profile } from '../core/destinations.ts'
 
 export const models = ['Crown', 'Lantern', 'Comet', 'Northline', 'Needle'] as const
@@ -25,6 +27,30 @@ export function identity(profile: Profile, id: number) {
 // Lower the chassis as the short suspension struts extend. The physical
 // waypoint stays fixed and every scale lands flush on its own surface.
 export const foldedDepth = 0.84 + 0.114 / 2
+// The light pass and vehicle batch share this offset. Ease the lowest
+// traffic up before the treeline or a raised deck, keeping stops at grade.
+function clearance(c: Craft) {
+  if (c.profile !== 'drifter') return 0
+  const { x, y, z } = c.p
+  const id = pairAt(z)
+  const spacing = worldgen.roads.major_spacing
+  const n = Math.floor(x / spacing)
+  const { hill } = landform(id, n)
+  const distance = Math.max(hill.min.x - x, x - hill.max.x, hill.min.z - z, z - hill.max.z)
+  const margin = worldgen.waterways.island_clearance
+  const treeTop = hill.max.y + core.graphics.waterways.island_tree_height[1]
+  const grove = hill.isEmpty()
+    ? 0
+    : Math.max(0, treeTop + skycraft.drifter.altitude_min - y) *
+      (1 - T.MathUtils.smoothstep(distance, 0, margin))
+  const i = Math.round(x / spacing)
+  const deck = landform(id, i).deck
+  const span = deck
+    ? deck.height(z) *
+      (1 - T.MathUtils.smoothstep(Math.abs(x - i * spacing), crossingHalf, crossingHalf + margin))
+    : 0
+  return Math.max(span, grove)
+}
 export function landing(c: Craft) {
   const { render, landing } = skycraft
   const height = ['rest', 'land', 'rise'].includes(c.phase)
@@ -37,7 +63,9 @@ export function landing(c: Craft) {
   return {
     idle,
     travel: stroke * open,
-    drop: (landing.settle_altitude - road - c.scale * (foldedDepth + stroke)) * open,
+    drop:
+      (landing.settle_altitude - road - c.scale * (foldedDepth + stroke)) * open -
+      clearance(c) * (1 - open),
   }
 }
 

@@ -137,12 +137,7 @@ export class Corridor {
   invalidate() {
     this.anchor.x = Infinity
   }
-  private v2 = false
-  update(eye: T.Vector3, time: number, v2 = false) {
-    if (this.v2 !== v2) {
-      this.v2 = v2
-      this.invalidate()
-    }
+  update(eye: T.Vector3, time: number) {
     const { train_speed: speed, train_interval: interval, cable_chance: chance } = scenery.blocks
     const mesh = this.mesh
     const range = Math.min(135, scenery.visibility.aerial_end)
@@ -243,7 +238,7 @@ export class Corridor {
           const z = i * lane + 1
           const cross = nearestRoad(z)
           if (
-            (v2 && touchesChannel(x - half - 1, z, x + half + 1, z)) ||
+            touchesChannel(x - half - 1, z, x + half + 1, z) ||
             district(x, z) !== 0 ||
             Math.abs(cross.position - z) < cross.half + 4 ||
             fraction(hash(x, i), 47) >= chance

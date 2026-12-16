@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
+import { touchesChannel } from '../src/core/waterways.ts'
 import fixtures from './fixtures/godot-details.json' with { type: 'json' }
 import { generate, World } from '../src/core/world.ts'
 import { beacons, worldgen } from '../src/core/config.ts'
@@ -8,8 +9,9 @@ import { beacons, worldgen } from '../src/core/config.ts'
 test('Godot neon, intersection corners and manholes agree within 1 mm', () => {
   const kinds = new Set()
   for (const { i, j, lamps, covers, lights } of fixtures) {
-    const { neons, street } = generate(i, j, true)
-    for (const [key, list] of Object.entries({ lamps, covers })) {
+    const { neons, street, plots } = generate(i, j, true)
+    for (const [key, original] of Object.entries({ lamps, covers })) {
+      const list = original.filter(([x, z]) => !touchesChannel(x, z))
       assert.equal(street[key].length, list.length)
       for (const [k, [x, z]] of list.entries()) {
         const p = street[key][k]
@@ -17,8 +19,12 @@ test('Godot neon, intersection corners and manholes agree within 1 mm', () => {
         if (key === 'covers') assert.equal(p.smoke, true)
       }
     }
-    assert.equal(neons.length, lights.length)
-    for (const [k, expected] of lights.entries()) {
+    // Compare only signs that remain on a dry building plot.
+    const retained = lights.filter((light) =>
+      plots.some(([x, z, X, Z]) => light.x >= x && light.x <= X && light.z >= z && light.z <= Z),
+    )
+    assert.equal(neons.length, retained.length)
+    for (const [k, expected] of retained.entries()) {
       kinds.add(expected.kind)
       for (const [field, value] of Object.entries(expected)) {
         const actual = neons[k][field]
@@ -72,7 +78,7 @@ test('rooftop frequencies use the first free channel and retain crowded beacons'
 test('Godot beacon candidates use the top section, rooftop feature and spatial channel', () => {
   for (const [i, j, k, x, y, z, channel] of [
     [0, -1, 1, 33.875, 148.9883, -59.75, 6],
-    [-8, -5, 5, -457.5, 32.798077, -268.25, 2],
+    [-3, -5, 0, -178.75, 150.36279, -301.25, 4],
   ]) {
     const sites = generate(i, j).sites.filter((q) => q.frequency >= 0)
     assert.equal(sites.length, 1)

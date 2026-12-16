@@ -315,29 +315,32 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Traffic in fog</option>
-          <option value="1">Street horizons</option>
-          <option value="3">Light &amp; weather</option>
-          <option value="8">Distance haze</option>
-          <option value="11">Riverwalk &amp; bridges</option>
-          <option value="16">Geography V2</option>
-          <option value="19">Street light</option>
-          <option value="23">Taxi motion</option>
-          <option value="25">Sky taxis</option>
-          <option value="28">Air transit</option>
-          <option value="30">Night shift</option>
-          <option value="35">City sounds</option>
-          <option value="38">Weather</option>
-          <option value="40">Ember Market</option>
-          <option value="46">Northline</option>
-          <option value="52">Iris Court</option>
-          <option value="56">After hours</option>
-          <option value="62">Street details</option>
-          <option value="67">Street models</option>
-          <option value="70">Rooftop models</option>
-          <option value="72">Facades</option>
-          <option value="77">First models</option>
-          <option value="81">Atmosphere</option></select
+          <option value="0">Street planning</option>
+          <option value="5">River islands</option>
+          <option value="9">Bridge lighting</option>
+          <option value="10">Traffic in fog</option>
+          <option value="11">Street horizons</option>
+          <option value="13">Light &amp; weather</option>
+          <option value="18">Distance haze</option>
+          <option value="21">Riverwalk &amp; bridges</option>
+          <option value="26">Geography V2</option>
+          <option value="29">Street light</option>
+          <option value="33">Taxi motion</option>
+          <option value="35">Sky taxis</option>
+          <option value="38">Air transit</option>
+          <option value="40">Night shift</option>
+          <option value="45">City sounds</option>
+          <option value="48">Weather</option>
+          <option value="50">Ember Market</option>
+          <option value="56">Northline</option>
+          <option value="62">Iris Court</option>
+          <option value="66">After hours</option>
+          <option value="72">Street details</option>
+          <option value="77">Street models</option>
+          <option value="80">Rooftop models</option>
+          <option value="82">Facades</option>
+          <option value="87">First models</option>
+          <option value="91">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -354,6 +357,66 @@
     if (location.pathname.includes('/docs/nightwalk/'))
       document.querySelector('#channel').href = '../../channel.html'
     const neighbourhoods = [
+      [
+        'return',
+        'Bridge landing',
+        'A crossing at the quay',
+        'Follow the riverwalk around the amber end posts. A raised zebra crossing joins the two footways, with ramps for vehicles on either side.',
+      ],
+      [
+        'marketway',
+        'Riverside plaza',
+        'A small square between the shops',
+        'The side street used to run out of room at the river. Stone paving now connects the shopfronts to the promenade. Look for the crossing at the top of the square.',
+      ],
+      [
+        'rampwalk',
+        'Footway',
+        'On foot over the river',
+        'The bronze line runs along a three-metre footway. Follow the paving uphill beside the arch and compare the corner where the railing used to block the turn.',
+      ],
+      [
+        'copper',
+        'Street lighting',
+        'Under the record shop lights',
+        'A curved arm carries a hooded amber light out from the pole. Its reflection follows the lens across the wet pavement.',
+      ],
+      [
+        'rise',
+        'River skyline',
+        'A quieter skyline across the water',
+        'The arch leads the eye to the far bank. A few towers keep bright trim while the glass on neighbouring buildings picks up the blue of the night sky.',
+      ],
+      [
+        'split',
+        'Confluence',
+        'Where the canal meets the river',
+        'Follow the two narrow arms past the bridges. The canal opens into the river here and splits away again, enclosing a district between junctions.',
+      ],
+      [
+        'lookout',
+        'Island lights',
+        'A quiet shore below the towers',
+        'Amber lamps trace the low side of a wooded island. The water splits around the ridge and rejoins beyond the trees.',
+      ],
+      [
+        'viaduct',
+        'High bridge',
+        'Room beneath the arch',
+        'Look under the blue handrails. The road climbs on two ramps and leaves an open passage above the water between the piers.',
+      ],
+      [
+        'stone',
+        'Headland',
+        'The bank bends into the channel',
+        'A low wooded slope reaches out from the promenade. The stone edge and amber lamps continue the riverwalk palette.',
+      ],
+      [
+        'rail-glow',
+        'Bridge lighting',
+        'Along the deck edge',
+        'Drag the divider past the right pier to see the cyan flash disappear. Play the clip to follow the camera as it rises through deck height.',
+      ],
       [
         'cab-haze',
         'Traffic in fog',
@@ -454,7 +517,7 @@
         'reach',
         'Geography V2',
         'Across the river',
-        'Switch on Geography V2 in F2 to start here. Blue rails trace the crossing, and amber lamps pick out the far bank. Compare the original grid from the same spot.',
+        'This crossing is one block from the starting district. Blue rails trace the crossing, and amber lamps pick out the far bank. Compare the original grid from the same spot.',
       ],
       [
         'canal',

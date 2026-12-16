@@ -14,13 +14,15 @@ import { World } from '../src/core/world.ts'
 import {
   banksAt,
   bankSample,
-  channelAt,
+  pairAt,
+  junctionOffset,
+  shoreDistance,
   channelKind,
   touchesChannel,
   validateWaterways,
-  waterDepth,
 } from '../src/core/waterways.ts'
 
+import { landform, groundHeight, waterDepth, deckProfile } from '../src/core/terrain.ts'
 const w = worldgen.waterways
 test('channel banks join from either direction across distant signed chunk boundaries', () => {
   const edges = [-9302, -23, -1, 0, 1, 54, 9003].map((i) => i * chunkSize)
@@ -38,9 +40,12 @@ test('channel banks join from either direction across distant signed chunk bound
     for (const x of edges) {
       const banks = banksAt(id, x)
       assert.deepEqual(banks, bankSample(id, x / w.sample_step))
-      assert.ok(banks.high - banks.low >= lo && banks.high - banks.low <= hi)
+      assert.ok(
+        banks.high - banks.low >= lo &&
+          banks.high - banks.low <= hi + (channelKind(id) === 'canal' ? w.junction_flare : 0),
+      )
       for (const side of ['low', 'high']) {
-        assert.equal(channelAt(banks[side]), id)
+        assert.equal(pairAt(banks[side]), 2 * Math.floor(id / 2))
         assert.ok(Math.abs(banksAt(id, x - 1e-6)[side] - banksAt(id, x + 1e-6)[side]) < 1e-4)
       }
     }
@@ -53,6 +58,16 @@ test('invalid sampling, clearance and wading parameters fail early', () => {
     { sample_step: chunkSize },
     { bend_scale: 0 },
     { spacing: 20 },
+    { junction_interval_roads: 2 },
+    { junction_overlap: 90 },
+    { junction_flare: 100 },
+    { junction_jitter_roads: 4 },
+    { junction_half_length: 0 },
+    { island_height: [0, 2] },
+    { island_width_fraction: [0.2, 1.2] },
+    { island_clearance: 100 },
+    { deck_grade: 0 },
+    { deck_thickness: 10 },
     { river_width: [30, 20] },
     { branch_width: [12] },
     { canal_width: [0, 7] },
@@ -70,9 +85,8 @@ test('streamed geometry, remote queries and street furniture agree on the dry la
     probe
   for (let i = -3; i <= 3; i++)
     for (let j = -13; j <= 12; j++) {
-      const classic = generate(i, j)
-      const cell = generate(i, j, true, true)
-      const remote = generate(i, j, false, true)
+      const cell = generate(i, j, true)
+      const remote = generate(i, j)
       assert.deepEqual(cell.sites, remote.sites)
       for (const { point } of destinations(cell).roads) assert.ok(!touchesChannel(point.x, point.z))
       assert.deepEqual(
@@ -86,23 +100,24 @@ test('streamed geometry, remote queries and street furniture agree on the dry la
       for (const { p } of cell.sites) assert.ok(!touchesChannel(p.x, p.z))
       for (const { x, z } of [...cell.street.lamps, ...cell.street.covers])
         assert.ok(!touchesChannel(x, z))
-      if (classic.blocks.length > cell.blocks.length) clipped++
-      if (!touchesChannel(i * chunkSize, j * chunkSize, (i + 1) * chunkSize, (j + 1) * chunkSize)) {
-        assert.deepEqual(classic.blocks, remote.blocks)
-        retained += classic.blocks.length
+      const x = (i + 0.5) * chunkSize,
+        z = (j + 0.5) * chunkSize
+      if (waterDepth(x, z) > 0) {
+        clipped++
+        probe ??= new Vector3(x, 0, z)
       }
-      probe ??= classic.sites.find(({ p }) => p.y > 0 && waterDepth(p.x, p.z) > 0)
+      if (!touchesChannel(i * chunkSize, j * chunkSize, (i + 1) * chunkSize, (j + 1) * chunkSize))
+        retained += cell.blocks.length
     }
   assert.ok(clipped > 0 && retained > 0 && probe)
-  const origin = probe.p.clone().add(new Vector3(0, 5, 0))
+  const origin = probe.clone().add(new Vector3(0, 5, 0))
   const down = new Vector3(0, -1, 0)
-  assert.equal(new World(true).hit(origin, down, origin.y + 1).y, 0)
-  assert.ok(new World().hit(origin, down, origin.y + 1).y > 0)
+  assert.equal(new World().hit(origin, down, origin.y + 1).y, 0)
 })
 test('the player starts dry, can wade and return to a crossing', () => {
-  const game = new Game(1, false, true)
+  const game = new Game(1)
   assert.equal(waterDepth(game.p.x, game.p.z), 0)
-  assert.equal(new Game().world.geographyV2, false)
+  assert.deepEqual([game.p.x, game.p.z, game.yaw, game.pitch], w.spawn)
   const x = worldgen.roads.major_width / 2 + 3
   const { low, high } = banksAt(0, x)
   game.p.set(x, 0, (low + high) / 2)
@@ -161,4 +176,77 @@ test('bridge families vary between adjacent spans and produce stable geometry on
     }
   }
   assert.deepEqual(seen, new Set(['fan', 'suspension', 'arch', 'truss']))
+})
+
+test('canals join and split again, leaving a dry district between successive mouths', () => {
+  for (const id of [-202, -4, 0, 2, 48])
+    for (const i of [-82, -1, 0, 73]) {
+      const mouth = junctionOffset(id, i)
+      const next = junctionOffset(id, i + 1)
+      assert.ok(next - mouth > 2 * w.junction_approach)
+      for (const x of [mouth, next]) {
+        const a = banksAt(id, x),
+          b = banksAt(id + 1, x)
+        assert.ok(b.low < a.high && b.high > a.high)
+        assert.ok(shoreDistance(x, a.high) < 0)
+        assert.ok(!touchesChannel(x, a.low - w.quay_width - 1))
+      }
+      const mid = (mouth + next) / 2
+      const z = (banksAt(id, mid).high + banksAt(id + 1, mid).low) / 2
+      assert.ok(!touchesChannel(mid, z))
+      assert.ok(shoreDistance(mid, z) > 0)
+    }
+})
+
+test('river ridges and headlands match their triangles after eviction and remote ray casts', () => {
+  const world = new World()
+  for (const [id, n] of [
+    [0, 1],
+    [-2, -1],
+    [2, -1],
+    [4, 0],
+  ]) {
+    const hill = landform(id, n)
+    assert.ok(hill.faces.length > hill.deckFaces)
+    const face = hill.faces.slice(hill.deckFaces).find((f) => f.getMidpoint(new Vector3()).y > 2)
+    const p = face.getMidpoint(new Vector3())
+    assert.ok(Math.abs(groundHeight(p.x, p.z) - p.y) < 1e-6)
+    assert.equal(waterDepth(p.x, p.z), 0)
+    const hit = world.hit(p.clone().add(new Vector3(0, 40, 0)), new Vector3(0, -1, 0), 60)
+    assert.ok(hit.distanceTo(p) < 1e-6)
+    for (let i = 0; i < 140; i++) landform(id, i + 1000)
+    assert.deepEqual(landform(id, n).faces, hill.faces)
+    assert.deepEqual(landform(id, n).trees, hill.trees)
+  }
+})
+
+test('the raised road can be crossed on foot and passed underneath', () => {
+  const x = worldgen.roads.major_spacing,
+    deck = deckProfile(0, 1)
+  assert.equal(deckProfile(0, 0), undefined)
+  const game = new Game(0)
+  game.p.set(x, 0, deck.low - 2)
+  game.yaw = Math.PI
+  game.keys.add('KeyW')
+  let peak = 0
+  for (let i = 0; i < 1800 && game.p.z < deck.high + 1; i++) {
+    move(game, 1 / 60)
+    peak = Math.max(peak, game.p.y)
+    assert.ok(Math.abs(game.p.y - deck.height(game.p.z)) < 1e-6)
+  }
+  assert.ok(game.p.z > deck.high)
+  assert.equal(peak, deck.rise)
+  game.p.set(x - 16, -w.wading_depth, (deck.low + deck.high) / 2)
+  game.velocity.setScalar(0)
+  game.yaw = -Math.PI / 2
+  for (let i = 0; i < 800; i++) {
+    move(game, 1 / 60)
+    assert.ok(game.p.y < 0)
+  }
+  assert.ok(game.p.x > x + 12)
+  const origin = new Vector3(x, 1, game.p.z)
+  assert.ok(
+    Math.abs(game.world.hit(origin, new Vector3(0, 1, 0), 20).y - (deck.rise - w.deck_thickness)) <
+      1e-6,
+  )
 })

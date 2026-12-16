@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { core, worldgen } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
-import { bankSample, banksAt, bridgeDistance, channelAt, crossingHalf } from '../core/waterways.ts'
+import { bankSample, banksAt, bridgeDistance, pairAt, crossingHalf } from '../core/waterways.ts'
+import { landform } from '../core/terrain.ts'
+import { RiverTerrain } from './riverTerrain.ts'
 import { Batch, uploadInstances } from './batch.ts'
 import { pavementVertex, sidewalkTop } from './pavement.ts'
 import { bridgeSide, bridgeStyle, quayInterval, portals } from './crossings.ts'
@@ -10,7 +12,7 @@ import fade from './shaders/detail-fade.glsl?raw'
 const w = worldgen.waterways,
   look = core.graphics.waterways
 if (
-  ![look.quay_lamp_interval, look.bridge_lamp_interval].every(
+  ![look.quay_seat_interval, look.quay_lamp_interval, look.bridge_lamp_interval].every(
     (n) => Number.isInteger(n) && n >= 1,
   ) ||
   !(look.bridge_post_spacing >= 1) ||
@@ -23,8 +25,9 @@ export const groundSpan = 2000
 const halfColumns = Math.ceil((groundSpan / 2 + chunkSize) / w.sample_step) + 1
 const halfRows = Math.ceil((groundSpan / 2 + chunkSize) / w.spacing) + 1
 const cols = 2 * halfColumns + 1,
-  rows = 2 * halfRows + 1
+  rows = 2 * (halfRows + 1)
 const stone = new T.Color(look.quay_stone).multiplyScalar(0.54)
+const timber = new T.Color(look.quay_timber).multiplyScalar(0.64)
 const rail = new T.Color(look.rail_color)
 const quay = new T.Color(look.quay_light).multiplyScalar(1.65)
 const deck = new T.Color(look.bridge_light).multiplyScalar(1.55)
@@ -33,13 +36,15 @@ const deck = new T.Color(look.bridge_light).multiplyScalar(1.55)
 // A spare chunk around the moving pavement plane keeps interpolation in bounds.
 export class Waterways {
   private data = new Float32Array(cols * rows * 2)
-  private table = new T.DataTexture(this.data, cols, rows, T.RGFormat, T.FloatType)
+  private table = new T.DataTexture(this.data, cols, rows / 2, T.RGBAFormat, T.FloatType)
   private origin = new T.Vector2()
+  private terrain: RiverTerrain
   private furniture: Batch
   private structures: Batch
   private walk: T.InstancedMesh
   readonly uniforms = {
     bankTable: { value: this.table },
+    structureEnd: { value: look.bridge_structure_end },
     bankOrigin: { value: this.origin },
     channelLayout: { value: new T.Vector4(w.sample_step, w.spacing, w.first_center, w.quay_width) },
     waterLook: {
@@ -62,6 +67,7 @@ export class Waterways {
     plots: T.InstancedMesh,
     groundFragment: string,
   ) {
+    this.terrain = new RiverTerrain(scene, shared, uniforms)
     // Parent the walk to the pavement so both leave the mirror pass together.
     this.walk = new T.InstancedMesh(
       new T.BoxGeometry(),
@@ -115,29 +121,25 @@ export class Waterways {
   }
   private chunkX = NaN
   private chunkZ = NaN
-  update(enabled: boolean, eye: T.Vector3) {
+  update(eye: T.Vector3) {
     const i = Math.floor(eye.x / chunkSize),
       j = Math.floor(eye.z / chunkSize)
-    if (enabled ? i === this.chunkX && j === this.chunkZ : Number.isNaN(this.chunkX)) return
-    this.chunkX = enabled ? i : NaN
-    this.chunkZ = enabled ? j : NaN
+    if (i === this.chunkX && j === this.chunkZ) return
+    this.chunkX = i
+    this.chunkZ = j
     const b = this.furniture
     this.walk.count = 0
     this.structures.count = 0
     b.count = 0
-    if (!enabled) {
-      this.structures.flush()
-      b.flush()
-      return
-    }
     const x = (i + 0.5) * chunkSize,
       z = (j + 0.5) * chunkSize
     const start = Math.floor(x / w.sample_step) - halfColumns,
-      first = channelAt(z) - halfRows
+      first = pairAt(z) - 2 * Math.ceil(halfRows / 2)
     this.origin.set(start, first)
     const y = worldgen.roads.road_height
     const reach = look.detail_end + chunkSize
     const far = look.bridge_structure_end + chunkSize
+    this.terrain.update(x, z)
     const m = new T.Matrix4()
     const lift = sidewalkTop - y
     const box = (
@@ -154,16 +156,29 @@ export class Waterways {
       for (let i = 0; i < cols; i++) {
         const k = start + i,
           { low, high } = bankSample(id, k)
-        const offset = 2 * (row * cols + i)
+        const offset = 4 * (Math.floor(row / 2) * cols + i) + 2 * (row % 2)
         this.data[offset] = low
         this.data[offset + 1] = high
         const px = k * w.sample_step
         if (Math.abs(px - x) > reach + w.sample_step) continue
+        const end = bankSample(id, k + 1)
+        if (
+          Math.max(high, end.high) < z - reach - w.quay_width ||
+          Math.min(low, end.low) > z + reach + w.quay_width
+        )
+          continue
         const interval = quayInterval(k)
+        const inner = row % 2 === 0 ? 1 : -1
+        const gap = (index: number, bank: { low: number; high: number }) =>
+          inner > 0
+            ? bankSample(id + 1, index).low - bank.high
+            : bank.low - bankSample(id - 1, index).high
+        const opening = gap(k, { low, high })
         if (interval && i + 1 < cols) {
           const { left, right } = interval
-          const end = bankSample(id, k + 1)
+          const throat = Math.min(opening, gap(k + 1, end)) * 0.5
           for (const side of [-1, 1]) {
+            if (side === inner && throat < 1) continue
             const startZ = side < 0 ? low : high
             const slope = ((side < 0 ? end.low : end.high) - startZ) / w.sample_step
             const zAt = (u: number) => startZ + slope * (u - px)
@@ -175,13 +190,17 @@ export class Waterways {
             )
               continue
             // A shear keeps end faces aligned at knots, unlike a rotated box.
-            const width = w.quay_width - 0.03
+            const width = (side === inner ? Math.min(w.quay_width, throat) : w.quay_width) - 0.03
             m.makeScale(right - left, sidewalkTop, width)
             m.elements[2] = d - a
             m.setPosition((left + right) / 2, sidewalkTop / 2, (a + d + side * width) / 2)
             this.walk.setMatrixAt(this.walk.count++, m)
             // Low stone separators with breaks for pedestrians and curb access.
-            if (right - left > look.quay_divider_gap + 1 && k % look.quay_open_interval !== 0) {
+            if (
+              width >= w.quay_width - 0.03 &&
+              right - left > look.quay_divider_gap + 1 &&
+              k % look.quay_open_interval !== 0
+            ) {
               const h = look.quay_divider_height
               const block = (height: number, thickness: number, depth: number, c: T.Color) => {
                 m.makeScale(right - left - look.quay_divider_gap, thickness, depth)
@@ -196,11 +215,40 @@ export class Waterways {
               block(h / 2, h, 0.58, rail)
               block(h + 0.035, 0.07, 0.62, stone)
               block(h * 0.72, 0.052, 0.6, quay)
+              // Short slatted seats are cantilevered from the stone divider.
+              // Leave openings and the turns into the bridge clear.
+              if (
+                k % look.quay_seat_interval === 0 &&
+                right - left >= w.sample_step &&
+                width >= 3
+              ) {
+                const seat = (
+                  y: number,
+                  offset: number,
+                  depth: number,
+                  height: number,
+                  c: T.Color,
+                ) => {
+                  const length = Math.min(3, right - left - look.quay_divider_gap)
+                  m.makeScale(length, height, depth)
+                  m.elements[2] = slope * length
+                  m.setPosition(
+                    (left + right) / 2,
+                    sidewalkTop + y,
+                    (a + d) / 2 + side * (width - offset),
+                  )
+                  b.putMatrix(m, c)
+                }
+                seat(h - 0.09, 0.86, 0.52, 0.12, rail)
+                for (let slat = 0; slat < 3; slat++) seat(h, 0.74 + slat * 0.19, 0.16, 0.07, timber)
+                seat(h + 0.19, 0.55, 0.12, 0.3, timber)
+              }
             }
           }
         }
         if (bridgeDistance(px) < 1) continue
         for (const side of [-1, 1]) {
+          if (side === inner && opening < 2 * w.quay_width) continue
           const pz = side < 0 ? low - 0.45 : high + 0.45
           if (Math.abs(pz - z) > reach) continue
           box(px, lift + 0.49, pz, 0.34, 0.98, 0.34, rail)
@@ -220,6 +268,7 @@ export class Waterways {
       ) {
         const half = crossingHalf - 0.28
         const style = bridgeStyle(id, n)
+        const profile = id % 4 === 0 ? landform(id, n).deck : undefined
         if (
           style === 'suspension' &&
           Math.abs(w.first_center + id * w.spacing - z) < far + w.bend + w.river_width[1] / 2
@@ -227,28 +276,55 @@ export class Waterways {
           portals(this.structures, id, n * spacing, half)
         for (const side of [-1, 1]) {
           const px = n * spacing + side * half
-          const { low, high } = banksAt(id, px)
+          const { low, high } = profile ?? banksAt(id, px)
           if (high < z - far || low > z + far) continue
-          bridgeSide(this.structures, style, px, low, high)
-          const length = high - low + w.quay_width
-          const mid = (low + high) / 2
-          this.structures.put(new V(px, y + 0.23, mid), new V(0.5, 0.46, length), rail)
-          this.structures.put(new V(px, y + 1.15, mid), new V(0.17, 0.11, length), deck)
+          bridgeSide(this.structures, style, px, low, high, profile)
+          const length = high - low,
+            mid = (low + high) / 2
+          const railKnots = profile?.knots ?? [low, high]
+          const level = (u: number) => profile?.height(u) ?? 0
+          const edge = (batch: Batch, h: number, width: number, thickness: number, c: T.Color) => {
+            for (let j = 1; j < railKnots.length; j++) {
+              const a = railKnots[j - 1],
+                d = railKnots[j]
+              m.makeScale(width, thickness, d - a)
+              m.elements[9] = level(d) - level(a)
+              m.setPosition(px, y + h + (level(a) + level(d)) * 0.5 + lift, (a + d) * 0.5)
+              batch.putMatrix(m, c)
+            }
+          }
+          edge(this.structures, 0.23, 0.5, 0.46, rail)
+          edge(this.structures, 1.15, 0.17, 0.11, deck)
           if (
             high < z - reach - w.quay_width ||
             low > z + reach + w.quay_width ||
             Math.abs(px - x) > reach
           )
             continue
-          box(px, 0.73, mid, 0.11, 0.105, length, rail)
+          edge(b, 0.73, 0.11, 0.105, rail)
           const count = Math.ceil(length / look.bridge_post_spacing)
           for (let j = 0; j <= count; j++) {
             const pz = mid + length * (j / count - 0.5)
+            if (j === 0 || j === count) {
+              // Capped newels mark the turn without fencing off the promenade.
+              box(px, lift + 0.67, pz, 0.71, 1.34, 0.71, rail)
+              box(px, lift + 1.35, pz, 0.77, 0.12, 0.77, quay)
+              box(px, lift + 1.49, pz, 0.81, 0.16, 0.81, stone)
+              continue
+            }
             const lamp = j % look.bridge_lamp_interval === 0
-            box(px, lamp ? 2.35 : 0.57, pz, 0.17, lamp ? 4.7 : 1.14, 0.17, rail)
+            box(
+              px,
+              lift + level(pz) + (lamp ? 2.35 : 0.57),
+              pz,
+              0.17,
+              lamp ? 4.7 : 1.14,
+              0.17,
+              rail,
+            )
             if (lamp) {
-              box(px, 4.34, pz, 0.32, 0.74, 0.32, deck)
-              box(px, 4.8, pz, 0.41, 0.12, 0.41, rail)
+              box(px, lift + level(pz) + 4.34, pz, 0.32, 0.74, 0.32, deck)
+              box(px, lift + level(pz) + 4.8, pz, 0.41, 0.12, 0.41, rail)
             }
           }
         }

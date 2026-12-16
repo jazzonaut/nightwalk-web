@@ -1,17 +1,39 @@
-#ifdef WATERWAYS
+#ifndef QUAY
 uniform sampler2D bankTable;
-uniform float mirrorFade;
+uniform float mirrorFade,structureEnd;
+#ifndef SIDEWALK
+uniform float detailFadeStart;
+uniform vec3 detailEye;
+#endif
 uniform vec2 bankOrigin;
 uniform vec4 channelLayout,waterLook;
 uniform vec3 deepColor,shallowColor,quayColor,deckColor;
 
-// The two texels store the same linear bank segments as banksAt on the CPU.
-vec2 shoreDistances(vec2 p){
+// One texel holds the river and its tributary at a shared world knot.
+vec2 bankDistances(vec2 p){
     float u=p.x/channelLayout.x;
-    int row=int(floor((p.y-channelLayout.z)/channelLayout.y+.5)-bankOrigin.y);
+    float id=2.*floor(.5*((p.y-channelLayout.z)/channelLayout.y+.5));
+    int row=int((id-bankOrigin.y)*.5);
     ivec2 cell=ivec2(int(floor(u)-bankOrigin.x),row);
-    vec2 edges=mix(texelFetch(bankTable,cell,0).rg,texelFetch(bankTable,cell+ivec2(1,0),0).rg,fract(u));
-    return vec2(max(edges.x-p.y,p.y-edges.y),abs(p.x-major*round(p.x/major))-waterLook.x);
+    vec4 b=mix(texelFetch(bankTable,cell,0),texelFetch(bankTable,cell+ivec2(1,0),0),fract(u));
+    float shore=max(b.x-p.y,p.y-b.w);
+    if(b.y<b.z)shore=max(shore,min(p.y-b.y,b.z-p.y));
+    return vec2(shore,b.y);
+}
+#ifndef SIDEWALK
+vec2 shoreDistances(vec2 p){
+    vec2 bank=bankDistances(p);
+    float id=2.*floor(.5*((p.y-channelLayout.z)/channelLayout.y+.5));
+    float n=round(p.x/major);
+    float road=abs(p.x-major*n)-waterLook.x;
+    // The deck is real geometry on alternate river crossings. Continue
+    // the water and reflections below it, including in the mirror pass.
+    if(mod(id,4.)==0. && mod(n,2.)==1. && p.y<=bank.y){
+        // Restore the flat distant road as the raised geometry fades out.
+        float far=smoothstep(detailFadeStart*structureEnd,structureEnd,distance(P,detailEye));
+        road=max(road,waterLook.x*(1.-2.*far));
+    }
+    return vec2(bank.x,road);
 }
 vec3 river(vec2 p,vec2 edge,float pixel){
     vec3 ray=normalize(P-cameraPosition);
@@ -40,4 +62,5 @@ vec3 river(vec2 p,vec2 edge,float pixel){
     water+=mix(quayColor,deckColor,step(edge.y,-edge.x))*rim*glint*.43;
     return water;
 }
+#endif
 #endif

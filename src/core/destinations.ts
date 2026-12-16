@@ -1,3 +1,4 @@
+import { onStreet, onTable } from './streetPlan.ts'
 import { Vector3 as V } from 'three'
 import { skycraft as cfg } from './config.ts'
 import { touchesChannel } from './waterways.ts'
@@ -57,9 +58,12 @@ export function destinations(cell: Cell) {
     })
   return {
     rooftops,
-    roads: cell.geographyV2
-      ? roads.filter(({ point }) => !touchesChannel(point.x, point.z))
-      : roads,
+    roads: roads.filter(
+      ({ point }) =>
+        !touchesChannel(point.x, point.z) &&
+        onStreet(point.x, point.z) &&
+        !onTable(point.x, point.z),
+    ),
     express: waypoints('express', rule.express_waypoints_per_chunk),
     commuter: waypoints('commuter', rule.commuter_waypoints_per_chunk),
   }

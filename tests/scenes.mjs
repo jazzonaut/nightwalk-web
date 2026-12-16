@@ -82,8 +82,10 @@ try {
       let dark = 0,
         lit = 0
       for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 2] < 140) dark++
-        if (pixels[i + 2] > 170) lit++
+        // Seeded beacons can be amber. Count highlights across all hues.
+        const peak = Math.max(pixels[i], pixels[i + 1], pixels[i + 2])
+        if (peak < 140) dark++
+        if (peak > 170) lit++
       }
       return { dark, lit }
     }

@@ -143,8 +143,10 @@ try {
     )
     probe.frustumCulled = false
     const pixels = new Uint8Array(samples * 4)
-    for (const v2 of [false, true]) {
-      const game = new Game(0, false, v2)
+    for (const z of [0, -144]) {
+      const game = new Game(0)
+      game.p.z = z
+      game.world.update(game.p)
       view.draw(game, 0, 4, 'game', false)
       view.renderer.setRenderTarget(strip)
       view.renderer.render(probe, camera)
@@ -158,7 +160,7 @@ try {
         brightness.at(-1) <= brightness[0] ||
         brightness.some((v, i) => v + 4 < Math.max(...brightness.slice(0, i)))
       )
-        throw Error('Street haze brightness reversed (Geography V2 ' + v2 + '): ' + brightness)
+        throw Error('Street haze brightness reversed (z = ' + z + '): ' + brightness)
     }
     strip.dispose()
     probe.material.dispose()
@@ -175,7 +177,35 @@ try {
       if (hdr.some((bits) => bits >= 0x5000 && bits < 0x8000))
         throw Error('Rooftop trim produced an HDR flash at yaw ' + yaw)
     }
+    // At deck height, MSAA coverage can extend past the rail. A few
+    // overbright samples here previously lit up the entire bloom pass.
+    for (const [x, z, yaw, heights] of [
+      [-90, -165, 1.25, [9.07, 9.09, 9.1]],
+      [90, -139, -1.26, [7.945, 7.955]],
+      [400, -139, -1.26, [8.965, 8.975]],
+    ]) {
+      for (const y of heights) {
+        window.frame([x, y, z, yaw, -0.083, 5])
+        view.renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, hdr)
+        if (hdr.some((bits) => (bits & 0x7fff) >= 0x5000))
+          throw Error('Bridge HDR spike at ' + [x, y, z])
+      }
+    }
     const { scenery, sceneryEditor } = await import('/src/core/config.ts')
+    // A negative interpolated lamp weight once poisoned the entire bloom pass.
+    for (const name of [
+      'Confluence',
+      'Island lights',
+      'High bridge',
+      'Canal headland',
+      'Under the arch',
+    ]) {
+      const pose = sceneryEditor.views[name]
+      const rgb = window.frame([...pose, 5])
+      view.renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, hdr)
+      if (rgb.every((v) => v === 0) || hdr.some((bits) => (bits & 0x7c00) === 0x7c00))
+        throw Error('Invalid waterfront frame at ' + name)
+    }
     const step = scenery.visibility.architecture_step
     // A millimetre of sideways motion used to swap the colours of the guard
     // and side panel. Sample their join at full resolution with time held still.

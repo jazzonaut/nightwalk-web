@@ -1,4 +1,4 @@
-import { scenery, worldgen } from '../core/config.ts'
+import { scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { uploadInstances } from './batch.ts'
 import noise from './shaders/noise.glsl?raw'
@@ -106,9 +106,9 @@ void main(){
       warm = new T.Color('#ff7450')
     if (p.y < 110)
       for (const cell of world.cells.values())
-        for (const { x, z, smoke } of cell.street!.covers) {
+        for (const { x, y, z, smoke } of cell.street!.covers) {
           if (smoke && (x - p.x) ** 2 + (z - p.z) ** 2 < 110 ** 2)
-            emit(x, worldgen.roads.road_height, z, 0, 0, Math.sin(x + z) > 0 ? cool : warm)
+            emit(x, y, z, 0, 0, Math.sin(x + z) > 0 ? cool : warm)
         }
     for (const { x, y, z, dx, dz, light } of vents) {
       if ((x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2 > (ventRange + 8) ** 2) continue

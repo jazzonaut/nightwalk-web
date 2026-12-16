@@ -2,6 +2,7 @@ import { Color, Vector3 as V } from 'three'
 import { core, worldgen, scenery } from '../core/config.ts'
 import { hash } from '../core/seed.ts'
 import { banksAt, channelKind, crossingHalf } from '../core/waterways.ts'
+import { deckProfile, type Deck } from '../core/terrain.ts'
 import type { Batch } from './batch.ts'
 
 const look = core.graphics.waterways
@@ -50,12 +51,17 @@ const riseFor = (span: number, style: ReturnType<typeof bridgeStyle>) =>
 
 // A portal spans the two towers only where the elevated line clears it.
 export function portals(batch: Batch, id: number, x: number, half: number) {
+  const deck = deckProfile(id, Math.round(x / spacing))
   for (const t of suspensionTowers) {
     const ends = [x - half, x + half].map((px) => {
-      const { low, high } = banksAt(id, px)
+      const { low, high } = deck ?? banksAt(id, px)
       return new V(
         px,
-        worldgen.roads.road_height + base + riseFor(high - low, 'suspension') - 2,
+        worldgen.roads.road_height +
+          base +
+          riseFor(high - low, 'suspension') -
+          2 +
+          (deck?.height(low + t * (high - low)) ?? 0),
         low + t * (high - low),
       )
     })
@@ -71,11 +77,15 @@ export function bridgeSide(
   x: number,
   low: number,
   high: number,
+  deck?: Deck,
 ) {
   const span = high - low
   const rise = riseFor(span, style)
   const y = worldgen.roads.road_height
-  const p = (t: number, h: number) => new V(x, y + h, low + t * span)
+  const p = (t: number, h: number) => {
+    const z = low + t * span
+    return new V(x, y + h + (deck?.height(z) ?? 0), z)
+  }
   const beam = (a: V, b: V, width: number, color = steel) => batch.link(a, b, width, color)
   const cap = (v: V, w: number, h: number, color = steel) => batch.put(v, new V(w, h, w), color)
   const bays = Math.max(4, 2 * Math.ceil(span / (2 * look.bridge_bay_length)))

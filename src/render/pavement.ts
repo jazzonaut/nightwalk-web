@@ -1,6 +1,20 @@
+import { lampHead } from './lamp.ts'
+import {
+  crossingDepth,
+  ramp,
+  landings,
+  junction,
+  laneHalf,
+  west,
+  east,
+  north,
+  south,
+} from '../core/streetPlan.ts'
+import { crossingHalf, pairAt } from '../core/waterways.ts'
+import { deckProfile } from '../core/terrain.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
-import { chunkSize, roadsBetween } from '../core/roads.ts'
+import { type Road, chunkSize, roadsBetween } from '../core/roads.ts'
 import { systemRandom } from '../core/seed.ts'
 import { core, worldgen as cfg } from '../core/config.ts'
 import { uploadInstances } from './batch.ts'
@@ -15,9 +29,17 @@ const tile = 16,
         tile,
     )
 const capacity = 32
-const tableSize = 32
-const grid = 48
-export function crossing(x: number, z: number) {
+// Keep every streamed centerline in a distinct texel even at the wrap.
+const tableSize =
+  2 * Math.ceil(((cfg.chunks.load_radius + 2) * chunkSize) / roads.minor_spacing) + 2
+const grid = roads.minor_spacing
+export function crossing(col: Road, row: Road) {
+  const mask = junction(col, row)
+  if (!(mask & 3) || !(mask & 12)) return 0
+  if ((mask & 3) !== 3) return 1
+  if ((mask & 12) !== 12) return 2
+  const x = col.position,
+    z = row.position
   const rng = systemRandom(Math.round(x / grid) + 10000 * Math.round(z / grid))
   return rng() < paint.crosswalk_chance ? (rng() > 0.5 ? 1 : 2) : 0
 }
@@ -64,23 +86,8 @@ export class Pavement {
     const data = this.lamps.image.data as Float32Array
     data.fill(0)
     for (const cell of world.cells.values()) {
-      for (const [x, z, X, Z] of cell.plots) {
-        // A clipped plot boundary inside a block has no curb.
-        this.edges.setXYZW(
-          count,
-          Number(x % chunkSize !== 0),
-          Number(X % chunkSize !== 0),
-          Number(z % chunkSize !== 0),
-          Number(Z % chunkSize !== 0),
-        )
-        this.plots.setMatrixAt(
-          count++,
-          m
-            .makeScale(X - x, sidewalkTop, Z - z)
-            .setPosition((x + X) / 2, sidewalkTop / 2, (z + Z) / 2),
-        )
-      }
-      for (const { x, z } of cell.street!.lamps) {
+      for (const pole of cell.street!.lamps) {
+        const { x, z } = lampHead(pole.x, pole.z)
         const tx = (x - this.origin.x) / tile,
           tz = (z - this.origin.y) / tile,
           r = lights.light_range / tile
@@ -94,23 +101,112 @@ export class Pavement {
           }
       }
     }
+
+    // Each node owns its intersection, the two outgoing links and the
+    // southeast block. Closed links become contiguous pedestrian paving.
+    const extent = chunkSize * (cfg.chunks.load_radius + 1)
+    const lines = (center: number) => roadsBetween(center - extent, center + extent)
+    const cols = lines(cx),
+      rows = lines(cz)
+    const idx = (v: number) => ((Math.round(v / grid) % tableSize) + tableSize) % tableSize
+    const tileAt = (
+      x: number,
+      z: number,
+      X: number,
+      Z: number,
+      edges: number,
+      kind = 0,
+      a = 0,
+      b = 0,
+    ) => {
+      if (count >= this.edges.count) throw Error('Pavement capacity exceeded')
+      this.edges.setXYZW(
+        count,
+        edges & west ? 1 : 0,
+        edges & east ? 1 : 0,
+        kind ? -kind : edges & north ? 1 : 0,
+        edges & south ? 1 : 0,
+      )
+      m.makeScale(X - x, sidewalkTop, Z - z)
+      m.elements[9] = b - a
+
+      m.setPosition((x + X) / 2, (sidewalkTop + a + b) / 2, (z + Z) / 2)
+      this.plots.setMatrixAt(count++, m)
+    }
+    for (const [i, col] of cols.entries()) {
+      const x = col.position,
+        X = cols[i + 1]
+      const major = col.half === crossingHalf
+      const half = major ? laneHalf : col.half
+      const left = x - col.half,
+        right = x + col.half
+      if (major && paint.enabled) {
+        // The north curb slot is unused on longitudinal walks. Negative
+        // values distinguish the walk, zebra table and approach ramps.
+        const down = roads.road_height - sidewalkTop
+        for (let id = pairAt(cz - extent); id <= pairAt(cz + extent) + 1; id++) {
+          for (const z of landings(col, id)) {
+            if (Math.abs(z - cz) > extent) continue
+            const a = z - crossingDepth / 2,
+              b = z + crossingDepth / 2
+            tileAt(x - half, a - ramp, x + half, a, 0, 3, down, 0)
+            tileAt(x - half, a, x + half, b, 0, 2)
+            tileAt(x - half, b, x + half, b + ramp, 0, 3, 0, down)
+          }
+        }
+      }
+      for (const [j, row] of rows.entries()) {
+        const z = row.position,
+          Z = rows[j + 1],
+          top = z - row.half,
+          bottom = z + row.half
+        const mask = junction(col, row)
+        // At a T, cross the through street from the two curb returns.
+        const direction = crossing(col, row)
+        this.stripes.image.data![idx(z) * tableSize + idx(x)] = mask * 4 + direction
+        if (!X || !Z) continue
+        const far = X.position - X.half,
+          end = Z.position - Z.half
+        const next = junction(X, row),
+          below = junction(col, Z)
+        const corner =
+          (mask & south ? west : 0) |
+          (next & south ? east : 0) |
+          (mask & east ? north : 0) |
+          (below & east ? south : 0)
+        tileAt(right, bottom, far, end, corner)
+        if (!(mask & east))
+          tileAt(right, top, far, bottom, (mask & 12 ? west : 0) | (next & 12 ? east : 0))
+        if (!(mask & south))
+          tileAt(left, bottom, right, end, (mask & 3 ? north : 0) | (below & 3 ? south : 0))
+        if (!(mask & (mask - 1))) tileAt(left, top, right, bottom, mask)
+        if (!major) continue
+        // Split both footways at the same grade changes as the physical deck.
+        const deck = deckProfile(pairAt((top + end) / 2), x / roads.major_spacing)
+        for (const sign of [-1, 1]) {
+          const start = mask & (sign < 0 ? west : east) ? bottom : top
+          const cuts = [start, ...(deck?.knots.filter((k) => k > start && k < end) ?? []), end]
+          for (let k = 1; k < cuts.length; k++) {
+            const a = cuts[k - 1],
+              b = cuts[k]
+            tileAt(
+              sign < 0 ? left : x + half,
+              a,
+              sign < 0 ? x - half : right,
+              b,
+              sign < 0 ? east : west,
+              1,
+              deck?.height(a),
+              deck?.height(b),
+            )
+          }
+        }
+      }
+    }
     this.lamps.needsUpdate = true
     this.plots.count = count
     uploadInstances(this.plots.instanceMatrix, count)
     uploadInstances(this.edges, count)
-    const idx = (x: number) => ((Math.round(x / grid) % tableSize) + tableSize) % tableSize
-    const lines = (center: number) =>
-      roadsBetween(
-        center - paint.lod_visibility_range - roads.major_spacing,
-        center + paint.lod_visibility_range + roads.major_spacing,
-      )
-    const rows = lines(cz)
-    for (const x of lines(cx))
-      for (const z of rows)
-        this.stripes.image.data![idx(z.position) * tableSize + idx(x.position)] = crossing(
-          x.position,
-          z.position,
-        )
     this.stripes.needsUpdate = true
   }
 }
@@ -123,17 +219,24 @@ varying vec4 edgeDistance;
 const vec4 roadEdges=vec4(0.,0.,1.,1.);
 #else
 attribute vec4 roadEdges;
+varying float footway;
+varying float elevated;
 #endif
 #endif
 void main(){
  #ifdef SIDEWALK
  P=(instanceMatrix*vec4(position,1.)).xyz;
  surfaceNormal=normal;
+ #ifndef QUAY
+ footway=max(0.,-roadEdges.z);
+ elevated=step(.0001,instanceMatrix[3].y-${(sidewalkTop / 2).toFixed(4)});
+ surfaceNormal=normalize(vec3(normal.xy,normal.z-normal.y*instanceMatrix[2].y/instanceMatrix[2].z));
+ #endif
  #ifdef QUAY
  surfaceNormal=normalize(vec3(normal.x-normal.z*instanceMatrix[0].z/instanceMatrix[0].x,normal.yz));
  #endif
  vec2 size=vec2(instanceMatrix[0].x,instanceMatrix[2].z);
- edgeDistance=mix(vec4(100.),(vec4(.5)+position.xxzz*vec4(1.,-1.,1.,-1.))*size.xxyy,roadEdges);
+ edgeDistance=mix(vec4(100.),(vec4(.5)+position.xxzz*vec4(1.,-1.,1.,-1.))*size.xxyy,max(vec4(0.),roadEdges));
  #else
  P=(modelMatrix*vec4(position,1.)).xyz;
  surfaceNormal=vec3(0.,1.,0.);
@@ -153,6 +256,7 @@ const vec3 lampPower=${color(lights.light_color)}*${lights.light_energy.toFixed(
 const float fadeStart=${lights.lod_light_distance.toFixed(3)},fadeLength=${lights.lod_light_fade_length.toFixed(3)};
 `
 export const pavementConstants = `
+const float laneHalf=${laneHalf.toFixed(3)};
 const float curbWidth=${cfg.materials.curb.width.toFixed(3)};
 const vec3 curbColor=${color(cfg.materials.curb.color)},paintColor=${color(cfg.materials.road_marking.color)};
 const float curbRoughness=${cfg.materials.curb.roughness.toFixed(3)},paintRoughness=${cfg.materials.road_marking.roughness.toFixed(3)};
@@ -165,7 +269,7 @@ const float ambientScaleRoad=${cfg.materials.road.ambient_scale.toFixed(3)};
 const vec3 albedo=${color(cfg.materials.road.color)};
 const float dryRoughness=${cfg.materials.road.roughness.toFixed(3)};
 #endif
-const float grid=${grid}.,tableSize=${tableSize}.;
+const float grid=${grid.toFixed(3)},tableSize=${tableSize}.;
 const float dash=${paint.dash_length.toFixed(3)},cycle=dash+${paint.dash_gap.toFixed(3)},halfLine=${(paint.center_line_width * 0.75).toFixed(3)};
 const float stripe=${paint.crosswalk_stripe_width.toFixed(3)},period=stripe+${paint.crosswalk_stripe_gap.toFixed(3)};
 const float crossingDepth=period*${paint.crosswalk_stripe_count}. - (period-stripe);

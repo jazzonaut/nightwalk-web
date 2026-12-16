@@ -28,7 +28,6 @@ export class AliveRoads {
       for (let i = Math.floor(min.x / chunkSize); i <= Math.floor(max.x / chunkSize); i++)
         for (let j = Math.floor(min.z / chunkSize); j <= Math.floor(max.z / chunkSize); j++) {
           if (
-            world.geographyV2 &&
             touchesChannel(i * chunkSize, j * chunkSize, (i + 1) * chunkSize, (j + 1) * chunkSize)
           )
             continue
