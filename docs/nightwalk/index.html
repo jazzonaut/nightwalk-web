@@ -315,28 +315,29 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Street horizons</option>
-          <option value="2">Light &amp; weather</option>
-          <option value="7">Distance haze</option>
-          <option value="10">Riverwalk &amp; bridges</option>
-          <option value="15">Geography V2</option>
-          <option value="18">Street light</option>
-          <option value="22">Taxi motion</option>
-          <option value="24">Sky taxis</option>
-          <option value="27">Air transit</option>
-          <option value="29">Night shift</option>
-          <option value="34">City sounds</option>
-          <option value="37">Weather</option>
-          <option value="39">Ember Market</option>
-          <option value="45">Northline</option>
-          <option value="51">Iris Court</option>
-          <option value="55">After hours</option>
-          <option value="61">Street details</option>
-          <option value="66">Street models</option>
-          <option value="69">Rooftop models</option>
-          <option value="71">Facades</option>
-          <option value="76">First models</option>
-          <option value="80">Atmosphere</option></select
+          <option value="0">Traffic in fog</option>
+          <option value="1">Street horizons</option>
+          <option value="3">Light &amp; weather</option>
+          <option value="8">Distance haze</option>
+          <option value="11">Riverwalk &amp; bridges</option>
+          <option value="16">Geography V2</option>
+          <option value="19">Street light</option>
+          <option value="23">Taxi motion</option>
+          <option value="25">Sky taxis</option>
+          <option value="28">Air transit</option>
+          <option value="30">Night shift</option>
+          <option value="35">City sounds</option>
+          <option value="38">Weather</option>
+          <option value="40">Ember Market</option>
+          <option value="46">Northline</option>
+          <option value="52">Iris Court</option>
+          <option value="56">After hours</option>
+          <option value="62">Street details</option>
+          <option value="67">Street models</option>
+          <option value="70">Rooftop models</option>
+          <option value="72">Facades</option>
+          <option value="77">First models</option>
+          <option value="81">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -353,6 +354,12 @@
     if (location.pathname.includes('/docs/nightwalk/'))
       document.querySelector('#channel').href = '../../channel.html'
     const neighbourhoods = [
+      [
+        'cab-haze',
+        'Traffic in fog',
+        'Three taxis on the avenue',
+        'Look above the taxi sign and just to the right of the rear lights. In this zoomed view, the two distant cabs fade into the same blue mist as the towers.',
+      ],
       [
         'south',
         'Vanishing point',

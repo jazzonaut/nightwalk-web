@@ -1,4 +1,4 @@
-import type { ObjectLights } from './objectLights.ts'
+import type { City } from './city.ts'
 import { SkycraftRenderer } from './skycraft.ts'
 import { Aliveness } from './aliveness.ts'
 import { Rain } from './rain.ts'
@@ -18,10 +18,10 @@ export class Effects {
   private session?: Game
   batches: Batch[]
   rain = new Rain()
-  constructor(scene: T.Scene, lights: ObjectLights) {
-    this.fleet = new SkycraftRenderer(scene)
+  constructor(scene: T.Scene, city: City) {
+    this.fleet = new SkycraftRenderer(scene, city.atmosphere)
     this.activity = new Aliveness(scene)
-    this.objects = new Objects(scene, lights)
+    this.objects = new Objects(scene, city.objectLights)
     this.batches = [
       new Batch(scene, new T.ConeGeometry(1, 1, 20), 0.16),
       new Batch(scene, new T.TetrahedronGeometry()),
@@ -50,15 +50,7 @@ export class Effects {
     }
     scene.add(this.rain)
   }
-  draw(
-    g: Game,
-    camera: T.Camera,
-    t: number,
-    dt: number,
-    playing: boolean,
-    flash: number,
-    mirror?: T.Camera,
-  ) {
+  draw(g: Game, camera: T.Camera, t: number, dt: number, playing: boolean, mirror?: T.Camera) {
     for (const b of this.batches) b.count = 0
     const [cone, shard, core, ring] = this.batches
     const c = gameplay.collectibles,
@@ -105,7 +97,7 @@ export class Effects {
       this.traffic = new Traffic()
     }
     this.traffic.update(camera.position, dt, g.world)
-    this.fleet.update(this.traffic.pool, camera, flash, mirror, t)
+    this.fleet.update(this.traffic.pool, camera, mirror, t)
     this.activity.update(g, t)
     for (const b of this.batches) b.flush()
   }

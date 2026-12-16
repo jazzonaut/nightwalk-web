@@ -67,8 +67,6 @@
     "gear_stroke": 0.18,
     "headlight_glow_size": 2.4,
     "backlight_glow_fraction": 0.4,
-    "body_fog_density": 0.008,
-    "body_fog_linear_rgb": [0.019, 0.021, 0.084],
     "wash_radius": 2.8,
     "gear_height": 4.5,
     "idle_height": 1.6,

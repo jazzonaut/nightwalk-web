@@ -1,3 +1,4 @@
+import type { City } from './city.ts'
 import * as T from 'three'
 import { scenery, skycraft as cfg } from '../core/config.ts'
 import type { Craft } from '../core/traffic.ts'
@@ -27,13 +28,10 @@ function lettering() {
   }
   return new T.CanvasTexture(sheet)
 }
-function finish() {
+function finish(atmosphere: City['atmosphere']) {
   return new T.ShaderMaterial({
     uniforms: {
-      flash: { value: 0 },
-      bodyFog: {
-        value: new T.Vector4().fromArray([...render.body_fog_linear_rgb, render.body_fog_density]),
-      },
+      ...atmosphere.uniforms,
       trimStrength: { value: scenery.fleet.trim_strength },
       windowGlow: { value: scenery.fleet.window_glow },
       lettering: { value: lettering() },
@@ -59,14 +57,15 @@ function finish() {
  if(tag==2.)st.x=abs(normal.z)>.82?position.x:position.z;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
-    fragmentShader: `
- uniform vec4 bodyFog;
- uniform float flash,trimStrength,windowGlow;
+    fragmentShader:
+      atmosphere.shader +
+      `
+ uniform float trimStrength,windowGlow;
  uniform sampler2D lettering;
  flat in float tag;
  flat in vec4 state;
  flat in vec3 accent;
- varying vec3 N,P,paint,local;
+ varying vec3 N,paint,local;
  varying vec2 st;
  float glyph(float id, vec2 uv){
  return texture2D(lettering,(vec2(mod(id,4.),2.-floor(id/4.))+(.03+.94*uv))/vec2(4.,3.)).r;
@@ -110,30 +109,13 @@ function finish() {
  float checker=mod(floor(cell.x)+floor(cell.y),2.);
  color=mix(vec3(.013,.017,.03),paint,mix(checker,.5,smoothstep(.32,1.,fwidth(cell.x))));
  }
- gl_FragColor=vec4(mix(bodyFog.rgb,color,exp(-length(view)*bodyFog.w)),1.);
+ gl_FragColor=vec4(fog(color),1.);
  }`,
   })
 }
 export class SkycraftRenderer {
-  private material = finish()
-  setFog(scale: number) {
-    this.material.uniforms.bodyFog.value.w = render.body_fog_density * scale
-  }
-  private batches = models.map((name) => {
-    const geometry = airframe(name)
-    geometry.setAttribute(
-      'service',
-      new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 4), 4),
-    )
-    geometry.setAttribute(
-      'lightTint',
-      new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 3), 3),
-    )
-    geometry.computeBoundingSphere()
-    const batch = new T.InstancedMesh(geometry, this.material, cfg.pool.max_pool_size)
-    batch.frustumCulled = false
-    return batch
-  })
+  private material: T.ShaderMaterial
+  private batches: T.InstancedMesh[]
   private matrix = new T.Matrix4()
   private tint = new T.Color()
   private scale = new T.Vector3()
@@ -162,7 +144,24 @@ export class SkycraftRenderer {
     }),
     cfg.pool.max_pool_size * 4,
   )
-  constructor(scene: T.Scene) {
+  constructor(scene: T.Scene, atmosphere: City['atmosphere']) {
+    this.material = finish(atmosphere)
+    this.batches = models.map((name) => {
+      const geometry = airframe(name)
+      geometry.setAttribute(
+        'service',
+        new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 4), 4),
+      )
+      geometry.setAttribute(
+        'lightTint',
+        new T.InstancedBufferAttribute(new Float32Array(cfg.pool.max_pool_size * 3), 3),
+      )
+      geometry.computeBoundingSphere()
+      const batch = new T.InstancedMesh(geometry, this.material, cfg.pool.max_pool_size)
+      batch.frustumCulled = false
+      return batch
+    })
+
     for (const mesh of [...this.batches, this.lights]) mesh.setColorAt(0, new T.Color())
     this.lights.frustumCulled = false
     scene.add(...this.batches, this.lights, this.drives.mesh)
@@ -182,13 +181,12 @@ export class SkycraftRenderer {
       this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
   }
-  update(crafts: Craft[], eye: T.Camera, flash: number, mirror?: T.Camera, time = 0) {
+  update(crafts: Craft[], eye: T.Camera, mirror?: T.Camera, time = 0) {
     this.drives.begin(time)
     this.prepare(this.direct, eye)
     if (mirror) this.prepare(this.reflected, mirror)
     const camera = eye.position
     const u = this.material.uniforms
-    u.flash.value = flash
     u.trimStrength.value = scenery.fleet.trim_strength
     u.windowGlow.value = scenery.fleet.window_glow
     for (const mesh of this.batches) mesh.count = 0

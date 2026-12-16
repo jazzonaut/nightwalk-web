@@ -55,7 +55,6 @@ export function validateVisualSettings(
     throw new RangeError('Pendants per bay must be an integer')
   if (
     !rgb(render.drive_linear_rgb) ||
-    !rgb(render.body_fog_linear_rgb) ||
     !(render.gear_height > skycraft.landing.settle_altitude) ||
     !(render.idle_height > 0) ||
     ![
@@ -74,7 +73,6 @@ export function validateVisualSettings(
       render.wash_radians_per_second,
       render.headlight_glow_size,
       render.backlight_glow_fraction,
-      render.body_fog_density,
     ].every(finite)
   )
     throw new RangeError('Invalid skycraft render settings')

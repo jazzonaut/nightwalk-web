@@ -46,7 +46,7 @@ export class View {
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   mist = new Mist(this.scene)
   city = new City(this.scene)
-  effects = new Effects(this.scene, this.city.objectLights)
+  effects = new Effects(this.scene, this.city)
   camera = new T.PerspectiveCamera(75, 1, 0.07, 1400)
   mirror = this.camera.clone()
   aa = new AntiAlias(this.renderer)
@@ -214,9 +214,6 @@ export class View {
     // Keep the built-in materials and air traffic in the same weather as the walls.
     this.sceneFog.color.copy(u.fogTint.value)
     this.sceneFog.density = u.fogDensity.value
-    this.effects.fleet.setFog(
-      u.fogDensity.value / Math.max(core.graphics.fog_density, Number.EPSILON),
-    )
     u.baseWetness.value = this.city.wetness * weather.wet
     const rain = this.effects.rain
     const showRain =
@@ -251,7 +248,7 @@ export class View {
       dir.y *= -1
       this.mirror.lookAt(this.mirror.position.clone().add(dir))
     }
-    this.effects.draw(g, c, t, dt, true, u.flash.value, reflect ? this.mirror : undefined)
+    this.effects.draw(g, c, t, dt, true, reflect ? this.mirror : undefined)
     this.city.craftLights.update(this.effects.traffic.pool, c.position)
     this.grade.uniforms.time.value = t
     const max = physics.flight.speed * physics.flight.sprint_multiplier

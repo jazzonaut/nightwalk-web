@@ -32,7 +32,7 @@ try {
       reflection.lookAt(0, 48, -20)
       taxi.p.set(0, 48, -20)
       const count = (mirror) => {
-        fleet.update([taxi], direct, 0, mirror)
+        fleet.update([taxi], direct, mirror)
         return fleet.batches.reduce((sum, b) => sum + b.count, 0)
       }
       return [count(), count(reflection)]
@@ -47,6 +47,30 @@ try {
     canvas.width = 480
     canvas.height = 270
     const ctx = canvas.getContext('2d')
+    window.fogContrast = (distance) => {
+      const taxi = traffic.pool.find((c) => c.profile === 'drifter')
+      traffic.update = () => {}
+      traffic.pool.length = 0
+      g.p.set(0, 3.4 - g.eyeHeight, 0)
+      g.yaw = 0
+      g.pitch = 0.1
+      g.camera.fov = 14
+      taxi.p.set(0, 3.4 + distance * Math.tan(g.pitch), -distance)
+      taxi.yaw = Math.PI
+      taxi.pitch = 0
+      taxi.phase = 'cruise'
+      const sample = () => {
+        view.draw(g, 0, 72, 'game', true)
+        ctx.drawImage(view.renderer.domElement, 0, 0, 480, 270)
+        return ctx.getImageData(230, 125, 20, 20).data
+      }
+      const empty = sample()
+      traffic.pool.push(taxi)
+      const occupied = sample()
+      let shadow = 0
+      for (let i = 2; i < empty.length; i += 4) shadow = Math.max(shadow, empty[i] - occupied[i])
+      return shadow
+    }
     window.snapshot = (name, awake = true, time = 4) => {
       g.climbed.clear()
       g.collected.clear()
@@ -95,6 +119,11 @@ try {
   }
   // A high taxi can appear only in the road reflection when looking down.
   assert.deepEqual(await page.evaluate(() => window.visibility()), [0, 1])
+  // Against blue street haze, a distant body should barely darken the background.
+  const [near, far] = await page.evaluate(() => [40, 256].map(window.fogContrast))
+  assert.deepEqual(errors, [])
+  assert.ok(near > 20, `Nearby taxi lost its contrast (${near})`)
+  assert.ok(far < 10, `Distant taxi cut a dark hole in the haze (${far})`)
 } finally {
   await browser.close()
 }

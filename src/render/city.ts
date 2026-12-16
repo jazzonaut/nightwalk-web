@@ -363,6 +363,9 @@ function artwork(url: string) {
   return { value: Object.assign(new T.TextureLoader().load(url), { colorSpace: T.SRGBColorSpace }) }
 }
 export class City {
+  get atmosphere() {
+    return { shader: shared, uniforms: this.uniforms }
+  }
   wetness = cfg.wet_surface.wetness
   mirror = new T.WebGLRenderTarget(512, 288, {
     type: T.HalfFloatType,
