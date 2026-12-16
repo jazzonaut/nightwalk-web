@@ -1,4 +1,6 @@
 uniform sampler2D puddleNoise, crossings;
+uniform sampler2D roadDecals;
+uniform vec2 streetSpacing;
 uniform mat4 mirrorVP;
 uniform float baseWetness;
 uniform vec3 puddleSettings;
@@ -17,8 +19,7 @@ float puddleMask(vec2 p){
 }
 
 // World-aligned dashes stop before the intersection and its seeded crosswalk.
-float markings(vec2 p){
-    vec2 ns=street(p.x),ew=street(p.y);
+float markings(vec2 p,vec2 ns,vec2 ew){
     vec2 center=vec2(ns.x,ew.x),halfRoad=vec2(ns.y,ew.y);
     vec2 delta=p-center;
     bool north=abs(delta.x)-ns.y<abs(delta.y)-ew.y;
@@ -45,8 +46,50 @@ float markings(vec2 p){
     return paint*(1.-smoothstep(markingRange-markingMargin,markingRange,distance(P,cameraPosition)));
 }
 
+// Two 384px ironwork tiles above eight 192px individual paper scraps.
+#ifndef SIDEWALK
+vec4 streetDetail(vec2 local,vec2 tile,float width,float pixel){
+    vec2 uv=local/width+.5;
+    if(any(greaterThan(abs(uv-.5),vec2(.49))))return vec4(0.);
+    float lod=log2(max(1.,pixel*384./width));
+    vec4 art=textureLod(roadDecals,(tile+uv)*.5,min(lod,5.));
+    art.a*=decalStrength*(1.-smoothstep(3.,6.,lod));
+    return art;
+}
+
+#else
+// Seed each scrap from the curb, keeping its position stable across camera moves.
+vec4 paper(vec2 local,vec2 key,float pixel){
+    float count=hash(key);
+    if(count<.36)return vec4(0.);
+    float center=mix(.28,.72,hash(key+17.))*streetSpacing.x;
+    if(abs(local.x-center)>1.1)return vec4(0.);
+    for(int i=0;i<3;i++){
+        if(count<.36+.25*float(i))break;
+        vec2 seed=key+vec2(37.,71.)*float(i+1);
+        float offset=i==0?0.:(i==1?1.:-1.)*mix(.22,.86,hash(seed));
+        float inset=hash(seed+3.);
+        vec2 delta=local-vec2(center+offset,.24+1.38*inset*inset);
+        float span=mix(.19,.42,hash(seed+5.));
+        if(dot(delta,delta)>span*span*.25)continue;
+        float angle=hash(seed+11.)*6.283185;
+        vec2 axis=vec2(cos(angle),sin(angle));
+        vec2 uv=mat2(axis,vec2(-axis.y,axis.x))*delta/span+.5;
+        float id=floor(hash(seed+19.)*8.);
+        float lod=log2(max(1.,pixel*192./span));
+        vec4 sheet=textureLod(roadDecals,(vec2(mod(id,4.),floor(id/4.))+uv)*.25,min(lod,4.));
+        sheet.a*=decalStrength*(1.-smoothstep(3.,6.,lod));
+        if(sheet.a>0.)return sheet;
+    }
+    return vec4(0.);
+}
+#endif
+
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
+    float footprint=max(length(dFdx(p)),length(dFdy(p)));
+    float wear=weathering(p)*surfaceWear;
+    vec4 decal=vec4(0.);
     float variation=.4*grain(tex*.1)+.35*grain(tex*.4+vec2(.33,.66))+.25*grain(tex*1.5+vec2(.77,.22));
     vec3 base=albedo*(1.+(variation-.5)*asphalt.y*2.);
     float curb=0.,paint=0.;
@@ -58,20 +101,63 @@ void main(){
     base*=1.5-.88*seam;
     float edge=min(min(edgeDistance.x,edgeDistance.y),min(edgeDistance.z,edgeDistance.w));
     curb=step(.5,surfaceNormal.y)*(1.-smoothstep(curbWidth*.85,curbWidth,edge));
+    bool westEast=min(edgeDistance.x,edgeDistance.y)<min(edgeDistance.z,edgeDistance.w);
+    float along=westEast?p.y:p.x;
+    float block=floor(along/streetSpacing.x);
+    float edgeAxis=westEast?p.x:p.y;
+    float edgeOrigin=edgeAxis+(min(edgeDistance.x,edgeDistance.z)==edge?-edge:edge);
+    if(surfaceNormal.y>.5&&edge<2.&&footprint<.14){
+        vec2 key=vec2(block,round(edgeOrigin*4.)+(westEast?.5:0.));
+        decal=paper(vec2(mod(along,streetSpacing.x),edge),key,footprint);
+    }
+    // Scuffed amber curb paint breaks into short strips near the corners.
+    float corner=max(min(edgeDistance.x,edgeDistance.y),min(edgeDistance.z,edgeDistance.w));
+    float stripeWear=smoothstep(-.16,.06,wear)*(1.-smoothstep(.04,.18,footprint));
+    float stripeMask=curb*(1.-smoothstep(3.,5.,corner))*stripeWear*decalStrength;
+    stripeMask*=1.-smoothstep(.49-footprint,.49+footprint,abs(mod(along,1.4)-.7));
+    float grime=(1.-smoothstep(.0,.8,edge))+.42*seam;
     #else
     base*=1.-.15*smoothstep(.7,.75,grain(p*.02+vec2(.5,.1)));
-    paint=markings(p);
+    vec2 ns=street(p.x),ew=street(p.y);
+    paint=markings(p,ns,ew);
+    vec2 border=abs(p-vec2(ns.x,ew.x))-vec2(ns.y,ew.y);
+    bool vertical=border.x<border.y;
+    float along=vertical?p.y:p.x;
+    float edge=-min(border.x,border.y);
+    float grime=1.-smoothstep(.0,1.15,edge);
+    if(max(border.x,border.y)>1.&&edge>0.){
+        bool drain=edge<1.4;
+        float interval=streetSpacing.y*(drain?1.:2.);
+        float offset=drain?interval-1.:5.;
+        vec2 delta=vec2(mod(along,interval)-offset,edge-(drain?.61:2.6));
+        decal=streetDetail(delta,vec2(drain?1.:0.,1.),drain?1.12:1.25,footprint);
+        decal.rgb*=clamp(.32+wear,.08,.7);
+    }
     #endif
+    float dirt=curbGrime*grime*(.46+.44*variation-.38*wear);
+    paint*=1.-surfaceWear*smoothstep(.08,.33,-wear);
     float moisture=clamp(baseWetness+(grain(p*wetNoise.x+.5)-.5)*2.*wetNoise.y,0.,1.);
     float water=puddleMask(p);
     float rough=mix(mix(dryRoughness,asphalt.w,moisture),asphalt.w*.7,water);
     // Wet paint shares the same film of water as the road beneath it.
     base=mix(base,paintColor,paint)*mix(1.-asphalt.z*moisture*.7,.5,water);
     base=mix(base,curbColor*(.95+.1*grain(p*.3)),curb);
+    #ifdef SIDEWALK
+    base=mix(base,vec3(.74,.38,.045),stripeMask);
+    // Wet paper absorbs some of the surrounding colour and darkens in puddles.
+    decal.rgb*=mix(.86,.51,max(moisture,water));
+    decal.a*=clamp(.87+wear-.27*dirt,.36,.95);
+    #endif
+    base*=max(.12,1.+1.65*wear)*(1.-.76*clamp(dirt,0.,1.));
+    base=mix(base,decal.rgb,decal.a);
     rough=mix(mix(rough,curbRoughness,curb),paintRoughness,paint);
+    rough=clamp(rough*(1.-wear+.55*dirt),.035,1.);
     float spec=mix(mix(mix(.5,.8,moisture),.9,water),.6,curb);
     vec3 V=normalize(cameraPosition-P),N=surfaceNormal;
     vec3 color=base*ambientScale*ambientScaleRoad*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
+#ifndef SIDEWALK
+    color+=decal.rgb*decal.a*vec3(.13,.15,.22);
+#endif
     // Wet aggregate spreads near-normal lamp highlights across the asphalt.
     float overhead=smoothstep(.45,.95,V.y);
     color+=lampLight(N,V,base,rough*(1.+.12*overhead),spec*(1.+.3*overhead))+craftLight(N)+objectLight(N);
@@ -99,7 +185,8 @@ void main(){
         ref*=1.-.8*seam;
         #endif
         float fresnel=pow(1.-abs(V.y),4.);
-        color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.66+.34*water);
+        color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.66+.34*water)
+            *clamp(1.+wear-.6*decal.a,.2,1.5);
     }
     gl_FragColor=vec4(mix(fog(color),air(-V),smoothstep(610.,950.,distance(P,cameraPosition))),1.);
 }

@@ -29,6 +29,7 @@ try {
     visibility: 'Range',
     facades: 'Facades',
     shops: 'Shops',
+    street: 'Street',
     model_scale: 'Models',
     hologram: 'Globe',
   })) {
@@ -54,6 +55,8 @@ try {
   await fill('accent_colors-1', '#00ff00')
   await click('Shops')
   await fill('bay_width', 8)
+  await click('Street')
+  await fill('litter_spacing', 14)
   await click('Range')
   await panel.locator('input[type=range]').first().press('ArrowLeft')
   await click('Models')
@@ -63,6 +66,7 @@ try {
   assert.equal(edited.facades.steel, '#cc2233')
   assert.equal(edited.facades.accent_colors[1], '#00ff00')
   assert.equal(edited.shops.bay_width, 8)
+  assert.equal(edited.street.litter_spacing, 14)
   assert.equal(edited.hologram.radius, 1.1)
   assert.ok(edited.visibility.fade_start_fraction < scenery.visibility.fade_start_fraction)
   await click('Reset group')

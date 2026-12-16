@@ -300,11 +300,12 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Street models</option>
-          <option value="3">Rooftop models</option>
-          <option value="5">Facades</option>
-          <option value="10">First models</option>
-          <option value="14">Atmosphere</option></select
+          <option value="0">Street details</option>
+          <option value="5">Street models</option>
+          <option value="8">Rooftop models</option>
+          <option value="10">Facades</option>
+          <option value="15">First models</option>
+          <option value="19">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -317,6 +318,36 @@
   </main>
   <script>
     const scenes = [
+      [
+        'grate',
+        'Gutter',
+        'After the rain',
+        'Compare the chipped amber curb paint, rain-soaked receipts and slotted drain against the previous street surface.',
+      ],
+      [
+        'bin',
+        'Recycling',
+        'Recycling point · 532 triangles',
+        'A battered teal bin outside the record shop. Look for the contact shadow and cracks running through the reflected light.',
+      ],
+      [
+        'parcels',
+        'Deliveries',
+        'Late delivery · 536 triangles',
+        'Three taped parcels sit beside the entrance, tucked against the shopfront to leave the pavement clear.',
+      ],
+      [
+        'sacks',
+        'Shutters',
+        'Closing time · 1,412 triangles',
+        'Tied refuse sacks under a torn gig poster. The lightweight mesh uses a local texture made from its Scenario reference.',
+      ],
+      [
+        'tarmac',
+        'Asphalt',
+        'Light on wet asphalt',
+        'The cracked aggregate breaks up lamp reflections. Compare the pavement around the shelter and the scuffed surface in the foreground.',
+      ],
       [
         'shelter',
         'Transit',
@@ -470,6 +501,9 @@
     )
     let current = 0
     const models = {
+      bin: 'bin',
+      parcels: 'parcels',
+      sacks: 'sacks',
       shelter: 'shelter',
       holo: 'kiosk',
       cabinet: 'cabinet',
@@ -544,7 +578,7 @@
       const [id, , title, desc] = scenes[current]
       reveal(+range.value)
       rotate.hidden = !models[id]
-      $('#jump').value = [14, 10, 5, 3, 0].find((n) => current >= n)
+      $('#jump').value = Array.from($('#jump').options).findLast((o) => current >= +o.value).value
       $('#first').src = files[id][0]
       $('#last').src = files[id][1]
       $('h1 span').textContent = title

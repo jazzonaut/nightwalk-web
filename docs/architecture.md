@@ -32,9 +32,14 @@ The game imports [data/scenery.json](../data/scenery.json) through `src/core/con
 
 - **visibility** uses metres. Each `*_end` is the distance at which the detail disappears. Fading starts at that distance multiplied by `fade_start_fraction`. Keep the fraction between zero and one and `trim_end` at or below `facade_end`. Smaller steps refresh the instance buffers more frequently.
 - **facades** controls surface colors, lighting, spacing and the width of balconies. Intervals count whole floors. **shops** sets brightness and the bay width used by both the texture atlas and its physical dividers.
+- **street** controls the first layer of wear and street clutter. Surface wear, curb grime, decal strength and placement chance range from 0 to 1. Texture span, litter spacing and drain spacing are positive distances in metres. Set the four strengths and probabilities to zero to preview a clean street. The Gutter and Service entrance cameras show the effect up close.
 - **model_scale** multiplies the dimensions of each local GLB. Check fit against doors, sidewalks and roof markers when resizing assets. **hologram** controls the kiosk projection in metres and seconds.
 
 The fixed conversions in `data/model-effects.json` align display graphics and contact shadows with the original meshes. Keep them unchanged when resizing scenery. Recalibrate them if a replacement GLB uses different local coordinates.
+
+The street pass uses three local textures. `aggregate.webp` is a mirrored grayscale map for cracks, roughness and runoff. Its mean is subtracted in the shader to keep distant surfaces stable. `road-decals.webp` packs two 384 px Scenario ironwork tiles above eight 192 px locally drawn paper scraps. The sidewalk shader varies their position, rotation and size per curb segment. They use the pavement lighting and darken with moisture. `flyers.webp` has two rows of four designs for closed shop bays. Preserve the transparent gutters when replacing either atlas.
+
+The bin and parcel stack are textured Rodin meshes. The Hunyuan refuse sacks were simplified locally and textured from the original Scenario reference. Each prop uses a separate deterministic building hash so changing the density preserves existing placements. These objects are visual only and share the furniture streaming, shading and fade rules.
 
 `render/architecture.ts` caches detail geometry by building section and refreshes nearby instances after the camera moves by `architecture_step`. Selection uses the closest point on each box. The upload range extends by one step beyond the fade end. `render/furnishings.ts` also allows for the size of the loaded models. The shaders use the main camera position in both color and reflection passes to keep visibility consistent.
 

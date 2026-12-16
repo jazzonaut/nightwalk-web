@@ -95,11 +95,33 @@ export function relief(
         } else {
           const w = Math.min(facades.balcony_max_width, width * facades.balcony_width_fraction)
           const u = (odd ? 1 : -1) * (width - w) * 0.39
-          put(u, y, 0.78, w, 0.28, 1.62, alloy)
-          put(u, y + 0.55, 1.52, w, 0.92, 0.14, graphite)
-          put(u, y + 1.05, 1.52, w, 0.09, 0.19, light)
+          // All four pieces share the same outer width. Butt their ends together
+          // so no two materials compete for depth on the exposed side faces.
+          const slabHeight = 0.28
+          const slabDepth = 1.62
+          const slabCenter = 0.78
+          const railHeight = 0.09
+          const railCenter = 1.05
+          const guardDepth = 0.14
+          const guardFront = slabCenter + slabDepth / 2
+          const guardCenter = guardFront - guardDepth / 2
+          const guardHeight = railCenter - railHeight / 2 - slabHeight / 2
+          const guardY = y + (slabHeight + guardHeight) / 2
+          const sideDepth = guardFront - guardDepth
+          put(u, y, slabCenter, w, slabHeight, slabDepth, alloy)
+          put(u, guardY, guardCenter, w, guardHeight, guardDepth, graphite)
+          put(u, y + railCenter, guardCenter, w, railHeight, 0.19, light)
           for (const end of [-1, 1])
-            put(u + (end * (w - 0.16)) / 2, y + 0.55, 0.78, 0.16, 1.1, 1.56, enamel, true)
+            put(
+              u + (end * (w - 0.16)) / 2,
+              guardY,
+              sideDepth / 2,
+              0.16,
+              guardHeight,
+              sideDepth,
+              enamel,
+              true,
+            )
         }
       }
     }

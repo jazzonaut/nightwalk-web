@@ -1,8 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scenery, worldgen } from '../src/core/config.ts'
+import { modelEffects, scenery, sceneryEditor, worldgen } from '../src/core/config.ts'
 
 const { visibility, hologram, facades, shops, model_scale } = scenery
+
+test('street materials and model transforms stay in range', () => {
+  const { street } = scenery
+  for (const key of ['drain_spacing', 'litter_spacing', 'texture_span']) {
+    assert.ok(sceneryEditor.ranges[key][0] > 0 && street[key] > 0)
+  }
+  for (const key of ['clutter_chance', 'surface_wear', 'decal_strength', 'curb_grime'])
+    assert.ok(street[key] >= 0 && street[key] <= 1)
+  for (const name of Object.keys(model_scale)) assert.ok(modelEffects.glb_to_effect_space[name] > 0)
+})
 
 test('detail fades finish before scenery is streamed out', () => {
   const radius = worldgen.chunks.size * worldgen.chunks.load_radius

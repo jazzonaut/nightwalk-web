@@ -11,6 +11,10 @@ import kiosk from './models/kiosk.glb?url'
 import cabinet from './models/cabinet.glb?url'
 import dish from './models/dish.glb?url'
 import duct from './models/duct.glb?url'
+import bin from './models/bin.glb?url'
+import parcels from './models/parcels.glb?url'
+import sacks from './models/sacks.glb?url'
+import { hash } from '../core/seed.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
 
@@ -20,7 +24,18 @@ type Model = keyof typeof scenery.model_scale
 // below. The scene scale cancels this transform at draw time. Deriving it from
 // the saved settings would shift the masks after exporting and reloading.
 const effectSpace = modelEffects.glb_to_effect_space
-const models: Record<Model, string> = { vending, cooling, shelter, kiosk, cabinet, dish, duct }
+const models: Record<Model, string> = {
+  vending,
+  cooling,
+  shelter,
+  kiosk,
+  cabinet,
+  dish,
+  duct,
+  bin,
+  parcels,
+  sacks,
+}
 const names = Object.keys(models) as Model[]
 
 const vertexShader = `
@@ -74,6 +89,8 @@ void main(){
   #elif defined(SHELTER)
   float map=smoothstep(.19,.5,min(base.r,base.g));
   col+=base*(.17+map*1.55);
+  #elif defined(SACKS)
+  col+=base*.23+vec3(.035,.055,.094)*pow(1.-max(0.,dot(normal,eye)),2.);
   #elif defined(CABINET)
   col+=base*.22;
   col.r+=smoothstep(.22,.45,base.r-base.g)*.58;
@@ -290,6 +307,18 @@ export class Furnishings {
           const { min, max } = box
           const w = max.x - min.x,
             d = max.z - min.z
+          // Keep the central doors, corner cabinets and vending spots clear.
+          // Independent hashes preserve the layout as the density changes.
+          if (min.y === 0) {
+            const present = (purpose: number) =>
+              hash(seed, purpose) % 100 < scenery.street.clutter_chance * 100
+            if (d >= 14 && present(2718))
+              put('bin', min.x - 0.62, sidewalkTop, min.z + d * 0.31, -Math.PI / 2)
+            if (w >= 14 && present(1102))
+              put('parcels', max.x - 4.25, sidewalkTop, min.z - 0.59, Math.PI - 0.12)
+            if (d >= 12 && present(178))
+              put('sacks', max.x + 0.57, sidewalkTop, max.z - 3.6, Math.PI / 2)
+          }
           if (min.y === 0 && w >= 10 && seed % 2 === 1)
             put('cabinet', max.x - 1.65, sidewalkTop, min.z - 0.79, Math.PI)
           if (min.y === 0 && seed % 3 !== 0) {

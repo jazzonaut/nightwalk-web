@@ -83,12 +83,13 @@
   cursor: pointer;
 }
 #scenery nav {
+  flex-wrap: wrap;
   padding: 0 14px 12px;
   border-bottom: 1px solid #33405a;
   gap: 3px;
 }
 #scenery nav button {
-  padding: 0 5px;
+  padding: 0 2px;
   flex: 1;
   background: transparent;
   border-color: transparent;

@@ -7,10 +7,17 @@ const groups: Record<Group, string> = {
   visibility: 'Range',
   facades: 'Facades',
   shops: 'Shops',
+  street: 'Street',
   model_scale: 'Models',
   hologram: 'Globe',
 }
 const labels: Record<string, string> = {
+  bin: 'Recycling bin',
+  parcels: 'Parcel stack',
+  sacks: 'Refuse sacks',
+  texture_span: 'Texture span · m',
+  litter_spacing: 'Litter spacing · m',
+  drain_spacing: 'Drain spacing · m',
   fade_start_fraction: 'Fade start fraction',
   architecture_step: 'Facade refresh · m',
   model_step: 'Model refresh · m',

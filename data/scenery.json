@@ -31,7 +31,19 @@
     "min_brightness": 0.5,
     "max_brightness": 1.35
   },
+  "street": {
+    "surface_wear": 0.82,
+    "curb_grime": 0.72,
+    "decal_strength": 0.88,
+    "litter_spacing": 8,
+    "drain_spacing": 16,
+    "clutter_chance": 0.56,
+    "texture_span": 5.6
+  },
   "model_scale": {
+    "bin": 0.74,
+    "parcels": 0.6,
+    "sacks": 1,
     "vending": 1.65,
     "cooling": 1.52,
     "shelter": 2.35,

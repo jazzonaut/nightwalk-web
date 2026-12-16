@@ -14,6 +14,9 @@ import { CraftLights, craftLightShader } from './craftLights.ts'
 import { SkyMap, distantCity } from './sky.ts'
 import architecture from './shaders/architecture.glsl?raw'
 import shopsUrl from './shops.webp'
+import aggregateUrl from './aggregate.webp'
+import flyersUrl from './flyers.webp'
+import roadDecalsUrl from './road-decals.webp'
 import windowShader from './shaders/windows.glsl?raw'
 import noise from './shaders/noise.glsl?raw'
 import mistVolume from './ground-mist.bin?url&inline'
@@ -37,6 +40,14 @@ varying vec3 P;
 ${noise}
 ` + atmosphere
 const litSurface = shared + lampConstants + streetLight
+// Both walls and pavement sample the same world-scale wear map.
+const surfaceShader = `
+uniform sampler2D aggregate;
+uniform float surfaceWear,curbGrime,decalStrength,textureSpan;
+float weathering(vec2 position){
+    // Subtract the measured mean so distant mip levels keep the base albedo.
+    return texture2D(aggregate,position/textureSpan).r-143./255.;
+}`
 const variants = cfg.materials.building_variants
 const wallVertex = `
 attribute vec4 facade;
@@ -61,6 +72,7 @@ const windows = cfg.windows.variation
 const blinds = windows.blinds_closed_chance + windows.blinds_half_chance
 const wallFragment =
   litSurface +
+  surfaceShader +
   craftLightShader +
   objectLightShader +
   windowShader +
@@ -135,6 +147,9 @@ c=material.rgb*ambientScale*vec3(.1,.12,.22)*(1.-grime);
 vec2 joint=abs(fract(P.xz/3.)-.5)*3.;
 vec2 footprint=max(fwidth(P.xz),vec2(.01));
 c*=.65+.6*stain-.35*max(strip(joint.x,.025,footprint.x),strip(joint.y,.025,footprint.y));
+float abrasion=weathering(P.xz);
+c*=1.+surfaceWear*abrasion;
+c+=vec3(.005,.008,.013)*surfaceWear*(.58+abrasion)*stain;
 vec2 rim=min(L.xz,D.xz-L.xz);
 c+=accent*.48*strip(min(rim.x,rim.y)-.38,.055,max(footprint.x,footprint.y));
 c+=flash*flashPower*boltLight*.012;}
@@ -144,7 +159,9 @@ if(detail.z<0.){
     float fins=strip(mod(L.y,.24)-.12,.04,pixel.y);
     float ribs=strip(mod(u,2.)-1.,.06,pixel.x);
     c+=vec3(.018,.03,.057)*(.22+.78*max(fins,ribs))*stain;
-    c+=accent*(strip(crown-.34,.065,pixel.y)+.06*exp(-crown));
+    // At grazing angles MSAA can shade a covered sample with the pixel
+    // centre beyond the roof. Use distance so the glow can only decay.
+    c+=accent*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 if(ground>0.&&L.y<shopTop){
     c+=shopfront(u,w,L.y,towerSeed,N);
@@ -215,6 +232,7 @@ vec3 v=normalize(P-cameraPosition);
 gl_FragColor=vec4(air(v),1.);}`
 const groundFragment =
   litSurface +
+  surfaceShader +
   craftLightShader +
   objectLightShader +
   `
@@ -264,6 +282,29 @@ export class City {
   craftLights = new CraftLights()
   objectLights = new ObjectLights()
   uniforms = {
+    aggregate: {
+      value: Object.assign(new T.TextureLoader().load(aggregateUrl), {
+        wrapS: T.MirroredRepeatWrapping,
+        wrapT: T.MirroredRepeatWrapping,
+        anisotropy: 4,
+      }),
+    },
+    flyers: {
+      value: Object.assign(new T.TextureLoader().load(flyersUrl), { colorSpace: T.SRGBColorSpace }),
+    },
+    roadDecals: {
+      value: Object.assign(new T.TextureLoader().load(roadDecalsUrl), {
+        colorSpace: T.SRGBColorSpace,
+        anisotropy: 4,
+      }),
+    },
+    surfaceWear: { value: scenery.street.surface_wear },
+    curbGrime: { value: scenery.street.curb_grime },
+    decalStrength: { value: scenery.street.decal_strength },
+    streetSpacing: {
+      value: new T.Vector2(scenery.street.litter_spacing, scenery.street.drain_spacing),
+    },
+    textureSpan: { value: scenery.street.texture_span },
     shopBayWidth: { value: scenery.shops.bay_width },
     retailWidth: { value: scenery.shops.min_retail_width },
     shopBrightness: {
@@ -470,6 +511,11 @@ export class City {
   refreshScenery(section?: keyof typeof scenery, key?: string) {
     const u = this.uniforms
     const { shops, visibility } = scenery
+    u.surfaceWear.value = scenery.street.surface_wear
+    u.curbGrime.value = scenery.street.curb_grime
+    u.decalStrength.value = scenery.street.decal_strength
+    u.streetSpacing.value.set(scenery.street.litter_spacing, scenery.street.drain_spacing)
+    u.textureSpan.value = scenery.street.texture_span
     u.shopBayWidth.value = shops.bay_width
     u.retailWidth.value = shops.min_retail_width
     u.shopBrightness.value.set(shops.min_brightness, shops.max_brightness)
@@ -485,6 +531,7 @@ export class City {
     if (
       !section ||
       section === 'model_scale' ||
+      (section === 'street' && (!key || key === 'clutter_chance')) ||
       section === 'hologram' ||
       (section === 'visibility' && (!key || key === 'model_end' || key === 'model_step'))
     )

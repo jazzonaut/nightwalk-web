@@ -95,8 +95,37 @@ try {
     }
     // Check the local GLBs in the same street and roof views as the catalog.
     await view.city.furnishings.ready
+    // A grazing view of a rooftop louvre used to produce an isolated HDR
+    // spike as the edge crossed a multisample pixel. Inspect it before bloom.
+    const target = view.aa.target
+    const hdr = new Uint16Array(target.width * target.height * 4)
+    for (const yaw of [-17.531, -17.53, -17.529]) {
+      window.frame([14.34977965, 72.6, -61.4, yaw, 0.62, 4], false)
+      view.renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, hdr)
+      // Positive binary16 values are ordered by bits. 0x5000 is 32, well
+      // above the brightest intentional light in this fixed view.
+      if (hdr.some((bits) => bits >= 0x5000 && bits < 0x8000))
+        throw Error('Rooftop trim produced an HDR flash at yaw ' + yaw)
+    }
     const { scenery, sceneryEditor } = await import('/src/core/config.ts')
     const step = scenery.visibility.architecture_step
+    // A millimetre of sideways motion used to swap the colours of the guard
+    // and side panel. Sample their join at full resolution with time held still.
+    const side = document.createElement('canvas')
+    side.width = 440
+    side.height = 276
+    const ctx = side.getContext('2d', { willReadFrequently: true })
+    let previous
+    for (let i = 0; i < 5; i++) {
+      window.frame([27.45 + i * 0.001, 9.3, 12.55, -2.18, 0, 4])
+      ctx.drawImage(view.renderer.domElement, -260, -132)
+      const pixels = ctx.getImageData(0, 0, side.width, side.height).data
+      if (previous) {
+        const jumps = pixels.filter((v, k) => Math.abs(v - previous[k]) > 16).length
+        if (jumps > pixels.length * 0.003) throw Error('Balcony side flicker: ' + jumps)
+      }
+      previous = pixels
+    }
     // A sub-millimetre step across x=0 used to swap entire balconies.
     // Repeat with a buffered batch refresh exactly at the boundary.
     for (const refresh of [false, true]) {
@@ -114,6 +143,9 @@ try {
     }
 
     for (const [name, pose] of [
+      ['bin', [...sceneryEditor.views['Recycling point'], 4]],
+      ['parcels', [...sceneryEditor.views.Deliveries, 4]],
+      ['sacks', [...sceneryEditor.views['Service entrance'], 4]],
       ['vending', [10.4, 2.35, 18.1, -1.06, -0.17, 4]],
       ['cooling', [25.2, 202.4, 33, -0.85, -0.48, 4]],
       ['shelter', [5.4, 3.52, 30.3, -1.06, -0.19, 4]],
@@ -138,6 +170,9 @@ try {
       ['model_scale', 'vending', 2.5, 'Vending machine'],
       ['facades', 'steel', '#ff4422', 'Balconies'],
       ['shops', 'bay_width', 6, 'Shopfronts'],
+      ['street', 'clutter_chance', 0, 'Recycling point'],
+      ['street', 'decal_strength', 0, 'Gutter'],
+      ['street', 'surface_wear', 0, 'Gutter'],
       ['visibility', 'fade_start_fraction', 0.01, 'Above the avenue'],
     ]) {
       const pose = [...sceneryEditor.views[camera], 4]
