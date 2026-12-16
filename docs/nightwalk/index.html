@@ -915,6 +915,20 @@
         'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
       ],
     ]
+    const journeys = [
+      [
+        'errand',
+        'Shelter',
+        'Checking the route',
+        'Play the clip to see the walker turn off the pavement, slow down and stop in front of the route map.',
+      ],
+      [
+        'bend',
+        'Cornering',
+        'Around the block',
+        'Watch the approaching cyclist ease into the bend, lean and continue past the pedestrian on the next street.',
+      ],
+    ]
     const materialStudies = [
       [
         'portrait',
@@ -1622,6 +1636,7 @@
       ...pedestrians,
       ...streetLife,
       ...materialStudies,
+      ...journeys,
     ]
     const $ = (s) => document.querySelector(s),
       range = $('input'),
@@ -1730,6 +1745,8 @@
       motion.hidden =
         current >= neighbourhoods.length &&
         ![
+          'errand',
+          'bend',
           'bikelane',
           'sweep',
           'footways',
@@ -1772,7 +1789,8 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    const studyStart = scenes.length - materialStudies.length
+    const journeyStart = scenes.length - journeys.length
+    const studyStart = journeyStart - materialStudies.length
     const streetLifeStart = studyStart - streetLife.length
     const pedestrianStart = streetLifeStart - pedestrians.length
     const courierStart = pedestrianStart - courier.length
@@ -1784,6 +1802,7 @@
     $('#jump').add(new Option('Pedestrians', String(pedestrianStart)))
     $('#jump').add(new Option('Street life', String(streetLifeStart)))
     $('#jump').add(new Option('Material studies', String(studyStart)))
+    $('#jump').add(new Option('Journeys', String(journeyStart)))
     const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
     show(
       location.hash === '#street-scale'

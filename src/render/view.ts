@@ -256,6 +256,7 @@ export class View {
     this.aa.jitter(c)
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
     this.traffic = screen === 'tour' ? this.tourTraffic : g.street.traffic
+    this.traffic.world = g.world
     if (screen === 'tour') this.traffic.tick(dt, c.position)
     else if (!this.traffic.cars.length) this.traffic.stream(g.p)
     this.city.update(g, c.position)

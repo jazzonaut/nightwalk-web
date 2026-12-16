@@ -1,21 +1,9 @@
 import { Color } from 'three'
 import type { Block } from '../core/buildings.ts'
-import { worldgen } from '../core/config.ts'
-import { fraction } from '../core/seed.ts'
 import { StreetKit, V, amber, concrete, iron, net } from './streetKit.ts'
 const oxide = new Color('#a35936'),
   wrap = new Color('#426777')
-export function renovating({ seed, box, roof }: Block) {
-  const { min, max } = box
-  return (
-    !roof &&
-    min.y === 0 &&
-    max.x - min.x >= 14 &&
-    max.z - min.z >= 14 &&
-    max.y > 35 &&
-    fraction(seed, 818) < worldgen.buildings.renovation_chance
-  )
-}
+export { renovating } from '../core/obstacles.ts'
 export function renovation(k: StreetKit, b: Block) {
   const { min, max } = b.box
   const x = (min.x + max.x) / 2,

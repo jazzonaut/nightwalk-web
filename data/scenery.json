@@ -125,7 +125,7 @@
     "street_haze": 1.15,
     "pedestrian_chance": 0.54,
     "cyclist_density": 1.4,
-    "cycle_spacing_m": 18,
+    "cycle_spacing_m": 16,
     "pavement_spacing_m": 12,
     "walking_speed": 1.23,
     "curb_wait_seconds": 9,

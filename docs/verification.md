@@ -201,3 +201,9 @@ Use the clips for wheel rotation, broom movement and pavement travel. Check the 
 The [painted character comparisons](nightwalk/index.html#portrait) use 0d827fd as the baseline. Use the same one-tick setup as the pedestrian views with traffic time zero, render time 4 seconds, the first active car and no parked cars. For the passenger use eye (11.635, 1.944, 27.75), yaw −0.94, pitch −0.499 and street eye (10.07, 1.71, 28.83), yaw −0.97, pitch −0.23. Check the iris highlights at close range and the softer eyelids at street distance.
 
 For the four clothing studies, isolate one instance at (10.35, 0.3, 17.5) facing +Z, at unit scale with zero motion, variant 0.2 and the cleaner's range set to 120 m. Keep the courier lamps on with zero travel. Use eye (10.04, 1.96, 18.27), yaw −0.5, pitch −0.24. For the seated courier use eye (10.04, 1.55, 18.8) with the same angles. These controlled poses show materials and leave live spawn positions unchanged.
+
+### Pavement journeys
+
+The [shelter and cornering clips](nightwalk/index.html#errand) compare e066938 with the revised street simulation. Use seed 12345, difficulty 1, Default, 1280 × 720 and 100% scale. Start after one 1/60 s tick. Advance motor traffic twice per frame at 30 fps with the camera fixed, starting the render clock at 4 seconds. Use eye (7, 1.79, 23.92), yaw −2.21 and pitch −0.22 for the shelter at frame 152. For cornering use eye (7.8, 2.35, −8.45), yaw −0.69 and pitch −0.19 at frame 175. Both clips show eight seconds of live simulation.
+
+Run `node --test tests/footTraffic.test.mjs` for continuous strides, goal visits, cornering, braking, player avoidance, fixture clearance and streaming. On foot, stand in the path of a cyclist, let the bike come to a stop and then step aside. Check the rider starts again without a jump in wheel rotation.

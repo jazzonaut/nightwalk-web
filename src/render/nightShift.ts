@@ -1,3 +1,4 @@
+import { workerX, workerZ } from '../core/obstacles.ts'
 import { BoxGeometry, Color, CylinderGeometry, Vector3 as V } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { worldgen } from '../core/config.ts'
@@ -26,8 +27,7 @@ function shell(w: number, h: number, d: number, r: number) {
 // Offsets from the building centre line to the two ground contacts.
 export const truckX = -1.9,
   truckZ = -worldgen.roads.sidewalk_width - 1.61
-export const workerX = 2.5,
-  workerZ = -1.88
+
 export const shutterLip = 2.76
 
 function truck(m: Model) {

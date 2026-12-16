@@ -1,13 +1,12 @@
 import type { FootTraffic } from '../core/footTraffic.ts'
-import { supports, pierOffset } from '../core/viaduct.ts'
-import { chunkSize } from '../core/roads.ts'
+import { cleanerX, workerX, workerZ } from '../core/obstacles.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { castCityShadow, shadowShader } from './shadows.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import { sidewalkTop } from './pavement.ts'
-import { nightShift, shutterLip, workerX, workerZ, truckX, truckZ } from './nightShift.ts'
+import { nightShift, shutterLip, truckX, truckZ } from './nightShift.ts'
 import { Batch } from './batch.ts'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
@@ -221,15 +220,8 @@ export class Nightlife {
       const phase = T.MathUtils.euclideanModulo(time / scenery.blocks.night_cycle_seconds + p.y, 1)
       const active =
         T.MathUtils.smoothstep(phase, 0.25, 0.33) - T.MathUtils.smoothstep(phase, 0.69, 0.77)
-      let x = p.x + workerX
       const z = p.z + workerZ
-      // Keep the broom clear of the motorway portal at the collection stop.
-      if (
-        people &&
-        Math.abs(z - pierOffset) < 2 &&
-        supports(Math.floor(x / chunkSize)).some((s) => Math.abs(s - x) < 2)
-      )
-        x += 3.4
+      const x = people ? cleanerX(p.x, z) : p.x + workerX
       people?.clean(
         this.p.set(x, sidewalkTop, z),
         this.rotation.setFromAxisAngle(up, Math.PI),
@@ -361,6 +353,8 @@ export class Nightlife {
             this.feet.reach,
             this.feet.lift,
             w.offset,
+            0,
+            walkTime,
           )
         else this.put(b.umbrella, p.x, p.y, p.z, p.yaw, p.stride, w.offset > 0.5 ? 1 : 0)
         this.put(this.shadows, p.x, p.y + 0.016, p.z, p.yaw)
@@ -370,7 +364,15 @@ export class Nightlife {
         if (w.p.distanceToSquared(eye) > (end + 3) ** 2 || scenery.street.pedestrian_chance === 0)
           continue
         if (people)
-          people.walk(w.p, this.rotation.setFromAxisAngle(up, w.yaw), w.reach, w.lift, w.variant)
+          people.walk(
+            w.p,
+            this.rotation.setFromAxisAngle(up, w.yaw),
+            w.reach,
+            w.lift,
+            w.variant,
+            w.look,
+            walkTime,
+          )
         else this.put(b.umbrella, w.p.x, w.p.y, w.p.z, w.yaw, w.reach / 0.36, w.variant)
         this.put(this.shadows, w.p.x, w.p.y + 0.016, w.p.z, w.yaw)
       }

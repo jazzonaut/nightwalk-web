@@ -6,7 +6,7 @@ import * as T from 'three'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
-import { cycles, cycleLinks, type CycleLink } from '../core/cycles.ts'
+import { robots, robotAt } from '../core/cycles.ts'
 import { laneHalf } from '../core/streetPlan.ts'
 import { type MotorTraffic, type Kind } from '../core/motor.ts'
 import type { Game } from '../core/game.ts'
@@ -130,7 +130,7 @@ export class Motors {
   private shine: Batch
   private shade: Batch
   private trails: Batch
-  private links: CycleLink[] = []
+  private links: Parameters<typeof robotAt>[0][] = []
   private center = new V(Infinity, 0, Infinity)
   constructor(
     private scene: T.Scene,
@@ -499,23 +499,33 @@ export class Motors {
     }
     if (Math.hypot(eye.x - this.center.x, eye.z - this.center.z) > worldgen.chunks.size / 2) {
       this.center.copy(eye)
-      this.links = [...cycleLinks(eye.x, eye.z, c.radius)]
+      this.links = [...robots(eye.x, eye.z, c.radius)]
     }
-    for (const l of this.links)
-      for (const rider of cycles(l, time)) {
-        orient(rider.yaw)
-        loc.set(rider.x, sidewalkTop, rider.z)
-        if (people && !rider.robot) people.ride(loc, rot, rider.travel, rider.variant)
-        else put(rider.robot ? 'robot' : 'cycle', loc)
-        const fade = 1 - T.MathUtils.smoothstep(eye.distanceTo(loc), c.fade_start, c.fade_end)
-        if (fade > 0)
-          this.shade.put(
-            loc.setY(sidewalkTop + 0.015),
-            size.set(0.8 * fade, 1, 2.3 * fade),
-            paint.set(0x030312),
-            rot,
-          )
-      }
+    const shadow = () => {
+      const fade = 1 - T.MathUtils.smoothstep(eye.distanceTo(loc), c.fade_start, c.fade_end)
+      if (fade > 0)
+        this.shade.put(
+          loc.setY(sidewalkTop + 0.015),
+          size.set(0.8 * fade, 1, 2.3 * fade),
+          paint.set(0x030312),
+          rot,
+        )
+    }
+    for (const link of this.links) {
+      const robot = robotAt(link, time)
+      orient(robot.yaw)
+      loc.set(robot.x, sidewalkTop, robot.z)
+      put('robot', loc)
+      shadow()
+    }
+    for (const rider of t.cycles.riders) {
+      rot.setFromEuler(angles.set(0, rider.yaw, rider.lean, 'YXZ'))
+      loc.set(rider.x, sidewalkTop, rider.z)
+      if (people) people.ride(loc, rot, rider.travel, rider.variant)
+      else put('cycle', loc)
+      orient(rider.yaw)
+      shadow()
+    }
     if (t === g.street.traffic && g.street.goal) {
       const p = g.street.goal
       orient(Math.atan2(eye.x - p.x, eye.z - p.z))

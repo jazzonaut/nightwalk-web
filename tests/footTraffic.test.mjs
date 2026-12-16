@@ -1,7 +1,14 @@
+import { Game } from '../src/core/game.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
-import { FootTraffic, footways, safeToCross, validateCrowd } from '../src/core/footTraffic.ts'
+import {
+  Walker,
+  FootTraffic,
+  footways,
+  safeToCross,
+  validateCrowd,
+} from '../src/core/footTraffic.ts'
 import { cycleLinks, cycles } from '../src/core/cycles.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { scenery, roadTraffic, worldgen } from '../src/core/config.ts'
@@ -35,6 +42,8 @@ test('cyclist slots are repeatable, separated, face along their travel and honou
     scenery.street.cyclist_density = original
   }
   for (const edit of [
+    { walking_speed: 0 },
+    { curb_wait_seconds: -1 },
     { cycle_spacing_m: 0 },
     { pavement_spacing_m: -1 },
     { cyclist_density: Infinity },
@@ -107,4 +116,76 @@ test('walkers wait for green and a gap in approaching traffic', () => {
   assert.equal(safeToCross(gate, green, [car]), false)
   car.yaw = Math.PI
   assert.equal(safeToCross(gate, green, [car]), true)
+})
+
+test('walkers visit actual fixtures, settle at their destinations and keep walking through intermediate points', () => {
+  const g = new Game()
+  g.tick(1 / 60)
+  const { foot, obstacles, cycles } = g.street.traffic
+  const visits = new Set()
+  const goals = foot.walkers.map((w) => w.path[0]).filter((p) => p?.visit)
+  assert.equal(new Set(goals).size, goals.length)
+  const previous = foot.walkers.map((w) => w.p.clone())
+  let continuous = false,
+    looking = false
+  for (let i = 0; i < 600; i++) {
+    const prior = foot.walkers.map((w) => w.from)
+    foot.tick(1 / 30, i / 30, [], undefined, cycles.riders)
+    cycles.tick(1 / 30, foot.walkers)
+    for (const [j, w] of foot.walkers.entries()) {
+      const d = Math.hypot(w.p.x - previous[j].x, w.p.z - previous[j].z)
+      assert.ok(d < 0.105, 'motion must not snap around furniture')
+      previous[j].copy(w.p)
+      assert.ok(obstacles.clear(w.p.x, w.p.z, 0.24))
+      if (w.from !== prior[j] && w.next && Math.abs(w.reach) > 0.1) continuous = true
+      if (Math.abs(w.look) > 0.35) looking = true
+      if (!w.next && w.rest > 0) {
+        visits.add(w.from.visit)
+        assert.equal(w.speed, 0)
+        assert.ok(Math.abs(w.lift) < 0.001)
+      }
+    }
+    for (const r of cycles.riders) assert.ok(obstacles.clear(r.x, r.z, 0.25))
+  }
+  assert.ok(continuous && looking)
+  for (const kind of ['shelter', 'kiosk', 'frontage']) assert.ok(visits.has(kind), kind)
+})
+
+test('a rider brakes for a player, resumes, leans around bends and survives streaming', () => {
+  const g = new Game()
+  g.tick(1 / 60)
+  const bikes = g.street.traffic.cycles
+  const group = bikes.groups.find((g) => g.link.id === '10.5,10.5')
+  const rider = group.riders.find((r) => r.z < 12 && r.x < 25)
+  const player = new Vector3(rider.x + 4, sidewalkTop, rider.z)
+  const travel = rider.travel
+  for (let i = 0; i < 240; i++) bikes.tick(1 / 60, [], player)
+  assert.ok(rider.speed < 0.15)
+  assert.ok(rider.travel > travel && rider.travel < travel + 3)
+  bikes.stream(new Vector3(35, 0, 0), 4, g.street.traffic.obstacles)
+  assert.ok(bikes.riders.includes(rider))
+  let lean = 0
+  for (let i = 0; i < 540; i++) {
+    const old = rider.travel
+    bikes.tick(1 / 60, [])
+    assert.ok(rider.travel >= old && rider.travel - old < 0.1)
+    lean = Math.max(lean, Math.abs(rider.lean))
+  }
+  assert.ok(lean > 0.05)
+  assert.ok(rider.travel > travel + 20)
+})
+
+test('a pedestrian passes a stationary player without walking through them', () => {
+  const walker = new Walker(921, { x: 0, z: 0, id: 'start', edges: [] })
+  const end = { x: 0, z: 10, id: 'end', edges: [], visit: 'frontage', face: 0 }
+  walker.from.edges.push({ to: end, length: 10 })
+  walker.path = [end]
+  const player = new Vector3(0, sidewalkTop, 4)
+  let closest = Infinity
+  for (let i = 0; i < 300; i++) {
+    walker.tick(1 / 30, i / 30, [], [], player)
+    closest = Math.min(closest, walker.p.distanceTo(player))
+  }
+  assert.ok(closest > 0.65)
+  assert.ok(walker.p.z > 7)
 })

@@ -87,7 +87,7 @@ export class World {
   near: Block[] = []
   private railHeight = scenery.blocks.rail_height
   private furniture = new WeakMap<ReturnType<typeof generate>, Contact[]>()
-  private contacts(cell: ReturnType<typeof generate>) {
+  contacts(cell: ReturnType<typeof generate>) {
     let found = this.furniture.get(cell)
     if (!found) {
       found = fixtures(cell)

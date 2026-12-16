@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch } from './batch.ts'
+import { Batch, uploadInstances } from './batch.ts'
 import { scenery, roadTraffic } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import type { CameraVolumes } from './visibility.ts'
@@ -15,6 +15,9 @@ import asset from './models/pedestrians.glb?url'
 const unit = new T.Vector3(1, 1, 1)
 const vertex = `
 varying vec3 P,N;
+#ifdef WALKER
+attribute vec2 attention;
+#endif
 flat out vec3 state;
 #ifdef PLATFORM
 varying vec3 albedo;
@@ -66,7 +69,7 @@ void main(){
  p.y-=drop;
  if(_rig==1.){
    float side=sign(position.x);
-   float lift=.112*max(0.,side*state.g);
+   float lift=.078*pow(max(0.,side*state.g),1.5);
    vec2 ankle=vec2(lift+drop,side*reach);
    vec2 axis=ankle-vec2(2.*bone,0.);
    vec2 knee=.5*ankle+normalize(vec2(axis.y,-axis.x))*sqrt(max(0.,bone*bone-.25*dot(axis,axis)));
@@ -81,8 +84,22 @@ void main(){
    n.yz=bend*n.yz;
  }else if(_rig==2.){
    // Counter-swing the free sleeve. Keep the other hand fixed to the handle.
-   p.z-=reach*smoothstep(0.,.65,1.45-position.y)*.6;
+   float swing=-reach*.92*smoothstep(0.,.2,1.47-position.y);
+   mat2 shoulder=mat2(cos(swing),-sin(swing),sin(swing),cos(swing));
+   vec2 pivot=vec2(1.43,0.);
+   p.yz=pivot+shoulder*(p.yz-pivot);
+   n.yz=shoulder*n.yz;
  }
+ // Transfer weight towards the planted leg. Twist shoulders and
+ // umbrella together and let the head lead the body into the turn.
+ float upper=smoothstep(.72,1.4,position.y);
+ float head=_rig==0.?smoothstep(1.49,1.61,position.y):0.;
+ float yaw=reach*.22*upper*(1.-head)+attention.x*head;
+ mat2 turn=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw));
+ p.xz=turn*p.xz;
+ n.xz=turn*n.xz;
+ p.x-=.032*state.g*smoothstep(.06,.91,position.y);
+ p.y+=attention.y*upper;
  #endif
  #ifdef CYCLIST
  U=mat3(instanceMatrix)*u;
@@ -209,6 +226,7 @@ export class Pedestrians {
   private eye = new T.Vector3()
   private view!: CameraVolumes
   private batches: Batch[]
+  private attention: T.InstancedBufferAttribute
   private constructor(
     readonly walker: Batch,
     readonly passenger: Batch,
@@ -218,6 +236,7 @@ export class Pedestrians {
     readonly cleaner: Batch,
     private end: T.IUniform<number>,
   ) {
+    this.attention = walker.geometry.getAttribute('attention') as T.InstancedBufferAttribute
     this.batches = [walker, passenger, platform, cyclist, farCycle, cleaner]
   }
   static async load(
@@ -251,6 +270,11 @@ export class Pedestrians {
         fragmentShader: lighting + shadowShader + finish + paintedPeople + fade + fragment,
       })
       const batch = new Batch(scene, geometry, 1, 256 + roadTraffic.capacity * 4, shader)
+      if (name === 'walker')
+        geometry.setAttribute(
+          'attention',
+          new T.InstancedBufferAttribute(new Float32Array(batch.instanceMatrix.count * 2), 2),
+        )
       batch.name = name
       batch.setColorAt(0, new T.Color())
       return batch
@@ -282,14 +306,28 @@ export class Pedestrians {
     sphere.radius = sphere.radius * this.scale.x + (batch === this.walker ? 0.55 : 0)
     return sphere.distanceToPoint(this.eye) <= end && this.view.intersects(sphere)
   }
-  walk(p: T.Vector3, rotation: T.Quaternion, reach: number, lift: number, variant: number) {
-    if (this.visible(this.walker, p, rotation, this.end.value))
+  walk(
+    p: T.Vector3,
+    rotation: T.Quaternion,
+    reach: number,
+    lift: number,
+    variant: number,
+    look = 0,
+    time = 0,
+  ) {
+    if (this.visible(this.walker, p, rotation, this.end.value)) {
+      this.attention.setXY(
+        this.walker.count,
+        look,
+        0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
+      )
       this.walker.put(
         p,
         this.scale,
         this.state.setRGB(reach / this.scale.x, lift, variant),
         rotation,
       )
+    }
   }
   wait(
     p: T.Vector3,
@@ -329,6 +367,7 @@ export class Pedestrians {
     if (weight > 0) this.farCycle.put(p, unit, this.state, rotation)
   }
   flush() {
+    uploadInstances(this.attention, this.walker.count)
     for (const b of this.batches) b.flush()
   }
 }

@@ -1,3 +1,4 @@
+import { collectionStop } from '../core/obstacles.ts'
 import type { CameraVolumes } from './visibility.ts'
 import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
@@ -62,16 +63,7 @@ export class CityLife {
         k.range = scenery.visibility.facade_end
         if (dist <= k.range + chunkSize)
           gathering(k, b, cell.blocks, cell.blocks[i + 1]?.id !== b.id, this.cups, this.lights)
-        const road = worldgen.roads
-        const frontage = min.z - road.major_width / 2 - road.sidewalk_width
-        if (
-          !min.y &&
-          dist <= k.range + chunkSize &&
-          max.x - min.x >= 18 &&
-          b.seed % 7 === 3 &&
-          Math.abs(frontage % road.major_spacing) < 0.01 &&
-          !renovating(b)
-        )
+        if (dist <= k.range + chunkSize && collectionStop(b))
           this.stops.push(new V((min.x + max.x) / 2, (b.seed % 13) / 13, min.z))
         if (min.y === 0 && dist <= k.range + chunkSize && max.x - min.x > 9 && b.seed % 3 === 0) {
           gutter(k, min.x + 0.65, min.z - 1.05)
