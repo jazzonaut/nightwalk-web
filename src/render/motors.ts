@@ -3,6 +3,7 @@ import type { CameraVolumes } from './visibility.ts'
 import * as T from 'three'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
+import { sidewalkTop } from '../core/crosswalks.ts'
 import { laneHalf, localLinks } from '../core/streetPlan.ts'
 import { type MotorTraffic, type Kind } from '../core/motor.ts'
 import type { Game } from '../core/game.ts'
@@ -445,11 +446,7 @@ export class Motors {
       )
       put(
         (l.axis + l.start) % 3 === 0 ? 'cycle' : 'robot',
-        loc.set(
-          l.across ? along : l.axis,
-          worldgen.roads.sidewalk_height + worldgen.roads.curb_height,
-          l.across ? l.axis : along,
-        ),
+        loc.set(l.across ? along : l.axis, sidewalkTop, l.across ? l.axis : along),
       )
     }
     if (t === g.street.traffic && g.street.goal) {

@@ -1,9 +1,9 @@
 {
   "body": {
-    "height": 3,
+    "height": 2.05,
     "radius": 0.4,
     "origin_height": 0.6,
-    "head_offset": 2.8
+    "head_offset": 1.35
   },
   "movement": {
     "pitch_margin": 0.1,

@@ -101,23 +101,26 @@ test('aim selects a visible vehicle over a closer car behind the player', () => 
   t.cars = [front, back]
   t.parked = []
   g.p.set(0, 0, 0)
-  g.pitch = -0.5
   g.yaw = 0
   front.yaw = back.yaw = 0
   front.p.set(0, 0, -6)
   back.p.set(0, 0, 3)
+  const aimAtFront = () => {
+    g.pitch = Math.atan2(front.roof / 2 - g.eye.y, -front.p.z)
+  }
+  aimAtFront()
   assert.equal(s.nearest(g.p), back)
   assert.equal(s.focus(g).car, front)
   g.yaw = Math.PI / 2
   assert.equal(s.focus(g), undefined)
   g.yaw = 0
   front.p.z = -12
-  g.pitch = -0.22
+  aimAtFront()
   assert.equal(s.focus(g).inRange, false)
   g.key('KeyF')
   assert.ok(!s.aboard)
   front.p.z = -6
-  g.pitch = -0.5
+  aimAtFront()
   g.key('KeyF')
   assert.equal(s.aboard, front)
   assert.equal(s.focus(g), undefined)

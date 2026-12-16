@@ -40,8 +40,16 @@ float markings(vec2 p,vec2 ns,vec2 ew,int code){
     float paint=0.;
     vec2 aa=max(fwidth(p),vec2(.0001))*.5;
     if(!north)aa=aa.yx;
-    if(arms==12||arms==3||start+dash<=across-gap||start>=across+gap)
-        paint=(1.-smoothstep(halfLine-aa.x,halfLine+aa.x,abs(axes.x)))*(1.-smoothstep(dash*.5-aa.y,dash*.5+aa.y,abs(along-start-dash*.5)));
+    if(arms==12||arms==3||start+dash<=across-gap||start>=across+gap){
+        float lateral=abs(axes.x);
+        float line=1.-smoothstep(halfLine-aa.x,halfLine+aa.x,lateral);
+        // Split the space between the through and parked vehicle centres on avenues.
+        if(widths.x>minorHalf){
+            float divider=.5*(widths.x*throughFraction+widths.x-parkingClearance);
+            line=max(line,1.-smoothstep(.5*halfLine-aa.x,.5*halfLine+aa.x,abs(lateral-divider)));
+        }
+        paint=line*(1.-smoothstep(dash*.5-aa.y,dash*.5+aa.y,abs(along-start-dash*.5)));
+    }
     if(zebra){
         float n=floor((widths.x*2.-.5)/period);
         float dx=abs(mod(axes.x+n*period*.5,period)-period*.5);

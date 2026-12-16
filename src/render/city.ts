@@ -96,6 +96,8 @@ towerSeed=uint(facade.x)|(uint(facade.y)<<16u);
 P=(instanceMatrix*vec4(position,1.)).xyz;
 gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
 const silhouettes = aliveness.silhouettes
+// The cabinet in vending.glb spans 1.819 local units from its feet to its top.
+const vendingHeight = () => 1.819 * scenery.model_scale.vending
 const windows = cfg.windows.variation
 const blinds = windows.blinds_closed_chance + windows.blinds_half_chance
 const wallFragment =
@@ -106,7 +108,7 @@ const wallFragment =
   objectLightShader +
   windowShader +
   `
-uniform float shopBayWidth, retailWidth;
+uniform float shopBayWidth, retailWidth, vendingHeight;
 uniform vec3 areaTint[3];
 uniform sampler2D masonryMap,lettering;
 uniform float masonryDetail,mutedNeon,baseWetness;
@@ -565,6 +567,7 @@ export class City {
     },
     textureSpan: { value: scenery.street.texture_span },
     shopBayWidth: { value: scenery.shops.bay_width },
+    vendingHeight: { value: vendingHeight() },
     retailWidth: { value: scenery.shops.min_retail_width },
     shopBrightness: {
       value: new T.Vector2(scenery.shops.min_brightness, scenery.shops.max_brightness),
@@ -985,6 +988,7 @@ export class City {
     u.streetSpacing.value.set(scenery.street.litter_spacing, scenery.street.drain_spacing)
     u.textureSpan.value = scenery.street.texture_span
     u.shopBayWidth.value = shops.bay_width
+    u.vendingHeight.value = vendingHeight()
     u.retailWidth.value = shops.min_retail_width
     u.shopBrightness.value.set(shops.min_brightness, shops.max_brightness)
     u.detailFadeStart.value = visibility.fade_start_fraction

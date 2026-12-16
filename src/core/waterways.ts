@@ -1,4 +1,5 @@
-import { worldgen, physics } from './config.ts'
+import { eyeHeight } from './player-camera.ts'
+import { worldgen } from './config.ts'
 import { hash, Rng } from './seed.ts'
 import { chunkSize } from './roads.ts'
 const w = worldgen.waterways
@@ -48,7 +49,7 @@ export function validateWaterways(c = w) {
     c.deck_grade <= 0 ||
     c.deck_grade > 1 ||
     c.wading_depth < 0 ||
-    c.wading_depth >= physics.body.head_offset ||
+    c.wading_depth >= eyeHeight ||
     c.wading_speed_fraction <= 0 ||
     c.wading_speed_fraction > 1
   )

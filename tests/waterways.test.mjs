@@ -6,6 +6,7 @@ import { Batch } from '../src/render/batch.ts'
 import { BoxGeometry, Scene } from 'three'
 import { worldgen } from '../src/core/config.ts'
 import { Game } from '../src/core/game.ts'
+import { eyeHeight } from '../src/core/player-camera.ts'
 import { move } from '../src/core/movement.ts'
 import { destinations } from '../src/core/destinations.ts'
 import { generate } from '../src/core/buildings.ts'
@@ -71,7 +72,7 @@ test('invalid sampling, clearance and wading parameters fail early', () => {
     { river_width: [30, 20] },
     { branch_width: [12] },
     { canal_width: [0, 7] },
-    { wading_depth: 10 },
+    { wading_depth: eyeHeight },
     { wading_speed_fraction: -1 },
     { first_center: NaN },
     { spawn: [1] },

@@ -370,7 +370,7 @@
     <nav aria-label="Scenes"></nav>
     <footer>
       Drag to compare · A / D to change scenes · 1 / 2 / 3 for before, split and after<br />In-game
-      stills · 1440 × 810 · Default preset · Matched camera and simulation time<br />
+      stills · Default preset · Matched camera and simulation time<br />
       Listen plays a stereo clip with the soundtrack off. Try headphones and use the video controls
       to mute the city.
     </footer>
@@ -913,6 +913,38 @@
         'Precast panels',
         'Between the courtyards',
         'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
+      ],
+    ]
+    const streetScale = [
+      [
+        'scale-shelter',
+        'Street scale',
+        'Waiting for the bus',
+        'Compare the passenger with the clock, the shelter roof and the drink machines behind the bench.',
+      ],
+      [
+        'scale-vending',
+        'Drinks',
+        'Outside the record shop',
+        'The top row of drinks now sits just above eye level. Compare the machine with the shop window and the street sign.',
+      ],
+      [
+        'scale-kiosk',
+        'Kiosk',
+        'At the hotel entrance',
+        'The smaller kiosk carries its projection lower, keeping the globe clear of the hotel sign.',
+      ],
+      [
+        'scale-avenue',
+        'Lane markings',
+        'Room at the kerb',
+        'Narrow dashes separate moving traffic from the bus stop. The coupe and bus follow the same paths in both views.',
+      ],
+      [
+        'scale-curb',
+        'Kerb height',
+        'Beside the storm drain',
+        'The step from the asphalt to the pavement drops from 40 cm to 25 cm. Compare the kerb beside the drain with the wheel of the approaching coupe.',
       ],
     ]
     const motorway = [
@@ -1499,6 +1531,7 @@
       ],
       ...studies,
       ...motorway,
+      ...streetScale,
     ]
     const $ = (s) => document.querySelector(s),
       range = $('input'),
@@ -1638,8 +1671,18 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    $('#jump').add(new Option('Night motorway', String(scenes.length - motorway.length)))
-    show(scenes.length - studies.length - motorway.length)
+    const scaleStart = scenes.length - streetScale.length
+    const motorwayStart = scaleStart - motorway.length
+    $('#jump').add(new Option('Night motorway', String(motorwayStart)))
+    $('#jump').add(new Option('Street scale', String(scaleStart)))
+    const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
+    show(
+      location.hash === '#street-scale'
+        ? scaleStart
+        : requested >= 0
+          ? requested
+          : motorwayStart - studies.length,
+    )
     reveal(42)
   </script>
 </html>

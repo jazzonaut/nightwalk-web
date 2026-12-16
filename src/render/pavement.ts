@@ -22,7 +22,7 @@ import type { World } from '../core/world.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { crossing, sidewalkTop } from '../core/crosswalks.ts'
 export { crossing, sidewalkTop }
-import { core, worldgen as cfg } from '../core/config.ts'
+import { core, roadTraffic, worldgen as cfg } from '../core/config.ts'
 import { uploadInstances } from './batch.ts'
 
 const { roads, street_lights: lights, road_markings: paint } = cfg
@@ -353,6 +353,9 @@ const float fadeStart=${lights.lod_light_distance.toFixed(3)},fadeLength=${light
 `
 export const pavementConstants = `
 const float laneHalf=${laneHalf.toFixed(3)};
+const float minorHalf=${(roads.minor_width / 2).toFixed(3)};
+const float throughFraction=${roadTraffic.through_lane_fraction.toFixed(5)};
+const float parkingClearance=${roadTraffic.parking_clearance.toFixed(3)};
 const float curbWidth=${cfg.materials.curb.width.toFixed(3)};
 const vec3 curbColor=${color(cfg.materials.curb.color)},paintColor=${color(cfg.materials.road_marking.color)};
 const float curbRoughness=${cfg.materials.curb.roughness.toFixed(3)},paintRoughness=${cfg.materials.road_marking.roughness.toFixed(3)};

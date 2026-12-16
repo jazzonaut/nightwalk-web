@@ -13,9 +13,22 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
     // Narrow access walls and some entire buildings are service entrances.
     if(int(face)+1==service||width<retailWidth||seed%5u==0u)tile=3u+4u*(tile%2u);
     vec2 offset=vec2(tile%2u,3u-tile/2u);
+    vec2 faceUV=vec2(fract(x),st.y);
+    if(tile==5u){
+        // Machines occupy 77% of this 3:1 tile. Repeat complete banks under a metal fascia.
+        float bankHeight=clamp(vendingHeight/.77,.1,shopTop-shopBase);
+        float repeats=max(1.,round(width/bays/(3.*bankHeight)));
+        faceUV=vec2(fract(faceUV.x*repeats),(height-shopBase)/bankHeight);
+        footprint*=vec2(repeats,(shopTop-shopBase)/bankHeight);
+        if(faceUV.y>1.){
+            // The upper strip of the service shutter has continuous steel ribs.
+            offset=vec2(1.,2.);
+            faceUV=vec2(fract(x),.64+.36*(height-shopBase-bankHeight)/(shopTop-shopBase-bankHeight));
+        }
+    }
     float lod=clamp(log2(max(1.,max(footprint.x*768.,footprint.y*256.))),0.,5.);
     vec2 pad=exp2(ceil(lod))/vec2(768.,256.);
-    vec2 local=clamp(vec2(fract(x),st.y),pad,1.-pad);
+    vec2 local=clamp(faceUV,pad,1.-pad);
     vec3 texel=textureLod(shops,(offset+local)*vec2(.5,.25),lod).rgb;
     float power=mix(shopBrightness.x,shopBrightness.y,float((code>>16u)%11u)*.1);
     vec3 color=texel*power*(.42+2.8*max(texel.r,max(texel.g,texel.b)));

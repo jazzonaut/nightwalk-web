@@ -58,7 +58,7 @@ test('commuters, couriers and gardens retain their locations after streaming', (
     assert.equal(
       walkAt(p, crossing / 2).y,
       w.raised
-        ? worldgen.roads.sidewalk_height + worldgen.roads.curb_height
+        ? worldgen.roads.road_height + worldgen.roads.curb_height
         : worldgen.roads.road_height,
     )
     assert.ok(walkAt(p, crossing + 1).y > worldgen.roads.road_height)

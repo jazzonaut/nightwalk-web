@@ -22,7 +22,7 @@ export type Walk = {
   offset: number
   raised?: boolean
 }
-export const sidewalkTop = roads.sidewalk_height + roads.curb_height
+export const sidewalkTop = roads.road_height + roads.curb_height
 const grid = roads.minor_spacing
 export function crossing(col: Road, row: Road) {
   const mask = junction(col, row)

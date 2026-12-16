@@ -1,5 +1,8 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { worldgen } from '../src/core/config.ts'
+const road = worldgen.roads.road_height
+const sidewalk = road + worldgen.roads.curb_height
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
@@ -12,6 +15,12 @@ try {
     r.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }),
   )
   await page.goto('http://localhost:5181/fixture.html')
+  await page.evaluate(
+    (surfaces) => {
+      window.surfaces = surfaces
+    },
+    { road, sidewalk },
+  )
   await page.evaluate(async () => {
     const { Game } = await import('/src/core/game.ts')
     const { View } = await import('/src/render/view.ts')
@@ -38,6 +47,7 @@ try {
   // The first corner pole is at (11.9,11.9) with its lens over the footway. Isolate direct light without
   // changing lamp geometry, emissive materials or the background.
   const spill = await page.evaluate(() => {
+    const { road, sidewalk } = window.surfaces
     const v = window.view
     const canvas = document.createElement('canvas')
     canvas.width = 960
@@ -67,8 +77,8 @@ try {
     }
     const result = {
       wall: measure([6, 10, 16, -Math.PI / 2, 0]),
-      sidewalk: measure([12.8, 3.45, 19, 0, -Math.atan2(3, 6.2)]),
-      road: measure([9, 3.05, 19, 0, -Math.atan2(3, 7)]),
+      sidewalk: measure([12.8, 3 + sidewalk, 19, 0, -Math.atan2(3, 6.2)]),
+      road: measure([9, 3 + road, 19, 0, -Math.atan2(3, 7)]),
       upperFloor: measure([6, 56, 16, -Math.PI / 2, 0]),
     }
     v.bloom.enabled = true
@@ -331,6 +341,7 @@ try {
   assert.ok(Math.abs(mist.on.above - mist.off.above) < 1, 'Ground mist leaked above its volume')
   await page.evaluate(() => window.view.resize(0.85))
   const heights = await page.evaluate(async () => {
+    const { road, sidewalk } = window.surfaces
     const { Raycaster, Vector3 } = await import('/tests/fixtures/three.mjs')
     const { ground, pavement } = window.view.city
     const at = (x, z) =>
@@ -354,7 +365,7 @@ try {
       [51, 78.5],
     ]) {
       const height = at(x, z)
-      if (Math.abs(height - (onStreet(x, z) ? 0.05 : 0.45)) > 0.001)
+      if (Math.abs(height - (onStreet(x, z) ? road : sidewalk)) > 0.001)
         throw Error(
           'Street map and rendered surface disagree at ' + x + ',' + z + ' height ' + height,
         )
@@ -370,7 +381,16 @@ try {
       [12, 64.01],
     ].map(([x, z]) => +at(x, z).toFixed(3))
   })
-  assert.deepEqual(heights, [0.05, 0.45, 0.45, 0.45, 0.05, 0.45, 0.45, 0.45])
+  assert.deepEqual(heights, [
+    road,
+    sidewalk,
+    sidewalk,
+    sidewalk,
+    road,
+    sidewalk,
+    sidewalk,
+    sidewalk,
+  ])
   const walk = await page.evaluate(() => {
     const c = document.createElement('canvas')
     c.width = 480

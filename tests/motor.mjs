@@ -91,8 +91,12 @@ try {
     }
     g.tick(1 / 60)
     const car = g.street.traffic.cars.find((v) => v.kind === 'coupe')
-    g.p.copy(car.p)
+    // Approach from the side and look at the coupe, clear of the bus across the road.
+    g.p.copy(car.p).add({ x: -4, y: 0, z: 0 })
+    g.yaw = -Math.PI / 2
+    g.pitch = Math.atan2(car.roof / 2 - g.eye.y, 4)
     g.key('KeyF')
+    if (g.street.aboard !== car) throw new Error('Failed to board the targeted coupe')
     g.key('KeyG')
     g.keys.add('KeyW')
     window.travel = (ticks) => {

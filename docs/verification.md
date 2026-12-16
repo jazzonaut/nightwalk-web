@@ -154,6 +154,12 @@ The mean browser frame interval was 6.06 ms in all four views before and after o
 
 GPU timers cover different work. Godot times the viewport, while WebGL timer queries exclude browser compositing and DOM painting. Frame intervals include scheduling and can be display-limited. They measure application callbacks, not frames presented on screen. The games use different renderers and effects. Weather, traffic and physics interpolation can differ. In particular the recorded Godot street eye height was 3.35 m versus 3 m in Chrome. Godot can warn about camera interpolation because this test drives the body each render frame. The pre-optimization browser run allowed residual movement during warm-up. Treat the cross-engine timings as local estimates.
 
+### Street scale
+
+The [street scale comparisons](nightwalk/index.html#street-scale) use seed 12345, difficulty index 1, Default, 1280 × 720 at 100%, one simulation tick and a render time of 4 seconds. Use the Transit shelter, Vending machine and Holographic kiosk views and (−6, 5, −12) with yaw −0.32 and pitch −0.37 radians for the avenue. Check the vending machines against the standing passenger and the narrow dashes between through traffic and the kerb. The player replay accounts for the original Godot eye offset during the overhead transition.
+
+The [kerb comparison](nightwalk/index.html#scale-curb) uses the same settings at (−6, 1.8, −15), yaw 0.48 and pitch −0.38 radians. Both frames hold the camera at 1.8 m to isolate the step beside the drain.
+
 ### Street wind
 
 Select Windblown paper in F2 and open Street. Follow a sheet through its lift, tumble and landing, then set Windblown leaves and paper to zero. The static curb decals should remain. The catalog compares zero to the default density at seed 12345, Default with Muted Neon, 1440 × 810 at 100%. Use Windblown paper at 3.38 seconds and (−26, 1.34, 54) with yaw −0.85 and pitch −0.24 radians at 4 seconds. For the Gusts and skids comparisons, use the same seed and preset at (−24, 0.68, 53.4) with yaw −0.65, pitch −0.28 at 3.45 seconds and (−10.2, 0.67, 3.8) with yaw −0.83, pitch −0.28 at 3.85 seconds. Compare the spacing and height of individual leaves, and watch for a shadow under sliding paper. The cache and road exclusion checks are in `tests/wind-debris.test.mjs`.

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Euler, Vector3 } from 'three'
+import { Box3, Euler, MathUtils, Vector3 } from 'three'
+import { physics, scenery } from '../src/core/config.ts'
+import { commuter } from '../src/render/nightModels.ts'
 import { Game } from '../src/core/game.ts'
 import { cable } from '../src/core/routing.ts'
 import trace from './fixtures/player.json' with { type: 'json' }
@@ -14,13 +16,28 @@ function grounded(level = 0) {
   for (let i = 0; i < 60; i++) g.tick(1 / 60)
   return g
 }
+test('walking camera has headroom inside the collision body', () => {
+  const g = grounded()
+  near(g.eye.y - g.p.y, 1.95)
+  near(physics.body.height - g.eyeHeight, 0.1)
+})
+test('both commuter batches match shop staff height', () => {
+  const person = commuter(false)
+  person.computeBoundingBox()
+  const height = person.boundingBox.getSize(new Vector3()).y
+  assert.ok(Math.abs(scenery.interiors.staff_height - height) < 0.01)
+  near(height * scenery.street.pedestrian_scale, height)
+})
 test('Godot 60 Hz replay matches walk, run, jump, pitched flight, coast, overhead and return', () => {
   const g = grounded()
   for (let i = 0; i <= 230; i++) {
     const sample = trace.find(([tick]) => tick === i)
     if (sample) {
+      // The recording uses a 3.4 m eye. Its 21-tick overhead blend ends at the same altitude.
+      const overhead = MathUtils.smoothstep(i, 170, 191) - MathUtils.smoothstep(i, 200, 221)
+      const recordedOffset = (3.4 - g.eyeHeight) * (1 - overhead)
       const values = [
-        g.p.y + (g.bird ? g.camera.height : g.eyeHeight),
+        g.p.y + (g.bird ? g.camera.height : g.eyeHeight) + recordedOffset,
         g.p.z,
         g.velocity.y,
         g.velocity.z,
@@ -62,6 +79,7 @@ test('overhead wheel moves smoothly and inspection preserves player aim', () => 
   near(g.p.length(), 0)
   g.tick(1 / 60)
   assert.ok(!g.bird && !g.flight)
+  near(g.camera.height, g.eyeHeight)
   near(g.dir.distanceTo(aim), 0)
 })
 test('held jump waits a tick for thrust and cannot recharge while held', () => {

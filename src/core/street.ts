@@ -1,4 +1,5 @@
 import { onStreet, onTable } from './streetPlan.ts'
+import { sidewalkTop } from './crosswalks.ts'
 import { worldgen as cfg } from './config.ts'
 import { roadsBetween, nearestRoad, chunkSize as size } from './roads.ts'
 import { hash, fraction } from './seed.ts'
@@ -48,9 +49,7 @@ export function streetFurniture(i: number, j: number) {
         covers.push({
           x,
           z,
-          y: onStreet(x, z)
-            ? cfg.roads.road_height
-            : cfg.roads.sidewalk_height + cfg.roads.curb_height,
+          y: onStreet(x, z) ? cfg.roads.road_height : sidewalkTop,
           smoke: c.smoke_enabled && fraction(s, 7004) < c.smoke_chance,
         })
     }
