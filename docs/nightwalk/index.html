@@ -915,6 +915,62 @@
         'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
       ],
     ]
+    const fleetStudies = [
+      [
+        'fleet-coupe',
+        'Coupé',
+        'Under the shop lights',
+        'Follow the bonnet up to the raked windscreen. Five-spoke wheels sit inside dark arches and the low sill catches light from passing signs.',
+      ],
+      [
+        'fleet-bus',
+        'Bus',
+        'The N07 night service',
+        'Warm ceiling strips run along the tinted windows. The front wheels sit behind the sliding doors, leaving room for the boarding step.',
+      ],
+      [
+        'fleet-taxi',
+        'Taxi',
+        'On the rank',
+        'Separate door handles, a narrow checker stripe and pressed steel wheels distinguish the taxi from the two-door coupé.',
+      ],
+      [
+        'fleet-van',
+        'Van',
+        'The last delivery',
+        'A framed cargo panel runs back from the cab. Look for the wipers at the foot of the windscreen and the grille between the lamps.',
+      ],
+      [
+        'fleet-rescue',
+        'Rescue',
+        'On call',
+        'A white pulse runs across the red side stripe. The rear doors have separate locking bars and catches.',
+      ],
+      [
+        'fleet-freight',
+        'Freight',
+        'Night haulage',
+        'The cab has a split pair of wipers and a wide grille. The twin rear axles carry the ribbed freight box.',
+      ],
+      [
+        'fleet-sweeper',
+        'Sweeper',
+        'Kerbside cleaning',
+        'Steel arms connect the front brushes to the chassis. The flared bristles reach out past the front wheels.',
+      ],
+      [
+        'fleet-robot',
+        'Robot',
+        'Pavement delivery',
+        'A pair of small lenses sits between the running lights. Six wheels support a tapered cargo bin with a recessed lid handle.',
+      ],
+      [
+        'fleet-works',
+        'Barrier',
+        'Lane closed',
+        'Weighted feet and diagonal braces support the striped board. Each warning lamp sits in a metal collar.',
+      ],
+    ]
     const journeys = [
       [
         'errand',
@@ -1637,6 +1693,7 @@
       ...streetLife,
       ...materialStudies,
       ...journeys,
+      ...fleetStudies,
     ]
     const $ = (s) => document.querySelector(s),
       range = $('input'),
@@ -1789,7 +1846,8 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    const journeyStart = scenes.length - journeys.length
+    const fleetStart = scenes.length - fleetStudies.length
+    const journeyStart = fleetStart - journeys.length
     const studyStart = journeyStart - materialStudies.length
     const streetLifeStart = studyStart - streetLife.length
     const pedestrianStart = streetLifeStart - pedestrians.length
@@ -1803,6 +1861,7 @@
     $('#jump').add(new Option('Street life', String(streetLifeStart)))
     $('#jump').add(new Option('Material studies', String(studyStart)))
     $('#jump').add(new Option('Journeys', String(journeyStart)))
+    $('#jump').add(new Option('Fleet', String(fleetStart)))
     const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
     show(
       location.hash === '#street-scale'

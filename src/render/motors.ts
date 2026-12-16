@@ -20,6 +20,7 @@ import {
   platformModel,
   bayMark,
   worksModel,
+  robot,
 } from './motorModels.ts'
 import { shadowShader } from './shadows.ts'
 import finish from './shaders/finish.glsl?raw'
@@ -98,32 +99,21 @@ void main(){
  vec3 r=reflect(-v,n);
  float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
  vec3 color=tint*ambientScale*(vec3(.33,.33,.48)+max(dot(n,normalize(vec3(.4,.89,-.32))),0.)*.86)*skyExposure(P,n);
- color=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
+ vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
+ // Glazing stays clear. Road spray collects along the lower painted panels.
+ color=mix(color,worn,part==2.?0.:part==1.?mix(.21,.055,smoothstep(.23,.91,local.y)):1.);
  if(part==1.||part==2.){
+ float spray=texture2D(aggregate,vec2(local.z+local.x,local.y)*vec2(2.4,1.1)).r;
+ if(part==1.)color*=1.+surfaceWear*(spray-.55)*mix(.86,.24,smoothstep(.22,.88,local.y));
  float band=pow(max(0.,1.-abs(r.y-.09)),9.);
  vec3 neon=mix(vec3(.84,.17,.23),vec3(.07,.57,.76),.5+.5*sin(7.*r.x+P.x*.19+P.z*.13));
- color+=neon*(band+.16+edge)*(.14+(part==2.?.35:.0));
+ float panes=smoothstep(.32,.49,fract((r.x+r.z)*4.+P.x*.07+P.z*.16));
+ color+=neon*(band*(.29+.71*panes)+.048+edge*.68)*(part==2.?.41:.117);
  }
  if(max(tint.r,max(tint.g,tint.b))>1.)color=tint;
  if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(14.-part+uvSign.y)/5.)).rgb*(part>=12.&&part<14.?.9:2.7);
  gl_FragColor=vec4(fog(color),1.);
 }`
-function robot() {
-  const m = new Model()
-  m.box(0, 0.46, 0, 0.69, 0.54, 0.89, 0xd5a662)
-  m.box(0, 0.61, 0, 0.71, 0.14, 0.91, 0x131124)
-  m.box(0, 0.62, 0.46, 0.36, 0.061, 0.03, cyan)
-  for (const s of [-1, 1])
-    for (const z of [-0.27, 0.27])
-      m.part(
-        new T.CylinderGeometry(0.17, 0.17, 0.125, 10).rotateZ(Math.PI / 2),
-        0x171624,
-        s * 0.335,
-        0.17,
-        z,
-      )
-  return m.finish()
-}
 export class Motors {
   pools = new Map<string, Batch>()
   private clock = { value: 0 }
