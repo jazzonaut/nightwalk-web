@@ -20,7 +20,6 @@ import shopsUrl from './shops.webp'
 import roomsUrl from './rooms.webp'
 import retailUrl from './retail.webp'
 import bladesUrl from './blades.webp'
-import residentUrl from './residents.webp'
 import interiors from './shaders/interiors.glsl?raw'
 import aggregateUrl from './aggregate.webp'
 import flyersUrl from './flyers.webp'
@@ -304,6 +303,7 @@ uniform float wet;
 ${pavementConstants}
 ${wetSurface}`
 const gfx = core.graphics,
+  haze = gfx.street_haze_layer,
   storm = core.sky_effects
 const surface = cfg.wet_surface
 // R8 slices from the original RainSystem's NoiseTexture3D, in Z order.
@@ -322,6 +322,19 @@ function groundMistTexture() {
 function interiorUniforms() {
   const s = scenery.interiors
   return {
+    lamplight: s.lamplight,
+    residentCycleSeconds: s.resident_cycle_seconds,
+    cycleJitterSeconds: s.cycle_jitter_seconds,
+    reachRadiansPerSecond: s.reach_radians_per_second,
+    staffRadiansPerSecond: s.staff_radians_per_second,
+    staffTravelFraction: s.staff_travel_fraction,
+    staffHeight: s.staff_height,
+    residentHeightFraction: s.resident_height_fraction,
+    retreatStrength: s.retreat_strength,
+    pendantsPerBay: s.pendants_per_bay,
+    pendantHeightFraction: s.pendant_height_fraction,
+    shadeRadius: s.shade_radius,
+
     roomDepth: s.room_depth,
     shopkeeperChance: s.shopkeeper_chance,
     interiorStrength: s.interior_strength,
@@ -351,7 +364,6 @@ export class City {
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
     ),
     rooms: artwork(roomsUrl),
-    residents: { value: new T.TextureLoader().load(residentUrl) },
     retail: artwork(retailUrl),
     blades: artwork(bladesUrl),
     aggregate: {
@@ -431,6 +443,24 @@ export class City {
     skyCurve: { value: gfx.sky_curve },
     stormDirection: { value: new T.Vector3() },
     mistRadius: { value: core.weather.ground_mist_coverage_radius },
+    hazeRange: {
+      value: new T.Vector4(
+        haze.start_distance,
+        haze.full_distance,
+        haze.fade_altitude,
+        haze.end_altitude,
+      ),
+    },
+    hazeOptics: {
+      value: new T.Vector4(
+        haze.density_per_metre,
+        haze.max_depth,
+        haze.scatter_decay_per_metre,
+        haze.steep_ray_reduction,
+      ),
+    },
+    hazeScatter: { value: new T.Vector3().fromArray(haze.scatter_linear_rgb) },
+    streetHaze: { value: scenery.street.street_haze },
     fogDensity: { value: gfx.fog_density },
     aerial: { value: gfx.fog_aerial_perspective },
     ambientScale: { value: new T.Vector3(1, 1, 1) },
@@ -659,6 +689,7 @@ export class City {
     const uniforms: Record<string, T.IUniform> = u
     if (!section || section === 'interiors')
       for (const [name, value] of Object.entries(interiorUniforms())) uniforms[name].value = value
+    u.streetHaze.value = scenery.street.street_haze
     const { shops, visibility } = scenery
     const b = scenery.blocks
     if (!section || section === 'blocks' || section === 'visibility') this.corridor.invalidate()

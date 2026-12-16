@@ -25,6 +25,7 @@
     "ac_chance_per_floor": 0.15
   },
   "fleet": {
+    "drive_glow": 0.78,
     "paint": [
       "#fff2cd",
       "#17dfcd",
@@ -58,6 +59,19 @@
     "beam_strength": 0.68
   },
   "interiors": {
+    "lamplight": 0.85,
+    "resident_cycle_seconds": 17,
+    "cycle_jitter_seconds": 12,
+    "reach_radians_per_second": 0.84,
+    "staff_radians_per_second": 0.36,
+    "staff_travel_fraction": 0.16,
+    "staff_height": 2.08,
+    "resident_height_fraction": 0.83,
+    "retreat_strength": 1,
+    "pendants_per_bay": 3,
+    "pendant_height_fraction": 0.68,
+    "shade_radius": 0.254,
+
     "shopkeeper_chance": 0.54,
     "room_depth": 1.65,
     "interior_strength": 0.88,
@@ -77,6 +91,8 @@
     "max_brightness": 1.35
   },
   "street": {
+    "pedestrian_scale": 1.2,
+    "street_haze": 1,
     "pedestrian_chance": 0.54,
     "walking_speed": 1.23,
     "curb_wait_seconds": 9,

@@ -12,6 +12,17 @@
     "film_grain_enabled": false,
     "vignette_enabled": false,
     "fog_density": 0.004,
+    "street_haze_layer": {
+      "start_distance": 19,
+      "full_distance": 115,
+      "fade_altitude": 16,
+      "end_altitude": 104,
+      "density_per_metre": 0.013,
+      "max_depth": 1.35,
+      "scatter_linear_rgb": [0.024, 0.038, 0.084],
+      "scatter_decay_per_metre": 0.005,
+      "steep_ray_reduction": 0.87
+    },
     "bloom_enabled": true,
     "bloom_strength": 0.28,
     "bloom_threshold": 0.78,

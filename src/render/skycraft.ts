@@ -4,6 +4,7 @@ import type { Craft } from '../core/traffic.ts'
 import { airframe, landing, identity, models, ends } from './airframes.ts'
 import { uploadInstances } from './batch.ts'
 
+import { DriveEffects } from './driveEffects.ts'
 const render = cfg.render
 // A single 4x3 glyph sheet serves all fleet numbers and both destination boards.
 function lettering() {
@@ -30,8 +31,11 @@ function finish() {
   return new T.ShaderMaterial({
     uniforms: {
       flash: { value: 0 },
-      trimStrength: { value: 1 },
-      windowGlow: { value: 1 },
+      bodyFog: {
+        value: new T.Vector4().fromArray([...render.body_fog_linear_rgb, render.body_fog_density]),
+      },
+      trimStrength: { value: scenery.fleet.trim_strength },
+      windowGlow: { value: scenery.fleet.window_glow },
       lettering: { value: lettering() },
     },
     vertexShader: `
@@ -47,14 +51,16 @@ function finish() {
  tag=surface; state=service;accent=lightTint;
  if((tag==9.||tag==15.)&&abs(normal.z)<.5 || tag==10.&&abs(normal.x)<.5 || tag==11.&&abs(normal.y)>.5)tag=1.;
  local=position;
- if(tag==2.&&abs(normal.z)>.82)local.z=position.x;
+
  if(tag==12.)local.y-=service.x*clamp((-.565-position.y)/.25,0.,1.);
  if(tag==13.)local.y-=service.x;
  N=normalize(mat3(instanceMatrix)*normal);paint=instanceColor;st=uv;
  P=(instanceMatrix*vec4(local,1.)).xyz;
+ if(tag==2.)st.x=abs(normal.z)>.82?position.x:position.z;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
     fragmentShader: `
+ uniform vec4 bodyFog;
  uniform float flash,trimStrength,windowGlow;
  uniform sampler2D lettering;
  flat in float tag;
@@ -80,7 +86,7 @@ function finish() {
  float band=sin(r.x*14.+r.z*17.+P.y*.04);
  float reflection=smoothstep(.76,1.,band);
  // Tinted side windows with rows of seat backs and headrests.
- float row=abs(fract(local.z+.47)-.5);
+ float row=abs(fract(st.x+.47)-.5);
  float seats=(1.-smoothstep(.13,.175,row))*(1.-smoothstep(.44,.52,local.y));
  float cabin=smoothstep(.05,.95,local.y)*windowGlow*(.22+.78*idle);
  float inside=cabin*(1.-seats*.95);
@@ -104,7 +110,7 @@ function finish() {
  float checker=mod(floor(cell.x)+floor(cell.y),2.);
  color=mix(vec3(.013,.017,.03),paint,mix(checker,.5,smoothstep(.32,1.,fwidth(cell.x))));
  }
- gl_FragColor=vec4(mix(vec3(.019,.021,.084),color,exp(-length(view)*.008)),1.);
+ gl_FragColor=vec4(mix(bodyFog.rgb,color,exp(-length(view)*bodyFog.w)),1.);
  }`,
   })
 }
@@ -156,9 +162,10 @@ export class SkycraftRenderer {
   constructor(scene: T.Scene) {
     for (const mesh of [...this.batches, this.lights]) mesh.setColorAt(0, new T.Color())
     this.lights.frustumCulled = false
-    scene.add(...this.batches, this.lights)
+    scene.add(...this.batches, this.lights, this.drives.mesh)
   }
 
+  private drives = new DriveEffects()
   private origin = new T.Vector3()
   private direction = new T.Vector3()
   private offset = new T.Vector3()
@@ -172,7 +179,8 @@ export class SkycraftRenderer {
       this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
   }
-  update(crafts: Craft[], eye: T.Camera, flash: number, mirror?: T.Camera) {
+  update(crafts: Craft[], eye: T.Camera, flash: number, mirror?: T.Camera, time = 0) {
+    this.drives.begin(time)
     this.prepare(this.direct, eye)
     if (mirror) this.prepare(this.reflected, mirror)
     const camera = eye.position
@@ -200,8 +208,8 @@ export class SkycraftRenderer {
       this.lights.setMatrixAt(this.lights.count, m.makeScale(size, size, 1).setPosition(pos))
       this.lights.setColorAt(this.lights.count++, this.tint.set(color).multiplyScalar(energy))
     }
-    const headSize = 2.4,
-      tailSize = render.backlight_range * 0.4
+    const headSize = render.headlight_glow_size,
+      tailSize = render.backlight_range * render.backlight_glow_fraction
     const beam = Math.cos(T.MathUtils.degToRad(render.headlight_cone_degrees))
     for (const craft of crafts) {
       const { p, yaw, pitch, profile, scale } = craft
@@ -214,7 +222,11 @@ export class SkycraftRenderer {
       // Both passes use the same batch. Include the moving shoes and the full
       // diagonal of the largest lamp billboard beyond the body.
       const bounds = this.bounds.copy(mesh.geometry.boundingSphere!).applyMatrix4(m)
-      bounds.radius += travel * scale + Math.max(headSize, tailSize) * Math.SQRT1_2 + 0.1 * scale
+      bounds.radius +=
+        this.drives.reach(scale) +
+        travel * scale +
+        Math.max(headSize, tailSize) * Math.SQRT1_2 +
+        0.1 * scale
       if (
         !this.direct.intersectsSphere(bounds) &&
         !(mirror && this.reflected.intersectsSphere(bounds))
@@ -240,6 +252,7 @@ export class SkycraftRenderer {
           render.near_tier_distance + render.near_tier_hysteresis,
         )
       if (!fade) continue
+      if (profile === 'drifter') this.drives.add(craft, models[model], this.origin, rot, fade, idle)
       const facing = this.direction
         .set(0, 0, -1)
         .applyQuaternion(rot)
@@ -274,6 +287,7 @@ export class SkycraftRenderer {
           )
       }
     }
+    this.drives.flush()
     for (const mesh of this.batches) {
       for (const key of ['service', 'lightTint'])
         uploadInstances(mesh.geometry.attributes[key] as T.InstancedBufferAttribute, mesh.count)

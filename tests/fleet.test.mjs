@@ -51,3 +51,22 @@ test('street and rooftop gear touch the surface at both scale extremes and retra
       assert.deepEqual(landing(c), { drop: 0, travel: 0, idle: 0 })
     }
 })
+
+test('taxi jets, wakes and downwash respond to flight phase and idle power', async () => {
+  const { DriveEffects } = await import('../src/render/driveEffects.ts')
+  const { Quaternion, Vector3 } = await import('three')
+  const effects = new DriveEffects()
+  const p = new Vector3(0, 3, 0)
+  const pose = new Quaternion()
+  const sample = (phase, speed, idle) => {
+    effects.begin(0)
+    effects.add({ phase, speed, p, landingHeight: 0, scale: 1 }, 'Crown', p, pose, 1, idle)
+    effects.flush()
+    return effects.mesh.count
+  }
+  assert.equal(sample('rest', 0, 1), 0)
+  assert.equal(sample('rise', 0, 0.5), 5)
+  assert.equal(sample('land', 0, 0.5), 5)
+  assert.equal(sample('cruise', 0, 0), 4)
+  assert.equal(sample('cruise', skycraft.drifter.speed, 0), 6)
+})

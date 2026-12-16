@@ -105,7 +105,7 @@ export class Effects {
       this.traffic = new Traffic()
     }
     this.traffic.update(camera.position, dt, g.world)
-    this.fleet.update(this.traffic.pool, camera, flash, mirror)
+    this.fleet.update(this.traffic.pool, camera, flash, mirror, t)
     this.activity.update(g, t)
     for (const b of this.batches) b.flush()
   }

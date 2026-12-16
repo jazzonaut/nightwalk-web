@@ -104,3 +104,11 @@ The title replaces desktop Exit with a tour. Settings use localStorage under `ni
 ## Change guidelines
 
 Keep game rules in core and add a deterministic Node test before relying on a screenshot. Use seconds and metres in JSON and convert angles at input or camera boundaries. Add render-only objects to a batch where possible. Avoid scene allocations per window or per rain drop. To introduce a new setting, give it a default in data, import it through core/config.ts, add its preference overlay if player-adjustable and document its units.
+
+## Street depth and lighting
+
+The main game reads visual defaults through **src/core/config.ts**. F2 exports the current **data/scenery.json** settings. **data/scenery-editor.json** supplies each slider’s minimum, maximum and step.
+
+- **Street** scales pedestrians about their feet and adjusts haze strength. In **data/core.json**, `graphics.street_haze_layer` sets the distance ramp and the altitude fade in metres. Each pair must increase. Density and scatter decay are inverse metres. The steep-ray reduction is a fraction from 0 to 1 that keeps reflected haze from washing out the pavement.
+- **Life** controls the interior settings. Apartment cycles last the base number of seconds plus a seeded fraction of the jitter. Reach and staff rates are in radians per second before the activity speed multiplier. Staff height and shade radius are metres. Counter travel, resident height and pendant height are fractions of the opening. Retreat strength runs from 0 to 1 and scales the depth motion, softness and apparent size change together. Use a positive whole number of pendants per bay.
+- **Fleet** adjusts drive glow. In **data/skycraft.json**, `render` controls the wake at cruise speed, lift jets, road wash and landing gear. Lengths, widths, radii and gear stroke are metres at unit scale. Boost values add to the normal jet length and energy. Gear height must exceed settle altitude for a smooth ripple fade. Jet and wash rates are radians per second. Body fog density is inverse metres. All `linear_rgb` arrays contain three nonnegative linear light values.

@@ -1,5 +1,7 @@
 {
   "views": {
+    "Evening shift": [9, 21, 25, -1.57, 0],
+    "Street canyon": [0, 2, 4, -0.31, 0.46],
     "Intersection": [0, 4.8, 0, -0.785, 0],
     "Roof garden": [78.85, 225.54, 71.85, 0.51, -0.21],
     "Crosswalk": [94.4, 1.5, 60.2, 0.27, -0.06],
@@ -45,6 +47,22 @@
     "Above the avenue": [0, 140, 1, -0.7, 0]
   },
   "ranges": {
+    "resident_cycle_seconds": [4, 60, 1],
+    "cycle_jitter_seconds": [0, 30, 1],
+    "reach_radians_per_second": [0, 3, 0.01],
+    "staff_radians_per_second": [0, 2, 0.01],
+    "staff_travel_fraction": [0, 0.75, 0.01],
+    "staff_height": [1.4, 2.4, 0.01],
+    "resident_height_fraction": [0.5, 1, 0.01],
+    "retreat_strength": [0, 1, 0.01],
+    "pendants_per_bay": [1, 6, 1],
+    "pendant_height_fraction": [0.4, 0.9, 0.01],
+    "shade_radius": [0.1, 0.45, 0.001],
+
+    "pedestrian_scale": [0.85, 1.25, 0.01],
+    "street_haze": [0, 2, 0.05],
+    "lamplight": [0, 1, 0.01],
+    "drive_glow": [0, 2, 0.01],
     "trim_strength": [0, 2, 0.01],
     "window_glow": [0, 1, 0.01],
     "garden_chance": [0, 1, 0.01],

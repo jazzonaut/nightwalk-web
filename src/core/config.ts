@@ -26,6 +26,57 @@ import aliveness from '../../data/aliveness.json' with { type: 'json' }
 export { aliveness }
 import presets from '../../data/presets.json' with { type: 'json' }
 export { presets }
+// Validate the shader inputs before constructing the scene. The live Life
+// controls use these same limits in the scenery panel.
+export function validateVisualSettings(
+  haze = core.graphics.street_haze_layer,
+  life = scenery.interiors,
+  render = skycraft.render,
+) {
+  const finite = (v: number) => Number.isFinite(v) && v >= 0
+  const rgb = (v: number[]) => v.length === 3 && v.every(finite)
+  if (
+    !Object.values(haze).every((v) => (Array.isArray(v) ? rgb(v) : finite(v))) ||
+    haze.start_distance >= haze.full_distance ||
+    haze.fade_altitude >= haze.end_altitude ||
+    haze.steep_ray_reduction > 1
+  )
+    throw new RangeError('Invalid street haze layer in core.json')
+  for (const [key, value] of Object.entries(life)) {
+    const [min, max] = sceneryEditor.ranges[key as keyof typeof life]
+    if (!Number.isFinite(value) || value < min || value > max)
+      throw new RangeError('Invalid scenery.interiors.' + key)
+  }
+  if (!Number.isInteger(life.pendants_per_bay))
+    throw new RangeError('Pendants per bay must be an integer')
+  if (
+    !rgb(render.drive_linear_rgb) ||
+    !rgb(render.body_fog_linear_rgb) ||
+    !(render.gear_height > skycraft.landing.settle_altitude) ||
+    !(render.idle_height > 0) ||
+    ![
+      render.gear_stroke,
+      render.wake_length,
+      render.wake_width,
+      render.wake_energy,
+      render.jet_length,
+      render.jet_width,
+      render.jet_boost_length,
+      render.jet_energy,
+      render.jet_boost_energy,
+      render.wash_radius,
+      render.wash_energy,
+      render.jet_radians_per_second,
+      render.wash_radians_per_second,
+      render.headlight_glow_size,
+      render.backlight_glow_fraction,
+      render.body_fog_density,
+    ].every(finite)
+  )
+    throw new RangeError('Invalid skycraft render settings')
+}
+validateVisualSettings()
+
 export const difficulties = [
   {
     name: 'Observer',

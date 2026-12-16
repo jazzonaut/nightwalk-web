@@ -1,6 +1,17 @@
-uniform sampler2D shops,rooms,retail,residents;
+uniform sampler2D shops,rooms,retail;
 uniform vec3 detailEye;
-uniform float roomDepth,interiorStrength,residentChance,activitySpeed;
+uniform float residentCycleSeconds;
+uniform float cycleJitterSeconds;
+uniform float reachRadiansPerSecond;
+uniform float staffRadiansPerSecond;
+uniform float staffTravelFraction;
+uniform float staffHeight;
+uniform float residentHeightFraction;
+uniform float retreatStrength;
+uniform float pendantsPerBay;
+uniform float pendantHeightFraction;
+uniform float shadeRadius;
+uniform float lamplight,roomDepth,interiorStrength,residentChance,activitySpeed;
 uniform float shopDepth,glassReflection,signSpeed,shopkeeperChance;
 
 // Trace from the pane to a recessed wall, floor or ceiling. The rooms are
@@ -21,16 +32,41 @@ float nearGlass(){
     return 1.-smoothstep(.45*interiorRange,interiorRange,distance(P,detailEye));
 }
 
-// A softly projected profile walks across a room, occasionally stopping.
-float resident(vec2 uv, float clock, float seed, float lod){
-    float phase=fract(clock/(17.+seed*12.)+seed);
-    float x=phase<.26?mix(-.28,.52,smoothstep(.04,.26,phase)):mix(.52,1.28,smoothstep(.51,.77,phase));
-    if(seed<.5)uv.x=1.-uv.x;
-    float breathe=.012*sin(clock*2.7+seed*60.);
-    vec2 p=vec2((uv.x-x)/1.05+.5,uv.y/(.78+breathe));
-    if(p.x<.15||p.x>.85||p.y>1.)return 0.;
-    p.x=(p.x+step(.5,fract(seed*7.)))*.5;
-    return textureLod(residents,p,min(lod+1.,4.)).r;
+// Distance to a tapered limb in the figure's local plane.
+float limb(vec2 p,vec2 a,vec2 b,float ra,float rb){
+    vec2 axis=b-a;
+    float t=clamp(dot(p-a,axis)/dot(axis,axis),0.,1.);
+    return length(p-a-t*axis)-mix(ra,rb,t);
+}
+float resident(vec2 p,float clock,float seed,float retreat,float lod,float walk){
+    p=(p-vec2(0.,.12*retreat))/(1.-.23*retreat);
+    if(abs(p.x)>.57||p.y>1.12||p.y<0.)return 0.;
+    float t=clock+seed*84.;
+    if(seed<.5)p.x=-p.x;
+    float reach=smoothstep(.53,.96,sin(t*reachRadiansPerSecond))*(1.-walk);
+    float stepPhase=sin(t*4.8)*walk;
+    float lean=.027*sin(t*.87)+.056*reach;
+    vec2 hip=vec2(0.,.49);
+    vec2 shoulder=vec2(lean,.767+.006*sin(2.1*t)-.024*reach);
+    vec2 head=shoulder+vec2(.024+.024*reach,.139);
+    float d=limb(p,hip,shoulder,.119,.105);
+    d=min(d,limb(p,shoulder,head,.05,.046));
+    d=min(d,length((p-head)*vec2(1.15,.94))-.085);
+    d=min(d,length(p-head-vec2(.067,-.009))-.019);
+    if(seed>.5)d=min(d,length(p-head+vec2(.069,-.012))-.046);
+    for(int i=-1;i<=1;i+=2){
+        float side=float(i);
+        vec2 foot=vec2(side*(.057+.102*stepPhase),.026+.033*max(0.,side*stepPhase));
+        d=min(d,limb(p,hip+vec2(.043*side,0.),foot,.067,.032));
+        vec2 joint=shoulder+vec2(.062*side,0.);
+        float angle=side*(.22-.42*stepPhase)+max(side,0.)*.41*reach;
+        vec2 elbow=joint+.168*vec2(sin(angle),-cos(angle));
+        angle+=.31+max(side,0.)*(.47+.68*reach);
+        vec2 wrist=elbow+.164*vec2(sin(angle),-cos(angle));
+        d=min(d,min(limb(p,joint,elbow,.05,.034),limb(p,elbow,wrist,.034,.025)));
+    }
+    float blur=.013+.03*retreat+.005*exp2(min(3.,lod));
+    return (1.-smoothstep(-blur,blur,d))*(1.-.39*retreat);
 }
 
 vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float seed){
@@ -54,8 +90,13 @@ vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float
     // Draw an occasional resident between the glass and furniture.
     float who=windowHash(vec2(seed,23.77));
     if(who<residentChance){
-        vec2 local=paneUV+ray*min(.42,roomDepth*.45)/aperture;
-        color*=1.-.88*resident(local,clock,windowHash(vec2(seed,57.2)),lod);
+        float key=windowHash(vec2(seed,57.2));
+        float phase=fract(clock/(residentCycleSeconds+key*cycleJitterSeconds)+key);
+        float x=mix(-.46,.49,smoothstep(.02,.27,phase))+smoothstep(.51,.8,phase);
+        float retreat=retreatStrength*(.5+.5*cos(6.283*phase));
+        vec2 local=paneUV+ray*roomDepth*(.23+.49*retreat)/aperture;
+        float walk=smoothstep(.05,.36,abs(x-.49));
+        color*=1.-.86*resident((local-vec2(x,0.))*vec2(aperture.x/aperture.y,1.)/residentHeightFraction,clock,key,retreat,lod,walk);
     }
     float curtain=windowHash(vec2(seed,7.1));
     float hem=min(paneUV.x,1.-paneUV.x)+.035*sin(paneUV.y*4.+offset);
@@ -86,13 +127,14 @@ vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3
     vec3 shop=mix(reveal,image*1.85+.035*hue,smoothstep(.965,1.,hit.z))*power;
     // Staff move on a plane behind the counter, ahead of the shelving.
     if(seed<shopkeeperChance){
-        vec2 plane=(uv-.5)*aperture+ray*min(1.1,shopDepth*.65);
         float clock=time*activitySpeed;
-        float travel=sin(clock*.31+seed*67.);
-        float x=.2*aperture.x*smoothstep(-.85,.85,travel)-.1*aperture.x;
-        vec2 person=vec2((plane.x-x)/2.6+.5,(plane.y+.5*aperture.y)/2.48);
-        float silhouette=resident(person,0.,.37,lod)*smoothstep(.25,.32,uv.y);
-        shop*=1.-.84*silhouette;
+        float a=clock*staffRadiansPerSecond+seed*67.;
+        float retreat=retreatStrength*(.5+.5*sin(a*.77));
+        vec2 plane=(uv-.5)*aperture+ray*shopDepth*(.26+.46*retreat);
+        float x=staffTravelFraction*aperture.x*(smoothstep(-.86,.86,sin(a))-.5);
+        vec2 person=vec2(plane.x-x,plane.y+.5*aperture.y)/staffHeight;
+        float walk=smoothstep(.53,.96,abs(cos(a)));
+        shop*=1.-.86*resident(person,clock,fract(seed*7.),retreat,lod,walk)*smoothstep(.21,.29,uv.y);
     }
     // The low record bins are just inside the glass, in front of the back wall.
     if(tile==2u){
@@ -100,6 +142,23 @@ vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3
         vec3 bins=textureLod(shops,vec2((.057+close.x*.886)*.5,(2.04+.65*close.y)*.25),min(lod,4.)).rgb;
         float edge=.25+.04*sin(floor(close.x*23.)*17.);
         shop=mix(shop,bins*power*1.4,1.-smoothstep(edge-.022,edge+.022,close.y));
+    }
+    // Ribbed amber shades and walnut counter fronts in food and record bays.
+    if((tile==0u||tile==2u)&&lamplight>0.){
+        vec2 q=uv+ray*min(.46,shopDepth*.26)/aperture;
+        vec2 p=vec2((fract(q.x*pendantsPerBay)-.5)*aperture.x/pendantsPerBay,(q.y-pendantHeightFraction)*aperture.y);
+        float aa=.005*exp2(min(lod,4.));
+        float shade=length(p*vec2(1.,1.28));
+        float cord=(1.-smoothstep(.009,.012+aa,abs(p.x)))*step(0.,p.y);
+        vec3 warm=vec3(1.,.39,.11);
+        vec3 bar=shop*vec3(1.08,.91,.78)+warm*(.036+.32*exp(-shade*3.));
+        bar*=1.-.82*cord;
+        float rib=.94+.06*cos(91.*p.y)/(1.+aa*40.);
+        bar=mix(bar,warm*rib*(1.9-2.8*shade),1.-smoothstep(shadeRadius,shadeRadius+.008+aa,shade));
+        float panel=1.-smoothstep(.132,.14,q.y);
+        vec3 wood=vec3(.12,.045,.021)*(.7+.22*cos(41.*q.x*aperture.x)/(1.+aa*35.));
+        bar=mix(bar,wood,panel)+warm*.49*exp(-abs(q.y-.14)*192.);
+        shop=mix(shop,bar,lamplight);
     }
     // Reflection travels opposite to the recessed display. Mullions stay on the pane.
     vec2 reflected=uv-ray*.34;

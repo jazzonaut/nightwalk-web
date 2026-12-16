@@ -1,4 +1,8 @@
-uniform float fogDensity, aerial, volumeDensity, volumeRange, mistHeight, flashPower;
+// Range packs distance and altitude pairs. Optics packs density, depth cap,
+ // scatter decay and the reduction on steep rays.
+uniform vec4 hazeRange,hazeOptics;
+uniform vec3 hazeScatter;
+uniform float streetHaze,fogDensity, aerial, volumeDensity, volumeRange, mistHeight, flashPower;
 uniform vec3 fogTint, volumeLight, mistLight, boltLight;
 uniform sampler2D skyMap;
 uniform vec3 stormDirection,skyTop,skyHorizon,groundHorizon,groundBottom;
@@ -94,7 +98,11 @@ vec3 fog(vec3 c){
     float upperAir=smoothstep(60.,180.,min(P.y,cameraPosition.y));
     float localDepth=volumeDensity*min(travel,volumeRange)*(1.-.2*upperAir);
     float farDepth=fogDensity*travel;
-    float visibility=exp(-farDepth-localDepth);
+    // Build a middle distance between bright near facades and the skyline.
+    // abs keeps the reflected view in the same street layer.
+    float layer=streetHaze*(1.-smoothstep(hazeRange.z,hazeRange.w,abs(cameraPosition.y)));
+    float depth=layer*smoothstep(hazeRange.x,hazeRange.y,travel)*min(hazeOptics.y,travel*hazeOptics.x);
+    float visibility=exp(-farDepth-localDepth-depth);
     // A surface occludes the sky dome. Only diffuse sky light enters the haze.
     vec3 sky=air(ray,0.);
     vec3 haze=mix(fogTint,sky,aerial);
@@ -120,6 +128,10 @@ vec3 fog(vec3 c){
     float district=.5+.5*sin(dot(cameraPosition.xz+ray.xz*min(d,95.),vec2(.019,.022)));
     vec3 bounce=mix(vec3(.061,.006,.074),vec3(.002,.075,.11),district);
     veil+=bounce*smoothstep(-.17,.015,ray.y)*exp(-max(P.y,0.)*.023)*(1.-smoothstep(90.,305.,d));
+    // The luminous layer is deepest along the horizon. Steep rays leave
+    // the street canyon quickly, especially in the wet pavement reflection.
+    float glow=1.-hazeOptics.w*smoothstep(.12,.74,abs(ray.y));
+    veil+=hazeScatter*glow*depth*exp(-travel*hazeOptics.z);
     vec3 distant=mix(veil,c,visibility);
     // Ambient scattering is lit by the blue sky. Local emission stays neutral.
     vec3 groundLight=mistLight*(mistEmission+mistAmbient*ambientScale*vec3(.62,.86,1.32));

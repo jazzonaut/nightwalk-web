@@ -134,7 +134,11 @@ export class Nightlife {
   ) {
     batch.put(
       this.p.set(x, y, z),
-      this.scale.setScalar(size),
+      this.scale.setScalar(
+        batch === this.batches.umbrella || batch === this.batches.commuter || batch === this.shadows
+          ? scenery.street.pedestrian_scale
+          : size,
+      ),
       this.tint.setRGB(stride, blue, 0),
       this.rotation.setFromAxisAngle(up, yaw),
     )

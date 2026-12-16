@@ -33,7 +33,7 @@ export function landing(c: Craft) {
   const idle = 1 - T.MathUtils.smoothstep(height, 0, render.idle_height)
   const open = 1 - T.MathUtils.smoothstep(height, 0, render.gear_height)
   const road = c.profile === 'drifter' ? worldgen.roads.road_height : 0
-  const stroke = 0.18
+  const stroke = render.gear_stroke
   return {
     idle,
     travel: stroke * open,
@@ -72,29 +72,32 @@ class Shell {
     this.add(new T.BoxGeometry(w, h, d), tag, x, y, z)
   }
   band(tag: number, ...rings: Section[]) {
-    const rows = rings.map(([y, w, f, b, r]) => [
-      [-w + r, y, f],
-      [w - r, y, f],
-      [w, y, f + r],
-      [w, y, b - r],
-      [w - r, y, b],
-      [-w + r, y, b],
-      [-w, y, b - r],
-      [-w, y, f + r],
-    ])
+    // Quarter-circle corners with shared vertices give continuous highlights.
+    // Duplicate only the end caps so glass never inherits the roof normal.
+    const steps = 5,
+      count = 4 * (steps + 1)
     const points: number[] = [],
       idx: number[] = []
-    for (let row = 1; row < rows.length; row++)
-      for (let j = 0; j < 8; j++) {
-        const k = (j + 1) % 8,
-          n = points.length / 3
-        points.push(...rows[row - 1][j], ...rows[row][j], ...rows[row][k], ...rows[row - 1][k])
-        idx.push(n, n + 1, n + 2, n, n + 2, n + 3)
+    for (const [y, w, f, b, r] of rings) {
+      for (let corner = 0; corner < 4; corner++) {
+        const cx = (corner < 2 ? 1 : -1) * (w - r)
+        const cz = corner === 0 || corner === 3 ? f + r : b - r
+        for (let i = 0; i <= steps; i++) {
+          const a = ((corner - 1 + i / steps) * Math.PI) / 2
+          points.push(cx + r * Math.cos(a), y, cz + r * Math.sin(a))
+        }
       }
-    for (const end of [0, rows.length - 1]) {
+    }
+    for (let row = 1; row < rings.length; row++)
+      for (let j = 0; j < count; j++) {
+        const k = (row - 1) * count + j,
+          next = (row - 1) * count + ((j + 1) % count)
+        idx.push(k, k + count, next + count, k, next + count, next)
+      }
+    for (const end of [0, rings.length - 1]) {
       const n = points.length / 3
-      points.push(...rows[end].flat())
-      for (let i = 1; i < 7; i++) idx.push(n, n + (end ? i + 1 : i), n + (end ? i : i + 1))
+      points.push(...points.slice(3 * count * end, 3 * count * (end + 1)))
+      for (let i = 1; i < count - 1; i++) idx.push(n, n + (end ? i + 1 : i), n + (end ? i : i + 1))
     }
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
@@ -109,13 +112,14 @@ class Shell {
     this.add(g, tag, (x + X) / 2, (y + Y) / 2, (z + Z) / 2)
   }
   disk(x: number, y: number, z: number, r: number, h: number, tag: number, top = r) {
-    this.add(new T.CylinderGeometry(top, r, h, 14), tag, x, y, z)
+    this.add(new T.CylinderGeometry(top, r, h, 20), tag, x, y, z)
   }
   // The four shrouded lift units share a stepped lip and recessed nozzle.
   lift(x: number, z: number, r: number) {
     this.disk(x, -0.35, z, r * 0.76, 0.19, carbon, r)
     this.disk(x, -0.238, z, r, 0.037, trim)
-    this.disk(x, -0.15, z, r, 0.14, hull, r * 0.95)
+    this.disk(x, -0.174, z, r, 0.092, hull, r * 1.01)
+    this.disk(x, -0.104, z, r * 1.01, 0.048, hull, r * 0.92)
     this.disk(x, -0.065, z, r * 0.84, 0.038, alloy)
     this.disk(x, -0.041, z, r * 0.68, 0.018, carbon)
     this.disk(x, -0.455, z, r * 0.71, 0.027, drive)
@@ -154,12 +158,19 @@ class Shell {
   }
 }
 
+export function passengerWidth(name: Model) {
+  return name === 'Northline' ? 1.13 : name === 'Lantern' ? 1.02 : name === 'Comet' ? 1.01 : 0.97
+}
+export function liftStations(name: Model) {
+  const [f, b] = ends[name]
+  return [f + 0.73, b - 0.72]
+}
 function passenger(m: Shell, name: Model) {
   const van = name === 'Lantern',
     coach = name === 'Northline',
     sport = name === 'Comet'
   const [f, b] = ends[name]
-  const w = coach ? 1.13 : van ? 1.02 : sport ? 1.01 : 0.97
+  const w = passengerWidth(name)
   const roof = coach ? 1.13 : van ? 1.04 : sport ? 0.63 : 0.82
   const belt = sport ? 0.105 : 0.18
   const sill = van || coach ? f + 0.15 : sport ? -1.58 : -1.31
@@ -175,19 +186,30 @@ function passenger(m: Shell, name: Model) {
   )
   m.band(
     hull,
-    [-0.25, w, f, b, 0.19],
-    [belt - 0.07, w, f + 0.036, b - 0.045, 0.18],
-    [belt, w - 0.07, f + 0.14, b - 0.14, 0.21],
+    [-0.25, w - 0.048, f + 0.035, b - 0.035, 0.32],
+    [-0.16, w, f, b, 0.32],
+    [belt - 0.095, w, f + 0.02, b - 0.03, 0.33],
+    [belt - 0.035, w - 0.022, f + 0.064, b - 0.07, 0.35],
+    [belt, w - 0.07, f + 0.14, b - 0.14, 0.36],
   )
   m.band(
     glass,
     [belt - 0.015, w - 0.083, sill, back, 0.175],
-    [roof, rw, sill + rake, back - rearSlope, 0.14],
+    [
+      belt + (roof - belt) * 0.55,
+      (w - 0.083 + rw) * 0.5 + 0.027,
+      sill + rake * 0.47,
+      back - rearSlope * 0.47,
+      0.237,
+    ],
+    [roof, rw, sill + rake, back - rearSlope, 0.19],
   )
   m.band(
     sport ? carbon : hull,
     [roof - 0.014, rw + 0.043, sill + rake - 0.053, back - rearSlope + 0.05, 0.15],
-    [roof + 0.068, rw - 0.045, sill + rake + 0.042, back - rearSlope - 0.05, 0.145],
+    [roof + 0.036, rw + 0.01, sill + rake - 0.014, back - rearSlope + 0.01, 0.21],
+    [roof + 0.074, rw - 0.061, sill + rake + 0.048, back - rearSlope - 0.05, 0.24],
+    [roof + 0.102, rw - 0.25, sill + rake + 0.19, back - rearSlope - 0.17, 0.22],
   )
   const radius = coach ? 0.51 : van ? 0.435 : sport ? 0.4 : 0.43
   for (const s of [-1, 1]) {
@@ -200,7 +222,7 @@ function passenger(m: Shell, name: Model) {
     m.box(x + s * 0.067, -0.276, 0, 0.019, 0.036, b - f - 1.01, trim)
     m.box(x, -0.071, 0, 0.04, 0.123, b - f - 0.52, sport ? carbon : stripe)
     m.box(x, 0.021, 0.05, 0.038, 0.024, b - f - 0.68, alloy)
-    for (const z of [f + 0.73, b - 0.72]) {
+    for (const z of liftStations(name)) {
       m.lift(x + s * 0.056, z, radius)
       m.feet(s * w * 0.68, z)
     }
@@ -267,7 +289,7 @@ function passenger(m: Shell, name: Model) {
     for (let j = 0; j < 7; j++) m.box(0, roof + 0.245, j * 0.25 - 0.41, 1.09, 0.036, 0.11, alloy)
     m.box(0, roof - 0.096, sill + rake - 0.092, 1.21, 0.185, 0.11, route)
   } else {
-    const y = roof + 0.11
+    const y = roof + 0.14
     m.box(0, y, 0, 0.89, 0.086, 0.329, carbon)
     m.box(0, y + 0.126, 0, 0.79, 0.208, 0.223, taxi)
     for (const side of [-1, 1]) m.box(side * 0.403, y + 0.13, 0, 0.042, 0.19, 0.22, carbon)

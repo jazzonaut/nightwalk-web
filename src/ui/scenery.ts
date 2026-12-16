@@ -15,6 +15,17 @@ const groups: Record<Group, string> = {
   hologram: 'Globe',
 }
 const labels: Record<string, string> = {
+  resident_cycle_seconds: 'Resident cycle · s',
+  cycle_jitter_seconds: 'Cycle variation · s',
+  reach_radians_per_second: 'Reach speed · rad/s',
+  staff_radians_per_second: 'Staff pace · rad/s',
+  staff_travel_fraction: 'Counter travel fraction',
+  staff_height: 'Staff height · m',
+  resident_height_fraction: 'Resident height fraction',
+  retreat_strength: 'Retreat into room',
+  pendants_per_bay: 'Pendants per bay',
+  pendant_height_fraction: 'Pendant height fraction',
+  shade_radius: 'Shade radius · m',
   delivery_seconds: 'Delivery cycle · s',
   activity_range: 'Street and roof activity · m',
   walking_speed: 'Walking speed · m/s',
