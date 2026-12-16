@@ -191,6 +191,8 @@ try {
       ['walker', scenery.interiors.staff_height],
       ['passenger', 1.72],
       ['platform', 1.72],
+      ['cyclist', 1.85],
+      ['cleaner', 1.89],
     ]) {
       const mesh = view.scene.getObjectByName(name)
       if (!mesh) throw Error('Missing pedestrian ' + name)
@@ -209,6 +211,15 @@ try {
       }
       if (Math.abs(sole) > 0.01 || Math.abs(crown - height) > 0.01 || canopy < crown + 0.05)
         throw Error('Pedestrian scale or ground contact failed for ' + name)
+    }
+    // Exercise the narrow eyelids at close range and through the pavement pass.
+    for (const pose of [
+      [11.635, 1.944, 27.75, -0.94, -0.499],
+      [10.07, 1.71, 28.83, -0.97, -0.23],
+    ]) {
+      window.frame([...pose, 4])
+      if (!view.scene.getObjectByName('passenger').count) throw Error('Missing shelter passenger')
+      checkHighlights(view, 'Painted passenger at ' + pose)
     }
     // A negative interpolated lamp weight once poisoned the entire bloom pass.
     for (const name of [

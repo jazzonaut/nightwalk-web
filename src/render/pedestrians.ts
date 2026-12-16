@@ -4,6 +4,7 @@ import { scenery, roadTraffic } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import type { CameraVolumes } from './visibility.ts'
 import { shadowShader } from './shadows.ts'
+import paintedPeople from './shaders/painted-people.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 import crew from './models/streetCrew.glb?url'
@@ -19,8 +20,11 @@ flat out vec3 state;
 varying vec3 albedo;
 #else
 attribute float _rig;
+#ifdef CYCLIST
 attribute vec4 tangent;
-varying vec3 U,B,local;
+varying vec3 U,B;
+#endif
+varying vec3 local;
 varying vec2 st;
 flat out float part;
 #endif
@@ -31,11 +35,11 @@ void main(){
  albedo=color.rgb;
 #else
  local=p;st=uv;part=_rig;
- vec3 u=tangent.xyz;
  #ifdef CLEANER
  // Weight is one on the broom and gloves, falling to zero at the shoulders.
  p.x+=_rig*state.r;
  #elif defined(CYCLIST)
+ vec3 u=tangent.xyz;
  // _rig 3/4 identify the tyres and spokes, 5 the pedals, 6/7 the lamps.
  // The chain advances the wheels twice per crank revolution.
  if(_rig==3.||_rig==4.){
@@ -75,14 +79,15 @@ void main(){
    float t=(hipY-centre.x)/bone;
    p.yz=centre+bend*(position.yz-centre)+knee*(1.-abs(1.-t))+ankle*max(t-1.,0.);
    n.yz=bend*n.yz;
-   u.yz=bend*u.yz;
  }else if(_rig==2.){
    // Counter-swing the free sleeve. Keep the other hand fixed to the handle.
    p.z-=reach*smoothstep(0.,.65,1.45-position.y)*.6;
  }
  #endif
+ #ifdef CYCLIST
  U=mat3(instanceMatrix)*u;
  B=cross(mat3(instanceMatrix)*n,U)*tangent.w;
+ #endif
 #endif
  N=mat3(instanceMatrix)*n;
  P=(instanceMatrix*vec4(p,1.)).xyz;
@@ -94,8 +99,12 @@ flat in vec3 state;
 #ifdef PLATFORM
 varying vec3 albedo;
 #else
-uniform sampler2D paint, relief, surface;
-varying vec3 U,B,local;
+uniform sampler2D paint;
+#ifdef CYCLIST
+uniform sampler2D relief, surface;
+varying vec3 U,B;
+#endif
+varying vec3 local;
 varying vec2 st;
 flat in float part;
 #endif
@@ -122,9 +131,11 @@ void main(){
  vec3 col=albedo*ambientScale*(.29+.62*max(0.,normalize(N).y))*vec3(.75,.81,1.);
  #else
  vec3 base=texture2D(paint,st).rgb;
- vec3 n=normalize(mat3(U,B,N)*(texture2D(relief,st).xyz*2.-1.));
- float rough=texture2D(surface,st).g;
+ vec3 n=normalize(N);
+ float rough=.88;
  #ifdef CYCLIST
+ n=normalize(mat3(U,B,N)*(texture2D(relief,st).xyz*2.-1.));
+ rough=texture2D(surface,st).g;
  if(part>=3.){
    n=normalize(N);
    base=part==4.?vec3(.38,.41,.47):vec3(.022);
@@ -145,12 +156,44 @@ void main(){
    base=mix(base,base.bgr,cloth*state.b);
  }
  #endif
+ // Keep equipment materials on the canopy, hardware and bike frame.
+ float person=1.;
+ #ifdef CYCLIST
+ person=part>=3.?0.:max(smoothstep(.94,1.06,local.y),step(.001,part));
+ #elif defined(WALKER)
+ person=part>=3.?0.:1.;
+ #endif
+ float face,head;
+ vec3 pigment=paintFace(base,local,face,head);
+ float cloth=1.-head;
+ #ifdef PASSENGER
+ float skin=smoothstep(.026,.115,base.r-base.b*.65);
+ cloth=1.-max(head,skin*smoothstep(.11,.33,base.r));
+ vec3 dye=mix(vec3(.026,.037,.075),vec3(.39,.087,.051),smoothstep(.025,.12,base.r-base.b));
+ pigment=mix(pigment,dye,.4*cloth);
+ pigment=mix(pigment,pigment*vec3(.89,1.,1.12)+vec3(.009,.014,.028),head*(1.-max(skin,face)));
+ #elif defined(WALKER) || defined(CYCLIST)
+ cloth*=1.-smoothstep(.075,.19,base.r-base.b)*smoothstep(.16,.35,base.r);
+ #endif
+ float stroke=brushStroke(local);
+ pigment*=1.+cloth*(stroke-.5)*.27;
+ base=mix(base,pigment,person);
+ #ifdef CYCLIST
+ n=normalize(mix(n,normalize(N),person));
+ rough=mix(rough,.88,person);
+ #endif
  vec3 eye=normalize(cameraPosition-P);
  float key=max(dot(n,normalize(vec3(-.37,.89,.47))),0.);
  vec3 light=(vec3(.32,.34,.46)+key*vec3(.72,.68,.6))*ambientScale;
  vec3 col=base*light*skyExposure(P,n)+base*flash*flashPower*.2;
  col+=lampLight(n,eye,base,max(.3,rough),.24);
- col=finishSurface(col,n,eye,faceMetres(local,normalize(N)),.06+.26*(1.-rough),1.);
+ vec3 painted=mix(col,base*vec3(.74,.61,.62)*ambientScale,.32*face);
+ painted+=paintedRim(n,eye,stroke*cloth);
+ #if defined(WALKER)||defined(CYCLIST)
+ col=mix(finishSurface(col,n,eye,faceMetres(local,normalize(N)),.06+.26*(1.-rough),1.),painted,person);
+ #else
+ col=painted;
+ #endif
  #ifdef CYCLIST
  if(part==6.)col=vec3(3.4,3.1,2.8);
  if(part==7.)col=vec3(2.,.036,.012);
@@ -191,7 +234,7 @@ export class Pedestrians {
       const { geometry, material } = (glb.scene.getObjectByName(name) ??
         workers.scene.getObjectByName(name)) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
       const distant = name === 'platform' || name === 'farCycle'
-      if (!distant) geometry.computeTangents()
+      if (name === 'cyclist') geometry.computeTangents()
       geometry.computeBoundingSphere()
       const shader = new T.ShaderMaterial({
         side: name === 'walker' ? T.DoubleSide : T.FrontSide,
@@ -205,7 +248,7 @@ export class Pedestrians {
           surface: { value: material.roughnessMap },
         },
         vertexShader: vertex,
-        fragmentShader: lighting + shadowShader + finish + fade + fragment,
+        fragmentShader: lighting + shadowShader + finish + paintedPeople + fade + fragment,
       })
       const batch = new Batch(scene, geometry, 1, 256 + roadTraffic.capacity * 4, shader)
       batch.name = name

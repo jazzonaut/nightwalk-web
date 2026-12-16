@@ -2,6 +2,7 @@ import * as T from 'three'
 import { roadTraffic } from '../core/config.ts'
 import { Batch } from './batch.ts'
 import { shadowShader } from './shadows.ts'
+import paintedPeople from './shaders/painted-people.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 import courier from './models/courier.glb?url'
@@ -80,6 +81,17 @@ void main(){
     base=part==2.?vec3(.36,.38,.4):part==1.?vec3(.019):vec3(.065);
     surface=part==2.?vec2(.35,.78):vec2(.76,0.);
   }
+  // The rider and scooter share the body material. Bound the jacket,
+  // visor and trousers in the seated pose, clear of the box and fairing.
+  float jacket=smoothstep(.58,.76,local.y)*(1.-smoothstep(.35,.45,abs(local.z-.04)));
+  float leg=smoothstep(.25,.34,local.y)*smoothstep(.10,.14,abs(local.x))*
+    (1.-smoothstep(.20,.30,abs(local.z-.12)));
+  float rider=part==0.?max(jacket,leg):0.;
+  float cloth=1.-smoothstep(1.04,1.13,local.y);
+  float stroke=brushStroke(local);
+  base*=1.+rider*cloth*(stroke-.5)*.27;
+  n=normalize(mix(n,normalize(N),rider));
+  surface=mix(surface,vec2(.88,0.),rider*cloth);
   vec3 v=normalize(cameraPosition-P);
   vec3 key=normalize(vec3(-.5,.7,.4));
   float light=.24+.62*max(0.,dot(n,key));
@@ -89,7 +101,8 @@ void main(){
   col*=skyExposure(P,normalize(N));
   col+=lampLight(n,v,base,surface.x,.5);
   col+=flashPower*flash*boltLight*base*.16;
-  col=finishSurface(col,n,v,faceMetres(local,normalize(N)),.1+.45*(1.-surface.x),1.);
+  vec3 paintCoat=col+paintedRim(n,v,stroke*cloth);
+  col=mix(finishSurface(col,n,v,faceMetres(local,normalize(N)),.1+.45*(1.-surface.x),1.),paintCoat,rider);
 #endif
   if(part==4.)col=lamps.x<0.?vec3(.16):vec3(3.8,3.18,2.54);
   if(part==5.)col=vec3(1.7,.027,.01)*(lamps.x<0.?.06:1.+min(lamps.x,1.)*1.8);
@@ -133,7 +146,7 @@ export async function loadCourier(
         finish: { value: material.metalnessMap },
       },
       vertexShader: vertex,
-      fragmentShader: lighting + shadowShader + finish + fade + fragment,
+      fragmentShader: lighting + shadowShader + finish + paintedPeople + fade + fragment,
     })
     const batch = new Batch(scene, geometry, 1, capacity, shader)
     batch.name = name
