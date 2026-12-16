@@ -346,8 +346,15 @@ export class View {
     this.city.filterStreet(volumes, c.position)
     this.city.life.update(g.world, c.position, this.effects.traffic.pool, t, volumes)
     this.pedestrians?.begin(c.position, volumes)
-    this.city.nightlife.update(g.world, c.position, t, this.traffic.time, this.pedestrians)
-    this.city.nightlife.updateCrew(this.city.life.stops, c.position, t)
+    this.city.nightlife.update(
+      g.world,
+      c.position,
+      t,
+      this.traffic.time,
+      this.pedestrians,
+      this.traffic.foot,
+    )
+    this.city.nightlife.updateCrew(this.city.life.stops, c.position, t, this.pedestrians)
     this.motors.update(this.traffic, c.position, g, lag, volumes, this.pedestrians)
     this.pedestrians?.flush()
     this.city.craftLights.update(this.effects.flights, c.position, this.traffic.cars)

@@ -915,6 +915,40 @@
         'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
       ],
     ]
+    const materialStudies = [
+      [
+        'portrait',
+        'Portrait',
+        'Painted realism · close-up',
+        'Material preview only. Compare the eyelids, lips and cheek under the same shelter light. The passenger mesh and pose are unchanged.',
+      ],
+      [
+        'at-night',
+        'Street view',
+        'Painted realism · at the stop',
+        'Material preview only. Look at the coat brushwork and scarf against the vending machine and shelter map.',
+      ],
+    ]
+    const streetLife = [
+      [
+        'bikelane',
+        'Cyclists',
+        'Passing the night line',
+        'Watch the two riders pass in opposite lanes. The original view uses the old bicycle in a delivery robot slot to show the previous model.',
+      ],
+      [
+        'sweep',
+        'Street cleaner',
+        'The late shift',
+        'The cleaner used to stand inside the concrete support. Look beside the crates for the broom and reflective jacket.',
+      ],
+      [
+        'footways',
+        'Pavements',
+        'Along the avenue',
+        'Play the clip to follow a walker past the bus shelter as a cyclist approaches from the other direction.',
+      ],
+    ]
     const pedestrians = [
       [
         'rainwalk',
@@ -1562,6 +1596,8 @@
       ...streetScale,
       ...courier,
       ...pedestrians,
+      ...streetLife,
+      ...materialStudies,
     ]
     const $ = (s) => document.querySelector(s),
       range = $('input'),
@@ -1669,7 +1705,18 @@
       rotate.hidden = !models[id]
       motion.hidden =
         current >= neighbourhoods.length &&
-        !['rainwalk', 'homes', 'television', 'records', 'repair', 'clinic', 'ramen'].includes(id)
+        ![
+          'bikelane',
+          'sweep',
+          'footways',
+          'rainwalk',
+          'homes',
+          'television',
+          'records',
+          'repair',
+          'clinic',
+          'ramen',
+        ].includes(id)
       $('#jump').value = Array.from($('#jump').options).findLast((o) => current >= +o.value).value
       $('#first').src = files[id][0]
       $('#last').src = files[id][1]
@@ -1701,7 +1748,9 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    const pedestrianStart = scenes.length - pedestrians.length
+    const studyStart = scenes.length - materialStudies.length
+    const streetLifeStart = studyStart - streetLife.length
+    const pedestrianStart = streetLifeStart - pedestrians.length
     const courierStart = pedestrianStart - courier.length
     const scaleStart = courierStart - streetScale.length
     const motorwayStart = scaleStart - motorway.length
@@ -1709,6 +1758,8 @@
     $('#jump').add(new Option('Street scale', String(scaleStart)))
     $('#jump').add(new Option('Delivery scooter', String(courierStart)))
     $('#jump').add(new Option('Pedestrians', String(pedestrianStart)))
+    $('#jump').add(new Option('Street life', String(streetLifeStart)))
+    $('#jump').add(new Option('Material studies', String(studyStart)))
     const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
     show(
       location.hash === '#street-scale'

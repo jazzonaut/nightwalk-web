@@ -6,7 +6,8 @@ import * as T from 'three'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
-import { laneHalf, localLinks } from '../core/streetPlan.ts'
+import { cycles, cycleLinks, type CycleLink } from '../core/cycles.ts'
+import { laneHalf } from '../core/streetPlan.ts'
 import { type MotorTraffic, type Kind } from '../core/motor.ts'
 import type { Game } from '../core/game.ts'
 import { commuter, Model } from './nightModels.ts'
@@ -129,7 +130,7 @@ export class Motors {
   private shine: Batch
   private shade: Batch
   private trails: Batch
-  private links: ReturnType<typeof localLinks> extends Generator<infer L> ? L[] : never = []
+  private links: CycleLink[] = []
   private center = new V(Infinity, 0, Infinity)
   constructor(
     private scene: T.Scene,
@@ -498,19 +499,23 @@ export class Motors {
     }
     if (Math.hypot(eye.x - this.center.x, eye.z - this.center.z) > worldgen.chunks.size / 2) {
       this.center.copy(eye)
-      this.links = [...localLinks(eye.x, eye.z, c.radius)].filter((l) => !l.span)
+      this.links = [...cycleLinks(eye.x, eye.z, c.radius)]
     }
-    for (const l of this.links) {
-      const t0 = (time * 2 * Math.PI) / c.cycle_seconds + l.axis + l.start
-      const along = (l.start + l.end) / 2 + Math.sin(t0) * ((l.end - l.start) / 2 - 3)
-      orient(
-        (l.across ? Math.PI / 2 : 0) + Math.PI * T.MathUtils.smoothstep(-Math.cos(t0), -0.2, 0.2),
-      )
-      put(
-        (l.axis + l.start) % 3 === 0 ? 'cycle' : 'robot',
-        loc.set(l.across ? along : l.axis, sidewalkTop, l.across ? l.axis : along),
-      )
-    }
+    for (const l of this.links)
+      for (const rider of cycles(l, time)) {
+        orient(rider.yaw)
+        loc.set(rider.x, sidewalkTop, rider.z)
+        if (people && !rider.robot) people.ride(loc, rot, rider.travel, rider.variant)
+        else put(rider.robot ? 'robot' : 'cycle', loc)
+        const fade = 1 - T.MathUtils.smoothstep(eye.distanceTo(loc), c.fade_start, c.fade_end)
+        if (fade > 0)
+          this.shade.put(
+            loc.setY(sidewalkTop + 0.015),
+            size.set(0.8 * fade, 1, 2.3 * fade),
+            paint.set(0x030312),
+            rot,
+          )
+      }
     if (t === g.street.traffic && g.street.goal) {
       const p = g.street.goal
       orient(Math.atan2(eye.x - p.x, eye.z - p.z))

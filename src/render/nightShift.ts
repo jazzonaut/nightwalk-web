@@ -230,12 +230,12 @@ function cleaner(m: Model) {
     m.box(0.14 + i * 0.03, 0.049, -0.793, 0.026, 0.094, 0.094, i % 3 ? leather : rubber)
 }
 
-export function nightShift() {
+export function nightShift(includeCleaner = true) {
   const m = new Model()
   truck(m)
   for (const g of m.parts) g.translate(truckX, worldgen.roads.road_height, truckZ)
   const start = m.parts.length
-  cleaner(m)
+  if (includeCleaner) cleaner(m)
   for (const g of m.parts.slice(start)) g.translate(workerX, sidewalkTop, workerZ)
   return m.finish()
 }

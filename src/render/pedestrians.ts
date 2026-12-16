@@ -6,10 +6,12 @@ import type { CameraVolumes } from './visibility.ts'
 import { shadowShader } from './shadows.ts'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
+import crew from './models/streetCrew.glb?url'
 import asset from './models/pedestrians.glb?url'
 
 // _rig identifies the torso (0), legs (1), free sleeve (2), umbrella
 // hardware (3), alternating canopy panels (4/5) and piping (6).
+const unit = new T.Vector3(1, 1, 1)
 const vertex = `
 varying vec3 P,N;
 flat out vec3 state;
@@ -30,7 +32,27 @@ void main(){
 #else
  local=p;st=uv;part=_rig;
  vec3 u=tangent.xyz;
- #ifdef WALKER
+ #ifdef CLEANER
+ // Weight is one on the broom and gloves, falling to zero at the shoulders.
+ p.x+=_rig*state.r;
+ #elif defined(CYCLIST)
+ // _rig 3/4 identify the tyres and spokes, 5 the pedals, 6/7 the lamps.
+ // The chain advances the wheels twice per crank revolution.
+ if(_rig==3.||_rig==4.){
+   vec2 axle=vec2(.383,sign(p.z)*.565);
+   float angle=state.r/axle.x;
+   mat2 roll=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+   p.yz=axle+roll*(p.yz-axle);
+   n.yz=roll*n.yz;
+   u.yz=roll*u.yz;
+ }else if(_rig>0.&&(_rig<=1.||_rig==5.)){
+   float angle=state.r/(2.*.383);
+   vec2 stroke=sign(p.x)*vec2(cos(angle),sin(angle))*.125;
+   float weight=min(1.,_rig);
+   p.yz+=stroke*vec2(weight,weight*weight);
+   p.z+=stroke.x*weight*(1.-weight);
+ }
+ #elif defined(WALKER)
  // The ankle travels between planted steps. Solve the knee halfway
  // between hip and ankle, with the bend perpendicular to their axis.
  // Distances in metres measured on the rest mesh. Keep the foot level.
@@ -79,10 +101,16 @@ flat in float part;
 #endif
 uniform float activityEnd;
 void main(){
- #ifdef WALKER
+ #ifdef CLEANER
+ fadeDetail(state.g);
+ #elif defined(WALKER)
  fadeDetail(activityEnd);
  #else
+ #if defined(CYCLIST)||defined(FARCYCLE)
+ fadeDetail(${roadTraffic.fade_end.toFixed(2)});
+ #else
  fadeDetail(state.r);
+ #endif
  float threshold=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  #ifdef PLATFORM
  if(threshold>=state.g)discard;
@@ -96,6 +124,15 @@ void main(){
  vec3 base=texture2D(paint,st).rgb;
  vec3 n=normalize(mat3(U,B,N)*(texture2D(relief,st).xyz*2.-1.));
  float rough=texture2D(surface,st).g;
+ #ifdef CYCLIST
+ if(part>=3.){
+   n=normalize(N);
+   base=part==4.?vec3(.38,.41,.47):vec3(.022);
+   rough=part==4.?.33:.77;
+ }else if(local.y>1.&&local.y<1.52&&base.r>base.b*1.6){
+   base=mix(base,base.bgr,state.b*.8);
+ }
+ #elif !defined(CLEANER)
  if(part>=3.){
    n=normalize(N)*(gl_FrontFacing?1.:-1.);
    rough=.43;
@@ -107,12 +144,17 @@ void main(){
    cloth*=1.-smoothstep(.018,.08,base.r-base.g);
    base=mix(base,base.bgr,cloth*state.b);
  }
+ #endif
  vec3 eye=normalize(cameraPosition-P);
  float key=max(dot(n,normalize(vec3(-.37,.89,.47))),0.);
  vec3 light=(vec3(.32,.34,.46)+key*vec3(.72,.68,.6))*ambientScale;
  vec3 col=base*light*skyExposure(P,n)+base*flash*flashPower*.2;
  col+=lampLight(n,eye,base,max(.3,rough),.24);
  col=finishSurface(col,n,eye,faceMetres(local,normalize(N)),.06+.26*(1.-rough),1.);
+ #ifdef CYCLIST
+ if(part==6.)col=vec3(3.4,3.1,2.8);
+ if(part==7.)col=vec3(2.,.036,.012);
+ #endif
  #endif
  gl_FragColor=vec4(fog(col),1.);
 }`
@@ -128,9 +170,12 @@ export class Pedestrians {
     readonly walker: Batch,
     readonly passenger: Batch,
     readonly platform: Batch,
+    readonly cyclist: Batch,
+    readonly farCycle: Batch,
+    readonly cleaner: Batch,
     private end: T.IUniform<number>,
   ) {
-    this.batches = [walker, passenger, platform]
+    this.batches = [walker, passenger, platform, cyclist, farCycle, cleaner]
   }
   static async load(
     scene: T.Scene,
@@ -139,20 +184,19 @@ export class Pedestrians {
     prepare: (mesh: T.Object3D) => Promise<unknown>,
   ) {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-    const glb = await new GLTFLoader().loadAsync(asset)
+    const loader = new GLTFLoader()
+    const [glb, workers] = await Promise.all([loader.loadAsync(asset), loader.loadAsync(crew)])
     const end = { value: 0 }
     const make = (name: string) => {
-      const { geometry, material } = glb.scene.getObjectByName(name) as T.Mesh<
-        T.BufferGeometry,
-        T.MeshStandardMaterial
-      >
-      const distant = name === 'platform'
+      const { geometry, material } = (glb.scene.getObjectByName(name) ??
+        workers.scene.getObjectByName(name)) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+      const distant = name === 'platform' || name === 'farCycle'
       if (!distant) geometry.computeTangents()
       geometry.computeBoundingSphere()
       const shader = new T.ShaderMaterial({
         side: name === 'walker' ? T.DoubleSide : T.FrontSide,
         vertexColors: distant,
-        defines: { [name.toUpperCase()]: 1 },
+        defines: { [name.toUpperCase()]: 1, ...(distant ? { PLATFORM: 1 } : {}) },
         uniforms: {
           ...uniforms,
           activityEnd: end,
@@ -168,7 +212,15 @@ export class Pedestrians {
       batch.setColorAt(0, new T.Color())
       return batch
     }
-    const people = new Pedestrians(make('walker'), make('passenger'), make('platform'), end)
+    const people = new Pedestrians(
+      make('walker'),
+      make('passenger'),
+      make('platform'),
+      make('cyclist'),
+      make('farCycle'),
+      make('cleaner'),
+      end,
+    )
     for (const b of people.batches) await prepare(b)
     return people
   }
@@ -212,6 +264,26 @@ export class Pedestrians {
     this.state.setRGB(end, weight, variant)
     if (weight < 1) this.passenger.put(p, this.scale, this.state, rotation)
     if (weight > 0) this.platform.put(p, this.scale, this.state, rotation)
+  }
+  clean(p: T.Vector3, rotation: T.Quaternion, sweep: number) {
+    const end = scenery.visibility.facade_end
+    if (this.visible(this.cleaner, p, rotation, end))
+      this.cleaner.put(p, this.scale, this.state.setRGB(sweep, end, 0), rotation)
+  }
+  ride(p: T.Vector3, rotation: T.Quaternion, travel: number, variant: number) {
+    const { model_end, fade_start_fraction } = scenery.visibility
+    const weight = T.MathUtils.smoothstep(
+      this.eye.distanceTo(p),
+      model_end * fade_start_fraction,
+      model_end,
+    )
+    const bounds = this.bounds.copy(this.cyclist.geometry.boundingSphere!)
+    bounds.center.applyQuaternion(rotation).add(p)
+    if (!this.view.intersects(bounds) || bounds.distanceToPoint(this.eye) > roadTraffic.fade_end)
+      return
+    this.state.setRGB(travel, weight, variant)
+    if (weight < 1) this.cyclist.put(p, unit, this.state, rotation)
+    if (weight > 0) this.farCycle.put(p, unit, this.state, rotation)
   }
   flush() {
     for (const b of this.batches) b.flush()

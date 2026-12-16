@@ -185,3 +185,17 @@ Run `pnpm test:motor` to check the bike fits its simulation envelope and both de
 The [pedestrian comparisons](nightwalk/index.html#rainwalk) use seed 12345, difficulty 1, Default, 1280 × 720, render scale 100%, one tick and render time 4 seconds. The original views use 733ae36. Keep the first active car and clear parked traffic. Place a single raised walk along Z at (10.35, 17.5), half-width 4 m, offset 0. Set the traffic clock to (5.4 + 0.19) / 1.23 seconds. The walker camera uses eye (8.39, 1.64, 19.26), yaw −0.9 and pitch −0.1. The waiting passenger camera uses eye (9.5, 1.86, 28.62), yaw −1.16 and pitch −0.22.
 
 The graphics check measures each person's height from the soles, excluding umbrella parts. At default scale the walker is 1.84 m and the passenger is 1.72 m. Compare them with the 2.00 m vending machine and 2.85 m shelter. In F2 change the pedestrian scale under Street and check that feet stay on the same surface. Check the gait in the Rain walk clip and the pause at either kerb in Crosswalk.
+
+### Pavements and cyclists
+
+The [street life comparisons](nightwalk/index.html#bikelane) use 42f7917 for the originals, seed 12345, difficulty 1, Default, 1280 × 720 at 100% scale, one 1/60 s tick and traffic time (10π − 58.5) × 22 / (2π) + 110 seconds. To make the original bicycle visible, draw the original cycle mesh in robot slots for the baseline captures. This illustrates the model, not original rider density.
+
+| Scene          | Eye (m)           | Yaw    | Pitch | Render time (s) |
+| -------------- | ----------------- | ------ | ----- | --------------- |
+| Cyclists       | 45.8, 1.54, 27.85 | −1.107 | −0.18 | 4               |
+| Street cleaner | −20.6, 1.65, 10.8 | 2.48   | −0.17 | 100.846         |
+| Pavements      | 10, 1.95, 14      | −2.94  | −0.13 | 4               |
+
+Use the clips for wheel rotation, broom movement and pavement travel. Check the cleaner clears the support by the crates. The pavement clip runs the traffic simulation on the opposite side of the avenue. Run the foot traffic tests for route continuity across chunks, crossing behaviour and rider spacing. Check the N07 journey in the transit tests after changes to gap acceptance.
+
+The [passenger material study](nightwalk/index.html#portrait) is a preview only. Both frames use the same mesh, pose and lighting, traffic time zero and render time 4 seconds with the first active car and no parked cars. Close eye (11.635, 1.944, 27.75), yaw −0.94, pitch −0.499. Street eye (10.07, 1.71, 28.83), yaw −0.97, pitch −0.23. The preview replaces the equipment finish with painted cloth, a soft rim light and separate skin and facial tones.

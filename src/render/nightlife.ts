@@ -1,3 +1,6 @@
+import type { FootTraffic } from '../core/footTraffic.ts'
+import { supports, pierOffset } from '../core/viaduct.ts'
+import { chunkSize } from '../core/roads.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { castCityShadow, shadowShader } from './shadows.ts'
 import * as T from 'three'
@@ -203,7 +206,13 @@ export class Nightlife {
       }),
     )
   }
-  updateCrew(stops: readonly T.Vector3[], eye: T.Vector3, time: number) {
+  private truckOnly = false
+  updateCrew(stops: readonly T.Vector3[], eye: T.Vector3, time: number, people?: Pedestrians) {
+    if (people && !this.truckOnly) {
+      this.crew.geometry.dispose()
+      this.crew.geometry = nightShift(false)
+      this.truckOnly = true
+    }
     const range = scenery.visibility.facade_end
     const reach = range + this.crewRadius
     this.crew.count = 0
@@ -212,8 +221,22 @@ export class Nightlife {
       const phase = T.MathUtils.euclideanModulo(time / scenery.blocks.night_cycle_seconds + p.y, 1)
       const active =
         T.MathUtils.smoothstep(phase, 0.25, 0.33) - T.MathUtils.smoothstep(phase, 0.69, 0.77)
+      let x = p.x + workerX
+      const z = p.z + workerZ
+      // Keep the broom clear of the motorway portal at the collection stop.
+      if (
+        people &&
+        Math.abs(z - pierOffset) < 2 &&
+        supports(Math.floor(x / chunkSize)).some((s) => Math.abs(s - x) < 2)
+      )
+        x += 3.4
+      people?.clean(
+        this.p.set(x, sidewalkTop, z),
+        this.rotation.setFromAxisAngle(up, Math.PI),
+        0.22 * Math.sin(time * 3) * active,
+      )
       this.shadows.put(
-        this.p.set(p.x + workerX, sidewalkTop + 0.015, p.z + workerZ),
+        this.p.set(x, sidewalkTop + 0.015, z),
         this.scale.setScalar(1),
         this.tint,
         this.rotation.identity(),
@@ -274,7 +297,14 @@ export class Nightlife {
       this.rotation.setFromAxisAngle(up, yaw),
     )
   }
-  update(world: World, eye: T.Vector3, time: number, walkTime = time, people?: Pedestrians) {
+  update(
+    world: World,
+    eye: T.Vector3,
+    time: number,
+    walkTime = time,
+    people?: Pedestrians,
+    foot?: FootTraffic,
+  ) {
     const { model_end, model_step } = scenery.visibility
     const end = (this.range.value = Math.min(model_end, scenery.blocks.activity_range))
     const b = this.batches
@@ -321,6 +351,7 @@ export class Nightlife {
       }
     if (eye.y < end + 4)
       for (const w of this.sites.walks) {
+        if (foot && !w.raised && foot.covers(w)) continue
         const p = walkAt(w, walkTime, this.feet)
         if (this.p.set(p.x, p.y, p.z).distanceToSquared(eye) > (end + 3) ** 2) continue
         if (people)
@@ -333,6 +364,15 @@ export class Nightlife {
           )
         else this.put(b.umbrella, p.x, p.y, p.z, p.yaw, p.stride, w.offset > 0.5 ? 1 : 0)
         this.put(this.shadows, p.x, p.y + 0.016, p.z, p.yaw)
+      }
+    if (foot && eye.y < end + 4)
+      for (const w of foot.walkers) {
+        if (w.p.distanceToSquared(eye) > (end + 3) ** 2 || scenery.street.pedestrian_chance === 0)
+          continue
+        if (people)
+          people.walk(w.p, this.rotation.setFromAxisAngle(up, w.yaw), w.reach, w.lift, w.variant)
+        else this.put(b.umbrella, w.p.x, w.p.y, w.p.z, w.yaw, w.reach / 0.36, w.variant)
+        this.put(this.shadows, w.p.x, w.p.y + 0.016, w.p.z, w.yaw)
       }
     this.drones.length = 0
     for (const r of this.sites.routes) {

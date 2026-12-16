@@ -6,18 +6,13 @@ import { hash, fraction } from '../core/seed.ts'
 import type { World } from '../core/world.ts'
 import type { Block } from '../core/buildings.ts'
 import { district } from './districts.ts'
-import { crossings, sidewalkTop, type Walk } from '../core/crosswalks.ts'
+import { crossings, shelterAt, type Walk } from '../core/crosswalks.ts'
 export { walkAt, type Walk } from '../core/crosswalks.ts'
 const { roads } = worldgen
 export type Route = { left: number; right: number; y: number; z: number; offset: number }
 export type Places = { gardens: V[]; shelters: V[]; waiting: V[]; walks: Walk[]; routes: Route[] }
 
-export function shelterAt(x: number, z: number, X: number, Z: number, seed: number) {
-  return x % chunkSize !== 0 && X - x >= 10 && Z - z >= 18 && seed % 3 === 2
-    ? new V(x + 1.9, sidewalkTop, (z + Z) / 2)
-    : undefined
-}
-
+export { shelterAt } from '../core/crosswalks.ts'
 // Only match the first solid frontage on either side of a secondary road.
 // Clipping the search to the road setback rules out recessed internal walls.
 function deliveryRoutes(blocks: Block[], x: number, half: number) {
@@ -97,7 +92,7 @@ export function places(world: World, eye: V, radius: number): Places {
     for (const side of [-1, 1]) {
       const seed = hash(start * 2, axis, side, worldgen.seed)
       if (fraction(seed, 308) >= scenery.street.pedestrian_chance) continue
-      const line = axis + side * 0.97
+      const line = axis + side * 1.67
       out.walks.push({
         x: across ? mid : line,
         z: across ? line : mid,

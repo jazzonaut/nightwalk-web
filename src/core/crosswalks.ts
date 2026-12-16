@@ -1,4 +1,4 @@
-import { MathUtils, type Vector3 as V } from 'three'
+import { MathUtils, Vector3 as V } from 'three'
 import { scenery, worldgen } from './config.ts'
 import { touchesChannel, pairAt, crossingHalf } from './waterways.ts'
 import {
@@ -11,7 +11,7 @@ import {
   west,
   crossingDepth,
 } from './streetPlan.ts'
-import { type Road, roadsBetween } from './roads.ts'
+import { type Road, roadsBetween, chunkSize } from './roads.ts'
 import { hash, fraction, systemRandom } from './seed.ts'
 const { roads, road_markings: paint } = worldgen
 export type Walk = {
@@ -23,6 +23,17 @@ export type Walk = {
   raised?: boolean
 }
 export const sidewalkTop = roads.road_height + roads.curb_height
+export function shelterAt(x: number, z: number, X: number, Z: number, seed: number) {
+  return x % chunkSize !== 0 && X - x >= 10 && Z - z >= 18 && seed % 3 === 2
+    ? new V(x + 1.9, sidewalkTop, (z + Z) / 2)
+    : undefined
+}
+
+export function kioskAt(x: number, z: number, X: number, Z: number, seed: number) {
+  return z % chunkSize !== 0 && Z - z >= 10 && X - x >= 16 && seed % 4 < 2
+    ? new V(x + (X - x) * 0.71, sidewalkTop, z + 1.15)
+    : undefined
+}
 const grid = roads.minor_spacing
 export function crossing(col: Road, row: Road) {
   const mask = junction(col, row)
@@ -35,7 +46,7 @@ export function crossing(col: Road, row: Road) {
   return rng() < paint.crosswalk_chance ? (rng() > 0.5 ? 1 : 2) : 0
 }
 
-export function crossings(eye: V, radius: number) {
+export function crossings(eye: V, radius: number, chance = scenery.street.pedestrian_chance) {
   const out = { walks: [] as Walk[] }
   const xs = roadsBetween(eye.x - radius, eye.x + radius),
     zs = roadsBetween(eye.z - radius, eye.z + radius)
@@ -45,11 +56,7 @@ export function crossings(eye: V, radius: number) {
       for (let id = pairAt(eye.z - radius); id <= pairAt(eye.z + radius) + 1; id++) {
         for (const z of landings(rx, id)) {
           const seed = hash(rx.position, Math.round(z), 920)
-          if (
-            Math.abs(z - eye.z) > radius ||
-            fraction(seed, 308) >= scenery.street.pedestrian_chance
-          )
-            continue
+          if (Math.abs(z - eye.z) > radius || fraction(seed, 308) >= chance) continue
           out.walks.push({
             x: rx.position,
             z,
@@ -65,7 +72,7 @@ export function crossings(eye: V, radius: number) {
       const direction = crossing(rx, rz)
       if (!direction) continue
       const seed = hash(rx.position, rz.position, 920)
-      if (fraction(seed, 308) >= scenery.street.pedestrian_chance) continue
+      if (fraction(seed, 308) >= chance) continue
       const alongX = direction === 1
       const roadHalf = rx.half === roads.major_width / 2 ? laneHalf : rx.half
       const half = alongX ? roadHalf : rz.half

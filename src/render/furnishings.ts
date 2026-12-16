@@ -18,7 +18,7 @@ import sacks from './models/sacks.glb?url'
 import { hash } from '../core/seed.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
-import { shelterAt } from './places.ts'
+import { shelterAt, kioskAt } from '../core/crosswalks.ts'
 
 const { visibility, hologram } = scenery
 type Model = keyof typeof scenery.model_scale
@@ -342,12 +342,10 @@ export class Furnishings {
           continue
         // Only true roadside plot edges have a pavement. Chunk seams do not.
         for (const [x, z, X, Z] of cell.plots) {
-          const w = X - x,
-            d = Z - z
           const shelter = shelterAt(x, z, X, Z, cell.chunkSeed)
           if (shelter) put('shelter', shelter.x, shelter.y, shelter.z, -Math.PI / 2)
-          if (z % chunkSize !== 0 && d >= 10 && w >= 16 && cell.chunkSeed % 4 < 2)
-            put('kiosk', x + w * 0.71, sidewalkTop, z + 1.15, Math.PI)
+          const kiosk = kioskAt(x, z, X, Z, cell.chunkSeed)
+          if (kiosk) put('kiosk', kiosk.x, kiosk.y, kiosk.z, Math.PI)
         }
         for (const [i, { seed, box, id }] of cell.blocks.entries()) {
           const { min, max } = box
