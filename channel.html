@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/icon.jpg" />
+    <title>Nightwalk · South Channel</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #101529;
+        color: #fff7db;
+        font: 14px system-ui;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+      }
+      header,
+      footer {
+        position: fixed;
+        left: 0;
+        width: 100%;
+        padding: 22px clamp(16px, 4vw, 56px);
+        pointer-events: none;
+      }
+      header {
+        top: 0;
+        background: linear-gradient(#090921b8, transparent);
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+      }
+      small {
+        color: #8ee2e6;
+        letter-spacing: 0.21em;
+        font: 11px monospace;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 5px 0;
+        font: 400 clamp(24px, 4vw, 40px) Georgia;
+      }
+      footer {
+        bottom: 0;
+        background: linear-gradient(transparent, #07061bec);
+        text-align: center;
+      }
+      button,
+      a {
+        pointer-events: auto;
+        font: inherit;
+        color: inherit;
+        background: #11142be3;
+        border: 1px solid #ffffff47;
+        border-radius: 6px;
+        padding: 9px 13px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover,
+      a:hover {
+        border-color: #97fbfa;
+      }
+      button[aria-pressed='true'] {
+        background: #ffe4ac;
+        color: #231c32;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+      }
+      p {
+        font-size: 12px;
+        color: #f0f4ff;
+        text-shadow: 0 1px 3px #050614;
+      }
+      @media (max-width: 550px) {
+        button,
+        a {
+          font-size: 12px;
+          padding: 8px;
+        }
+        header,
+        footer {
+          padding: 14px;
+        }
+        small {
+          font-size: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>Nightwalk · Layout study</small>
+        <h1>South Channel</h1>
+      </div>
+      <a href="./">Play Nightwalk</a>
+    </header>
+    <footer>
+      <p>Drag to orbit · Scroll or pinch to zoom · Right drag to pan</p>
+      <nav><button id="seed"></button></nav>
+    </footer>
+    <script type="module" src="./src/render/channel.ts"></script>
+  </body>
+</html>

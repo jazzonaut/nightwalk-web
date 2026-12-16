@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 as V } from 'three'
 import { scenery, worldgen } from '../core/config.ts'
+import { touchesChannel } from '../core/waterways.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { hash, fraction } from '../core/seed.ts'
 import type { World } from '../core/world.ts'
@@ -99,6 +100,17 @@ export function places(world: World, eye: V, radius: number): Places {
       const alongX = direction === 1
       const half = alongX ? rx.half : rz.half
       const shift = ((alongX ? rz.half : rx.half) + 0.25 + depth / 2) * (seed % 2 ? 1 : -1)
+      const reach = half + Math.abs(shift) + 2
+      if (
+        world.geographyV2 &&
+        touchesChannel(
+          rx.position - reach,
+          rz.position - reach,
+          rx.position + reach,
+          rz.position + reach,
+        )
+      )
+        continue
       out.walks.push({
         x: rx.position + (alongX ? 0 : shift),
         z: rz.position + (alongX ? shift : 0),

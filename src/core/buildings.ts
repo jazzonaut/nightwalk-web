@@ -1,3 +1,4 @@
+import { dryLot, touchesChannel } from './waterways.ts'
 import { streetFurniture } from './street.ts'
 import { towerNeons, type Neon } from './neon.ts'
 import { Box3, Vector3 as V } from 'three'
@@ -35,7 +36,7 @@ function frequency(seed: number, p: V, height: number) {
 
 /** Plot order and conditional draws follow BuildingGenerator.GenerateBuildings.
  * Even an unbuildable plot consumes its empty-plot draw. */
-export function generate(i: number, j: number, decorate = false) {
+export function generate(i: number, j: number, decorate = false, geographyV2 = false) {
   const chunkSeed = hash(cfg.seed, i, j),
     rng = new Rng(chunkSeed)
   const neons: Neon[] = []
@@ -44,6 +45,7 @@ export function generate(i: number, j: number, decorate = false) {
     plots: Plot[] = [],
     empty: number[] = []
   let index = 0
+  let usable: { min: number; max: number } | undefined
   function tower(left: number, front: number, right: number, back: number) {
     const first = blocks.length
     const x = (left + right) / 2,
@@ -105,6 +107,27 @@ export function generate(i: number, j: number, decorate = false) {
         section(heights[k])
       }
     } else section(height)
+    // Clip only after the original draws. This keeps unrelated towers,
+    // site IDs and RNG streams unchanged. Move the roof and signs together.
+    if (geographyV2) {
+      const start = usable ? Math.max(front, usable.min) : back
+      const end = usable ? Math.min(back, usable.max) : front
+      if (end - start < 4) {
+        blocks.length = first
+        return
+      }
+      if (start !== front || end !== back) {
+        const ratio = (end - start) / (back - front)
+        const remap = (v: number) => start + (v - front) * ratio
+        for (let k = first; k < blocks.length; k++) {
+          const { min, max } = blocks[k].box
+          min.z = remap(min.z)
+          max.z = remap(max.z)
+        }
+        cz = remap(cz)
+        depth *= ratio
+      }
+    }
     if (decorate) {
       const sections = blocks.slice(first)
       const signs = towerNeons(chunkSeed, sections, height)
@@ -129,22 +152,31 @@ export function generate(i: number, j: number, decorate = false) {
   }
   const xs = spans(i),
     zs = spans(j)
+  let sourcePlot = -1
   for (const x of xs)
     for (const z of zs) {
+      sourcePlot++
       const plot = plots.length
-      plots.push([x.min, z.min, x.max, z.max])
+      const land = geographyV2 ? dryLot(x.min, z.min, x.max, z.max) : z
+      if (land) plots.push([x.min, land.min, x.max, land.max])
+      usable = land && {
+        min: land.min === z.min ? z.from : land.min + cfg.roads.sidewalk_width,
+        max: land.max === z.max ? z.to : land.max - cfg.roads.sidewalk_width,
+      }
       const center = new V((x.min + x.max) / 2, 0, (z.min + z.max) / 2)
       const { scale, originWeight } = influence(center.x, center.z)
       if (
         rng.double() <
         f(b.empty_plot_chance * (scale + originWeight * (o.empty_plot_chance_multiplier - 1)))
       ) {
+        if (!land) continue
+        center.z = (land.min + land.max) / 2
         empty.push(plot)
         sites.push({
-          id: [i, j, 'park' + plot].join('/'),
+          id: [i, j, 'park' + sourcePlot].join('/'),
           p: center,
           frequency: -1,
-          shape: hash(chunkSeed, plot + 0x10000) % 5,
+          shape: hash(chunkSeed, sourcePlot + 0x10000) % 5,
         })
         continue
       }
@@ -163,11 +195,18 @@ export function generate(i: number, j: number, decorate = false) {
         }
       } else tower(x.from, z.from, x.to, z.to)
     }
+  const street = decorate ? streetFurniture(i, j) : undefined
+  if (geographyV2 && street) {
+    const dry = ({ x, z }: { x: number; z: number }) => !touchesChannel(x, z)
+    street.lamps = street.lamps.filter(dry)
+    street.covers = street.covers.filter(dry)
+  }
   return {
+    geographyV2,
     i,
     j,
     chunkSeed,
-    street: decorate ? streetFurniture(i, j) : undefined,
+    street,
     neons,
     blocks,
     plots,

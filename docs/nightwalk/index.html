@@ -271,7 +271,12 @@
   </style>
   <main>
     <header>
-      <div><strong>NIGHTWALK</strong><small>City studies</small></div>
+      <div>
+        <strong>NIGHTWALK</strong
+        ><small
+          ><a id="channel" style="color: inherit" href="../channel.html">South Channel ↗</a></small
+        >
+      </div>
       <div class="controls">
         <button id="motion" hidden>Play clip</button>
         <button id="rotate" hidden>Rotate</button><button data-x="100">Before</button
@@ -310,23 +315,25 @@
       </div>
       <div class="controls">
         <select id="jump" aria-label="Jump to collection">
-          <option value="0">Street light</option>
-          <option value="4">Taxi motion</option>
-          <option value="6">Sky taxis</option>
-          <option value="9">Air transit</option>
-          <option value="11">Night shift</option>
-          <option value="16">City sounds</option>
-          <option value="19">Weather</option>
-          <option value="21">Ember Market</option>
-          <option value="27">Northline</option>
-          <option value="33">Iris Court</option>
-          <option value="37">After hours</option>
-          <option value="43">Street details</option>
-          <option value="48">Street models</option>
-          <option value="51">Rooftop models</option>
-          <option value="53">Facades</option>
-          <option value="58">First models</option>
-          <option value="62">Atmosphere</option></select
+          <option value="0">Riverwalk &amp; bridges</option>
+          <option value="5">Geography V2</option>
+          <option value="8">Street light</option>
+          <option value="12">Taxi motion</option>
+          <option value="14">Sky taxis</option>
+          <option value="17">Air transit</option>
+          <option value="19">Night shift</option>
+          <option value="24">City sounds</option>
+          <option value="27">Weather</option>
+          <option value="29">Ember Market</option>
+          <option value="35">Northline</option>
+          <option value="41">Iris Court</option>
+          <option value="45">After hours</option>
+          <option value="51">Street details</option>
+          <option value="56">Street models</option>
+          <option value="59">Rooftop models</option>
+          <option value="61">Facades</option>
+          <option value="66">First models</option>
+          <option value="70">Atmosphere</option></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -340,7 +347,57 @@
     </footer>
   </main>
   <script>
+    if (location.pathname.includes('/docs/nightwalk/'))
+      document.querySelector('#channel').href = '../../channel.html'
     const neighbourhoods = [
+      [
+        'pier',
+        'Riverwalk',
+        'A promenade along the bank',
+        'Follow the amber inlays along the raised stone pavement. Low dividers mark the road edge, with gaps to step through. Both views use Geography V2.',
+      ],
+      [
+        'span',
+        'Suspension',
+        'Twin towers across the river',
+        'Blue suspension cables dip between two pairs of towers. Look for the vertical hangers above the rail lights.',
+      ],
+      [
+        'bow',
+        'River arch',
+        'An amber curve',
+        'A warm line traces the steel arch. The ribs rise with the length of the crossing, leaving a lower profile on smaller channels.',
+      ],
+      [
+        'lace',
+        'Cable stays',
+        'A fan of lights',
+        'The next crossing upstream has a single group of central pylons. The stays spread out towards both banks.',
+      ],
+      [
+        'foot',
+        'Canal truss',
+        'Between the shops',
+        'A low zigzag of steel carries the line of lights across this narrow canal. The shopfronts remain visible above it.',
+      ],
+      [
+        'reach',
+        'Geography V2',
+        'Across the river',
+        'Switch on Geography V2 in F2 to start here. Blue rails trace the crossing, and amber lamps pick out the far bank. Compare the original grid from the same spot.',
+      ],
+      [
+        'canal',
+        'Canal walk',
+        'Light along the quay',
+        'Follow the amber posts past the shopfronts. The narrow canal bends between lots, leaving room for buildings on the dry side.',
+      ],
+      [
+        'flyriver',
+        'River aerial',
+        'The city from above',
+        'Look down the river to see which roads continue across the channel. The banks follow the same seeded curve through every chunk.',
+      ],
       [
         'veil',
         'Blue hour',

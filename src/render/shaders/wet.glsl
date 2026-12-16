@@ -1,7 +1,6 @@
 uniform sampler2D puddleNoise, crossings;
 uniform sampler2D roadDecals;
 uniform vec2 streetSpacing;
-uniform mat4 mirrorVP;
 uniform float baseWetness;
 uniform vec3 puddleSettings;
 uniform vec4 asphalt;
@@ -107,6 +106,17 @@ vec4 impact(vec2 grid,float pixel){
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
+    #ifdef WATERWAYS
+    vec2 shore=shoreDistances(p);
+    if(shore.x<0.&&shore.y>0.){
+        vec3 surface=river(p,shore,footprint);
+        gl_FragColor=vec4(mix(fog(surface),air(normalize(P-cameraPosition)),smoothstep(610.,950.,distance(P,cameraPosition))),1.);
+        return;
+    }
+    #endif
+    #ifdef QUAY
+    fadeDetail(bankEnd);
+    #endif
     float wear=weathering(p)*surfaceWear;
     vec4 decal=vec4(0.);
     float variation=.4*grain(tex*.1)+.35*grain(tex*.4+vec2(.33,.66))+.25*grain(tex*1.5+vec2(.77,.22));
@@ -117,6 +127,9 @@ void main(){
     vec2 pixel=max(fwidth(p),vec2(.001));
     vec2 joint=1.-smoothstep(vec2(.012)-pixel,.012+pixel,slab);
     float seam=max(joint.x,joint.y)*(1.-smoothstep(.04,.3,max(pixel.x,pixel.y)));
+    #ifdef QUAY
+    base=quayStone*(.94+.12*variation);
+    #endif
     base*=1.5-.88*seam;
     float edge=min(min(edgeDistance.x,edgeDistance.y),min(edgeDistance.z,edgeDistance.w));
     curb=step(.5,surfaceNormal.y)*(1.-smoothstep(curbWidth*.85,curbWidth,edge));
@@ -151,6 +164,24 @@ void main(){
         vec2 delta=vec2(mod(along,interval)-offset,edge-(drain?.61:2.6));
         decal=streetDetail(delta,vec2(drain?1.:0.,1.),drain?1.12:1.25,footprint);
         decal.rgb*=clamp(.32+wear,.08,.7);
+    }
+    #endif
+    #ifdef WATERWAYS
+    if(shore.x<channelLayout.w){
+        decal=vec4(0.);
+        float aa=max(.01,footprint);
+        if(shore.y<=0.){
+            // Keep the arterial stripe continuous across the dry deck.
+            float stripe=abs(shore.y+waterLook.x);
+            paint=1.-smoothstep(.055,.055+aa,stripe);
+            base+=deckColor*.065*exp(shore.y*.95);
+        }else{
+            vec2 joint=abs(fract(p/vec2(2.,1.))-.5);
+            float panel=smoothstep(.012,.012+aa,min(joint.x,joint.y));
+            base=mix(base,vec3(.095,.098,.149)*(.61+.39*panel),1.-smoothstep(.8,1.,shore.x/channelLayout.w));
+            base+=quayColor*.16*exp(-shore.x*2.);
+            paint=0.;
+        }
     }
     #endif
     float dirt=curbGrime*grime*(.46+.44*variation-.38*wear);
@@ -217,5 +248,24 @@ void main(){
         color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.66+.34*water)
             *clamp(1.+wear-.6*decal.a,.2,1.5);
     }
+    #ifdef QUAY
+    // Twin bronze inlays follow the sheared paving right through bends.
+    float rim=min(edgeDistance.z,edgeDistance.w);
+    float line=1.-smoothstep(.035,.035+footprint,abs(rim-.48));
+    float pool=abs(mod(p.x+quayStep*.5,quayStep)-quayStep*.5);
+    color+=quayStone*(.14-.084*seam);
+    color+=quayColor*(.17*line/(1.+8.*footprint)+.16*exp(-length(vec2(rim,pool))));
+    color+=quayStone*.22*curb;
+    #endif
+    #ifdef WATERWAYS
+    float quayside=abs(shore.x-.45);
+    float post=abs(mod(p.x+channelLayout.x*.5,channelLayout.x)-channelLayout.x*.5);
+    color+=quayColor*.126*exp(-length(vec2(quayside,post))*1.43)*step(.0,shore.y);
+    // Widen the rail highlight at altitude as the instanced lamps fade.
+    float distant=smoothstep(.25,1.5,footprint);
+    float deckGlow=exp(-abs(shore.y+.28)*mix(2.,.7,distant));
+    color+=deckColor*(.06+.32*distant)*deckGlow*(1.-smoothstep(0.,channelLayout.w,shore.x));
+    color+=quayColor*.13*distant*exp(-quayside*.7)*step(0.,shore.y);
+    #endif
     gl_FragColor=vec4(mix(fog(color),air(-V),smoothstep(610.,950.,distance(P,cameraPosition))),1.);
 }

@@ -2,7 +2,7 @@ import type { Cue } from '../audio/synth.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
 import { move } from './movement.ts'
 import { Vector3 as V, Line3, Ray, Euler, MathUtils } from 'three'
-import { physics, gameplay as cfg, tools, beacons as b, difficulties } from './config.ts'
+import { physics, worldgen, gameplay as cfg, tools, beacons as b, difficulties } from './config.ts'
 import { World, pickup, type Site } from './world.ts'
 import {
   cable,
@@ -24,7 +24,7 @@ const baseTools = ['', 'Spotlight', 'Prism', 'Zipline'] as const
 const resonanceTools = [...baseTools, 'Decoy'] as const
 type Tool = (typeof resonanceTools)[number]
 export class Game {
-  world = new World()
+  world: World
   readonly cues: Cue[] = []
   thrustTime = 0
   p = new V(0, 2 - physics.body.origin_height, 0)
@@ -84,7 +84,14 @@ export class Game {
   until = 0
   bursts: { site: Site; start: number }[] = []
   synced = new Set<string>()
-  constructor(level = 1, resonance = false) {
+  constructor(level = 1, resonance = false, geographyV2 = false) {
+    this.world = new World(geographyV2)
+    if (geographyV2) {
+      const [x, z, yaw, pitch] = worldgen.waterways.spawn
+      this.p.set(x, this.p.y, z)
+      this.yaw = yaw
+      this.pitch = pitch
+    }
     this.difficulty = difficulties[level]
     if (resonance) this.mode = new Resonance()
     this.world.update(this.p)

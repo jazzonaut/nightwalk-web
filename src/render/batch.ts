@@ -25,8 +25,11 @@ export class Batch extends T.InstancedMesh {
     scene.add(this)
   }
   put(p: T.Vector3, scale: T.Vector3, c: T.Color, rotation = new T.Quaternion()) {
+    this.putMatrix(new T.Matrix4().compose(p, rotation, scale), c)
+  }
+  putMatrix(matrix: T.Matrix4, c: T.Color) {
     if (this.count >= this.instanceMatrix.count) return
-    this.setMatrixAt(this.count, new T.Matrix4().compose(p, rotation, scale))
+    this.setMatrixAt(this.count, matrix)
     this.setColorAt(this.count++, c)
   }
   link(a: T.Vector3, b: T.Vector3, r: number, c: T.Color) {

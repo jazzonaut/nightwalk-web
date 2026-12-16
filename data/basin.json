@@ -1,0 +1,23 @@
+{
+  "seed": 83,
+  "river_width": 248,
+  "bend": 46,
+  "block_width": 48,
+  "block_depth": 49,
+  "blocks_each_side": 12,
+  "terraces": 6,
+  "rise": 7,
+  "deck_height": 16,
+  "pylon_height": 66,
+  "bridge_width": 20,
+  "link_chance": 0.29,
+  "reflection_size": 1024,
+  "current_speed": 0.63,
+  "views": {
+    "Bridge": [5, 19, 49, -17, 50, -154],
+    "Quay": [-157, 9, 101, 16, 44, -167],
+    "Midstream": [132, 12, 34, -49, 47, -71],
+    "Roof walk": [-106, 96, -108, -136, 74, -259],
+    "Aerial": [334, 387, 320, 0, 0, -45]
+  }
+}

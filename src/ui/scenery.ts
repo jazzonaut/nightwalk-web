@@ -106,6 +106,7 @@ function limits(group: Group, key: string) {
 export function createSceneryPanel(
   changed: (group?: Group, key?: string) => void,
   close: () => void,
+  switchLayout: (enabled: boolean) => void,
 ) {
   const dialog = document.createElement('dialog')
   dialog.id = 'scenery'
@@ -113,6 +114,7 @@ export function createSceneryPanel(
   dialog.innerHTML = `
    <div class="sc-head"><div><span>DEVELOPER &nbsp; / &nbsp; F2</span><h2>Scenery</h2></div>
    <button class="sc-close" aria-label="Close scenery">×</button></div>
+   <label class="sc-view sc-world"><input type="checkbox" id="geography-v2">Geography V2 <small>Rivers &amp; canals</small></label>
    <label class="sc-view">Preview<select aria-label="Preview camera"><option value="">Current camera</option></select></label>
    <nav aria-label="Scenery categories"></nav>
    <div class="sc-fields"></div>
@@ -125,9 +127,15 @@ export function createSceneryPanel(
   for (const label of Object.keys(views)) view.add(new Option(label, label))
   let group: Group = 'visibility'
   let preview: Game | undefined
+  const geography = dialog.querySelector<HTMLInputElement>('#geography-v2')!
+  geography.onchange = () => {
+    preview = undefined
+    switchLayout(geography.checked)
+    if (view.value) view.dispatchEvent(new Event('change'))
+  }
   view.onchange = () => {
     if (!view.value) return
-    preview ??= new Game(0)
+    preview ??= new Game(0, false, geography.checked)
     const [x, y, z, yaw, pitch] = views[view.value as keyof typeof views]
     preview.p.set(x, y - preview.eyeHeight, z)
     preview.yaw = yaw

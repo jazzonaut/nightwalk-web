@@ -85,10 +85,24 @@ let game = new Game(),
   session = false,
   time = 0,
   last = performance.now()
-const editor = createSceneryPanel((group, key) => {
-  view.city.refreshScenery(group, key)
-  view.aa.reset()
-}, closeEditor)
+// Each layout retains its own tools, progression and position while switching.
+let alternate: Game | undefined
+let geographyV2 = false
+const editor = createSceneryPanel(
+  (group, key) => {
+    view.city.refreshScenery(group, key)
+    view.aa.reset()
+  },
+  closeEditor,
+  (enabled) => {
+    geographyV2 = enabled
+    const previous = game
+    game = alternate ?? new Game(session ? prefs.level : 1, session && !!prefs.mode, enabled)
+    alternate = previous
+    game.clearInput()
+    view.aa.reset()
+  },
+)
 
 function openEditor() {
   game.clearInput()
@@ -113,13 +127,15 @@ const menu = createMenus(panel, prefs, defaults, {
   apply,
   resume,
   start() {
-    game = new Game(prefs.level, !!prefs.mode)
+    alternate = undefined
+    game = new Game(prefs.level, !!prefs.mode, geographyV2)
     session = true
     resume()
   },
   quit() {
     session = false
-    game = new Game()
+    alternate = undefined
+    game = new Game(1, false, geographyV2)
   },
   tour() {
     tour = true

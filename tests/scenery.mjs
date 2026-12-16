@@ -103,6 +103,16 @@ try {
   await click('Observer')
   await page.locator('#hud').waitFor()
   await press('F2')
+  const geography = panel.locator('#geography-v2')
+  assert.equal(await geography.isChecked(), false)
+  await geography.check()
+  for (const name of ['River crossing', 'Canal walk', 'River aerial']) {
+    await panel.locator('select').selectOption(name)
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+  }
+  await geography.uncheck()
   await panel.locator('select').selectOption('Balconies')
   await press('F2')
   await page.locator('#hud').waitFor()

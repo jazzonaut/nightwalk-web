@@ -1,6 +1,7 @@
 import { Vector3 as V, MathUtils, Euler } from 'three'
 import type { Game } from './game.ts'
-import { physics, gameplay as cfg, tools } from './config.ts'
+import { waterDepth } from './waterways.ts'
+import { physics, gameplay as cfg, tools, worldgen } from './config.ts'
 const { movement: m, flight: f, jetpack: j, body } = physics,
   { zipline: z } = tools
 const { clamp } = MathUtils,
@@ -86,6 +87,8 @@ export function move(game: Game, dt: number) {
               ? m.run_speed
               : m.walk_speed,
         )
+        if (game.world.geographyV2 && game.ground && !game.flight && game.p.y < 0)
+          wish.multiplyScalar(worldgen.waterways.wading_speed_fraction)
         vel.x += clamp(wish.x - vel.x, -rate, rate)
         vel.z += clamp(wish.z - vel.z, -rate, rate)
         if (game.flight) vel.y += clamp(wish.y - vel.y, -rate, rate)
@@ -139,7 +142,7 @@ function collide(game: Game, dt: number) {
   }
   const previous = p.y
   p.y += vel.y * dt
-  let floor = 0,
+  let floor = game.world.geographyV2 && !game.flight ? -waterDepth(p.x, p.z) : 0,
     roof: string | undefined
   for (const {
     box: { min, max },

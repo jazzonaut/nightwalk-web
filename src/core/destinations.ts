@@ -1,5 +1,6 @@
 import { Vector3 as V } from 'three'
 import { skycraft as cfg } from './config.ts'
+import { touchesChannel } from './waterways.ts'
 import { chunkSize } from './roads.ts'
 import { chunkRoads } from './street.ts'
 import { hash, systemRandom } from './seed.ts'
@@ -56,7 +57,9 @@ export function destinations(cell: Cell) {
     })
   return {
     rooftops,
-    roads,
+    roads: cell.geographyV2
+      ? roads.filter(({ point }) => !touchesChannel(point.x, point.z))
+      : roads,
     express: waypoints('express', rule.express_waypoints_per_chunk),
     commuter: waypoints('commuter', rule.commuter_waypoints_per_chunk),
   }

@@ -119,12 +119,19 @@ export const pavementVertex = `
 varying vec3 P, surfaceNormal;
 varying vec4 edgeDistance;
 #ifdef SIDEWALK
+#ifdef QUAY
+const vec4 roadEdges=vec4(0.,0.,1.,1.);
+#else
 attribute vec4 roadEdges;
+#endif
 #endif
 void main(){
  #ifdef SIDEWALK
  P=(instanceMatrix*vec4(position,1.)).xyz;
  surfaceNormal=normal;
+ #ifdef QUAY
+ surfaceNormal=normalize(vec3(normal.x-normal.z*instanceMatrix[0].z/instanceMatrix[0].x,normal.yz));
+ #endif
  vec2 size=vec2(instanceMatrix[0].x,instanceMatrix[2].z);
  edgeDistance=mix(vec4(100.),(vec4(.5)+position.xxzz*vec4(1.,-1.,1.,-1.))*size.xxyy,roadEdges);
  #else

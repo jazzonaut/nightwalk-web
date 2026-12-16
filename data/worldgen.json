@@ -1,5 +1,20 @@
 {
   "seed": 12345,
+  "waterways": {
+    "spawn": [6, -144, -1.29, 0.08],
+    "first_center": -168,
+    "spacing": 416,
+    "sample_step": 8,
+    "bend": 59,
+    "bend_scale": 296,
+    "width_scale": 192,
+    "river_width": [106, 224],
+    "branch_width": [45, 84],
+    "canal_width": [13, 29],
+    "quay_width": 6,
+    "wading_depth": 1.35,
+    "wading_speed_fraction": 0.38
+  },
   "chunks": {
     "size": 64.0,
     "load_radius": 8

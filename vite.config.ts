@@ -2,10 +2,11 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
-  server: { port: 5181, strictPort: true },
+  server: { host: true, port: 5181, strictPort: true },
   preview: { port: 4181, strictPort: true },
   build: {
     rolldownOptions: {
+      input: ['index.html', 'channel.html'],
       output: {
         codeSplitting: {
           groups: [

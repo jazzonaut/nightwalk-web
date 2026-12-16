@@ -30,6 +30,8 @@ import mistVolume from './ground-mist.bin?url&inline'
 import atmosphere from './shaders/atmosphere.glsl?raw'
 import { hash } from '../core/seed.ts'
 import streetLight from './shaders/street-light.glsl?raw'
+import { Waterways, groundSpan } from './waterways.ts'
+import waterShader from './shaders/waterways.glsl?raw'
 import wetSurface from './shaders/wet.glsl?raw'
 import { Street } from './street.ts'
 import { Signage } from './signage.ts'
@@ -297,10 +299,19 @@ vec2 street(float x){
     }
     return found;
 }
+uniform mat4 mirrorVP;
 uniform sampler2D reflection;
 uniform vec2 resolution;
 uniform float wet;
 ${pavementConstants}
+float grain(vec2 uv);
+#ifdef QUAY
+${detailFade}
+uniform float bankEnd;
+uniform vec3 quayStone,quayColor;
+uniform float quayStep;
+#endif
+${waterShader}
 ${wetSurface}`
 const gfx = core.graphics,
   haze = gfx.street_haze_layer,
@@ -514,6 +525,7 @@ export class City {
     reflection: { value: this.mirror.texture },
     baseWetness: { value: surface.wetness },
     wet: { value: surface.wetness },
+    mirrorFade: { value: 0 },
   }
   facade = new T.InstancedBufferAttribute(new Float32Array(6000 * 4), 4)
   panelTints = Array.from(
@@ -641,6 +653,10 @@ export class City {
   street: Street
   signage: Signage
   pavement: Pavement
+  private waterways?: Waterways
+  private riverMaterial?: T.ShaderMaterial
+  private pavementMaterial: T.ShaderMaterial
+  private scene: T.Scene
   ground: T.Mesh
   sky: T.Mesh
   last?: Game['world']['cells']
@@ -669,7 +685,12 @@ export class City {
       new T.ShaderMaterial({ ...ground, defines: { SIDEWALK: 1 } }),
     )
     // Shorter triangles keep interpolated pavement coordinates stable at grazing angles.
-    this.ground = new T.Mesh(new T.PlaneGeometry(2000, 2000, 32, 32), new T.ShaderMaterial(ground))
+    this.scene = scene
+    this.pavementMaterial = new T.ShaderMaterial(ground)
+    this.ground = new T.Mesh(
+      new T.PlaneGeometry(groundSpan, groundSpan, 32, 32),
+      this.pavementMaterial,
+    )
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
@@ -737,6 +758,7 @@ export class City {
     this.uniforms.detailEye.value.copy(eye)
     this.architecture.update(game.world, eye)
     const { world, climbed } = game
+    this.waterways?.update(world.geographyV2, eye)
     if (this.last === world.cells) {
       if (this.alive === climbed.size) return
       this.alive = climbed.size
@@ -751,6 +773,23 @@ export class City {
       }
       return
     }
+    if (world.geographyV2 && !this.waterways) {
+      this.waterways = new Waterways(
+        this.scene,
+        shared,
+        this.uniforms,
+        this.pavement.plots,
+        groundFragment,
+      )
+      this.riverMaterial = new T.ShaderMaterial({
+        uniforms: { ...this.uniforms, ...this.waterways.uniforms },
+        vertexShader: pavementVertex,
+        fragmentShader: groundFragment,
+        defines: { WATERWAYS: 1 },
+      })
+      this.waterways.update(true, eye)
+    }
+    this.ground.material = world.geographyV2 ? this.riverMaterial! : this.pavementMaterial
     this.signage.update(world.cells.values())
     this.last = world.cells
     this.alive = climbed.size

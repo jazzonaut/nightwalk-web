@@ -11,6 +11,7 @@ import { Mist } from './mist.ts'
 import { weatherAt } from './weather.ts'
 import { Tour } from './tour.ts'
 import { City } from './city.ts'
+import { bankDistance } from '../core/waterways.ts'
 import { Effects } from './effects.ts'
 import { worldgen, beacons, tools, core, physics, gameplay, scenery } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
@@ -170,7 +171,7 @@ export class View {
     this.aa.jitter(c)
     if (screen !== 'game' || g.flyby) g.world.update(c.position)
     this.city.update(g, c.position)
-    this.city.corridor.update(c.position, t)
+    this.city.corridor.update(c.position, t, g.world.geographyV2)
     this.city.nightlife.update(g.world, c.position, t)
     this.city.furnishings.update(g.world, c.position)
     this.mist.update(c.position, t, g.world, this.city.vents)
@@ -186,9 +187,15 @@ export class View {
     this.city.skyMap.update(this.renderer, t)
     const weather = (this.weather = weatherAt(t, c.position.x, c.position.z))
     u.flash.value = this.lightning.sample(t) * weather.lightning
-    u.fogDensity.value = this.climate.fog * weather.fog
-    u.volumeDensity.value = this.climate.volume * weather.fog
-    u.mistDensity.value = core.graphics.ground_mist_density * weather.fog
+    const water = core.graphics.waterways
+    const open = g.world.geographyV2
+      ? 1 - T.MathUtils.smoothstep(bankDistance(c.position.x, c.position.z), 0, water.bank_fade)
+      : 0
+    const air = T.MathUtils.lerp(1, water.open_air_density, open)
+    u.streetHaze.value = scenery.street.street_haze * air
+    u.fogDensity.value = this.climate.fog * weather.fog * air
+    u.volumeDensity.value = this.climate.volume * weather.fog * air
+    u.mistDensity.value = core.graphics.ground_mist_density * weather.fog * air
     this.effects.rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain
     const azimuth = (this.lightning.x - 0.5) * Math.PI * 2,
       elevation = (this.lightning.y - 0.5) * Math.PI
@@ -207,7 +214,9 @@ export class View {
     u.rainContact.value
       .set(scenery.street.ripple_strength, scenery.street.splash_strength)
       .multiplyScalar(intensity * weather.rain)
-    const reflect = wet && c.position.y < 65
+    const [begin, end] = core.graphics.reflection_fade_altitude
+    const reflect = wet && c.position.y < end
+    u.mirrorFade.value = reflect ? 1 - T.MathUtils.smoothstep(c.position.y, begin, end) : 0
     if (reflect) {
       // Project both pavement elevations through the reflected camera.
       this.mirror.copy(c)
@@ -238,8 +247,7 @@ export class View {
       this.renderer.setRenderTarget(null)
       this.city.pavement.plots.visible = this.city.ground.visible = true
       this.effects.rain.visible = core.weather.rain_enabled
-      u.wet.value =
-        this.city.wetness * (1 - T.MathUtils.smoothstep(c.position.y, 40, 65)) * weather.wet
+      u.wet.value = this.city.wetness * u.mirrorFade.value * weather.wet
     }
     this.aa.render(this.renderer, this.scene, c)
     this.composer.render(dt)

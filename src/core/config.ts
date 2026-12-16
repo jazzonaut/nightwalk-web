@@ -1,3 +1,5 @@
+import basin from '../../data/basin.json' with { type: 'json' }
+export { basin }
 import physics from '../../data/physics.json' with { type: 'json' }
 export { physics }
 import worldgen from '../../data/worldgen.json' with { type: 'json' }
