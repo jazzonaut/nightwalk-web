@@ -1,3 +1,4 @@
+import { walkingModel } from '../src/render/wardrobe.ts'
 import { Game } from '../src/core/game.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -43,6 +44,11 @@ test('cyclist slots are repeatable, separated, face along their travel and honou
   }
   for (const edit of [
     { walking_speed: 0 },
+    { pace_variation: 1 },
+    { height_variation: 1 },
+    { build_variation: -1 },
+    { umbrella_fraction: 0.8, phone_fraction: 0.5 },
+    { pedestrian_coats: [] },
     { curb_wait_seconds: -1 },
     { cycle_spacing_m: 0 },
     { pavement_spacing_m: -1 },
@@ -188,4 +194,29 @@ test('a pedestrian passes a stationary player without walking through them', () 
   }
   assert.ok(closest > 0.65)
   assert.ok(walker.p.z > 7)
+})
+
+test('a seeded street mixes outfits and paces and keeps identities through a dry spell', () => {
+  const sim = new FootTraffic()
+  sim.stream(new Vector3())
+  const cast = sim.walkers.map((w) => w.variant)
+  assert.ok(
+    new Set(cast.map((v) => Math.floor(v * scenery.street.pedestrian_coats.length))).size >= 8,
+  )
+  assert.deepEqual(
+    new Set(cast.map((v) => walkingModel(v, 1))),
+    new Set(['walker', 'stroller', 'commuter']),
+  )
+  for (const v of cast) {
+    const wet = walkingModel(v, 1)
+    assert.equal(walkingModel(v, 0), wet === 'walker' ? 'stroller' : wet)
+  }
+  const repeat = new FootTraffic()
+  repeat.stream(new Vector3())
+  assert.deepEqual(
+    repeat.walkers.map((w) => w.variant),
+    cast,
+  )
+  const speeds = sim.walkers.map((w) => w.tempo)
+  assert.ok(Math.min(...speeds) < -0.75 && Math.max(...speeds) > 0.75)
 })

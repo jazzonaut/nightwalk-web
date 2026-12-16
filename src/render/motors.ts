@@ -6,6 +6,7 @@ import * as T from 'three'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
+import { fraction } from '../core/seed.ts'
 import { robots, robotAt } from '../core/cycles.ts'
 import { laneHalf } from '../core/streetPlan.ts'
 import { type MotorTraffic, type Kind } from '../core/motor.ts'
@@ -236,9 +237,13 @@ export class Motors {
       batch.put(p, one, color, rot)
     }
 
+    // Use the same seed at the kerb and throughout the boarding animation.
+    const rider = (p: T.Vector3, laneSeed: number) => {
+      if (people) people.wait(p, rot, c.fade_end, fraction(laneSeed, 965))
+      else emit('rider', p)
+    }
     const put = (key: string, p: T.Vector3, color = white, a = 0, b = 0, d = 0, e = 0) => {
-      if (key === 'rider' && people) people.wait(p, rot, c.fade_end, 0.45)
-      else if (key === 'bike' && this.pools.has('distant')) {
+      if (key === 'bike' && this.pools.has('distant')) {
         const { model_end, fade_start_fraction } = scenery.visibility
         // Use one weight for the entire bike, including the mirrors and wheels.
         const blend = T.MathUtils.smoothstep(
@@ -379,7 +384,7 @@ export class Motors {
             const rise =
               worldgen.roads.curb_height *
               T.MathUtils.smoothstep(offset, c.parking_clearance - 0.14, c.parking_clearance + 0.14)
-            put('rider', point(-offset, rise, 3.55))
+            rider(point(-offset, rise, 3.55), v.lane.seed)
           }
         }
         if (v.cargo && (core.ui.parcel_markers || g.street.courier === v)) {
@@ -447,7 +452,7 @@ export class Motors {
       if (!bus && !shuttle) {
         const pos = loc.set(0.09, 0, 1.38).applyQuaternion(rot).add(stop.kerb)
         orient(Math.atan2(stop.lane.Z, -stop.lane.X))
-        put('rider', pos)
+        rider(pos, stop.lane.seed)
       }
       if (guided?.id === stop.id) {
         orient(time)
@@ -472,7 +477,7 @@ export class Motors {
         // Keep both feet on the sidewalk during the hand-off.
         const x = -c.parking_clearance - 0.72 - 0.47 * Math.sin(time * 0.75)
         const z = -3.84
-        put('rider', loc.set(x, worldgen.roads.curb_height, z).applyQuaternion(rot).add(p))
+        rider(loc.set(x, worldgen.roads.curb_height, z).applyQuaternion(rot).add(p), lane.seed)
         put(
           'parcel',
           loc

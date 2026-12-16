@@ -189,6 +189,8 @@ try {
     // Measure the people alone. The umbrella is a separate part above the crown.
     for (const [name, height] of [
       ['walker', scenery.interiors.staff_height],
+      ['stroller', scenery.interiors.staff_height],
+      ['commuter', 1.72],
       ['passenger', 1.72],
       ['platform', 1.72],
       ['cyclist', 1.85],
@@ -202,7 +204,8 @@ try {
         canopy = Infinity
       for (let i = 0; i < position.count; i++) {
         const y = position.getY(i)
-        if (name === 'walker' && _rig.getX(i) >= 3) {
+        if ((name === 'walker' || name === 'stroller') && _rig.getX(i) >= 3) {
+          if (_rig.getX(i) === 7) continue // Optional knit cap
           if (_rig.getX(i) >= 4) canopy = Math.min(canopy, y)
           continue
         }

@@ -346,7 +346,7 @@ export class View {
     this.viaduct.filter(volumes, c.position)
     this.city.filterStreet(volumes, c.position)
     this.city.life.update(g.world, c.position, this.effects.traffic.pool, t, volumes)
-    this.pedestrians?.begin(c.position, volumes)
+    this.pedestrians?.begin(c.position, volumes, core.weather.rain_enabled ? weather.rain : 0)
     this.city.nightlife.update(
       g.world,
       c.position,

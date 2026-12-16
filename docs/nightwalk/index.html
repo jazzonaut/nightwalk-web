@@ -915,6 +915,20 @@
         'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
       ],
     ]
+    const crowdStudies = [
+      [
+        'crowd',
+        'Crowd',
+        'Passing the record shop',
+        'Compare the coat colours and silhouettes, then play the clip to see walkers moving at different speeds in both directions.',
+      ],
+      [
+        'outerwear',
+        'Outerwear',
+        'Jackets and long coats',
+        'Watch the two free sleeves, the phone and shoulder bag, and the raised umbrella hand. Each outfit stays with its wearer.',
+      ],
+    ]
     const fleetStudies = [
       [
         'fleet-coupe',
@@ -1694,6 +1708,7 @@
       ...materialStudies,
       ...journeys,
       ...fleetStudies,
+      ...crowdStudies,
     ]
     const $ = (s) => document.querySelector(s),
       range = $('input'),
@@ -1802,6 +1817,7 @@
       motion.hidden =
         current >= neighbourhoods.length &&
         ![
+          'crowd',
           'errand',
           'bend',
           'bikelane',
@@ -1846,7 +1862,8 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    const fleetStart = scenes.length - fleetStudies.length
+    const crowdStart = scenes.length - crowdStudies.length
+    const fleetStart = crowdStart - fleetStudies.length
     const journeyStart = fleetStart - journeys.length
     const studyStart = journeyStart - materialStudies.length
     const streetLifeStart = studyStart - streetLife.length
@@ -1862,6 +1879,7 @@
     $('#jump').add(new Option('Material studies', String(studyStart)))
     $('#jump').add(new Option('Journeys', String(journeyStart)))
     $('#jump').add(new Option('Fleet', String(fleetStart)))
+    $('#jump').add(new Option('Crowd', String(crowdStart)))
     const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
     show(
       location.hash === '#street-scale'

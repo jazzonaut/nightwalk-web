@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Batch, uploadInstances } from './batch.ts'
 import { scenery, roadTraffic } from '../core/config.ts'
+import { walkingModel } from './wardrobe.ts'
 import { fraction, hash } from '../core/seed.ts'
 import type { CameraVolumes } from './visibility.ts'
 import { shadowShader } from './shadows.ts'
@@ -11,8 +12,9 @@ import crew from './models/streetCrew.glb?url'
 import asset from './models/pedestrians.glb?url'
 
 // _rig identifies the torso (0), legs (1), free sleeve (2), umbrella
-// hardware (3), alternating canopy panels (4/5) and piping (6).
+// hardware (3), alternating canopy panels (4/5) piping (6) and the knitted cap (7).
 const unit = new T.Vector3(1, 1, 1)
+const coats = scenery.street.pedestrian_coats.map((c) => new T.Color(c))
 const vertex = `
 varying vec3 P,N;
 #ifdef WALKER
@@ -21,6 +23,9 @@ attribute vec2 attention;
 flat out vec3 state;
 #ifdef PLATFORM
 varying vec3 albedo;
+#ifndef FARCYCLE
+varying vec3 local;
+#endif
 #else
 attribute float _rig;
 #ifdef CYCLIST
@@ -36,6 +41,9 @@ void main(){
  state=instanceColor;
 #ifdef PLATFORM
  albedo=color.rgb;
+ #ifndef FARCYCLE
+ local=p;
+ #endif
 #else
  local=p;st=uv;part=_rig;
  #ifdef CLEANER
@@ -67,7 +75,15 @@ void main(){
  float reach=clamp(state.r,-bone*1.8,bone*1.8);
  float drop=2.*bone-sqrt(4.*bone*bone-reach*reach);
  p.y-=drop;
+ #ifdef PASSENGER
+ // The long coat follows the forward knee. Ease the leg deformation
+ // into its hem instead of splitting the coat between the legs.
+ float stepWeight=1.-smoothstep(.46,.565,position.y);
+ float hem=abs(reach)*.65*(1.-smoothstep(.56,.87,position.y));
+ if(stepWeight>0.){
+ #else
  if(_rig==1.){
+ #endif
    float side=sign(position.x);
    float lift=.078*pow(max(0.,side*state.g),1.5);
    vec2 ankle=vec2(lift+drop,side*reach);
@@ -82,18 +98,41 @@ void main(){
    float t=(hipY-centre.x)/bone;
    p.yz=centre+bend*(position.yz-centre)+knee*(1.-abs(1.-t))+ankle*max(t-1.,0.);
    n.yz=bend*n.yz;
+   #ifdef PASSENGER
+   p=mix(position+vec3(0.,-drop,hem),p,stepWeight);
+   #endif
  }else if(_rig==2.){
    // Counter-swing the free sleeve. Keep the other hand fixed to the handle.
-   float swing=-reach*.92*smoothstep(0.,.2,1.47-position.y);
+   float swing=-sign(position.x)*reach*.92*smoothstep(0.,.2,1.47-position.y);
    mat2 shoulder=mat2(cos(swing),-sin(swing),sin(swing),cos(swing));
    vec2 pivot=vec2(1.43,0.);
    p.yz=pivot+shoulder*(p.yz-pivot);
    n.yz=shoulder*n.yz;
  }
+ #ifdef PASSENGER
+ else p.z+=hem;
+ #endif
+ #ifndef PASSENGER
+ if(_rig==7. && fract(state.b*37.)<.5)p=vec3(0.,1.76,0.);
+ #endif
+ // Broader jaws and narrower temples stay in rest-space for the painted eye landmarks.
+ #ifdef PASSENGER
+ float jaw=1.49;
+ #else
+ float jaw=1.63;
+ #endif
+ if(_rig==0.){
+   float shape=smoothstep(jaw-.07,jaw,position.y)*(1.-smoothstep(jaw+.01,jaw+.11,position.y));
+   p.x*=1.+shape*(fract(state.b*43.)-.5)*.32;
+ }
  // Transfer weight towards the planted leg. Twist shoulders and
  // umbrella together and let the head lead the body into the turn.
  float upper=smoothstep(.72,1.4,position.y);
- float head=_rig==0.?smoothstep(1.49,1.61,position.y):0.;
+ #ifdef PASSENGER
+ float head=smoothstep(1.39,1.48,position.y);
+ #else
+ float head=(_rig==0.||_rig==7.)?smoothstep(1.49,1.61,position.y):0.;
+ #endif
  float yaw=reach*.22*upper*(1.-head)+attention.x*head;
  mat2 turn=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw));
  p.xz=turn*p.xz;
@@ -115,6 +154,9 @@ varying vec3 N;
 flat in vec3 state;
 #ifdef PLATFORM
 varying vec3 albedo;
+#ifndef FARCYCLE
+varying vec3 local;
+#endif
 #else
 uniform sampler2D paint;
 #ifdef CYCLIST
@@ -124,6 +166,12 @@ varying vec3 U,B;
 varying vec3 local;
 varying vec2 st;
 flat in float part;
+#endif
+#if defined(WALKER)||defined(PASSENGER)||defined(PLATFORM) && !defined(FARCYCLE)
+uniform vec3 coats[${coats.length}];
+vec3 fabric(float seed){
+ return coats[int(fract(seed)*${coats.length}.)];
+}
 #endif
 uniform float activityEnd;
 void main(){
@@ -145,7 +193,11 @@ void main(){
  #endif
  #endif
  #ifdef PLATFORM
- vec3 col=albedo*ambientScale*(.29+.62*max(0.,normalize(N).y))*vec3(.75,.81,1.);
+ vec3 clothColor=albedo;
+ #ifndef FARCYCLE
+ if(local.y>.56 && local.y<1.42 && albedo.r<.16)clothColor=fabric(state.b)*(.39+4.*albedo.g);
+ #endif
+ vec3 col=clothColor*ambientScale*(.29+.62*max(0.,normalize(N).y))*vec3(.75,.81,1.);
  #else
  vec3 base=texture2D(paint,st).rgb;
  vec3 n=normalize(N);
@@ -164,13 +216,8 @@ void main(){
  if(part>=3.){
    n=normalize(N)*(gl_FrontFacing?1.:-1.);
    rough=.43;
-   vec3 cloth=mix(vec3(.22,.028,.044),vec3(.027,.085,.15),smoothstep(.35,.65,state.b));
-   base=part==3.?vec3(.085):part==6.?vec3(.36,.27,.18):cloth*(part==4.?1.:.76);
- }else{
-   // Keep skin and hair out of the fabric dye.
-   float cloth=smoothstep(.5,.81,local.y)*(1.-smoothstep(1.34,1.51,local.y));
-   cloth*=1.-smoothstep(.018,.08,base.r-base.g);
-   base=mix(base,base.bgr,cloth*state.b);
+   vec3 canopy=fabric(state.b*13.);
+   base=part==3.?vec3(.085):part==6.?vec3(.36,.27,.18):canopy*(part==4.?1.:.71);
  }
  #endif
  // Keep equipment materials on the canopy, hardware and bike frame.
@@ -178,18 +225,37 @@ void main(){
  #ifdef CYCLIST
  person=part>=3.?0.:max(smoothstep(.94,1.06,local.y),step(.001,part));
  #elif defined(WALKER)
- person=part>=3.?0.:1.;
+ person=part>=3.&&part<=6.?0.:1.;
  #endif
  float face,head;
  vec3 pigment=paintFace(base,local,face,head);
  float cloth=1.-head;
+ #if defined(PASSENGER)||defined(WALKER)
+ // Dye the weave by luminance while retaining folds and painted highlights.
+ float skin=smoothstep(.055,.14,base.r-base.b)*smoothstep(.13,.25,base.r);
+ float weave=dot(base,vec3(.25,.6,.15));
+ vec3 dye=fabric(state.b);
  #ifdef PASSENGER
- float skin=smoothstep(.026,.115,base.r-base.b*.65);
- cloth=1.-max(head,skin*smoothstep(.11,.33,base.r));
- vec3 dye=mix(vec3(.026,.037,.075),vec3(.39,.087,.051),smoothstep(.025,.12,base.r-base.b));
- pigment=mix(pigment,dye,.4*cloth);
- pigment=mix(pigment,pigment*vec3(.89,1.,1.12)+vec3(.009,.014,.028),head*(1.-max(skin,face)));
- #elif defined(WALKER) || defined(CYCLIST)
+ float coat=smoothstep(.535,.58,local.y)*(1.-smoothstep(1.39,1.45,local.y));
+ if(local.y>1.18&&base.r>base.b*1.23)dye=fabric(state.b*17.);
+ #else
+ float coat=smoothstep(.71,.78,local.y)*(1.-smoothstep(1.5,1.56,local.y));
+ #endif
+ cloth*=1.-skin;
+ pigment=mix(pigment,dye*clamp(.14+weave*8.,.18,1.55),coat*cloth*.92);
+ if(local.y>.14) pigment=mix(pigment,fabric(state.b*29.)*(.06+weave*2.),(1.-coat)*cloth*.52);
+ pigment*=mix(vec3(1.),vec3(.48,.33,.28),fract(state.b*23.)*max(face,skin));
+ // Vary hair and stubble independently of skin tone and jacket colour.
+ float silver=smoothstep(.74,.94,fract(state.b*53.));
+ vec3 hair=mix(vec3(.068,.028,.016)*fract(state.b*59.),vec3(.21,.18,.16),silver);
+ pigment+=hair*head*(1.-max(face,skin));
+ #ifndef PASSENGER
+ float beard=1.-smoothstep(1.61,1.625,local.y-.68*abs(local.x));
+ beard*=smoothstep(.023,.061,local.z)*step(.67,fract(state.b*47.));
+ pigment=mix(pigment,hair+.014,beard*head*.82);
+ #endif
+ if(part==7.)pigment=fabric(state.b*7.)*(.48+.08*sin(local.x*940.));
+ #elif defined(CYCLIST)
  cloth*=1.-smoothstep(.075,.19,base.r-base.b)*smoothstep(.16,.35,base.r);
  #endif
  float stroke=brushStroke(local);
@@ -226,9 +292,13 @@ export class Pedestrians {
   private eye = new T.Vector3()
   private view!: CameraVolumes
   private batches: Batch[]
-  private attention: T.InstancedBufferAttribute
+  private rain = 0
+  private walking: Batch[]
+  private body = new T.Vector3()
   private constructor(
     readonly walker: Batch,
+    readonly stroller: Batch,
+    readonly commuter: Batch,
     readonly passenger: Batch,
     readonly platform: Batch,
     readonly cyclist: Batch,
@@ -236,8 +306,8 @@ export class Pedestrians {
     readonly cleaner: Batch,
     private end: T.IUniform<number>,
   ) {
-    this.attention = walker.geometry.getAttribute('attention') as T.InstancedBufferAttribute
-    this.batches = [walker, passenger, platform, cyclist, farCycle, cleaner]
+    this.walking = [walker, stroller, commuter]
+    this.batches = [...this.walking, passenger, platform, cyclist, farCycle, cleaner]
   }
   static async load(
     scene: T.Scene,
@@ -250,18 +320,31 @@ export class Pedestrians {
     const [glb, workers] = await Promise.all([loader.loadAsync(asset), loader.loadAsync(crew)])
     const end = { value: 0 }
     const make = (name: string) => {
-      const { geometry, material } = (glb.scene.getObjectByName(name) ??
+      const moving = ['walker', 'stroller', 'commuter'].includes(name)
+      const source = name === 'commuter' ? 'passenger' : name
+      const { geometry: original, material } = (glb.scene.getObjectByName(source) ??
         workers.scene.getObjectByName(name)) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+      // Walking and waiting passengers share vertex buffers, never instance data.
+      const geometry = name === 'commuter' ? new T.BufferGeometry() : original
+      if (geometry !== original) {
+        for (const [key, a] of Object.entries(original.attributes)) geometry.setAttribute(key, a)
+        geometry.setIndex(original.index)
+      }
       const distant = name === 'platform' || name === 'farCycle'
       if (name === 'cyclist') geometry.computeTangents()
       geometry.computeBoundingSphere()
       const shader = new T.ShaderMaterial({
         side: name === 'walker' ? T.DoubleSide : T.FrontSide,
         vertexColors: distant,
-        defines: { [name.toUpperCase()]: 1, ...(distant ? { PLATFORM: 1 } : {}) },
+        defines: {
+          [source.toUpperCase()]: 1,
+          ...(moving ? { WALKER: 1 } : {}),
+          ...(distant ? { PLATFORM: 1 } : {}),
+        },
         uniforms: {
           ...uniforms,
           activityEnd: end,
+          coats: { value: coats },
           paint: { value: material.map },
           relief: { value: material.normalMap },
           surface: { value: material.roughnessMap },
@@ -270,7 +353,7 @@ export class Pedestrians {
         fragmentShader: lighting + shadowShader + finish + paintedPeople + fade + fragment,
       })
       const batch = new Batch(scene, geometry, 1, 256 + roadTraffic.capacity * 4, shader)
-      if (name === 'walker')
+      if (moving)
         geometry.setAttribute(
           'attention',
           new T.InstancedBufferAttribute(new Float32Array(batch.instanceMatrix.count * 2), 2),
@@ -281,6 +364,8 @@ export class Pedestrians {
     }
     const people = new Pedestrians(
       make('walker'),
+      make('stroller'),
+      make('commuter'),
       make('passenger'),
       make('platform'),
       make('cyclist'),
@@ -292,18 +377,31 @@ export class Pedestrians {
     return people
   }
 
-  begin(eye: T.Vector3, view: CameraVolumes) {
+  begin(eye: T.Vector3, view: CameraVolumes, rain: number) {
+    this.rain = rain
     this.eye.copy(eye)
     this.view = view
     this.end.value = Math.min(scenery.visibility.model_end, scenery.blocks.activity_range)
     this.scale.setScalar(scenery.street.pedestrian_scale)
     for (const b of this.batches) b.count = 0
   }
-  private visible(batch: Batch, p: T.Vector3, rotation: T.Quaternion, end: number) {
+  private size(variant: number) {
+    const height = 1 + scenery.street.height_variation * (2 * ((variant * 41) % 1) - 1)
+    const width = 1 + scenery.street.build_variation * (2 * ((variant * 19) % 1) - 1)
+    return this.body.set(width, height, width).multiply(this.scale)
+  }
+  private visible(
+    batch: Batch,
+    p: T.Vector3,
+    rotation: T.Quaternion,
+    end: number,
+    scale = this.scale,
+  ) {
     const sphere = this.bounds.copy(batch.geometry.boundingSphere!)
-    sphere.center.multiply(this.scale).applyQuaternion(rotation).add(p)
+    sphere.center.multiply(scale).applyQuaternion(rotation).add(p)
     // Include a half-step beyond the measured rest pose at either end.
-    sphere.radius = sphere.radius * this.scale.x + (batch === this.walker ? 0.55 : 0)
+    sphere.radius =
+      sphere.radius * Math.max(scale.x, scale.y) + (this.walking.includes(batch) ? 0.55 : 0)
     return sphere.distanceToPoint(this.eye) <= end && this.view.intersects(sphere)
   }
   walk(
@@ -315,18 +413,15 @@ export class Pedestrians {
     look = 0,
     time = 0,
   ) {
-    if (this.visible(this.walker, p, rotation, this.end.value)) {
-      this.attention.setXY(
-        this.walker.count,
+    const scale = this.size(variant)
+    const model = this[walkingModel(variant, this.rain)]
+    if (this.visible(model, p, rotation, this.end.value, scale)) {
+      model.geometry.attributes.attention.setXY(
+        model.count,
         look,
         0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
       )
-      this.walker.put(
-        p,
-        this.scale,
-        this.state.setRGB(reach / this.scale.x, lift, variant),
-        rotation,
-      )
+      model.put(p, scale, this.state.setRGB(reach / scale.z, lift, variant), rotation)
     }
   }
   wait(
@@ -335,7 +430,8 @@ export class Pedestrians {
     end = this.end.value,
     variant = fraction(hash(p.x, p.z), 31),
   ) {
-    if (!this.visible(this.passenger, p, rotation, end)) return
+    const scale = this.size(variant)
+    if (!this.visible(this.passenger, p, rotation, end, scale)) return
     const { model_end, fade_start_fraction } = scenery.visibility
     const weight = T.MathUtils.smoothstep(
       this.eye.distanceTo(p),
@@ -343,8 +439,8 @@ export class Pedestrians {
       model_end,
     )
     this.state.setRGB(end, weight, variant)
-    if (weight < 1) this.passenger.put(p, this.scale, this.state, rotation)
-    if (weight > 0) this.platform.put(p, this.scale, this.state, rotation)
+    if (weight < 1) this.passenger.put(p, scale, this.state, rotation)
+    if (weight > 0) this.platform.put(p, scale, this.state, rotation)
   }
   clean(p: T.Vector3, rotation: T.Quaternion, sweep: number) {
     const end = scenery.visibility.facade_end
@@ -367,7 +463,11 @@ export class Pedestrians {
     if (weight > 0) this.farCycle.put(p, unit, this.state, rotation)
   }
   flush() {
-    uploadInstances(this.attention, this.walker.count)
+    for (const model of this.walking)
+      uploadInstances(
+        model.geometry.attributes.attention as T.InstancedBufferAttribute,
+        model.count,
+      )
     for (const b of this.batches) b.flush()
   }
 }

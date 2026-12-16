@@ -105,7 +105,11 @@ export function crossings(eye: V, radius: number, chance = scenery.street.pedest
 // Render-only foot offsets are optional so the traffic lookahead only evaluates the path.
 export function walkAt(w: Walk, time: number, feet?: { reach: number; lift: number }) {
   const span = 2 * (w.half + 1.4)
-  const duration = span / scenery.street.walking_speed
+  // Offset zero is the reference-speed crossing. Keep the same clock
+  // for the driver's lookahead and the rendered shoes.
+  const tempo = Math.sin(2 * Math.PI * w.offset)
+  const duration =
+    span / (scenery.street.walking_speed * (1 + scenery.street.pace_variation * tempo))
   const leg = duration + scenery.street.curb_wait_seconds
   const clock = (time + 2 * leg * w.offset) % (2 * leg)
   const phase = clock % leg

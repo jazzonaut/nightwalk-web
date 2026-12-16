@@ -16,6 +16,17 @@ const { street } = scenery
 export function validateCrowd(s = street) {
   if (!(
     s.walking_speed > 0 &&
+    s.pace_variation >= 0 &&
+    s.pace_variation < 1 &&
+    s.umbrella_fraction >= 0 &&
+    s.phone_fraction >= 0 &&
+    s.phone_fraction + s.umbrella_fraction <= 1 &&
+    s.height_variation >= 0 &&
+    s.height_variation < 1 &&
+    s.build_variation >= 0 &&
+    s.build_variation < 1 &&
+    s.pedestrian_coats.length > 0 &&
+    s.pedestrian_coats.every((c) => /^#[0-9a-f]{6}$/i.test(c)) &&
     s.curb_wait_seconds >= 0 &&
     Number.isFinite(s.walking_speed + s.curb_wait_seconds) &&
     s.pavement_spacing_m >= 2 &&
@@ -24,7 +35,7 @@ export function validateCrowd(s = street) {
     s.cyclist_density <= 2 &&
     Number.isFinite(s.pavement_spacing_m + s.cycle_spacing_m)
   ))
-    throw RangeError('Invalid street crowd speed, wait, density or spacing')
+    throw RangeError('Invalid street crowd settings')
 }
 validateCrowd()
 
@@ -352,13 +363,15 @@ export class Walker {
   private phase: number
   private lateral = 0
   private stride: number
+  private tempo: number
   constructor(id: number, from: Point) {
     this.id = id
     this.from = from
     this.p = new V(from.x, sidewalkTop, from.z)
-    this.variant = fraction(id, 41)
+    this.variant = fraction(hash(id, 741), 41)
     this.phase = fraction(hash(id, 921), 5) * 2 * Math.PI
-    this.stride = 1.22 + 0.24 * fraction(hash(id, 639), 17)
+    this.tempo = fraction(hash(id, 817), 73) * 2 - 1
+    this.stride = 1.19 + 0.14 * this.tempo + 0.24 * fraction(hash(id, 639), 17)
     const crossing = from.edges.find((e) => e.cross)
     if (crossing) {
       this.path = [crossing.to]
@@ -395,7 +408,7 @@ export class Walker {
   ) {
     const edge = this.edge
     const waiting = this.rest > 0 || !edge
-    let pace = street.walking_speed * (0.83 + 0.34 * this.variant)
+    let pace = street.walking_speed * (1 + street.pace_variation * this.tempo)
     const check = edge?.cross && !this.progress
     const hold = waiting || (check && !safeToCross(edge.cross!, time, traffic, this.from, pace))
     const remaining = edge ? edge.length - this.progress : 0
