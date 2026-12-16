@@ -51,10 +51,16 @@ test('commuters, couriers and gardens retain their locations after streaming', (
   g.world.update(camera)
   const before = scan()
   for (const list of Object.values(before)) assert.ok(list.length)
+  assert.ok(before.walks.some((w) => w.raised) && before.walks.some((w) => !w.raised))
   for (const w of before.walks) {
     const p = { ...w, offset: 0 }
     const crossing = ((w.half + 1.4) * 2) / scenery.street.walking_speed
-    assert.equal(walkAt(p, crossing / 2).y, worldgen.roads.road_height)
+    assert.equal(
+      walkAt(p, crossing / 2).y,
+      w.raised
+        ? worldgen.roads.sidewalk_height + worldgen.roads.curb_height
+        : worldgen.roads.road_height,
+    )
     assert.ok(walkAt(p, crossing + 1).y > worldgen.roads.road_height)
   }
   g.world.update(new Vector3(1600, 50, 0))

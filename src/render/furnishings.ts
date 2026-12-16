@@ -1,3 +1,4 @@
+import { castCityShadow, shadowShader } from './shadows.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import * as T from 'three'
@@ -75,6 +76,7 @@ void main(){
   float gloss=pow(max(0.,dot(normal,normalize(eye+key))),mix(80.,8.,metal.x));
   vec3 col=base*light*vec3(.67,.76,1.)*ambientScale;
   col+=gloss*mix(vec3(.06),base,metal.y)*.48;
+  col*=skyExposure(P,normalize(N));
   col+=lampLight(normal,eye,base,metal.x,.5);
   col+=flashPower*flash*boltLight*base*.16;
   float exposure=smoothstep(.0,.28,height);
@@ -293,12 +295,13 @@ export class Furnishings {
           finish: { value: material.metalnessMap },
         },
         vertexShader,
-        fragmentShader: lighting + finish + detailFade + fragment,
+        fragmentShader: lighting + shadowShader + finish + detailFade + fragment,
       })
       const batch = new T.InstancedMesh(geometry, shader, 128)
       batch.count = 0
       batch.name = name
       batch.frustumCulled = false
+      castCityShadow(batch)
       this.batches.set(name, batch)
       footprint(batch, name, size, shader.uniforms)
       if (name === 'kiosk') globe(batch, shader.uniforms)

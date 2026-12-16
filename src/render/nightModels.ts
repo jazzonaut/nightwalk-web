@@ -11,7 +11,7 @@ const steel = 0x435a76,
 const amber = new T.Color(1.8, 0.47, 0.08),
   cyan = new T.Color(0.035, 1.25, 1.65)
 type Paint = number | T.Color
-class Model {
+export class Model {
   parts: T.BufferGeometry[] = []
   joint = 0
   part(g: T.BufferGeometry, paint: Paint, x: number, y: number, z: number) {

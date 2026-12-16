@@ -1,6 +1,9 @@
+import { castCityShadow, shadowShader } from './shadows.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
 import { scenery, worldgen } from '../core/config.ts'
+import { sidewalkTop } from './pavement.ts'
+import { nightShift, shutterLip, workerX, workerZ, truckX, truckZ } from './nightShift.ts'
 import { Batch } from './batch.ts'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
@@ -42,13 +45,18 @@ function timetable() {
 }
 const vertex = `
   attribute float joint;
-  flat out float plate;
+  flat out float plate, crewRange;
   varying vec3 P,tint,local;
   centroid out vec3 N;
   uniform float time;
   void main(){
     vec3 p=position;local=position;plate=joint;
-    if(abs(joint)==1.){
+    crewRange=instanceColor.b;
+    // Joint 10 rolls the shutter up. 11–12 encode sweep weights from
+    // the jacket shoulder to the broom so both gloves stay on its shaft.
+    if(joint==10.) p.y+=instanceColor.g;
+    else if(joint>=11.) p.x+=(joint-11.)*instanceColor.r;
+    else if(abs(joint)==1.){
       // Swing from the hip. Shader motion follows distance along the crossing.
       float angle=joint*.43*instanceColor.r;
       p.y-=.81;
@@ -78,16 +86,17 @@ const fragment = `
  varying vec3 tint,local;
  centroid in vec3 N;
  uniform float activityEnd;
- flat in float plate;
+ flat in float plate, crewRange;
  uniform sampler2D schedulePlate;
  void main(){
-   fadeDetail(activityEnd);
+   if(plate==10.&&P.y>${(worldgen.roads.road_height + shutterLip).toFixed(4)}) discard;
+   fadeDetail(crewRange>0.?crewRange:activityEnd);
    vec3 n=normalize(N);
    vec3 v=normalize(cameraPosition-P);
    float key=max(dot(n,normalize(vec3(-.37,.89,.47))),0.);
    float rim=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
    vec3 light=(vec3(.24,.27,.41)+key*vec3(.72,.68,.6))*ambientScale;
-   vec3 c=tint*light+rim*vec3(.026,.06,.105)+tint*flash*flashPower*.2;
+   vec3 c=tint*light*skyExposure(P,n)+rim*vec3(.026,.06,.105)+tint*flash*flashPower*.2;
    c=finishSurface(c,n,v,faceMetres(local,normalize(N)),.18,1.);
    if(max(tint.x,max(tint.y,tint.z))>1.)c=tint;
    if(plate==9.){
@@ -121,6 +130,8 @@ export class Nightlife {
   >
   private range = { value: 0 }
   private sites?: Places
+  private crew: Batch
+  private crewRadius: number
   private shadows: Batch
   get shelters() {
     return this.sites?.shelters ?? []
@@ -136,7 +147,7 @@ export class Nightlife {
       side: T.DoubleSide,
       uniforms: { ...uniforms, activityEnd: this.range, schedulePlate: { value: timetable() } },
       vertexShader: vertex,
-      fragmentShader: shared + finish + fade + fragment,
+      fragmentShader: shared + shadowShader + finish + fade + fragment,
     })
     const pool = (g: T.BufferGeometry, name: string) => {
       const batch = new Batch(scene, g, 1, 256, mat)
@@ -153,6 +164,14 @@ export class Nightlife {
       dock: pool(dock(), 'Delivery pads'),
       parcel: pool(parcel(), 'Deliveries'),
     }
+    castCityShadow(this.batches.garden)
+    castCityShadow(this.batches.stop)
+    castCityShadow(this.batches.dock)
+    const crew = nightShift()
+    crew.computeBoundingSphere()
+    const sphere = crew.boundingSphere!
+    this.crewRadius = sphere.radius + sphere.center.length()
+    this.crew = pool(crew, 'Municipal collection')
     this.shadows = new Batch(
       scene,
       new T.PlaneGeometry(1.12, 1.28).rotateX(-Math.PI / 2),
@@ -181,6 +200,37 @@ export class Nightlife {
           }`,
       }),
     )
+  }
+  updateCrew(stops: readonly T.Vector3[], eye: T.Vector3, time: number) {
+    const range = scenery.visibility.facade_end
+    const reach = range + this.crewRadius
+    this.crew.count = 0
+    for (const p of stops) {
+      if ((eye.x - p.x) ** 2 + (eye.z - p.z) ** 2 > reach * reach) continue
+      const phase = T.MathUtils.euclideanModulo(time / scenery.blocks.night_cycle_seconds + p.y, 1)
+      const active =
+        T.MathUtils.smoothstep(phase, 0.25, 0.33) - T.MathUtils.smoothstep(phase, 0.69, 0.77)
+      this.shadows.put(
+        this.p.set(p.x + workerX, sidewalkTop + 0.015, p.z + workerZ),
+        this.scale.setScalar(1),
+        this.tint,
+        this.rotation.identity(),
+      )
+      this.shadows.put(
+        this.p.set(p.x + truckX, worldgen.roads.road_height + 0.015, p.z + truckZ),
+        this.scale.set(8.6, 1, 2.7),
+        this.tint,
+        this.rotation.identity(),
+      )
+      this.crew.put(
+        this.p.set(p.x, 0, p.z),
+        this.scale.setScalar(1),
+        this.tint.setRGB(0.22 * Math.sin(time * 3) * active, active * 0.86, range),
+        this.rotation.identity(),
+      )
+    }
+    this.shadows.flush()
+    this.crew.flush()
   }
   private stalls?: Stall[]
   setCounters(stalls: Stall[], eye: T.Vector3) {
@@ -277,7 +327,6 @@ export class Nightlife {
       this.drones.push(this.p.clone())
       if (p.load > 0.001) this.put(b.parcel, p.x, p.y - 0.389, p.z, p.yaw, 0, 0, p.load)
     }
-    this.shadows.flush()
     b.umbrella.flush()
     b.courier.flush()
     b.parcel.flush()

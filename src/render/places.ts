@@ -3,6 +3,7 @@ import { scenery, worldgen } from '../core/config.ts'
 import { touchesChannel, pairAt, crossingHalf } from '../core/waterways.ts'
 import {
   landings,
+  localLinks,
   laneHalf,
   junction,
   north,
@@ -103,6 +104,27 @@ export function places(world: World, eye: V, radius: number): Places {
         z = min.z + 2.15
       if (district(x, z) === 2 && fraction(block.seed, 6021) < scenery.blocks.garden_chance)
         out.gardens.push(new V(x, max.y, z))
+    }
+  }
+  // Stagger walkers on opposite sides of the pedestrian spine. Keep
+  // the turning points on the raised paving, clear of both carriageways.
+  for (const { across, axis, start, end, span } of localLinks(eye.x, eye.z, radius)) {
+    if (span) continue
+    const mid = (start + end) / 2,
+      half = (end - start) / 2 - 3
+    if (half <= 0) continue
+    for (const side of [-1, 1]) {
+      const seed = hash(start * 2, axis, side, worldgen.seed)
+      if (fraction(seed, 308) >= scenery.street.pedestrian_chance) continue
+      const line = axis + side * 0.97
+      out.walks.push({
+        x: across ? mid : line,
+        z: across ? line : mid,
+        half,
+        alongX: across,
+        raised: true,
+        offset: fraction(seed, 481),
+      })
     }
   }
   const xs = roadsBetween(eye.x - radius, eye.x + radius),

@@ -252,7 +252,14 @@ export class View {
     }
     this.effects.draw(g, c, t, dt, true, reflect ? this.mirror : undefined)
     this.city.life.update(g.world, c.position, this.effects.traffic.pool, t)
+    this.city.nightlife.updateCrew(this.city.life.stops, c.position, t)
     this.city.craftLights.update(this.effects.traffic.pool, c.position)
+    this.city.shadows.update(
+      this.renderer,
+      this.scene,
+      c.position,
+      this.city.walls.instanceMatrix.version,
+    )
     this.grade.uniforms.time.value = t
     const max = physics.flight.speed * physics.flight.sprint_multiplier
     this.grade.uniforms.speed.value = g.flyby

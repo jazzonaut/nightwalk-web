@@ -1,3 +1,6 @@
+import { nightShift, truckZ } from '../src/render/nightShift.ts'
+import { worldgen } from '../src/core/config.ts'
+import { sidewalkTop } from '../src/render/pavement.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -46,7 +49,7 @@ function panels(mesh) {
   }
   return faces
 }
-for (const make of [garden, dock, stopClock, courier, parcel, tableware, commuter]) {
+for (const make of [garden, dock, stopClock, courier, parcel, tableware, commuter, nightShift]) {
   test(make.name + ' light panels clear their backing', () => {
     const faces = panels(make())
     assert.ok(faces.length)
@@ -65,3 +68,32 @@ for (const make of [garden, dock, stopClock, courier, parcel, tableware, commute
     }
   })
 }
+
+test('the collection truck stays on the road and the cleaner stands on the pavement', () => {
+  const { position, joint } = nightShift().attributes
+  const { road_height, sidewalk_width, major_width } = worldgen.roads
+  const curb = -sidewalk_width
+  let front = Infinity,
+    rear = -Infinity,
+    tyres = Infinity,
+    boots = Infinity,
+    helmet = 0
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i)
+    if (z < curb) {
+      assert.ok(Math.abs(z - truckZ) < 1.6 && z > curb - major_width / 2)
+      front = Math.min(front, x)
+      rear = Math.max(rear, x)
+      tyres = Math.min(tyres, y)
+    } else {
+      assert.ok(z < 0 && joint.getX(i) !== 10)
+      boots = Math.min(boots, y)
+      helmet = Math.max(helmet, y)
+    }
+  }
+  assert.ok(rear - front > 7 && rear - front < 9)
+  assert.ok(Math.abs(tyres - road_height) < 0.001 && Math.abs(boots - sidewalkTop) < 0.01)
+  assert.ok(helmet - boots > 1.75 && helmet - boots < 2)
+})

@@ -1,3 +1,4 @@
+import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
 import type { Block } from '../core/buildings.ts'
 import { worldgen as cfg, scenery } from '../core/config.ts'
@@ -316,6 +317,7 @@ export class Architecture {
     const mesh = new T.InstancedMesh(geometry, this.material, capacity)
     mesh.count = 0
     mesh.frustumCulled = false
+    castCityShadow(mesh)
     this.pages.push(mesh)
     this.scene.add(mesh)
     return mesh

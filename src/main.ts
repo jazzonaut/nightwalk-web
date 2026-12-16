@@ -27,6 +27,7 @@ const defaults = {
   fxaa: core.graphics.fxaa,
   taa: core.graphics.taa,
   wet: true,
+  shadows: core.graphics.city_shadows.enabled,
   bloom: core.graphics.bloom_enabled,
   grading: core.graphics.color_grading_enabled,
   mutedNeon: core.graphics.muted_neon_enabled,
@@ -59,6 +60,7 @@ function apply() {
   skycraft.density = prefs.density
   prefs.msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
   view.resize(prefs.scale)
+  core.graphics.city_shadows.enabled = prefs.shadows
   view.bloom.enabled = prefs.bloom
   core.graphics.color_grading_enabled = prefs.grading
   core.graphics.muted_neon_enabled = prefs.mutedNeon

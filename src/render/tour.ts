@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 as V, PerspectiveCamera } from 'three'
-import { nextRoad } from '../core/roads.ts'
+import { dryJunction, junction, north, east, south, west } from '../core/streetPlan.ts'
+import { nearestRoad, nextRoad } from '../core/roads.ts'
 import { random } from '../core/world.ts'
 import { gameplay } from '../core/config.ts'
 const cfg = gameplay.screensaver
@@ -16,11 +17,23 @@ export class Tour {
     this.progress = 1 / (this.curve.points.length - 1)
   }
   extend() {
-    if (this.rand() < cfg.turn_chance) {
-      const sign = this.rand() < 0.5 ? -1 : 1
-      this.dir.set(sign * this.dir.z, 0, -sign * this.dir.x)
-    }
     const p = this.curve.points.at(-1)!.clone()
+    const col = nearestRoad(p.x),
+      row = nearestRoad(p.z)
+    const mask = junction(col, row)
+    const closed = dryJunction(col, row) & ~mask
+    const turn = this.rand() < cfg.turn_chance
+    const sign = turn && this.rand() < 0.5 ? -1 : 1
+    const { x, z } = this.dir
+    const forward = x ? (x > 0 ? east : west) : z > 0 ? south : north
+    const side = x ? (sign * x > 0 ? north : south) : sign * z > 0 ? east : west
+    // Keep the tour's flights over water. At a new pedestrian link take
+    // the through road or an open turn without doubling back.
+    if (turn && !(closed & side)) this.dir.set(sign * z, 0, -sign * x)
+    else if (closed & forward) {
+      const s = mask & side ? sign : -sign
+      this.dir.set(s * z, 0, -s * x)
+    }
     if (this.dir.x) p.x = nextRoad(p.x, this.dir.x)
     else p.z = nextRoad(p.z, this.dir.z)
     if (this.rand() < cfg.altitude_change_chance)

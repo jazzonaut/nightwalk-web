@@ -1,3 +1,5 @@
+import { WindDebris } from './windDebris.ts'
+import { castCityShadow, CityShadows, shadowShader } from './shadows.ts'
 import { Landmarks, crownRange } from './landmarks.ts'
 import { CityLife } from './cityLife.ts'
 import masonry from './masonry.webp'
@@ -96,6 +98,7 @@ const silhouettes = aliveness.silhouettes
 const windows = cfg.windows.variation
 const blinds = windows.blinds_closed_chance + windows.blinds_half_chance
 const wallFragment =
+  shadowShader +
   litSurface +
   surfaceShader +
   craftLightShader +
@@ -198,6 +201,7 @@ c*=1.+surfaceWear*abrasion;
 c+=vec3(.005,.008,.013)*surfaceWear*(.58+abrasion)*stain;
 float roofSheen=1.-abs(dot(N,normalize(cameraPosition-P)));
 c+=vec3(.03,.053,.093)*roofSheen*roofSheen*stain*baseWetness;
+c*=skyExposure(P,N);
 vec2 rim=min(L.xz,D.xz-L.xz);
 c+=accent*trim*.48*strip(min(rim.x,rim.y)-.38,.055,max(footprint.x,footprint.y));
 c+=flash*flashPower*boltLight*.012;}
@@ -207,6 +211,7 @@ if(detail.z<0.){
     float fins=strip(mod(L.y,.24)-.12,.04,pixel.y);
     float ribs=strip(mod(u,2.)-1.,.06,pixel.x);
     c+=vec3(.018,.03,.057)*(.22+.78*max(fins,ribs))*stain;
+    c*=skyExposure(P,N);
     // At grazing angles MSAA can shade a covered sample with the pixel
     // centre beyond the roof. Use distance so the glow can only decay.
     c+=accent*trim*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
@@ -234,19 +239,22 @@ if(finish>0.){
 }
 // The packed texture holds staggered brick relief, aggregate and mineral streaks.
 float closeWall=1.-smoothstep(.055,.22,max(pixel.x,pixel.y));
-vec2 wallDx=dFdx(uv)/vec2(5.76,5.12),wallDy=dFdy(uv)/vec2(5.76,5.12);
 bool brick=bottom<.01&&D.y<${cfg.buildings.heritage_max_height.toFixed(2)}&&area!=1;
+// Finer courses on brickwork. Match the sampling footprint to the UVs
+// so distant walls resolve to the average clay colour.
+vec2 materialUV=uv/(brick?vec2(3.6,3.2):vec2(5.76,5.12));
+vec2 wallDx=dFdx(materialUV),wallDy=dFdy(materialUV);
 bool painted=masonryDetail>0.&&towerSeed%4u==3u&&brick&&w>=10.&&N.z<0.&&cell.y==1.;
 if(closeWall>0.){
- vec2 wallUV=uv/vec2(5.76,5.12)+vec2(seed,0.);
+ vec2 wallUV=materialUV+vec2(seed,0.);
  vec3 grain=textureGrad(masonryMap,wallUV,wallDx,wallDy).rgb;
  float leak=smoothstep(.51,.81,grain.b+.18*(stain-.5));
  float drip=exp(-abs(abs(q.x)-pane.x)*14.)*smoothstep(-.15,.31,q.y);
  float rust=leak*(.22+drip)+.22*drip;
  vec3 stone=vec3(.014,.019,.031)*(grain.g+.24);
  if(brick){
-    vec3 kiln=mix(vec3(.104,.042,.034),vec3(.063,.044,.052),seed);
-    stone=kiln*grain.r*grain.r*1.55;
+    vec3 kiln=mix(vec3(.068,.041,.041),vec3(.052,.043,.052),seed);
+    stone=kiln*(.32+.34*(grain.r-.5));
     stone+=vec3(.023,.021,.032)*strip(q.y+pane.y+.04,.043,a.y);
     // Painted warehouse lettering survives in fragments above the shop fascias.
     vec2 ad=vec2(uv.x/w,q.y+.5);
@@ -256,7 +264,7 @@ if(closeWall>0.){
     }
  }
  c+=masonryDetail*closeWall*(stone+vec3(.025,.008,.002)*rust);
- c*=max(.36,1.+closeWall*masonryDetail*(.51*(grain.g-.5)-.38*rust));
+ c*=max(.36,1.+closeWall*masonryDetail*((brick?.2:.51)*(grain.g-.5)-.38*rust));
 }
 float bevel=1.-smoothstep(.02,.46,edge);
 c+=cornerTrim*(vec3(.021,.036,.061)*bevel+accent*.095*strip(edge-.34,.024,pixel.x));
@@ -277,6 +285,7 @@ if(apartmentBlock){
     c+=clay*(.24+.65*pier+.45*sill)*(.5+.5*stain);
     c*=1.-.52*strip((q.y+.31)*floorHeight,.095,pixel.y);
 }
+c*=skyExposure(P,N);
 if(hero>0.){
     float flute=abs(edge-.92);
     c+=hero*accent*(.52*strip(flute,.085,pixel.x)+.036*exp(-flute));
@@ -380,6 +389,7 @@ void main(){
 vec3 v=normalize(P-cameraPosition);
 gl_FragColor=vec4(backdrop(v,vec3(0.),0.),1.);}`
 const groundFragment =
+  shadowShader +
   litSurface +
   surfaceShader +
   craftLightShader +
@@ -480,7 +490,10 @@ export class City {
   objectLights = new ObjectLights()
   private counters = new ObjectLights()
   private counterTint = new T.Color()
+  private debris: WindDebris
+  shadows = new CityShadows()
   uniforms = {
+    ...this.shadows.uniforms,
     ...Object.fromEntries(
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
     ),
@@ -725,6 +738,7 @@ export class City {
       }`,
     fragmentShader:
       litSurface +
+      shadowShader +
       finish +
       detailFade +
       closingTime +
@@ -843,6 +857,7 @@ export class City {
           float bevel=1.-smoothstep(.01,.05+fwidth(panel.x),seam);
           color*=vec3(.66,.78,.97)*(.61+.94*key)*(.83+.34*brushed);
           color*=1.-.45*bevel*(1.-smoothstep(.03,.13,fwidth(panel.x)));
+          color*=skyExposure(P,N);
           color+=flashPower*flash*boltLight*.035*key;
           // Subpixel edge glints alias when projected onto the wet street.
           if(cameraPosition.y>=detailEye.y-.01){
@@ -906,18 +921,25 @@ export class City {
     this.life = new CityLife(scene, litSurface, this.uniforms)
     this.landmarks = new Landmarks(scene, shared, this.uniforms)
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface)
+    this.debris = new WindDebris(scene, this.uniforms, shared)
     this.street = new Street(scene, this.uniforms, shared)
     this.signage = new Signage(scene, this.uniforms, shared)
     scene.add(distantCity(shared, this.uniforms))
     this.sky.renderOrder = 3
     this.ground.renderOrder = 1
     this.ground.rotation.x = -Math.PI / 2
+    castCityShadow(this.walls)
+    this.furnishings.ready.then(
+      () => this.shadows.invalidate(),
+      () => this.shadows.invalidate(),
+    )
     scene.add(this.walls, this.sky, this.ground)
     this.architecture = new Architecture(scene, this.propMaterial)
     this.corridor = new Corridor(scene, this.uniforms, shared)
     this.nightlife = new Nightlife(scene, this.uniforms, shared)
   }
   refreshScenery(section?: keyof typeof scenery, key?: string) {
+    this.shadows.invalidate()
     if (!section || section === 'blocks' || section === 'street' || section === 'visibility')
       this.nightlife.invalidate()
     const u = this.uniforms
@@ -985,6 +1007,7 @@ export class City {
   }
   update(game: Game, eye: T.Vector3) {
     this.uniforms.detailEye.value.copy(eye)
+    this.debris.update(eye)
     this.architecture.update(game.world, eye)
     this.nightlife.setCounters(this.stalls, eye)
     // Ramen counters share their market colour and never displace puzzle lights.

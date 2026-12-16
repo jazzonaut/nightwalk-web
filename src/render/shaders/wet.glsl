@@ -2,7 +2,7 @@
 varying float footway;
 varying float elevated;
 #endif
-uniform sampler2D puddleNoise, crossings;
+uniform sampler2D puddleNoise, crossings, streetBends;
 uniform sampler2D roadDecals;
 uniform vec2 streetSpacing;
 uniform float baseWetness;
@@ -170,9 +170,21 @@ void main(){
     #else
     base*=1.-.15*smoothstep(.7,.75,grain(p*.02+vec2(.5,.1)));
     vec2 ns=street(p.x),ew=street(p.y);
+    vec2 delta=p-vec2(ns.x,ew.x);
+    vec2 linkDistance=abs(delta)-vec2(ns.y,ew.y)-approachClearance;
     if(mod(ns.x,major)==0.)ns.y=laneHalf;
     ivec2 address=ivec2(mod(round(vec2(ns.x,ew.x)/grid),tableSize));
     int code=int(texelFetch(crossings,address,0).r*255.+.5);
+    // Follow the same two quarter-point extensions as the pavement mesh.
+    vec4 spans=texelFetch(streetBends,address,0);
+    vec2 span=vec2(delta.y<0.?spans.z:spans.w,delta.x<0.?spans.x:spans.y);
+    vec2 t=clamp(linkDistance.yx/max(abs(span),vec2(1.)),0.,1.);
+    vec2 first=smoothstep(vec2(0.),vec2(1.),min(4.*t,1.5-2.*t));
+    vec2 last=smoothstep(vec2(0.),vec2(1.),min(4.-4.*t,2.*t-.5));
+    vec2 offset=sign(span)*(first-last)*(.5*curbInset);
+    vec2 inset=abs(sign(span))*(first+last)*(.5*curbInset);
+    ns+=vec2(offset.x,-inset.x);
+    ew+=vec2(offset.y,-inset.y);
     paint=markings(p,ns,ew,code);
     // Utility trench repairs and irregular bitumen seams follow the curb.
     vec2 roadUV=abs(p.x-ns.x)<ns.y?p-vec2(ns.x,0.):p.yx-vec2(ew.x,0.);
@@ -243,7 +255,8 @@ void main(){
         waves=drops.xy*water*rainContact.x;
         sparkle=(drops.w*mix(.16,1.,water)*rainContact.y+.58*drops.z*water*rainContact.x)*moisture;
     }
-    vec3 color=base*ambientScale*ambientScaleRoad*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
+    float exposureSky=skyExposure(P,surfaceNormal);
+    vec3 color=base*exposureSky*ambientScale*ambientScaleRoad*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
 #ifndef SIDEWALK
     color+=decal.rgb*decal.a*vec3(.13,.15,.22);
 #endif
@@ -251,9 +264,20 @@ void main(){
     float overhead=smoothstep(.45,.95,V.y);
     color+=lampLight(N,V,base,rough*(1.+.12*overhead),spec*(1.+.3*overhead))+craftLight(N)+objectLight(N);
     #ifdef SIDEWALK
-    color+=counterLight(N)+base*vec3(.09,.1,.15)*(.55+.45*surfaceNormal.y);
+    color+=counterLight(N)+base*exposureSky*vec3(.09,.1,.15)*(.55+.45*surfaceNormal.y);
     #ifndef QUAY
-    if(footway>1.5){
+    if(footway>4.5){
+        // Brass guide strips and diagonal stonework on pedestrian links.
+        vec2 path=footway<5.5?p:p.yx;
+        float across=abs(path.y-grid*round(path.y/grid));
+        float band=1.-smoothstep(.04,.04+footprint,abs(across-2.35));
+        float groove=abs(fract((path.x+across)*.83)-.5);
+        float joint=(1.-smoothstep(.018,.018+footprint,groove))*(1.-smoothstep(.08,.38,footprint));
+        color=mix(color,color*vec3(1.42,1.16,.96)*(1.-.44*joint),1.-smoothstep(2.,2.3,across));
+        color+=vec3(.22,.105,.044)*band*(1.-smoothstep(.06,.3,footprint));
+    }else if(footway>3.5){
+        color+=vec3(.21,.098,.027)*curb*(.55+.45*variation);
+    }else if(footway>1.5){
         float axis=abs(p.x-major*round(p.x/major));
         float bar=abs(mod(axis,period)-period*.5);
         float zebra=1.-smoothstep(stripe*.5-footprint,stripe*.5+footprint,bar);

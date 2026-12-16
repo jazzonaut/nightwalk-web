@@ -119,6 +119,10 @@
     "curb_grime": 0.72,
     "decal_strength": 0.88,
     "litter_spacing": 8,
+    "wind_debris_chance": 0.48,
+    "wind_debris_range_m": 34,
+    "wind_debris_travel_m": 7,
+    "wind_debris_lift_m": 1.15,
     "drain_spacing": 16,
     "clutter_chance": 0.56,
     "texture_span": 5.6

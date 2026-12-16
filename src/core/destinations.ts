@@ -1,4 +1,4 @@
-import { onStreet, onTable } from './streetPlan.ts'
+import { onStreet, onTable, streetOffset } from './streetPlan.ts'
 import { Vector3 as V } from 'three'
 import { skycraft as cfg } from './config.ts'
 import { touchesChannel } from './waterways.ts'
@@ -39,6 +39,7 @@ export function destinations(cell: Cell) {
   for (const row of ew)
     if (random() <= rule.road_mark_chance)
       roads.push({ point: new V(x + random() * chunkSize, 0, row.position), landing: true })
+  const horizontalCount = roads.length
   for (const col of ns)
     if (random() <= rule.road_mark_chance)
       roads.push({ point: new V(col.position, 0, z + random() * chunkSize), landing: true })
@@ -56,6 +57,14 @@ export function destinations(cell: Cell) {
         landing: false,
       }
     })
+  // Follow the local carriageway through curb extensions. Air corridors
+  // above the buildings and the independent waypoint draws stay unchanged.
+  for (const [index, { point }] of roads.entries()) {
+    const across = index < horizontalCount
+    const { offset } = streetOffset(point.x, point.z, across)
+    if (across) point.z += offset
+    else point.x += offset
+  }
   return {
     rooftops,
     roads: roads.filter(

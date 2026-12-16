@@ -45,6 +45,10 @@ The Brass and enamel comparisons in the [catalog](nightwalk/index.html) use the 
 
 The Café lighting comparisons use the same settings with Muted Neon on. Use Night coffee for Kissa and eye (−26.5, 2, −6), yaw −0.015 and pitch 0.03375 for Blue Hour. The left views show the original sign and fitting shaders.
 
+The **Local streets** comparisons use level 0, seed 12345, Default with Muted Neon, 1440 × 810 at 4 seconds. Use Local junction, Market bend and Shopping walk in F2. The overhead view uses (48, 29, 72, 3.14, −1.39). The left images use the previous street plan. The street plan tests check detours, opposite ends of bends, cache eviction and camera turns. The pavement test casts vertical rays at both sides of the angled lanes and at the pedestrian links.
+
+The **Collection round and brickwork** pairs use level 0, seed 12345, Default with Muted Neon at 1440 × 810. At 100.846 seconds use the side view (−24.6, 2.35, 1.6, 2.94, −0.085) and the Collection truck and Street cleaner cameras. At 4 seconds use Court windows and Warehouse sign. Compare the same poses with the previous renderer. The F2 Street cleaner view also shows both grips moving together during the active part of the nightly cycle.
+
 The **100 m skyline** pairs compare the 80 m and 98.5 m medians from the square and south block cameras below. The downtown test checks that the measured median lies within one floor of the configured high-rise target.
 
 The **80 m skyline** pairs compare the 60.1 m and 80 m medians with the City blocks capture settings. Use the same square view and the avenue at (−94, 83, 49, −0.93, −0.46).
@@ -140,6 +144,16 @@ Godot 4.6.3 Mono and Chrome with ANGLE D3D11, December 2026. The reference runs 
 The mean browser frame interval was 6.06 ms in all four views before and after optimization. Godot averaged 6.60, 6.06, 6.06 and 9.27 ms respectively. During traversal the final browser run had a 6.30 ms p99 and 10.50 ms maximum. Godot recorded 48.03 and 154.87 ms. The engine's incremental streaming and debug logging were active. These are steady-state measurements excluding startup.
 
 GPU timers cover different work. Godot times the viewport, while WebGL timer queries exclude browser compositing and DOM painting. Frame intervals include scheduling and can be display-limited. They measure application callbacks, not frames presented on screen. The games use different renderers and effects. Weather, traffic and physics interpolation can differ. In particular the recorded Godot street eye height was 3.35 m versus 3 m in Chrome. Godot can warn about camera interpolation because this test drives the body each render frame. The pre-optimization browser run allowed residual movement during warm-up. Treat the cross-engine timings as local estimates.
+
+### Street wind
+
+Select Windblown paper in F2 and open Street. Follow a sheet through its lift, tumble and landing, then set Windblown leaves and paper to zero. The static curb decals should remain. The catalog compares zero to the default density at seed 12345, Default with Muted Neon, 1440 × 810 at 100%. Use Windblown paper at 3.38 seconds and (−26, 1.34, 54) with yaw −0.85 and pitch −0.24 radians at 4 seconds. The cache and road exclusion checks are in `tests/wind-debris.test.mjs`.
+
+### City shadows
+
+In Graphics, switch City Shadows off and on at a fixed camera. The catalog uses seed 12345 at 4 seconds, Default with Muted Neon, 1440 × 810 at 100%. Compare Shopping walk, the flight view at (3, 77, 94) with yaw −0.84 and pitch −0.55 radians, and Roof garden. Look for a diagonal shadow across the shopping walk, shading below balconies and shade under the garden furniture. Check that neon and the reflected shop lights stay bright.
+
+`tests/shadows.test.mjs` checks disabled rendering, reuse, whole-texel motion, invalidation and renderer state restoration. Use `pnpm test:city-motion` for the street, flight and rooftop chunk crossings. The standard performance route mainly measures reuse. For refresh cost, force `view.city.shadows.invalidate()` before each timed draw on the same warmed street route and compare GPU medians.
 
 ### Rendering-only diagnostic
 

@@ -1,8 +1,31 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Rain } from '../src/render/rain.ts'
-import { core, presets, scenery, skycraft, validateVisualSettings } from '../src/core/config.ts'
+import {
+  validateCityShadows,
+  core,
+  presets,
+  scenery,
+  skycraft,
+  validateVisualSettings,
+} from '../src/core/config.ts'
 import { DriveEffects } from '../src/render/driveEffects.ts'
+test('shadow maps require a supported size, finite light slope and bounded strength', () => {
+  for (const patch of [
+    { resolution: 0 },
+    { resolution: 8192 },
+    { span_m: Infinity },
+    { span_m: 0 },
+    { strength: NaN },
+    { strength: 1.1 },
+    { direction: [0, 0, 0] },
+    { direction: [2, 1, 0] },
+  ])
+    assert.throws(
+      () => validateCityShadows({ ...core.graphics.city_shadows, ...patch }),
+      RangeError,
+    )
+})
 test('bloom peak must exceed all preset thresholds and fit the HDR target', () => {
   for (const limit of [NaN, Infinity, 65536, 0, Math.max(...presets.map((p) => p.bloom_threshold))])
     assert.throws(

@@ -28,6 +28,46 @@ import aliveness from '../../data/aliveness.json' with { type: 'json' }
 export { aliveness }
 import presets from '../../data/presets.json' with { type: 'json' }
 export { presets }
+// The light points towards the sky. Keep it steep enough to sample nearby
+// casters, with an integral number of texels in each eighth of the map.
+export function validateCityShadows(s = core.graphics.city_shadows) {
+  const { resolution, span_m, strength, direction } = s
+  if (
+    ![512, 1024, 2048, 4096].includes(resolution) ||
+    !(span_m >= 64 && span_m <= 512) ||
+    !(strength >= 0 && strength <= 1) ||
+    direction.length !== 3 ||
+    !direction.every(Number.isFinite) ||
+    !(direction[1] === 1 && Math.hypot(direction[0], direction[2]) <= 1)
+  )
+    throw new RangeError('Invalid city shadow settings')
+}
+validateCityShadows()
+
+export function validateWindDebris(s = scenery.street, wind = core.weather) {
+  const {
+    litter_spacing: spacing,
+    wind_debris_range_m: range,
+    wind_debris_travel_m: travel,
+    wind_debris_lift_m: lift,
+    wind_debris_chance: chance,
+  } = s
+  if (!(
+    spacing >= 4 &&
+    Number.isFinite(spacing) &&
+    range >= 4 &&
+    range <= 64 &&
+    travel >= 1 &&
+    travel <= 12 &&
+    lift >= 0 &&
+    lift <= 3 &&
+    chance >= 0 &&
+    chance <= 1 &&
+    Number.isFinite(Math.hypot(wind.wind_x, wind.wind_z))
+  ))
+    throw new RangeError('Invalid wind debris settings')
+}
+validateWindDebris()
 // Validate the shader inputs before constructing the scene. The live Life
 // controls use these same limits in the scenery panel.
 export function validateVisualSettings(

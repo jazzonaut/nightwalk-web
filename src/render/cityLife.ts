@@ -1,8 +1,9 @@
+import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
 import type { Craft } from '../core/traffic.ts'
 import { lampHead } from './lamp.ts'
-import { nightShift } from './nightShift.ts'
+import { streetGardens } from './streetGardens.ts'
 import { gathering } from './afterHours.ts'
 import { harbour, sailing, type Route } from './harbour.ts'
 import { RiverFleet } from './ferry.ts'
@@ -20,10 +21,9 @@ export class CityLife {
   private wakes: T.Vector4[]
   private wakeCount: T.IUniform<number>
   private fixed: StreetKit
-  private moving: StreetKit
   private air: StreetAir
   private fleet: RiverFleet
-  private stops: T.Vector3[] = []
+  readonly stops: T.Vector3[] = []
   private cups: T.Vector3[] = []
   private lamps: T.Vector3[] = []
   private lights: T.Vector3[] = []
@@ -32,11 +32,10 @@ export class CityLife {
     this.wakes = uniforms.wakes.value
     this.wakeCount = uniforms.wakeCount
     this.fixed = new StreetKit(scene, shared, uniforms, 16384)
-    this.moving = new StreetKit(scene, shared, uniforms, 2048)
     this.fleet = new RiverFleet(scene, shared, uniforms)
     this.air = new StreetAir(scene, uniforms)
+    castCityShadow(this.fixed)
     this.fixed.name = 'Neighbourhood details'
-    this.moving.name = 'Night traffic'
   }
   private rebuild(world: World) {
     this.cells = world.cells
@@ -79,6 +78,7 @@ export class CityLife {
         }
       }
     }
+    streetGardens(k, world.center.x * chunkSize, world.center.z * chunkSize)
     this.routes.length = this.boats.length = 0
     k.range = core.graphics.waterways.detail_end
     const pad = k.range + chunkSize + 10,
@@ -98,9 +98,6 @@ export class CityLife {
   }
   update(world: World, eye: T.Vector3, traffic: Craft[], t: number) {
     if (this.cells !== world.cells) this.rebuild(world)
-    this.moving.reset()
-    this.moving.range = scenery.visibility.facade_end
-    for (const p of this.stops) nightShift(this.moving, p, t)
     this.fleet.begin()
     let count = 0
     this.routes.forEach((r, i) => {
@@ -116,7 +113,6 @@ export class CityLife {
     })
     this.fleet.flush()
     this.wakeCount.value = count
-    this.moving.flush()
     this.air.update(eye, traffic, this.lamps, this.lights, this.cups, this.fleet.exhaust, t)
   }
 }

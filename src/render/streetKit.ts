@@ -1,3 +1,4 @@
+import { shadowShader } from './shadows.ts'
 import * as T from 'three'
 import { Batch, uploadInstances } from './batch.ts'
 import finish from './shaders/finish.glsl?raw'
@@ -62,6 +63,7 @@ export class StreetKit extends Batch {
  }`,
         fragmentShader:
           shared +
+          shadowShader +
           finish +
           fade +
           `
@@ -104,6 +106,7 @@ export class StreetKit extends Batch {
    }
    c=finishSurface(c,N,eye,metres,timber?.13:.48,1.);
    if(timber)c+=vec3(.029,.012,.005)*max(0.,N.y);
+   c*=skyExposure(P,N);
    c+=lampLight(N,eye,tint,timber?.62:.39,.4);
    c*=.61+.39*smoothstep(-.5,-.24,local.y+abs(N.y));
    c+=tint*flashPower*flash*boltLight*.25;

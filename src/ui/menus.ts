@@ -227,6 +227,7 @@ function settings(
     )
     setting('fxaa', 'FXAA', 'Smooth high-contrast edges in the final image')
     setting('taa', 'TAA', 'Combine frames to reduce shimmer. Fast motion may leave trails.')
+    setting('shadows', 'City Shadows', 'Cast soft shadows from buildings and street furniture')
     setting('bloom', 'Bloom', 'Glow around bright lights')
     setting(
       'mutedNeon',

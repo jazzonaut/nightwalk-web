@@ -1,6 +1,11 @@
 import { lampHead } from './lamp.ts'
 import {
   crossingDepth,
+  bend,
+  approachClearance,
+  wingProfile,
+  wingSteps,
+  dryJunction,
   ramp,
   landings,
   junction,
@@ -44,6 +49,48 @@ export function crossing(col: Road, row: Road) {
   return rng() < paint.crosswalk_chance ? (rng() > 0.5 ? 1 : 2) : 0
 }
 
+// Local X is a fraction of the usable link. The two curb extensions are
+// related by a half turn. Interpolate the curb paint along each segment.
+function curbWings(hand: number) {
+  const positions: number[] = [],
+    edges: number[] = []
+  for (const side of [-1, 1]) {
+    const point = (t: number, d: number, h = sidewalkTop) =>
+      new T.Vector3(side === 1 ? t : 1 - t, h, side * hand * (d - roads.minor_width / 2))
+    const triangle = (p: T.Vector3, q: T.Vector3, r: T.Vector3) => {
+      for (const v of hand === 1 ? [p, q, r] : [p, r, q]) {
+        positions.push(v.x, v.y, v.z)
+        const depth =
+          Math.abs(v.z) === roads.minor_width / 2
+            ? wingProfile(side === 1 ? v.x : 1 - v.x) * roads.curb_extension
+            : 0
+        edges.push(depth, 0, -4, 0)
+      }
+    }
+    for (let i = 0; i < wingSteps * 0.75; i++) {
+      const t = i / wingSteps,
+        u = (i + 1) / wingSteps
+      const d = wingProfile(t) * roads.curb_extension,
+        e = wingProfile(u) * roads.curb_extension
+      const p = point(t, d),
+        q = point(u, e),
+        a = point(t, 0),
+        b = point(u, 0)
+      if (d) triangle(a, p, b)
+      if (e) triangle(b, p, q)
+      const low = point(t, d, 0),
+        end = point(u, e, 0)
+      triangle(p, low, q)
+      triangle(q, low, end)
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  g.setAttribute('roadEdges', new T.Float32BufferAttribute(edges, 4))
+  g.computeVertexNormals()
+  return g
+}
+
 // Each tile lists every light whose radius touches it, independent of camera order.
 export class Pavement {
   private lamps = new T.DataTexture(
@@ -53,6 +100,14 @@ export class Pavement {
     T.RGFormat,
     T.FloatType,
   )
+  private angles = new T.DataTexture(
+    new Float32Array(tableSize ** 2 * 4),
+    tableSize,
+    tableSize,
+    T.RGBAFormat,
+    T.FloatType,
+  )
+  private wings: T.InstancedMesh[]
   private stripes = new T.DataTexture(
     new Uint8Array(tableSize ** 2),
     tableSize,
@@ -72,16 +127,34 @@ export class Pavement {
       lampGrid: { value: this.lamps },
       tileOrigin: { value: this.origin },
       crossings: { value: this.stripes },
+      streetBends: { value: this.angles },
     })
     const geometry = new T.BoxGeometry()
     geometry.setAttribute('roadEdges', this.edges)
     this.plots = new T.InstancedMesh(geometry, material, this.edges.count)
     this.plots.frustumCulled = false
+    this.wings = [-1, 1].map((hand) => {
+      const mesh = new T.InstancedMesh(curbWings(hand), material, 2 * tableSize ** 2)
+      mesh.frustumCulled = false
+      this.plots.add(mesh)
+      return mesh
+    })
     scene.add(this.plots)
   }
   update(world: World, cx: number, cz: number) {
     const m = new T.Matrix4()
     let count = 0
+    for (const mesh of this.wings) mesh.count = 0
+    const angled = (x: number, z: number, span: number, across: boolean) => {
+      if (!span) return
+      // Rotating +X to +Z also reverses the cross-street axis.
+      const hand = across ? span : -span
+      const mesh = this.wings[hand > 0 ? 1 : 0]
+      m.makeRotationY(across ? 0 : -Math.PI / 2)
+      m.scale(new T.Vector3(Math.abs(span), 1, 1))
+      m.setPosition(x, 0, z)
+      mesh.setMatrixAt(mesh.count++, m)
+    }
     this.origin.set(cx - (span * tile) / 2, cz - (span * tile) / 2)
     const data = this.lamps.image.data as Float32Array
     data.fill(0)
@@ -120,12 +193,14 @@ export class Pavement {
       b = 0,
     ) => {
       if (count >= this.edges.count) throw Error('Pavement capacity exceeded')
+      // 1–3 occupy the north slot on bridges. Pedestrian links use
+      // 5 (east–west) or 6 (north–south) above the south edge bit.
       this.edges.setXYZW(
         count,
         edges & west ? 1 : 0,
         edges & east ? 1 : 0,
-        kind ? -kind : edges & north ? 1 : 0,
-        edges & south ? 1 : 0,
+        kind && kind <= 3 ? -kind : edges & north ? 1 : 0,
+        (edges & south ? 1 : 0) + (kind >= 5 ? kind * 2 : 0),
       )
       m.makeScale(X - x, sidewalkTop, Z - z)
       m.elements[9] = b - a
@@ -163,8 +238,17 @@ export class Pavement {
         const mask = junction(col, row)
         // At a T, cross the through street from the two curb returns.
         const direction = crossing(col, row)
-        this.stripes.image.data![idx(z) * tableSize + idx(x)] = mask * 4 + direction
+        const index = idx(z) * tableSize + idx(x)
+        const horizontal = bend(col, row, east),
+          vertical = bend(col, row, south)
+        this.angles.image.data!.set(
+          [bend(col, row, west), horizontal, bend(col, row, north), vertical],
+          index * 4,
+        )
+        this.stripes.image.data![index] = mask * 4 + direction
         if (!X || !Z) continue
+        angled(right + approachClearance, z, horizontal, true)
+        angled(x, bottom + approachClearance, vertical, false)
         const far = X.position - X.half,
           end = Z.position - Z.half
         const next = junction(X, row),
@@ -175,10 +259,25 @@ export class Pavement {
           (mask & east ? north : 0) |
           (below & east ? south : 0)
         tileAt(right, bottom, far, end, corner)
+        const closed = dryJunction(col, row) & ~mask
         if (!(mask & east))
-          tileAt(right, top, far, bottom, (mask & 12 ? west : 0) | (next & 12 ? east : 0))
+          tileAt(
+            right,
+            top,
+            far,
+            bottom,
+            (mask & 12 ? west : 0) | (next & 12 ? east : 0),
+            closed & east ? 5 : 0,
+          )
         if (!(mask & south))
-          tileAt(left, bottom, right, end, (mask & 3 ? north : 0) | (below & 3 ? south : 0))
+          tileAt(
+            left,
+            bottom,
+            right,
+            end,
+            (mask & 3 ? north : 0) | (below & 3 ? south : 0),
+            closed & south ? 6 : 0,
+          )
         if (!(mask & (mask - 1))) tileAt(left, top, right, bottom, mask)
         if (!major) continue
         // Split both footways at the same grade changes as the physical deck.
@@ -207,6 +306,8 @@ export class Pavement {
     this.plots.count = count
     uploadInstances(this.plots.instanceMatrix, count)
     uploadInstances(this.edges, count)
+    this.angles.needsUpdate = true
+    for (const mesh of this.wings) uploadInstances(mesh.instanceMatrix, mesh.count)
     this.stripes.needsUpdate = true
   }
 }
@@ -228,7 +329,7 @@ void main(){
  P=(instanceMatrix*vec4(position,1.)).xyz;
  surfaceNormal=normal;
  #ifndef QUAY
- footway=max(0.,-roadEdges.z);
+ footway=max(floor(roadEdges.w*.5),-roadEdges.z);
  elevated=step(.0001,instanceMatrix[3].y-${(sidewalkTop / 2).toFixed(4)});
  surfaceNormal=normalize(vec3(normal.xy,normal.z-normal.y*instanceMatrix[2].y/instanceMatrix[2].z));
  #endif
@@ -236,7 +337,13 @@ void main(){
  surfaceNormal=normalize(vec3(normal.x-normal.z*instanceMatrix[0].z/instanceMatrix[0].x,normal.yz));
  #endif
  vec2 size=vec2(instanceMatrix[0].x,instanceMatrix[2].z);
- edgeDistance=mix(vec4(100.),(vec4(.5)+position.xxzz*vec4(1.,-1.,1.,-1.))*size.xxyy,max(vec4(0.),roadEdges));
+ edgeDistance=mix(vec4(100.),(vec4(.5)+position.xxzz*vec4(1.,-1.,1.,-1.))*size.xxyy,max(vec4(0.),vec4(roadEdges.xyz,mod(roadEdges.w,2.))));
+ #ifndef QUAY
+ if(roadEdges.z==-4.){
+   surfaceNormal=normalize(mat3(instanceMatrix)*(normal/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),1.,1.)));
+   edgeDistance=vec4(roadEdges.x,100.,100.,100.);
+ }
+ #endif
  #else
  P=(modelMatrix*vec4(position,1.)).xyz;
  surfaceNormal=vec3(0.,1.,0.);
@@ -269,6 +376,7 @@ const float ambientScaleRoad=${cfg.materials.road.ambient_scale.toFixed(3)};
 const vec3 albedo=${color(cfg.materials.road.color)};
 const float dryRoughness=${cfg.materials.road.roughness.toFixed(3)};
 #endif
+const float approachClearance=${approachClearance.toFixed(4)},curbInset=${roads.curb_extension.toFixed(4)};
 const float grid=${grid.toFixed(3)},tableSize=${tableSize}.;
 const float dash=${paint.dash_length.toFixed(3)},cycle=dash+${paint.dash_gap.toFixed(3)},halfLine=${(paint.center_line_width * 0.75).toFixed(3)};
 const float stripe=${paint.crosswalk_stripe_width.toFixed(3)},period=stripe+${paint.crosswalk_stripe_gap.toFixed(3)};

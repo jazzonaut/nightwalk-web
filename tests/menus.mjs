@@ -42,6 +42,7 @@ try {
   assert.ok(await page.getByLabel('FXAA', { exact: true }).isChecked())
   assert.ok(!(await page.getByLabel('TAA', { exact: true }).isChecked()))
   const effects = [
+    'City Shadows',
     'Muted Neon',
     'Color Grading',
     'Chromatic Aberration',
@@ -49,7 +50,7 @@ try {
     'Vignette',
   ].map((name) => page.getByLabel(name, { exact: true }))
   const readEffects = () => Promise.all(effects.map((control) => control.isChecked()))
-  assert.deepEqual(await readEffects(), [true, true, true, false, false])
+  assert.deepEqual(await readEffects(), [true, true, true, true, false, false])
   for (const control of effects) await control.click()
   await msaa.selectOption('0')
   await page.getByLabel('FXAA', { exact: true }).uncheck()
@@ -61,9 +62,9 @@ try {
   assert.equal(await msaa.inputValue(), '0')
   assert.ok(!(await page.getByLabel('FXAA', { exact: true }).isChecked()))
   assert.ok(await page.getByLabel('TAA', { exact: true }).isChecked())
-  assert.deepEqual(await readEffects(), [false, false, false, true, true])
+  assert.deepEqual(await readEffects(), [false, false, false, false, true, true])
   await click('Reset all')
-  assert.deepEqual(await readEffects(), [true, true, true, false, false])
+  assert.deepEqual(await readEffects(), [true, true, true, true, false, false])
   assert.equal(await scale.inputValue(), '1.5')
   assert.equal(await msaa.inputValue(), defaultSamples)
   await capture('graphics')

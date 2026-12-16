@@ -338,7 +338,27 @@ try {
         ground,
         pavement.plots,
       ])[0].point.y
-    const { laneHalf } = await import('/src/core/streetPlan.ts')
+    const { laneHalf, onStreet } = await import('/src/core/streetPlan.ts')
+    // Compare both hands of each bend, plus the two pedestrian links
+    // of the same junction. The ray includes the instanced curb geometry.
+    for (const [x, z] of [
+      [48, 28],
+      [23, 48],
+      [65.5, 45],
+      [65.5, 51],
+      [78.5, 45],
+      [78.5, 51],
+      [45, 65.5],
+      [51, 65.5],
+      [45, 78.5],
+      [51, 78.5],
+    ]) {
+      const height = at(x, z)
+      if (Math.abs(height - (onStreet(x, z) ? 0.05 : 0.45)) > 0.001)
+        throw Error(
+          'Street map and rendered surface disagree at ' + x + ',' + z + ' height ' + height,
+        )
+    }
     return [
       [laneHalf - 0.01, 15],
       [laneHalf + 0.01, 15],

@@ -1,3 +1,4 @@
+import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
 import type { Block } from '../core/buildings.ts'
@@ -98,6 +99,7 @@ export class Landmarks {
  }`,
       }),
     )
+    castCityShadow(this.pieces)
     this.pieces.name = 'Civic squares and skyline crowns'
   }
   update(world: World) {

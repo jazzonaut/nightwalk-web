@@ -1,3 +1,4 @@
+import { castCityShadow } from './shadows.ts'
 import finish from './shaders/finish.glsl?raw'
 import * as T from 'three'
 import { lampGeometry, lampHead } from './lamp.ts'
@@ -44,6 +45,7 @@ export class Street {
       }),
       1024,
     )
+    castCityShadow(this.lamps)
     this.covers = new T.InstancedMesh(
       new T.CircleGeometry(cover.cover_diameter / 2, 20).rotateX(-Math.PI / 2),
       new T.ShaderMaterial({
