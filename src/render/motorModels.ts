@@ -507,12 +507,48 @@ export function motorModel(body: Kind | BodyStyle) {
         m.joint = 0
         continue
       }
-      m.box(sx * 0.61, y, dir * z, width * 0.265, car ? 0.123 : 0.205, 0.052, ink)
-      m.joint = dir === 1 ? 3 : 4
-      for (let i = 0; i < (sport ? 3 : 2); i++)
-        m.box(sx * (0.42 + i * 0.17), y, dir * (z + 0.034), 0.138, car ? 0.049 : 0.104, 0.03, ivory)
+      const cx = sx * 0.61
+      const depth = dir * z
+      const span = width * 0.258
+      const lampHeight = car ? 0.158 : 0.207
+      m.box(cx, y, depth, span + 0.034, lampHeight + 0.026, 0.049, steel)
+      m.box(cx, y, depth + dir * 0.022, span, lampHeight, 0.026, ink)
+      if (dir === 1) {
+        // Recess two projector lenses above a continuous running strip.
+        const r = car ? 0.056 : 0.073
+        for (const offset of [-1, 1]) {
+          const u = cx + offset * span * 0.205
+          m.part(
+            new T.CylinderGeometry(r * 1.18, r * 1.18, 0.033, 16).rotateX(Math.PI / 2),
+            steel,
+            u,
+            y + 0.014,
+            z + 0.044,
+          )
+          m.joint = 3
+          m.part(new T.CircleGeometry(r, 20), ivory, u, y + 0.014, z + 0.062)
+          m.joint = 0
+        }
+        m.joint = 16
+        m.box(cx, y - lampHeight * 0.375, z + 0.044, span * 0.92, 0.015, 0.012, ivory)
+      } else {
+        // Separate optical cells sit inside a common ruby lens surround.
+        m.box(cx, y, -z - 0.037, span * 0.973, lampHeight * 0.89, 0.009, 0x630d19)
+        m.joint = 4
+        const cells = sport ? 3 : 2
+        for (let i = 0; i < cells; i++)
+          m.box(
+            cx + span * ((i + 0.5) / cells - 0.5) * 0.95,
+            y,
+            -z - 0.046,
+            (span * 0.9) / cells,
+            lampHeight * 0.71,
+            0.013,
+            ivory,
+          )
+      }
       m.joint = 5
-      m.box(sx * 0.81, y - (car ? 0.09 : 0.148), dir * z, 0.125, 0.029, 0.051, amber)
+      m.box(sx * 0.81, y - lampHeight * 0.68, depth, 0.139, 0.032, 0.051, amber)
       m.joint = 0
     }
   }
@@ -529,6 +565,9 @@ export function motorModel(body: Kind | BodyStyle) {
     for (let i = 0; i < 3; i++) m.box(0, 0.425 + i * 0.06, z + 0.022, 0.62, 0.015, 0.015, brass)
     m.box(0, 0.663, z, 0.134, 0.041, 0.026, steel)
     m.box(0, belt - 0.143, -z, width - 0.49, 0.023, 0.026, ink)
+    m.joint = 17
+    m.box(0, belt - 0.143, -z - 0.017, 0.482, 0.022, 0.012, 0x760c16)
+    m.joint = 0
   }
   plate(m, 0, 0.49, -z - 0.024, 0.49, 0.157, 12)
   for (const d of [-1, 1]) {
@@ -585,16 +624,19 @@ export function motorModel(body: Kind | BodyStyle) {
   }
   if (kind === 'rescue' || sweeper) {
     for (const s of [-1, 1]) {
+      m.joint = 0
+      m.box(s * 0.43, roof + 0.062, 0.13, 0.818, 0.113, 0.245, ink)
       m.joint = 6
-      m.box(
-        s * 0.43,
-        roof + 0.1,
-        0.13,
-        0.76,
-        0.17,
-        0.24,
-        sweeper ? amber : s > 0 ? new T.Color(3, 0.04, 0.02) : ice,
-      )
+      for (let cell = 0; cell < 5; cell++)
+        m.box(
+          s * (0.125 + cell * 0.151),
+          roof + 0.1,
+          0.13,
+          0.138,
+          0.106,
+          0.256,
+          sweeper ? amber : s > 0 ? new T.Color(3, 0.04, 0.02) : ice,
+        )
     }
     m.joint = 0
   }
@@ -614,12 +656,28 @@ export function motorModel(body: Kind | BodyStyle) {
   return labelled(m)
 }
 function labelled(m: Model) {
-  for (const g of m.parts)
+  for (const g of m.parts) {
+    const part = g.attributes.joint.getX(0)
+    if ([3, 4, 5, 6, 9, 16, 17].includes(part)) {
+      // Project onto the emitter face, including cylinders without UVs.
+      g.computeBoundingBox()
+      const { min, max } = g.boundingBox!
+      const p = g.attributes.position
+      const label = new T.BufferAttribute(new Float32Array(p.count * 2), 2)
+      for (let i = 0; i < p.count; i++)
+        label.setXY(
+          i,
+          (2 * (p.getX(i) - min.x)) / (max.x - min.x) - 1,
+          (2 * (p.getY(i) - min.y)) / (max.y - min.y) - 1,
+        )
+      g.setAttribute('label', label)
+    }
     if (!g.attributes.label)
       g.setAttribute(
         'label',
         new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2),
       )
+  }
   return m.finish()
 }
 

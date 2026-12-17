@@ -35,6 +35,8 @@
   },
   "fleet": {
     "drive_glow": 0.78,
+    "headlight_throw_m": 9.8,
+    "headlight_width_m": 3.9,
     "taxi_paint": "#f5a12f",
     "bus_paint": "#127f89",
     "rescue_paint": "#f3ede1",

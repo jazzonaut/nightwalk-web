@@ -1,3 +1,4 @@
+import lampShader from './shaders/vehicle-lamps.glsl?raw'
 import { CameraVolumes } from './visibility.ts'
 import { shuttleCapacity } from '../core/transit.ts'
 import type { City } from './city.ts'
@@ -67,6 +68,7 @@ function finish(atmosphere: City['atmosphere']) {
       atmosphere.shader +
       finishShader +
       glass +
+      lampShader +
       detailFade +
       `
  uniform float trimStrength,windowGlow;
@@ -102,7 +104,7 @@ function finish(atmosphere: City['atmosphere']) {
  if(tag==16.)color=foundryBrass(faceMetres(local,normalize(vLocalNormal)),n,v);
  if(tag==4.)color=neon*1.2;
  if(tag==5.)color=vec3(1.3,1.86,2.5)*(1.-.8*idle);
- if(tag==6.)color=vec3(1.75,.034,.013)*(.68+idle);
+ if(tag==6.)color=ribbedLens(vec3(1.75,.034,.013)*(.68+idle),st*2.-1.,max(0.,dot(n,v)));
  if(tag==7.)color=neon*(1.8-1.71*idle);
  if(tag==8.)color=vec3(1.65,.42,.035);
  if(tag==9.)color=vec3(1.6,.77,.07)*(1.08-glyph(10.,st));

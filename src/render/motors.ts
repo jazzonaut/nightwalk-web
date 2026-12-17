@@ -1,3 +1,4 @@
+import lampShader from './shaders/vehicle-lamps.glsl?raw'
 import type { Pedestrians } from './pedestrians.ts'
 import { loadCourier } from './courier.ts'
 import { motorwayCars } from '../core/viaduct.ts'
@@ -29,6 +30,9 @@ import {
 import { shadowShader } from './shadows.ts'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
+// Both courier LODs were authored in a 1.45 m envelope with the origin at tyre contact.
+const bikeScale = c.fleet.bike[2] / 1.45
+const bikeSize = new T.Vector3().setScalar(bikeScale)
 const doorTravel = 0.49
 const range = c.fade_end + Math.max(...Object.values(c.fleet).map(([l]) => l))
 const V = T.Vector3,
@@ -78,7 +82,9 @@ void main(){
  p.yz=label+mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*(p.yz-label);
  }
  if(joint==3.)tint=state.x<0.?vec3(.082):vec3(2.9,3.3,3.8);
- if(joint==4.)tint=vec3(1.7,.027,.01)*(state.x<0.?.1:1.+min(state.x,1.)*1.8);
+ if(joint==17.&&state.x==1.)tint=vec3(3.7,.064,.021);
+ if(joint==16.)tint=state.x<0.?vec3(.05):vec3(1.1,1.44,1.78);
+ if(joint==4.)tint=vec3(1.7,.027,.01)*(state.x<0.?.1:state.x==1.?2.8:1.);
  if(joint==5.){
  float side=-sign(p.x);
  float phase=fract(motorTime*${c.indicator_hz.toFixed(3)})-.3*abs(p.x);
@@ -129,12 +135,16 @@ void main(){
    }else color=worn;
  }
  if(max(tint.r,max(tint.g,tint.b))>1.)color=tint;
+ float facing=clamp(dot(n,v),0.,1.);
+ if(part==3.)color=projector(tint,uvSign,facing);
+ if(part==4.||part==5.||part==6.||part==9.||part==16.)color=ribbedLens(tint,uvSign,facing);
  if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(14.-part+uvSign.y)/5.)).rgb*(part>=12.&&part<14.?.9:2.7);
  gl_FragColor=vec4(fog(color),1.);
 }`
 export class Motors {
   pools = new Map<string, Batch>()
   private clock = { value: 0 }
+  private beams: Batch
   private shine: Batch
   private shade: Batch
   private links: Parameters<typeof robotAt>[0][] = []
@@ -152,7 +162,7 @@ export class Motors {
         plates: { value: atlas() },
       },
       vertexShader: vertex,
-      fragmentShader: air.shader + shadowShader + finish + glass + fade + fragment,
+      fragmentShader: air.shader + shadowShader + finish + glass + lampShader + fade + fragment,
     })
     const add = (name: string, g: T.BufferGeometry) => {
       const size = c.capacity * 4
@@ -187,7 +197,7 @@ export class Motors {
     }
     add('parcel', shape(new T.OctahedronGeometry(0.42)))
     add('gate', shape(new T.TorusGeometry(2.35, 0.065, 6, 40)))
-    const patch = (dark: boolean) =>
+    const patch = (dark: boolean, beam = false) =>
       new Batch(
         scene,
         new T.PlaneGeometry().rotateX(-Math.PI / 2),
@@ -199,9 +209,22 @@ export class Motors {
           side: T.DoubleSide,
           blending: dark ? T.NormalBlending : T.AdditiveBlending,
           vertexShader: `varying vec2 q; varying vec3 tint;void main(){q=uv*2.-1.; tint=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`,
-          fragmentShader: `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : '.088'});}`,
+          fragmentShader: beam
+            ? `varying vec2 q; varying vec3 tint;
+          void main(){
+            // +Z points ahead, towards decreasing plane V. The paired
+            // beams start at the bumper and overlap further up the road.
+            float travel=.5-.5*q.y;
+            float spread=.24+.76*travel;
+            float lateral=abs(q.x)/spread;
+            float focus=1.-smoothstep(.08,1.,lateral);
+            float falloff=smoothstep(0.,.13,travel)*(1.-smoothstep(.16,1.,travel));
+            gl_FragColor=vec4(tint,.135*focus*falloff);
+          }`
+            : `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : '.088'});}`,
         }),
       )
+    this.beams = patch(false, true)
     this.shine = patch(false)
     this.shade = patch(true)
   }
@@ -234,7 +257,8 @@ export class Motors {
       position = new V()
     const time = (this.clock.value = t.time)
     for (const b of this.pools.values()) b.count = 0
-    this.shine.count = this.shade.count = 0
+    this.beams.count = this.shine.count = this.shade.count = 0
+    const { headlight_throw_m: throwLength, headlight_width_m: beamWidth } = scenery.fleet
     const rot = new T.Quaternion(),
       angles = new T.Euler(),
       loc = new V(),
@@ -244,12 +268,15 @@ export class Motors {
     const emit = (key: string, p: T.Vector3, color = white, a = 0, b = 0, d = 0, e = 0) => {
       const batch = this.pools.get(key)!
       if (batch.count >= batch.instanceMatrix.count) return
+      const scale = key === 'bike' || key === 'distant' ? bikeSize : one
       bounds.copy(batch.geometry.boundingSphere!)
+      bounds.center.multiply(scale)
+      bounds.radius *= scale.x
       bounds.center.applyQuaternion(rot).add(p)
       bounds.radius += doorTravel
       if (!view.intersects(bounds) || bounds.distanceToPoint(eye) > c.fade_end) return
-      batch.geometry.attributes.state.setXYZW(batch.count, a, b, d, e)
-      batch.put(p, one, color, rot)
+      batch.geometry.attributes.state.setXYZW(batch.count, a, b, d / scale.x, e)
+      batch.put(p, scale, color, rot)
     }
 
     // Use the same seed at the kerb and throughout the boarding animation.
@@ -296,9 +323,9 @@ export class Motors {
               .set(a * width * 0.29, 0.062, z)
               .applyQuaternion(rot)
               .add(p)
-          this.shine.put(
-            patch(length * 0.5 + 2.16),
-            size.set(3.9, 1, 9.8),
+          this.beams.put(
+            patch((length + throwLength) * 0.5),
+            size.set(beamWidth, 1, throwLength),
             paint.setRGB(0.45, 0.63, 0.85).multiplyScalar(f),
             rot,
           )
@@ -355,17 +382,17 @@ export class Motors {
           if (bike) {
             for (const z of [-0.574, 0.674])
               this.shade.put(
-                point(0, 0.039, z),
-                size.set(0.34 * fade, 1, 0.68 * fade),
+                point(0, 0.039, z * bikeScale),
+                size.set(0.34 * fade * bikeScale, 1, 0.68 * fade * bikeScale),
                 paint.set(0x030312),
                 rot,
               )
           }
           if (!v.parked)
             for (const side of bike ? [0] : [-1, 1]) {
-              this.shine.put(
-                point(side * v.width * 0.28, 0.044, v.length * 0.5 + 2.16),
-                size.set(bike ? 2.6 : 3.9, 1, 9.8),
+              this.beams.put(
+                point(side * v.width * 0.305, 0.044, (v.length + throwLength) * 0.5),
+                size.set(bike ? (beamWidth * 2) / 3 : beamWidth, 1, throwLength),
                 (bike
                   ? paint.setRGB(0.86, 0.69, 0.5)
                   : paint.setRGB(0.45, 0.63, 0.85)
@@ -537,6 +564,7 @@ export class Motors {
       b.flush()
       uploadInstances(b.geometry.attributes.state as T.BufferAttribute, b.count)
     }
+    this.beams.flush()
     this.shine.flush()
     this.shade.flush()
   }

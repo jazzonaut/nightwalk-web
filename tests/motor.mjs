@@ -169,6 +169,7 @@ try {
     const bike = traffic.cars.find((c) => c.kind === 'bike')
     traffic.cars.splice(0, traffic.cars.length, bike)
     traffic.parked.length = 0
+    bike.distance = 3.5
     bike.p.set(6.3, 0.05, 16)
     bike.prev.copy(bike.p)
     sample.yaw = -Math.PI / 2
@@ -183,6 +184,22 @@ try {
       v.draw(sample, 0, 4, 'game', true)
       if (near.count !== high || far.count !== low || v.renderer.getContext().getError())
         throw new Error('Courier transition failed at ' + fraction)
+      for (const mesh of [near, far]) {
+        if (!mesh.count) continue
+        const scale = sample.p
+          .clone()
+          .setFromMatrixScale(v.camera.matrix.clone().fromArray(mesh.instanceMatrix.array))
+        const travel = mesh.geometry.attributes.state.getZ(0)
+        if (
+          scale.distanceTo(sample.p.clone().setScalar(1.1)) > 1e-5 ||
+          Math.abs(travel * scale.z - bike.distance) > 1e-5
+        )
+          throw Error('Courier scale or wheel travel changed between levels of detail')
+        mesh.geometry.computeBoundingBox()
+        const extent = mesh.geometry.boundingBox.getSize(sample.p.clone()).multiply(scale)
+        if (extent.x > width || extent.z > length || extent.y > height)
+          throw Error('Scaled rider outside vehicle bounds')
+      }
     }
   })
   for (const [name, ticks] of [

@@ -121,6 +121,12 @@ export function validateVisualSettings(
     Number.isFinite(scenery.fleet.marker_radians_per_second)
   ))
     throw RangeError('Invalid fleet animation timing')
+  if (
+    ![scenery.fleet.headlight_throw_m, scenery.fleet.headlight_width_m].every(
+      (v) => Number.isFinite(v) && v > 0,
+    )
+  )
+    throw RangeError('Invalid headlight dimensions')
   const finite = (v: number) => Number.isFinite(v) && v >= 0
   // Linear RGB. Leave room above every preset's threshold and stay
   // within the finite range of the half-float bloom buffer.

@@ -1,3 +1,4 @@
+import lampShader from './shaders/vehicle-lamps.glsl?raw'
 import * as T from 'three'
 import { roadTraffic } from '../core/config.ts'
 import { Batch } from './batch.ts'
@@ -104,12 +105,14 @@ void main(){
   vec3 paintCoat=col+paintedRim(n,v,stroke*cloth);
   col=mix(finishSurface(col,n,v,faceMetres(local,normalize(N)),.1+.45*(1.-surface.x),1.),paintCoat,rider);
 #endif
-  if(part==4.)col=lamps.x<0.?vec3(.16):vec3(3.8,3.18,2.54);
-  if(part==5.)col=vec3(1.7,.027,.01)*(lamps.x<0.?.06:1.+min(lamps.x,1.)*1.8);
+  // Lens centres and half extents in the shared courier rest mesh.
+  float facing=clamp(dot(normalize(N),normalize(cameraPosition-P)),0.,1.);
+  if(part==4.)col=projector(lamps.x<0.?vec3(.09):vec3(3.8,3.18,2.54),(local.xy-vec2(0.,.886))/.057,facing);
+  if(part==5.)col=ribbedLens(vec3(1.7,.027,.01)*(lamps.x<0.?.06:lamps.x==1.?2.8:1.),(local.xy-vec2(0.,.54))/vec2(.0715,.0245),facing);
   if(part==6.){
     float phase=fract(motorTime*${roadTraffic.indicator_hz.toFixed(3)})-.3*abs(local.x);
     bool on=(lamps.y==-sign(local.x)||lamps.y==2.)&&phase>0.&&phase<.52;
-    col=vec3(2.9,.76,.14)*(on?.5+phase*2.:.022);
+    col=ribbedLens(vec3(2.9,.76,.14)*(on?.5+phase*2.:.022),(vec2(abs(local.x),local.y)-vec2(.105,.542))/vec2(.0215,.0145),facing);
   }
   gl_FragColor=vec4(fog(col),1.);
 }`
@@ -146,7 +149,8 @@ export async function loadCourier(
         finish: { value: material.metalnessMap },
       },
       vertexShader: vertex,
-      fragmentShader: lighting + shadowShader + finish + paintedPeople + fade + fragment,
+      fragmentShader:
+        lighting + shadowShader + finish + paintedPeople + lampShader + fade + fragment,
     })
     const batch = new Batch(scene, geometry, 1, capacity, shader)
     batch.name = name

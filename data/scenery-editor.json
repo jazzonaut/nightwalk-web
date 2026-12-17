@@ -103,6 +103,8 @@
     "street_haze": [0, 2, 0.05],
     "lamplight": [0, 1, 0.01],
     "drive_glow": [0, 2, 0.01],
+    "headlight_throw_m": [1, 25, 0.1],
+    "headlight_width_m": [0.5, 8, 0.1],
     "door_seconds": [0.1, 2, 0.05],
     "marker_radians_per_second": [0, 10, 0.1],
     "trim_strength": [0, 2, 0.01],

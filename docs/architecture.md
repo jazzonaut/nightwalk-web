@@ -225,6 +225,8 @@ Under **F2 → City**, counter light controls the strength of the amber pool bel
 
 ### Delivery scooter
 
+The bike height in `road-traffic.json` scales both courier models uniformly from their 1.45 m reference height around the tyre contact plane. The collision footprint stays fixed. In `scenery.json`, the positive fleet settings `headlight_throw_m` and `headlight_width_m` set each projected beam’s length and maximum width in metres.
+
 The local `courier.glb` combines a Scenario Rodin Gen-2.5 scooter and seated rider with replacement wheels, a rack and lamp lenses. The two mesh nodes share the fleet origin and face positive Z. The detailed mesh uses 1024 px textures. The distant mesh uses vertex colours. Both keep the traffic lamp state. The custom `_AXLE` attribute stores wheel radius and centre Z in metres, followed by a material ID. A radius of zero keeps the vertex stationary. The rider has a fixed pose.
 
 After the surface textures load, `View` precompiles both instanced meshes before replacing the procedural bike. `Motors` blends the two meshes from `visibility.fade_start_fraction` of `visibility.model_end` to that distance in metres. The fourth component of the bike instance state carries this blend instead of door travel. Both render passes share the weight from the physical eye. The usual road traffic fade still applies.
