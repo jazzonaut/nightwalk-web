@@ -311,9 +311,7 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
   else if (seat && !g.street.publicBus) {
     transit = hintTemplate(
       !seat.drive
-        ? seat.car.parked
-          ? 'garage'
-          : 'ride'
+        ? 'garage'
         : seat.car.motorwayRequested
           ? 'queued'
           : seat.car.journey
@@ -326,8 +324,8 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
                   : 'free'
               : 'drive',
     )
-    const { kind, free, parked } = seat.car
-    if (parked) transit = controlSettings.vehicles[kind] + '  •  ' + transit
+    const { kind, free } = seat.car
+    if (!seat.drive) transit = controlSettings.vehicles[kind] + '  •  ' + transit
     if (seat.drive && free && (!free.overturned || !free.touching) && isGarageVehicle(kind)) {
       transit = hintTemplate(kind) + '  •  ' + transit
     }
@@ -335,6 +333,7 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
     transit = hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: controlSettings.vehicles[focus.car.kind],
     })
+    if (focus.car.kind !== 'bus') transit += '  •  ' + hintTemplate('garage_available')
   } else if (focus && 'air' in focus && !routeHint) {
     transit = hintTemplate('airborne')
   }

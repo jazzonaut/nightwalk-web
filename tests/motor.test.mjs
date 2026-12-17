@@ -3,14 +3,74 @@ import assert from 'node:assert/strict'
 import { Vector3 as V } from 'three'
 import { deckProfile } from '../src/core/terrain.ts'
 import { Game } from '../src/core/game.ts'
-import { Motor, MotorTraffic, validateTraffic } from '../src/core/motor.ts'
+import { garage, isGarageVehicle, Motor, MotorTraffic, validateTraffic } from '../src/core/motor.ts'
 import { aspect, Network, Turn } from '../src/core/lanes.ts'
 import { onStreet, junction } from '../src/core/streetPlan.ts'
 import { roadTraffic as c } from '../src/core/config.ts'
 const dt = 1 / 60
+test('all garage builds appear in moving street and motorway traffic', () => {
+  const streets = new Set(),
+    motorways = new Set()
+  for (let x = 0; x <= 6400; x += 640) {
+    const t = new MotorTraffic()
+    t.stream(new V(x, 0, 0))
+    for (const car of t.cars) {
+      if (car.kind === 'monster') assert.ok(car.lane.major && car.heavy)
+      if (isGarageVehicle(car.kind)) streets.add(car.kind)
+    }
+    for (const car of t.express.cars) {
+      if (car.id % 4 === 0) assert.equal(car.kind, 'van')
+      if (isGarageVehicle(car.kind)) motorways.add(car.kind)
+    }
+  }
+  assert.deepEqual(streets, new Set(garage))
+  assert.deepEqual(motorways, new Set(garage))
+})
+test('boarding a moving custom vehicle keeps its build when taking the wheel', () => {
+  const g = new Game(1)
+  g.tick(dt)
+  const v = g.street.traffic.cars.find((v) => isGarageVehicle(v.kind) && v.speed > 0)
+  const kind = v.kind
+  g.p.copy(v.p)
+  g.pitch = 1.5
+  g.key('KeyF')
+  assert.ok(g.street.seat?.car === v)
+  g.key('KeyG')
+  assert.ok(v.free)
+  assert.equal(v.kind, kind)
+})
+test('passenger cycling wraps on a custom spawn and works again after driving', () => {
+  const g = new Game(1)
+  g.tick(dt)
+  const v = g.street.traffic.cars.find((v) => isGarageVehicle(v.kind) && v.speed > 0)
+  g.p.copy(v.p)
+  g.pitch = 1.5
+  g.key('KeyF')
+  assert.ok(g.street.seat?.car === v)
+  const start = garage.indexOf(v.kind)
+  for (let i = 1; i <= garage.length * 2; i++) {
+    g.key('KeyE')
+    g.tick(dt)
+    assert.equal(v.kind, garage[(start + i) % garage.length])
+  }
+  g.key('KeyG')
+  g.key('KeyE')
+  assert.equal(v.kind, garage[start])
+  g.tick(dt)
+  g.key('KeyF')
+  g.key('KeyF')
+  assert.ok(g.street.seat?.car === v)
+  g.key('KeyE')
+  assert.equal(v.kind, garage[(start + 1) % garage.length])
+  assert.ok(Math.abs(v.free.width - v.width) < 0.01)
+})
 test('traffic rejects invalid timing, dimensions and streaming budgets', () => {
   for (const options of [
     { capacity: Infinity },
+    { spawn_cutoffs: { ...c.spawn_cutoffs, garage: { ...c.spawn_cutoffs.garage, superbike: 0 } } },
+    {
+      spawn_cutoffs: { ...c.spawn_cutoffs, garage: { ...c.spawn_cutoffs.garage, monowheel: 1.1 } },
+    },
     { driving: { ...c.driving, drift_grip: 1 } },
     { driving: { ...c.driving, drift_charge_seconds: 0 } },
     { driving: { ...c.driving, superbike_pitch_rad: Math.PI / 4 } },

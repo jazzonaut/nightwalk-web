@@ -229,7 +229,7 @@ export function drivePlan(
         rank = score
       }
     }
-    const exits = net.exits(lane, kind === 'freight')
+    const exits = net.exits(lane, kind === 'freight' || kind === 'monster')
     for (const next of exits) {
       if (bypass && (next.key === bypass.blocked || (lane === start && queue(next) > 0))) continue
       // On short approaches a turning queue can block both intersections.

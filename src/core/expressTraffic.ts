@@ -1,7 +1,7 @@
 import { Vector3 as V, MathUtils } from 'three'
 import { roadTraffic as c } from './config.ts'
 import { hash, Rng } from './seed.ts'
-import { Motor, type MotorTraffic, type Controls } from './motor.ts'
+import { Motor, privateCar, type MotorTraffic, type Controls } from './motor.ts'
 import { networkNear, type Edge } from './motorways.ts'
 import { outsideCenter, passingCenter } from './streetPlan.ts'
 import { chunkSize } from './roads.ts'
@@ -121,7 +121,8 @@ export class ExpressTraffic {
           const trip = journey(e, id)
           trip.pass = pass
           trip.offset = +pass
-          const v = new Motor(id, id % 4 ? 'coupe' : 'van', trip, s, t.network)
+          const kind = id % 4 ? privateCar(hash(e.seed, id), true) : 'van'
+          const v = new Motor(id, kind, trip, s, t.network)
           v.cargo = false
           v.speed = e.kind === 'main' ? c.motorway_speed_mps : c.motorway_ramp_mps
           pose(v)
@@ -160,7 +161,7 @@ export class ExpressTraffic {
       const fork = this.next.get(e.to)?.some((next) => next.kind !== 'main')
       const wantsTurn = driver ? v.motorwayRequested : j.branch && fork
       let speed = main ? c.motorway_speed_mps : c.motorway_ramp_mps
-      if (main && v.kind === 'van') speed *= c.heavy_speed_fraction
+      if (main && (v.kind === 'van' || v.kind === 'monster')) speed *= c.heavy_speed_fraction
       if (e.kind === 'loop') speed *= c.heavy_speed_fraction
       if (e.kind === 'entry' && v.s < e.flatLength) speed = Math.min(speed, c.turn_mps)
       if (main && fork && wantsTurn)

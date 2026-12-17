@@ -138,7 +138,7 @@ export class FreeDrive extends Suspension {
       MathUtils.lerp(1, d.limp_power, v.damage) *
       (v.kind === 'superbike'
         ? d.superbike_power
-        : v.heavy || v.kind === 'monster'
+        : v.heavy
           ? c.heavy_speed_fraction
           : v.kind === 'sweeper'
             ? c.sweeper_speed_fraction

@@ -98,6 +98,14 @@
     "quay_freight": 0.49,
     "north_south_taxi": 0.68,
     "east_west_taxi": 0.83,
+    "garage": {
+      "drift": 0.09,
+      "superbike": 0.17,
+      "lowrider": 0.23,
+      "rocket": 0.27,
+      "monster": 0.3,
+      "monowheel": 0.35
+    },
     "bay": { "works": 0.13, "fault": 0.26, "stand": 0.5, "loading": 0.72 }
   },
   "shuttle_body": { "length_m": 5.7, "width_m": 2.4, "roof_offset_m": 1.25 },

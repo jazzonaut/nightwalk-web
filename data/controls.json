@@ -112,7 +112,7 @@
     },
     {
       "title": "Garage",
-      "text": "Board a parked vehicle with {board}. Tap {interact} to preview each custom ride, then {drive} to take the wheel. Keep cycling to return to the original."
+      "text": "Board a parked or moving road vehicle with {board}. On buses, {interact} requests a stop instead. Tap {interact} to preview each custom ride, then {drive} to take the wheel. Keep cycling to return to the original."
     }
   ],
   "vehicles": {
@@ -140,7 +140,6 @@
     "approach": "Move closer to board the {vehicle}",
     "sky_ride": "{board}  Exit to roof   •   {drive}  Pilot",
     "pilot": "{board}  Exit to roof   •   {drive}  Hover   •   {forward}/{back}  Speed   •   {left}/{right}  Turn   •   {jump}  Climb   •   {overhead}  Descend   •   {run}  Boost",
-    "ride": "{board}  Exit to roof   •   {drive}  Drive",
     "express": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Lane   •   {motorway}  Next ramp",
     "queued": "{board}  Exit to roof   •   {drive}  Ride   •   {motorway}  Cancel ramp   •   {forward}/{back}  Speed",
     "recover": "{board}  Exit to roof   •   {interact}  Right car when stopped",
@@ -162,6 +161,7 @@
     "find_shuttle": "{transit}  Find air shuttle",
     "hide_guide": "{transit}  Hide guide",
     "approach_stop": "Approach the {line} stop   •   {board}  Board there   •   {transit}  Routes",
+    "garage_available": "Board to open garage",
     "garage": "{interact} Next vehicle  •  {drive} Drive  •  {board} Exit",
     "drift": "{overhead} Slide to charge  •  {run} Spend drift boost",
     "superbike": "Hold {interact} + {forward} Wheelie  •  {interact} + {back} Stoppie",

@@ -61,6 +61,8 @@ export function validateTraffic(s = c) {
     driving.nitro_acceleration_mps2 <=
       driving.acceleration_mps2 * driving.nitro_launch_multiplier ||
     !ordered(minor.bike, minor.van, minor.sweeper) ||
+    !mix.garage ||
+    !ordered(...garage.map((kind) => mix.garage[kind])) ||
     !ordered(major.rescue, major.freight, major.van, major.bike) ||
     !ordered(major.freight, mix.quay_freight) ||
     ![mix.north_south_taxi, mix.east_west_taxi].every((taxi) =>
@@ -132,11 +134,12 @@ export class Motor {
     return this.kind === 'bike' || this.kind === 'superbike' || this.kind === 'monowheel'
   }
   cycleGarage() {
-    if (!this.parked) return
+    if (this.kind === 'bus') return
     this.original ??= this.kind
     const index = garage.findIndex((kind) => kind === this.kind)
-    this.kind = garage.at(index + 1) ?? this.original
+    this.kind = garage.at(index + 1) ?? (isGarageVehicle(this.original) ? garage[0] : this.original)
     ;[this.length, this.width, this.height] = c.fleet[this.kind]
+    this.free?.resize(this)
     // Boarding already collected any delivery. A preview must not refill it.
     this.cargo = false
   }
@@ -242,7 +245,7 @@ export class Motor {
     this.lastYaw = this.yaw
   }
   get heavy() {
-    return this.kind === 'bus' || this.kind === 'freight'
+    return this.kind === 'bus' || this.kind === 'freight' || this.kind === 'monster'
   }
   get indicator() {
     if (this.free) return 0
@@ -301,6 +304,14 @@ function serves(v: Motor, l: Lane) {
   return v.kind === 'bus'
     ? busStop(l)
     : v.bay === l.key || ((v.kind === 'taxi' || v.kind === 'van') && serviceLane(l))
+}
+// Only private car slots are eligible. Keep service vehicles and scheduled routes intact.
+export function privateCar(seed: number, major: boolean): Kind {
+  const roll = fraction(seed, 290)
+  for (const kind of garage) {
+    if (roll < c.spawn_cutoffs.garage[kind]) return kind === 'monster' && !major ? 'coupe' : kind
+  }
+  return 'coupe'
 }
 function vehicle(l: Lane, r: Rng): Kind {
   const q = r.double()
@@ -460,8 +471,11 @@ export class MotorTraffic {
     )
       return
 
-    const kind = bus ? 'bus' : vehicle(l, r)
-    const length = c.fleet[kind][0]
+    const stock = bus ? 'bus' : vehicle(l, r)
+    // Derive the build without advancing the lane's position and spacing sequence.
+    const kind = stock === 'coupe' ? privateCar(r.state, l.major) : stock
+    // Reserve the full car slot even for smaller builds so they don't crowd the lane.
+    const length = Math.max(c.fleet[stock][0], c.fleet[kind][0])
     if (l.length < length + c.gap * 2 || this.cars.length >= c.capacity) return
     const s = bus ? l.length / 2 : r.range(length / 2 + c.gap, l.length - length / 2 - c.gap)
     const v = new Motor(this.serial + 1, kind, l, s, this.network)

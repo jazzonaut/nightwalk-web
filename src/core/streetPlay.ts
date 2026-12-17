@@ -388,7 +388,7 @@ export class StreetPlay {
     }
     if (!this.seat) return false
     const v = this.seat.car
-    if (v.parked && key === 'KeyE') {
+    if (!this.seat.drive && key === 'KeyE') {
       v.cycleGarage()
       return true
     }

@@ -49,7 +49,7 @@ export class Suspension {
   previousOrientation = new Quaternion()
   spin = new V()
   private momentum = new V()
-  private inertia: V
+  private inertia = new V()
   private across = new V()
   private normal = new V()
   private nose = new V()
@@ -74,18 +74,25 @@ export class Suspension {
     this.previousOrientation.copy(this.orientation)
   }
   constructor(v: Motor) {
-    this.inertia = new V(
-      v.length ** 2 + v.height ** 2,
-      v.width ** 2 + v.length ** 2,
-      v.width ** 2 + v.height ** 2,
-    ).divideScalar(12)
     this.orientation.setFromAxisAngle(up, v.yaw).multiply(delta.setFromAxisAngle(right, v.pitch))
     this.previousOrientation.copy(this.orientation)
-    this.axes(v)
     this.surface = v.p.y
+    this.resize(v)
+    this.vertical = -Math.sin(v.pitch) * v.speed
+  }
+  // Refresh the chassis without resetting motion when a passenger changes builds.
+  resize(v: Motor) {
+    this.inertia
+      .set(
+        v.length ** 2 + v.height ** 2,
+        v.width ** 2 + v.length ** 2,
+        v.width ** 2 + v.height ** 2,
+      )
+      .divideScalar(12)
+    this.axes(v)
+    this.angular(this.spin, this.momentum)
     if (this.sample(v)) this.floors = this.support.slice()
     else this.floors.fill(v.p.y)
-    this.vertical = -Math.sin(v.pitch) * v.speed
   }
   get roll() {
     return Math.atan2(this.across.y, this.normal.y)
