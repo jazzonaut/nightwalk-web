@@ -7,6 +7,7 @@ import * as T from 'three'
 import type { World } from '../core/world.ts'
 
 import { uploadInstances } from './batch.ts'
+import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import vending from './models/vending.glb?url'
 import cooling from './models/cooling.glb?url'
 import shelter from './models/shelter.glb?url'
@@ -244,6 +245,15 @@ export class Furnishings {
   coolingOutlets: T.Vector3[] = []
   private placements = new Map(names.map((name) => [name, [] as T.Matrix4[]]))
   private batches = new Map<Model, T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>>()
+  private selection = new Map<
+    Model,
+    { visible: StaticInstances; shadow: T.InstancedMesh; bounds: T.Box3 }
+  >()
+  private drawn = new Set<Model>()
+  restoreGraphics() {
+    this.drawn.clear()
+    this.lastEye.x = Infinity
+  }
   // Include the furthest model vertex even when its base is outside the fade.
   private modelRadius = 0
   private sizes = new Map<Model, number>()
@@ -252,7 +262,7 @@ export class Furnishings {
     orbShape: { value: new T.Vector3() },
     orbMotion: { value: new T.Vector4() },
   }
-  refreshScenery(section?: keyof typeof scenery) {
+  refreshScenery() {
     const h = hologram
     this.live.modelEnd.value = visibility.model_end
     this.live.orbShape.value.set(h.radius, h.height, h.bob_amplitude)
@@ -262,11 +272,24 @@ export class Furnishings {
       h.fade_start,
       h.fade_end,
     )
-    if (section === 'hologram') return
     this.modelRadius = 0
     for (const [name, batch] of this.batches) {
       const ratio = scenery.model_scale[name] / effectSpace[name]
       batch.material.uniforms.scaleFactor.value = ratio
+      // The footprint and hologram share the model's instance stream.
+      // Include their shader transforms in the local culling bounds.
+      const { bounds } = this.selection.get(name)!
+      const plane = (batch.children[0] as T.Mesh).geometry
+      if (!plane.boundingBox) plane.computeBoundingBox()
+      bounds.copy(batch.geometry.boundingBox!).union(plane.boundingBox!)
+      bounds.min.multiplyScalar(ratio)
+      bounds.max.multiplyScalar(ratio)
+      if (name === 'kiosk') {
+        const reach = h.radius + Math.abs(h.bob_amplitude)
+        bounds.expandByPoint(new T.Vector3(-h.radius, h.height - reach, -h.radius))
+        bounds.expandByPoint(new T.Vector3(h.radius, h.height + reach, h.radius))
+        this.modelRadius = Math.max(this.modelRadius, Math.abs(h.height) + reach)
+      }
       this.modelRadius = Math.max(this.modelRadius, this.sizes.get(name)! * ratio)
     }
     this.lastEye.x = Infinity
@@ -325,12 +348,25 @@ export class Furnishings {
       batch.count = 0
       batch.name = name
       batch.frustumCulled = false
-      castCityShadow(batch)
+      batch.onAfterRender = () => {
+        if (batch.count) this.drawn.add(name)
+      }
+      // The sun can see objects behind both cameras.
+      const shadow = new T.InstancedMesh(geometry, shader, batch.instanceMatrix.count)
+      shadow.layers.disable(0)
+      castCityShadow(shadow)
+      shadow.frustumCulled = false
+      shadow.count = 0
       footprint(batch, name, size, shader.uniforms)
       if (name === 'kiosk') globe(batch, shader.uniforms)
       if (this.prepare) await this.prepare(batch)
       this.batches.set(name, batch)
-      scene.add(batch)
+      this.selection.set(name, {
+        visible: new StaticInstances(batch),
+        shadow,
+        bounds: new T.Box3(),
+      })
+      scene.add(batch, shadow)
       this.refreshScenery()
     }
     return Promise.all(names.map(load))
@@ -408,6 +444,7 @@ export class Furnishings {
     const p = new T.Vector3()
     for (const [name, batch] of this.batches) {
       const placements = this.placements.get(name)!
+      const hidden = batch.count > 0 && !batch.visible
       batch.count = 0
       for (const matrix of placements) {
         if (
@@ -418,9 +455,28 @@ export class Furnishings {
         batch.setMatrixAt(batch.count++, matrix)
         if (batch.count === batch.instanceMatrix.count) break
       }
+      const { visible, shadow, bounds } = this.selection.get(name)!
+      batch.visible = !hidden && batch.count > 0
+      shadow.count = batch.count
+      shadow.visible = batch.count > 0
+      shadow.instanceMatrix.array.set(batch.instanceMatrix.array.subarray(0, batch.count * 16))
+      uploadInstances(shadow.instanceMatrix, shadow.count)
+      visible.capture(bounds)
+      // compileAsync alone does not upload all GLB textures. Submit each
+      // nonempty batch once before culling, so a turn cannot trigger its
+      // first GPU upload long after the rest of the street is ready.
+      if (!this.drawn.has(name)) uploadInstances(batch.instanceMatrix, batch.count)
+    }
+  }
+  filter(view: CameraVolumes, eye: T.Vector3) {
+    for (const [name, batch] of this.batches) {
+      // Culling always sets count to zero. A populated batch can also
+      // be explicitly hidden, independently of the camera.
+      if (!batch.visible && batch.count > 0) continue
+      const end =
+        name === 'kiosk' ? Math.max(hologram.fade_end, visibility.model_end) : visibility.model_end
+      if (this.drawn.has(name)) this.selection.get(name)!.visible.filter(view, eye, end)
       for (const overlay of batch.children as T.InstancedMesh[]) overlay.count = batch.count
-      batch.visible = batch.count > 0
-      uploadInstances(batch.instanceMatrix, batch.count)
     }
   }
 }

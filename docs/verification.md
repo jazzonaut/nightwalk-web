@@ -111,6 +111,12 @@ For a longer session, fly across multiple districts and return to a collected it
 
 ## Rendering performance
 
+### Measuring simulation and frame costs
+
+Run `pnpm test:simulation` with Node 24 to isolate the fixed-step simulation. After 600 warm-up ticks it measures 3,600 ticks at the starting junction and another 3,600 in flight, moving one metre per tick. Each sample includes world streaming. Use the mean to track total work and p99 to spot stalls during route and chunk updates. The timing excludes rendering, audio and the HUD.
+
+In `pnpm benchmark`, `frame` measures callback intervals. `active` measures elapsed time from the start of the benchmark hook through the audio update, including any blocking on GPU submission. `simulation` covers the initial part through world streaming and `game.advance`. It can include zero or multiple ticks per callback. GPU queries overlap CPU work, so the timings cannot be added together. For comparisons, alternate builds on the same machine and report the median of repeated runs. Use `UNCAPPED=1` to investigate work hidden by display pacing.
+
 ### Full game comparison
 
 Run `pnpm benchmark` with Chrome installed. It builds a separate production bundle under `artifacts/benchmark-dist`, serves it on loopback port 4185 and drives the real menu, simulation, HUD, renderer and audio. Timing hooks exist only in this build. Raw browser timings go to `artifacts/web-bench.json`.
@@ -129,6 +135,23 @@ pnpm benchmark artifacts/godot-bench.log
 ```
 
 Both runs use a 1920 × 1080 window, 75° vertical FOV and a slow yaw sweep. The browser benchmark now uses 150% resolution scale. The Godot reference and earlier browser measurements used 85%. Allow 600 warm-up frames on the street and 240 for each subsequent view. Each sample covers 600 frames. Traversal moves the player 599 m across ten chunk boundaries at 260 m altitude, one metre per frame. This stresses streaming and exceeds ordinary flight speed. Each row reports mean, median, p95, p99 and maximum milliseconds. Lower is faster.
+
+### City streaming and rendering, 17 December 2026
+
+The comparison used revision `435579bf` as the baseline, with the same timing hooks in both production builds. Chrome used ANGLE D3D11 on a Radeon RX 9060 XT and a Ryzen 7 7700. The 1920 × 1080 viewport rendered at 150% scale in both builds. These are medians of four uncapped runs per build, alternating build order. Each pair gives baseline → optimized milliseconds.
+
+| View      | Frame median |    Frame p95 |     Frame p99 |  GPU median |
+| --------- | -----------: | -----------: | ------------: | ----------: |
+| Street    |  9.20 → 8.40 | 10.45 → 9.80 | 11.90 → 13.15 | 7.23 → 6.92 |
+| Skyline   |  4.00 → 3.60 |  6.80 → 6.30 |   8.50 → 7.45 | 3.37 → 3.28 |
+| Sky       |  2.90 → 2.70 |  5.15 → 4.85 |   6.00 → 5.75 | 2.42 → 2.39 |
+| Traversal |  3.95 → 3.90 |  8.75 → 7.95 | 26.20 → 17.65 | 3.70 → 3.55 |
+
+The largest improvement was in the slowest traversal frames. Street p99 increased despite a faster median. With normal browser pacing, median frame intervals stayed around 32 ms on this machine. Uncapped intervals measure available throughput and cannot predict displayed frame rates.
+
+Two longer uncapped street sweeps per build with GPU timer queries disabled also showed the tradeoff. Of 4,800 intervals per build, 3 exceeded 16.67 ms at baseline and 7 after optimization. The full game sets the requested position before simulation, so the final street camera varied by up to 0.28 m between runs. In a separate fixed-camera comparison alternating 300 GPU samples per build, street GPU time fell from 7.14 to 6.76 ms and market GPU time from 9.89 to 7.62 ms. The street draw count fell from 219 to 199 across all passes.
+
+In four Node 24 runs per build, mean simulation time fell from 0.549 to 0.476 ms per stationary tick and from 1.094 to 0.866 ms during traversal. Traversal p99 fell from 13.24 to 9.35 ms while p95 rose from 2.17 to 2.53 ms. After four 3,072 m laps in Chrome, the optimized build retained 1.22 MiB more JavaScript heap and 1.71 MiB more backing storage after garbage collection. Both builds held 152 geometries and 86 textures across the four laps. These measurements exclude GPU memory.
 
 ### Asphalt and ground mist
 

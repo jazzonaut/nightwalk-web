@@ -21,7 +21,7 @@ import { crossingHalf, pairAt } from '../core/waterways.ts'
 import { deckProfile } from '../core/terrain.ts'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
-import { chunkSize, roadsBetween } from '../core/roads.ts'
+import { chunkSize, roadsBetween, type Road } from '../core/roads.ts'
 import { crossing, sidewalkTop } from '../core/crosswalks.ts'
 export { crossing, sidewalkTop }
 import { core, worldgen as cfg } from '../core/config.ts'
@@ -40,6 +40,21 @@ const capacity = 32
 const tableSize =
   2 * Math.ceil(((cfg.chunks.load_radius + 2) * chunkSize) / roads.minor_spacing) + 2
 const grid = roads.minor_spacing
+const idx = (v: number) => ((Math.round(v / grid) % tableSize) + tableSize) % tableSize
+
+function intersection(col: Road, row: Road, index: number) {
+  const mask = junction(col, row)
+  return {
+    x: col.position,
+    z: row.position,
+    index,
+    mask,
+    closed: dryJunction(col, row) & ~mask,
+    direction: crossing(col, row),
+    horizontal: bend(col, row, east),
+    vertical: bend(col, row, south),
+  }
+}
 // Local X is a fraction of the usable link. The two curb extensions are
 // related by a half turn. Interpolate the curb paint along each segment.
 function curbWings(hand: number) {
@@ -84,6 +99,21 @@ function curbWings(hand: number) {
 
 // Each tile lists every light whose radius touches it, independent of camera order.
 export class Pavement {
+  // Cache the seeded intersection in its wrapped texture slot. Verify
+  // both coordinates because teleports can replace the entire table.
+  private nodes: ReturnType<typeof intersection>[] = []
+  private node(col: Road, row: Road) {
+    const index = idx(row.position) * tableSize + idx(col.position)
+    let node = this.nodes[index]
+    if (!node || node.x !== col.position || node.z !== row.position) {
+      node = this.nodes[index] = intersection(col, row, index)
+      this.angles.image.data!.set(
+        [bend(col, row, west), node.horizontal, bend(col, row, north), node.vertical],
+        index * 4,
+      )
+    }
+    return node
+  }
   private lamps = new T.DataTexture(
     new Float32Array(span * span * capacity * 2),
     span * capacity,
@@ -181,7 +211,6 @@ export class Pavement {
     const lines = (center: number) => roadsBetween(center - extent, center + extent)
     const cols = lines(cx),
       rows = lines(cz)
-    const idx = (v: number) => ((Math.round(v / grid) % tableSize) + tableSize) % tableSize
     const tileAt = (
       x: number,
       z: number,
@@ -235,16 +264,7 @@ export class Pavement {
           Z = rows[j + 1],
           top = z - row.half,
           bottom = z + row.half
-        const mask = junction(col, row)
-        // At a T, cross the through street from the two curb returns.
-        const direction = crossing(col, row)
-        const index = idx(z) * tableSize + idx(x)
-        const horizontal = bend(col, row, east),
-          vertical = bend(col, row, south)
-        this.angles.image.data!.set(
-          [bend(col, row, west), horizontal, bend(col, row, north), vertical],
-          index * 4,
-        )
+        const { mask, direction, index, horizontal, vertical, closed } = this.node(col, row)
         const access = mouths.has(x + ',' + z + '/0')
         this.stripes.image.data![index] =
           mask * 4 + direction + (access ? 64 : 0) + (mouths.has(x + ',' + z + '/2') ? 128 : 0)
@@ -253,8 +273,8 @@ export class Pavement {
         angled(x, bottom + approachClearance, vertical, false)
         const far = X.position - X.half,
           end = Z.position - Z.half
-        const next = junction(X, row),
-          below = junction(col, Z)
+        const next = this.node(X, row).mask,
+          below = this.node(col, Z).mask
         const corner =
           (mask & south ? west : 0) |
           (next & south ? east : 0) |
@@ -283,7 +303,6 @@ export class Pavement {
           end - (northMouth !== undefined ? bayDepth : 0),
           corner,
         )
-        const closed = dryJunction(col, row) & ~mask
         if (!(mask & east))
           tileAt(
             right,

@@ -3,7 +3,7 @@ import { chromium } from 'playwright'
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-function report({ scene, frame, gpu }) {
+function report({ scene, frame, gpu, active, simulation }) {
   assert.equal(frame.length, 600)
   const stats = (a) => {
     a.sort((a, b) => a - b)
@@ -16,6 +16,11 @@ function report({ scene, frame, gpu }) {
       .join(' ')
   }
   console.log(scene, 'frame', stats(frame), 'gpu', gpu.length ? stats(gpu) : 'unavailable')
+  if (active && simulation) {
+    assert.equal(active.length, frame.length)
+    assert.equal(simulation.length, frame.length)
+    console.log(scene, 'active', stats(active), 'simulation', stats(simulation))
+  }
 }
 console.log('Milliseconds: mean median p95 p99 max')
 if (process.argv[2]) {
@@ -41,7 +46,10 @@ await build({
         if (!code.includes('game.advance(dt)') || !draw.test(code))
           throw Error('Missing frame timing hook')
         return code
-          .replace('game.advance(dt)', 'window.measureStart?.(game,view);game.advance(dt)')
+          .replace(
+            'game.advance(dt)',
+            'window.measureStart?.(game,view);game.advance(dt);window.simulationEnd?.()',
+          )
           .replace(draw, (call) => call + '; window.measureEnd?.()')
       },
     },
@@ -77,6 +85,8 @@ try {
       ['traversal', 260, -0.45],
     ]) {
       const frame = [],
+        active = [],
+        simulation = [],
         gpu = [],
         queries = []
       let i = scene === 'street' ? -600 : -240,
@@ -104,24 +114,35 @@ try {
           g.renderOffset.setScalar(0)
           g.world.update(g.p)
         }
+        // Include streaming in simulation. Active time also includes any
+        // wait for the graphics driver while submitting the frame.
+        window.simulationEnd = () => {
+          if (i >= 0) simulation.push(performance.now() - last)
+        }
         window.measureEnd = () => {
-          if (i >= 0 && ext) gl.endQuery(ext.TIME_ELAPSED_EXT)
+          if (i >= 0) {
+            if (ext) gl.endQuery(ext.TIME_ELAPSED_EXT)
+            active.push(performance.now() - last)
+          }
           if (++i === 600) {
             result[scene] = [...camera.position.toArray(), camera.fov]
             clearTimeout(timeout)
             delete window.measureStart
+            delete window.simulationEnd
             delete window.measureEnd
             resolve()
           }
         }
       })
       if (queries.length) {
-        for (
-          let j = 0;
-          j < 60 && !gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE);
-          j++
+        // Uncapped callbacks can run through a frame-count limit before
+        // the GPU finishes. Poll outside the sample window in wall time.
+        const deadline = performance.now() + 1000
+        while (
+          performance.now() < deadline &&
+          !gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE)
         )
-          await new Promise(requestAnimationFrame)
+          await new Promise((resolve) => setTimeout(resolve, 5))
         if (
           gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE) &&
           !gl.getParameter(ext.GPU_DISJOINT_EXT)
@@ -129,7 +150,7 @@ try {
           for (const q of queries) gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6)
         for (const q of queries) gl.deleteQuery(q)
       }
-      result.rows.push({ scene, frame, gpu })
+      result.rows.push({ scene, frame, gpu, active, simulation })
     }
     return result
   })

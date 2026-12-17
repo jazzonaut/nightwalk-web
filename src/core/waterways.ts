@@ -102,7 +102,21 @@ export function junctionOffset(id: number, index = 0) {
   const shift = new Rng(hash(worldgen.seed, index, id, 11)).int(2 * jitter + 1) - jitter
   return (slot + index * w.junction_interval_roads + shift) * road.major_spacing
 }
+// A bounded direct-mapped cache. 16 rows of 512 knots fit the ground
+// mesh and its neighbours at default spacing. Collisions only cause
+// recomputation. World generation settings are fixed at load.
+const rowSize = 512,
+  rowCount = 16
+const samples: { id: number; knot: number; banks: Readonly<{ low: number; high: number }> }[] = []
 export function bankSample(id: number, knot: number) {
+  const slot = (id & (rowCount - 1)) * rowSize + (knot & (rowSize - 1))
+  const cached = samples[slot]
+  if (cached && cached.id === id && cached.knot === knot) return cached.banks
+  const banks = computeBanks(id, knot)
+  samples[slot] = { id, knot, banks }
+  return banks
+}
+function computeBanks(id: number, knot: number) {
   const banks = naturalBanks(id, knot)
   if (id % 2 === 0) return banks
   const period = w.junction_interval_roads * road.major_spacing

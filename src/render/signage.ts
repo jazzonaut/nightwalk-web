@@ -1,4 +1,4 @@
-import { uploadInstances } from './batch.ts'
+import { captureRun, uploadInstances } from './batch.ts'
 import * as T from 'three'
 import { worldgen } from '../core/config.ts'
 import type { Neon } from '../core/neon.ts'
@@ -75,6 +75,9 @@ class Panels extends T.InstancedMesh {
 }
 
 export class Signage {
+  // A retained cell keeps the same neon array. Copy its packed attributes
+  // in streaming order instead of rebuilding every tube and sign layer.
+  private packed = new WeakMap<Neon[], (() => void)[]>()
   private glyphs: Panels
   private ads: Panels
   private small = new T.InstancedBufferAttribute(new Float32Array(24000), 1)
@@ -107,7 +110,14 @@ export class Signage {
     for (const b of batches) b.count = 0
     const m = new T.Matrix4(),
       color = new T.Color()
-    for (const cell of cells)
+    for (const cell of cells) {
+      if (!cell.neons.length) continue
+      const saved = this.packed.get(cell.neons)
+      if (saved) {
+        for (const append of saved) append()
+        continue
+      }
+      const starts = batches.map((b) => b.count)
       for (const s of cell.neons) {
         if (s.kind === 'Billboard' || s.kind === 'KanjiSign') {
           ;(s.kind === 'Billboard' ? this.ads : this.glyphs).put(s)
@@ -156,6 +166,16 @@ export class Signage {
           }
         } else bar(w, h, kind === 'LargeSign' ? 0.25 : kind === 'Sign' ? 0.15 : 0.1)
       }
+      const chunks: (() => void)[] = []
+      for (const [i, b] of batches.entries()) {
+        const append =
+          b instanceof Panels
+            ? captureRun(b, starts[i], b.options, b.alternate)
+            : captureRun(b, starts[i], this.small)
+        if (append) chunks.push(append)
+      }
+      this.packed.set(cell.neons, chunks)
+    }
     uploadInstances(this.small, this.tubes.count)
     for (const b of batches) {
       uploadInstances(b.instanceMatrix, b.count)

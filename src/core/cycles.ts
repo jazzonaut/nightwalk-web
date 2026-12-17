@@ -4,7 +4,7 @@ import { localLinks, laneHalf } from './streetPlan.ts'
 import { roadsBetween, chunkSize } from './roads.ts'
 import { touchesChannel } from './waterways.ts'
 import { hash, fraction } from './seed.ts'
-import { validateCrowd, type Walker } from './footTraffic.ts'
+import { Nearby, validateCrowd, type Walker } from './footTraffic.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import type { Obstacles } from './obstacles.ts'
 
@@ -16,6 +16,7 @@ export type CycleLink = {
   seed: number
   length: number
   points: Sample[]
+  segmentAtMetre: Uint32Array
 }
 const dist = (p: Sample, q: Sample) => Math.hypot(p.x - q.x, p.z - q.z)
 
@@ -112,20 +113,24 @@ export function* cycleLinks(
       }
       for (let i = 1; i < n; i++) points[i].s = points[i - 1].s + dist(points[i], points[i - 1])
       const last = points[n - 1]
-      yield { id, avenue, seed, points, length: last.s + dist(last, points[0]) }
+      const length = last.s + dist(last, points[0])
+      // Each rider samples the circuit five times per tick. Index the
+      // polyline at whole metres, then search only the remaining fraction.
+      const segmentAtMetre = new Uint32Array(Math.ceil(length))
+      for (let metre = 0, segment = 0; metre < length; metre++) {
+        while (segment + 1 < n && points[segment + 1].s <= metre) segment++
+        segmentAtMetre[metre] = segment
+      }
+      yield { id, avenue, seed, points, length, segmentAtMetre }
     }
 }
 
 function sample(l: CycleLink, s: number, out: { x: number; z: number }) {
   const p = l.points
   s = MathUtils.euclideanModulo(s, l.length)
-  let lo = 0,
-    hi = p.length
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1
-    if (p[m].s <= s) lo = m
-    else hi = m
-  }
+  let lo = l.segmentAtMetre[Math.floor(s)]
+  while (lo + 1 < p.length && p[lo + 1].s <= s) lo++
+  const hi = lo + 1
   const a = p[lo],
     b = p[hi % p.length]
   const t = (s - a.s) / ((hi === p.length ? l.length : b.s) - a.s)
@@ -169,6 +174,7 @@ export type Rider = ReturnType<typeof cycles> extends Generator<infer R> ? R : n
 type Group = { link: CycleLink; riders: Rider[] }
 const delta = (turn: number) => Math.atan2(Math.sin(turn), Math.cos(turn))
 export class CycleTraffic {
+  private nearby = new Nearby<Walker>()
   private anchor = new Vector3(Infinity, 0, Infinity)
   private blocked = new Set<string>()
   private density = -1
@@ -183,6 +189,7 @@ export class CycleTraffic {
     this.density = s.cyclist_density
     this.spacing = s.cycle_spacing_m
     this.anchor.copy(eye)
+
     const old = new Map(this.groups.map((g) => [g.link.id, g]))
     const known = new Map(this.groups.map((g) => [g.link.id, g.link]))
     this.groups = []
@@ -203,6 +210,11 @@ export class CycleTraffic {
     this.riders = this.groups.flatMap((g) => g.riders)
   }
   tick(dt: number, walkers: Walker[], player?: Vector3) {
+    // Riders react to walkers after their step, so the pre-step pedestrian
+    // buckets cannot be reused across a tile boundary.
+    this.nearby.clear()
+    for (const w of walkers) this.nearby.add(w.p.x, w.p.z, w)
+    const reach = 8
     for (const { link, riders } of this.groups)
       for (let i = 0; i < riders.length; i++) {
         const r = riders[i]
@@ -234,8 +246,8 @@ export class CycleTraffic {
           Math.abs(r.x - this.anchor.x) < scenery.visibility.model_end + 2 * chunkSize &&
           Math.abs(r.z - this.anchor.z) < scenery.visibility.model_end + 2 * chunkSize
         )
-          for (const w of walkers)
-            if (Math.abs(w.p.x - r.x) < 8 && Math.abs(w.p.z - r.z) < 8) yieldTo(w.p, w)
+          for (const w of this.nearby.around(r, reach))
+            if (Math.abs(w.p.x - r.x) < reach && Math.abs(w.p.z - r.z) < reach) yieldTo(w.p, w)
         room = Math.max(0, room)
         target = Math.min(
           target,

@@ -10,7 +10,7 @@ import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import { furnish } from './afterHours.ts'
 import { marketBooth } from '../core/refuges.ts'
 import type { Pedestrians } from './pedestrians.ts'
-import { Batch } from './batch.ts'
+import { Batch, captureRun } from './batch.ts'
 import { castCityShadow } from './shadows.ts'
 
 const { front, lift, car, ceiling, link } = hall
@@ -319,14 +319,18 @@ export class SkywalkView {
   private glass: Batch
   private visible: StaticInstances
   private stations?: Station[]
+  private structures = new WeakMap<Station['parts'], () => void>()
   private range = 0
   private palette = ''
   private point = new V()
   private rotation = new T.Quaternion()
+  private movingBounds = new T.Box3()
   constructor(scene: T.Scene, shared: string, u: Record<string, T.IUniform>) {
     this.fixed = new StreetKit(scene, shared, u, 24576)
     this.moving = new StreetKit(scene, shared, u, 4096)
     this.fixed.name = 'Skywalk structures'
+    // Let the opaque bridge occlude expensive facades behind the market.
+    this.fixed.renderOrder = -1
     this.moving.name = 'Lift cabins and escalators'
     castCityShadow(this.fixed)
     castCityShadow(this.fixed.rounds)
@@ -354,6 +358,7 @@ export class SkywalkView {
       end = scenery.visibility.facade_end
     const palette = scenery.blocks.district_colors.join() + scenery.blocks.district_strength
     if (this.stations !== list || this.range !== end || this.palette !== palette) {
+      if (this.range !== end || this.palette !== palette) this.structures = new WeakMap()
       this.palette = palette
       this.stations = list
       this.range = end
@@ -367,7 +372,19 @@ export class SkywalkView {
           Math.abs(s.z - (g.world.center.z + 0.5) * worldgen.chunks.size) > pad
         )
           continue
-        structure(this.fixed, s, this.glass)
+        // The planner preserves parts only when the roof and both bridge
+        // connections are unchanged. Moving cabins and people stay live.
+        const append = this.structures.get(s.parts)
+        if (append) append()
+        else {
+          const start = this.glass.count
+          const solid = this.fixed.record(() => structure(this.fixed, s, this.glass))
+          const glass = captureRun(this.glass, start)
+          this.structures.set(s.parts, () => {
+            solid()
+            glass?.()
+          })
+        }
       }
       this.fixed.flush()
       this.glass.flush()
@@ -384,20 +401,27 @@ export class SkywalkView {
         Math.abs(eye.z - s.z) > end + worldgen.roads.minor_spacing
       )
         continue
-      const c = g.vertical.cars.get(s.id) ?? parked
-      carAt(k, s, c, T.MathUtils.lerp(c.y, c.previous, g.interpolationLag))
-      if (!s.next) continue
-      const count = worldgen.skywalks.treads_per_flight * 2,
-        run = 16 / count
-      const phase = ((g.time * gameplay.lifts.escalator_mps) / run) % 1
-      for (let j = 0; j < count; j++) {
-        const f = Math.min(1, (j + phase + 0.5) / count)
-        const y = rise * (1 + f),
-          z = s.z + front + (j + phase) * run
-        k.box(s.x - 2.7, y - 0.12, z, 1.77, 0.24, run, iron)
-        k.box(s.x - 2.7, y, z - run * 0.42, 1.76, 0.028, 0.045, amber)
+      // Cover every landing, the car below the lowest floor and a full
+      // tread beyond either end. Bridge pedestrians have independent bounds.
+      const bounds = this.movingBounds
+      bounds.min.set(s.x - hall.half, s.levels[0] - car, s.z + hall.back)
+      bounds.max.set(s.x + hall.half, s.levels[3] + ceiling, s.z + front + 2 * hall.flight + car)
+      if (bounds.distanceToPoint(eye) <= end && volumes.intersectsBox(bounds)) {
+        const c = g.vertical.cars.get(s.id) ?? parked
+        carAt(k, s, c, T.MathUtils.lerp(c.y, c.previous, g.interpolationLag))
+        if (!s.next) continue
+        const count = worldgen.skywalks.treads_per_flight * 2,
+          run = (2 * hall.flight) / count
+        const phase = ((g.time * gameplay.lifts.escalator_mps) / run) % 1
+        for (let j = 0; j < count; j++) {
+          const f = Math.min(1, (j + phase + 0.5) / count)
+          const y = rise * (1 + f),
+            z = s.z + front + (j + phase) * run
+          k.box(s.x - 2.7, y - 0.12, z, 1.77, 0.24, run, iron)
+          k.box(s.x - 2.7, y, z - run * 0.42, 1.76, 0.028, 0.045, amber)
+        }
       }
-      if (!people || !scenery.street.pedestrian_chance) continue
+      if (!s.next || !people || !scenery.street.pedestrian_chance) continue
       if (s.marketZ !== undefined)
         marketCrowd(people, s, s.marketZ, g.time, this.point, this.rotation)
       const length = s.next.z - s.z - 4

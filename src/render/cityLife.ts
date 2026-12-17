@@ -2,7 +2,7 @@ import { collectionStop } from '../core/obstacles.ts'
 import type { CameraVolumes } from './visibility.ts'
 import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
-import type { World } from '../core/world.ts'
+import type { World, generate } from '../core/world.ts'
 import type { Craft } from '../core/traffic.ts'
 import { lampHead } from './lamp.ts'
 import { streetGardens } from './streetGardens.ts'
@@ -36,7 +36,15 @@ export class CityLife {
   private cups: T.Vector3[] = []
   private lamps: T.Vector3[] = []
   private lights: T.Vector3[] = []
-  cells?: World['cells']
+  private cells?: World['cells']
+  private details = new WeakMap<
+    ReturnType<typeof generate>,
+    { facade: boolean; aerial: boolean; append: () => void }
+  >()
+  invalidate() {
+    this.cells = undefined
+    this.details = new WeakMap()
+  }
   constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
     this.celebrations = new Celebrations(scene)
     this.wakes = uniforms.wakes.value
@@ -57,38 +65,66 @@ export class CityLife {
     for (const cell of world.cells.values()) {
       const dist =
         Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) * chunkSize
-      if (dist > Math.max(scenery.visibility.aerial_end, scenery.visibility.facade_end) + chunkSize)
+      const facade = dist <= scenery.visibility.facade_end + chunkSize
+      const aerial = dist <= scenery.visibility.aerial_end + chunkSize
+      if (!facade && !aerial) continue
+      const saved = this.details.get(cell)
+      if (saved && saved.facade === facade && saved.aerial === aerial) {
+        saved.append()
         continue
-      if (dist <= scenery.visibility.facade_end + chunkSize)
-        for (const p of cell.street!.lamps) {
-          const { x, z } = lampHead(p.x, p.z)
-          this.lamps.push(new V(x, worldgen.street_lights.light_height - 0.44, z))
-        }
-      if (dist <= scenery.visibility.facade_end + chunkSize) {
-        k.range = scenery.visibility.facade_end
-        for (const site of refuges(cell)) {
-          furnish(k, site, this.cups, this.lights)
-          if (site.roof) this.rooftops.push(site)
-        }
       }
-      for (const [i, b] of cell.blocks.entries()) {
-        const { min, max } = b.box
-        if (dist <= scenery.visibility.aerial_end + chunkSize && renovating(b)) {
-          k.range = scenery.visibility.aerial_end
-          renovation(k, b)
+      // A cell can enter the aerial range before its street furniture.
+      // Capture the matching effect anchors along with the static meshes.
+      const lamps: T.Vector3[] = [],
+        lights: T.Vector3[] = [],
+        cups: T.Vector3[] = [],
+        stops: T.Vector3[] = [],
+        roofs: Refuge[] = []
+      const appendEffects = () => {
+        this.lamps.push(...lamps)
+        this.lights.push(...lights)
+        this.cups.push(...cups)
+        this.stops.push(...stops)
+        this.rooftops.push(...roofs)
+      }
+      const appendMeshes = k.record(() => {
+        if (facade) {
+          for (const p of cell.street!.lamps) {
+            const { x, z } = lampHead(p.x, p.z)
+            lamps.push(new V(x, worldgen.street_lights.light_height - 0.44, z))
+          }
+          k.range = scenery.visibility.facade_end
+          for (const site of refuges(cell)) {
+            furnish(k, site, cups, lights)
+            if (site.roof) roofs.push(site)
+          }
         }
-        k.range = scenery.visibility.facade_end
-        if (dist <= k.range + chunkSize) {
-          gathering(k, b, cell.blocks, this.lights)
+        for (const [i, b] of cell.blocks.entries()) {
+          const { min, max } = b.box
+          if (aerial && renovating(b)) {
+            k.range = scenery.visibility.aerial_end
+            renovation(k, b)
+          }
+          if (!facade) continue
+          k.range = scenery.visibility.facade_end
+          gathering(k, b, cell.blocks, lights)
           serviceDetails(k, b, cell.blocks[i + 1]?.id !== b.id)
+          if (collectionStop(b)) stops.push(new V((min.x + max.x) / 2, (b.seed % 13) / 13, min.z))
+          if (min.y === 0 && max.x - min.x > 9 && b.seed % 3 === 0) {
+            gutter(k, min.x + 0.65, min.z - 1.05)
+            lights.push(new V((min.x + max.x) / 2, 3, min.z - 1.34))
+          }
         }
-        if (dist <= k.range + chunkSize && collectionStop(b))
-          this.stops.push(new V((min.x + max.x) / 2, (b.seed % 13) / 13, min.z))
-        if (min.y === 0 && dist <= k.range + chunkSize && max.x - min.x > 9 && b.seed % 3 === 0) {
-          gutter(k, min.x + 0.65, min.z - 1.05)
-          this.lights.push(new V((min.x + max.x) / 2, 3, min.z - 1.34))
-        }
-      }
+      })
+      appendEffects()
+      this.details.set(cell, {
+        facade,
+        aerial,
+        append: () => {
+          appendMeshes()
+          appendEffects()
+        },
+      })
     }
     streetGardens(k, world.center.x * chunkSize, world.center.z * chunkSize)
     this.routes.length = this.boats.length = 0

@@ -142,6 +142,31 @@ export class Obstacles {
   // Return the first occupied footprint along a segment. The sample
   // interval is shorter than a body radius, even for a narrow post.
   hit(a: Position, b: Position, r: number) {
+    // Most pavement segments are clear. Reject their entire bounding box
+    // before sampling, keeping the original sample order for possible hits.
+    const left = Math.min(a.x, b.x),
+      right = Math.max(a.x, b.x)
+    const top = Math.min(a.z, b.z),
+      bottom = Math.max(a.z, b.z)
+    if (right - left <= tile && bottom - top <= tile) {
+      let possible = false
+      for (let i = Math.floor(left / tile); i <= Math.floor(right / tile); i++)
+        for (let j = Math.floor(top / tile); j <= Math.floor(bottom / tile); j++) {
+          const list = this.bins.get(i * 65536 + j)
+          if (!list) continue
+          for (const f of list)
+            if (
+              left - f.x <= f.w + r &&
+              f.x - right <= f.w + r &&
+              top - f.z <= f.d + r &&
+              f.z - bottom <= f.d + r
+            ) {
+              possible = true
+              break
+            }
+        }
+      if (!possible) return
+    }
     const count = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25)
     for (let i = 0; i <= count; i++) {
       const t = i / Math.max(1, count)

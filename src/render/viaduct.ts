@@ -217,6 +217,8 @@ export class Viaduct {
     this.roads = new Roads(scene, cube, metal)
     this.decks = Array.from({ length: 2 * worldgen.chunks.load_radius + 1 }, () => {
       const b = new Batch(scene, cube, 1, 2048, metal)
+      // Draw the deck after wall depth and before shading the street below.
+      b.renderOrder = -1
       const top = m.height_m + m.rise_m + m.barrier_m
       b.boundingSphere = new T.Sphere(
         new V(0, top / 2, 0),

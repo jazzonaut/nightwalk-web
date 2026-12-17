@@ -39,7 +39,9 @@ export class View {
   tour = new Tour()
   private tourTraffic = new MotorTraffic()
   traffic = new MotorTraffic()
-  renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
+  // Only the final fullscreen colour pass targets the canvas. The scene
+  // and mirror have their own depth attachments.
+  renderer = new T.WebGLRenderer({ powerPreference: 'high-performance', depth: false })
   scene = new T.Scene()
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   city = new City(this.scene)
@@ -106,6 +108,7 @@ export class View {
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
     this.composer.addPass(this.aa.fxaa)
+    this.grade.material.depthTest = this.grade.material.depthWrite = false
     this.composer.addPass(this.grade)
     setPreset(this, 0)
   }
@@ -113,6 +116,7 @@ export class View {
   restoreGraphics(scale: number) {
     this.renderer.resetState()
     this.city.shadows.invalidate()
+    this.city.furnishings.restoreGraphics()
     this.city.skyMap.invalidate()
     this.resize(scale) // Also discards temporal AA history.
   }
@@ -450,7 +454,15 @@ export class View {
     rain.visible = showRain
     this.aa.render(this.renderer, this.scene, c)
     rain.visible = rainVisible
-    this.composer.render(dt)
+    // Fullscreen passes overwrite every pixel. Bloom handles its own
+    // clears before the additive composite.
+    const autoClear = this.renderer.autoClear
+    this.renderer.autoClear = false
+    try {
+      this.composer.render(dt)
+    } finally {
+      this.renderer.autoClear = autoClear
+    }
     // Keep world-to-screen queries in the displayed field of view.
     c.updateProjectionMatrix()
   }

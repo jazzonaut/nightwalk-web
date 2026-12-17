@@ -22,6 +22,7 @@
     "test:graphics": "node tests/graphics.mjs",
     "benchmark": "node tests/benchmark.mjs",
     "test:performance": "node tests/performance.mjs",
+    "test:simulation": "node tests/simulation-performance.mjs",
     "test:motor": "node tests/motor.mjs",
     "test:traffic": "node tests/traffic.mjs"
   },

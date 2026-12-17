@@ -2,7 +2,7 @@ import { Runoff } from './runoff.ts'
 import { StaticInstances } from './visibility.ts'
 import { shadowShader } from './shadows.ts'
 import * as T from 'three'
-import { Batch, uploadInstances } from './batch.ts'
+import { Batch, captureRun, uploadInstances } from './batch.ts'
 import bevelShader from './shaders/bevel.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
@@ -242,6 +242,22 @@ export class StreetKit extends Batch {
     this.link(a, b, r, c)
   }
   private drops?: Runoff
+  // Capture before flush, while the round fittings still contain the
+  // full set, including those outside both cameras.
+  record(build: () => void) {
+    const boxes = this.count,
+      rounds = this.rounds.count,
+      drops = this.drops?.count ?? 0
+    build()
+    const appendBoxes = captureRun(this, boxes, this.details)
+    const appendRounds = captureRun(this.rounds, rounds, this.roundSpec)
+    const appendDrops = this.drops && captureRun(this.drops, drops)
+    return () => {
+      appendBoxes?.()
+      appendRounds?.()
+      appendDrops?.()
+    }
+  }
   spout(x: number, top: number, z: number, base: number) {
     if (top <= base) return
     const drops = (this.drops ??= new Runoff(

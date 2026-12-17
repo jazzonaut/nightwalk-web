@@ -62,3 +62,22 @@ export function uploadInstances(attribute: T.BufferAttribute, count: number) {
   attribute.addUpdateRange(0, count * attribute.itemSize)
   attribute.needsUpdate = true
 }
+
+/** Snapshot a static run after building it once. Replay into the current
+ * batch prefix on subsequent chunk crossings, preserving instance order. */
+export function captureRun(mesh: T.InstancedMesh, start: number, ...extra: T.BufferAttribute[]) {
+  const count = mesh.count - start
+  if (!count) return
+  const attributes = [mesh.instanceMatrix, ...extra]
+  if (mesh.instanceColor) attributes.push(mesh.instanceColor)
+  const data = attributes.map((a) => a.array.slice(start * a.itemSize, mesh.count * a.itemSize))
+  return () => {
+    if (mesh.count + count > mesh.instanceMatrix.count)
+      throw RangeError('Instance capacity exceeded')
+    for (let j = 0; j < attributes.length; j++) {
+      const a = attributes[j]
+      a.array.set(data[j], mesh.count * a.itemSize)
+    }
+    mesh.count += count
+  }
+}

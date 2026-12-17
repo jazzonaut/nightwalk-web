@@ -148,7 +148,15 @@ export function footways(eye: V, radius: number, blocksField?: Obstacles) {
         }
     }
   }
-  const gates: Point[] = []
+  // A side only uses gates on its exact walking line. Keep insertion
+  // order within each line so ties in the route graph stay deterministic.
+  const horizontal = new Map<number, Point[]>()
+  const vertical = new Map<number, Point[]>()
+  function addGate(lines: Map<number, Point[]>, line: number, p: Point) {
+    const list = lines.get(line)
+    if (list) list.push(p)
+    else lines.set(line, [p])
+  }
   for (const walk of crossings(eye, reach, 1)) {
     if (walk.raised) continue
     const { x, z, alongX, half } = walk
@@ -156,7 +164,10 @@ export function footways(eye: V, radius: number, blocksField?: Obstacles) {
       dz = alongX ? 0 : half + curb
     const a = node(x - dx, z - dz, true),
       b = node(x + dx, z + dz, true)
-    gates.push(a, b)
+    for (const p of [a, b]) {
+      addGate(horizontal, p.z, p)
+      addGate(vertical, p.x, p)
+    }
     const id = hash(worldgen.seed, x * 100, z * 100, 901)
     if (distance(a, eye) <= radius && fraction(id, 77) < street.pedestrian_chance)
       homes.set(id, walk.offset > 0.5 ? a : b)
@@ -203,8 +214,8 @@ export function footways(eye: V, radius: number, blocksField?: Obstacles) {
           const t = o.at + sign * (o.half + pad)
           if (t > start && t < end) path.push(at(t))
         }
-    for (const p of gates)
-      if ((across ? p.z : p.x) === line && along(p) > start && along(p) < end) path.push(p)
+    const gates = (across ? horizontal : vertical).get(line)
+    if (gates) for (const p of gates) if (along(p) > start && along(p) < end) path.push(p)
     for (const o of nearby) {
       if (!o.visit || o.at < start + 2 || o.at > end - 2) continue
       const shelter = o.visit === 'shelter'
@@ -418,19 +429,20 @@ export class Walker {
     const heading = this.heading
     let lead = 0,
       bend = 0
-    if (edge && !edge.cross && after && !edge.to.edges.some((e) => e.to === after && e.cross)) {
+    const stop = !after || !!edge?.to.edges.some((e) => e.to === after && e.cross)
+    const leadDistance = 1.65
+    if (edge && !edge.cross && after && !stop && remaining < leadDistance) {
       const turn = angleDelta(Math.atan2(after.x - edge.to.x, after.z - edge.to.z) - heading)
-      lead = turn * (1 - MathUtils.smoothstep(remaining, 0, 1.65))
+      lead = turn * (1 - MathUtils.smoothstep(remaining, 0, leadDistance))
       bend = turn * (1 - MathUtils.smoothstep(remaining, 0, 0.82))
     }
     // Look into turns first. At a crossing, check both directions while
     // standing on the kerb. At a shelter, look along the road for the bus.
-    const scan = Math.sin(time * 2.3 + (this.id % 31))
-    const idle = Math.sin(time * (0.53 + 0.21 * this.variant) + (this.id % 31))
     let glance = check
-      ? 0.76 * scan
+      ? 0.76 * Math.sin(time * 2.3 + (this.id % 31))
       : waiting
-        ? (this.from.visit === 'shelter' ? 0.68 : 0.23) * idle ** 3
+        ? (this.from.visit === 'shelter' ? 0.68 : 0.23) *
+          Math.sin(time * (0.53 + 0.21 * this.variant) + (this.id % 31)) ** 3
         : 0
     // Brief eye contact while passing. Crossing checks always take priority.
     if (
@@ -466,7 +478,6 @@ export class Walker {
     const { length, cross, to } = edge
     const dx = (to.x - this.from.x) / length,
       dz = (to.z - this.from.z) / length
-    const stop = !after || to.edges.some((e) => e.to === after && e.cross)
     if (!cross) {
       if (stop) pace *= 0.22 + 0.78 * MathUtils.smoothstep(remaining, 0, 1.2)
       pace *= 1 - 0.28 * Math.min(1, Math.abs(lead))
@@ -609,7 +620,7 @@ export class Walker {
 
 // A walker only reacts to bodies within 3.2 m. Reuse buckets and
 // scratch lists so neighbour queries create no arrays during a tick.
-class Nearby<T> {
+export class Nearby<T> {
   private cells = new Map<number, T[]>()
   private pool: T[][] = []
   private result: T[] = []
@@ -626,10 +637,10 @@ class Nearby<T> {
     if (!bin) this.cells.set(key, (bin = this.pool.pop() ?? []))
     bin.push(value)
   }
-  around(p: V) {
+  around(p: { x: number; z: number }, reach = 4) {
     this.result.length = 0
-    for (let i = Math.floor((p.x - 4) / 8); i <= Math.floor((p.x + 4) / 8); i++)
-      for (let j = Math.floor((p.z - 4) / 8); j <= Math.floor((p.z + 4) / 8); j++) {
+    for (let i = Math.floor((p.x - reach) / 8); i <= Math.floor((p.x + reach) / 8); i++)
+      for (let j = Math.floor((p.z - reach) / 8); j <= Math.floor((p.z + reach) / 8); j++) {
         const bin = this.cells.get(i * 65536 + j)
         if (bin) for (const item of bin) this.result.push(item)
       }

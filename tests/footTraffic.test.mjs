@@ -16,6 +16,37 @@ import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { scenery, roadTraffic, worldgen } from '../src/core/config.ts'
 import { aspect, Node } from '../src/core/lanes.ts'
 import { touchesChannel } from '../src/core/waterways.ts'
+import { Obstacles } from '../src/core/obstacles.ts'
+
+test('a short segment crossing signed tile boundaries finds the first footprint in travel order', () => {
+  const field = new Obstacles()
+  field.add(1, -7, 0.1, 0.1)
+  field.add(-1, -9, 0.1, 0.1)
+  const a = { x: -2, z: -10 },
+    b = { x: 2, z: -6 }
+  assert.equal(field.hit(a, b, 0.35)?.x, -1)
+  assert.equal(field.hit(b, a, 0.35)?.x, 1)
+  assert.equal(field.hit(a, { x: 2, z: -10 }, 0.35), undefined)
+  assert.equal(field.hit(a, a, 0.35), undefined)
+  const p = { x: -1, z: -9 }
+  assert.equal(field.hit(p, p, 0.35)?.x, -1)
+})
+
+test('indexed cyclist positions match arc length interpolation through the seam', () => {
+  for (const link of cycleLinks(-128, 64, 85)) {
+    for (const t of [-100, -0.001, 0, 172.5, 500]) {
+      for (const rider of cycles(link, t)) {
+        const s = ((rider.travel % link.length) + link.length) % link.length
+        const i = link.points.findLastIndex((p) => p.s <= s)
+        const a = link.points[i],
+          b = link.points[i + 1] ?? link.points[0]
+        const u = (s - a.s) / ((link.points[i + 1]?.s ?? link.length) - a.s)
+        for (const axis of ['x', 'z'])
+          assert.ok(Math.abs(rider[axis] - (a[axis] + (b[axis] - a[axis]) * u)) < 1e-10)
+      }
+    }
+  }
+})
 
 test('cyclist slots are repeatable, separated, face along their travel and honour density', () => {
   const links = [...cycleLinks(0, 0, 140)]

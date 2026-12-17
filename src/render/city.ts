@@ -86,7 +86,12 @@ float weathering(vec2 position){
     return texture2D(aggregate,position/textureSpan).r-143./255.;
 }`
 const variants = cfg.materials.building_variants
+// Use the same position calculation in the depth and colour draws.
+const wallPosition = `
+P=(instanceMatrix*vec4(position,1.)).xyz;
+gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);`
 const wallVertex = `
+invariant gl_Position;
 attribute vec4 facade;
 attribute vec4 panel0,panel1,panel2;
 flat out vec4 blockers[3];
@@ -102,8 +107,7 @@ detail=facade;
 spill[0]=tint0;spill[1]=tint1;spill[2]=tint2;
 blockers[0]=panel0;blockers[1]=panel1;blockers[2]=panel2;
 towerSeed=uint(facade.x)|(uint(facade.y)<<16u);
-P=(instanceMatrix*vec4(position,1.)).xyz;
-gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
+${wallPosition}}`
 const silhouettes = aliveness.silhouettes
 // The cabinet in vending.glb spans 1.819 local units from its feet to its top.
 const vendingHeight = () => 1.819 * scenery.model_scale.vending
@@ -814,6 +818,17 @@ export class City {
     }),
     6000,
   )
+  // One cheap depth draw rejects hidden facades before window and shop
+  // shading. Share the full instance stream, without a second shadow draw.
+  private wallDepth = new T.InstancedMesh(
+    this.walls.geometry,
+    new T.ShaderMaterial({
+      colorWrite: false,
+      vertexShader: `invariant gl_Position; void main(){vec3 P;${wallPosition}}`,
+      fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+    }),
+    0,
+  )
   // Ledges and pipes share the facade's scattering, particularly during a flash.
   private architecture: Architecture
   corridor: Corridor
@@ -1013,6 +1028,7 @@ export class City {
   last?: Game['world']['cells']
   alive = -1
   private wallIds: string[] = []
+  private wallBounds = new T.Box3()
   constructor(scene: T.Scene) {
     const surface = (fragmentShader: string) =>
       new T.ShaderMaterial({
@@ -1060,6 +1076,10 @@ export class City {
     this.ground.renderOrder = 1
     this.ground.rotation.x = -Math.PI / 2
     castCityShadow(this.walls)
+    this.wallDepth.instanceMatrix = this.walls.instanceMatrix
+    this.wallDepth.frustumCulled = false
+    this.wallDepth.renderOrder = -2
+    this.walls.add(this.wallDepth)
     this.furnishings.ready.then(
       () => this.shadows.invalidate(),
       () => this.shadows.invalidate(),
@@ -1141,7 +1161,7 @@ export class City {
     if (!section || section === 'blocks' || section === 'visibility') this.corridor.invalidate()
     u.areaTint.value = [0, 1, 2].map(localTint)
     u.districtStrength.value = b.district_strength
-    this.life.cells = undefined
+    this.life.invalidate()
     u.residentialWarmth.value = b.residential_warmth
     u.squareLight.value = b.square_lighting
     u.squareEnd.value = visibility.facade_end
@@ -1205,9 +1225,15 @@ export class City {
       section === 'hologram' ||
       (section === 'visibility' && (!key || key === 'model_end' || key === 'model_step'))
     )
-      this.furnishings.refreshScenery(section)
+      this.furnishings.refreshScenery()
   }
   filterStreet(view: CameraVolumes, eye: T.Vector3) {
+    // Looking up in flight can put the whole skyline outside the view.
+    // Leave the separate shadow layer active even then.
+    this.wallDepth.visible = view.intersectsBox(this.wallBounds)
+    if (this.wallDepth.visible) this.walls.layers.enable(0)
+    else this.walls.layers.disable(0)
+    this.furnishings.filter(view, eye)
     this.architecture.parts.filter(view, eye)
     this.waterways.filter(view, eye)
     this.street.visibleLamps.filter(view, eye)
@@ -1303,6 +1329,7 @@ export class City {
     const cells = Array.from(world.cells.values()).sort((a, b) => distance(a) - distance(b))
     const size = new T.Vector3(),
       color = new T.Color()
+    this.wallBounds.makeEmpty()
     for (const cell of cells) {
       let ground = cell.blocks[0]
       for (const block of cell.blocks) {
@@ -1313,6 +1340,7 @@ export class City {
         const flags =
           Number(winners.has(block)) | (Number(plan.apartments) << 1) | ((plan.service + 1) << 2)
         const { box: bounds, id, seed, roof, lit, panels } = block
+        this.wallBounds.union(bounds)
         const tint = (seed & 65535) / 65535
         this.facade.setXYZW(
           count,
@@ -1359,7 +1387,7 @@ export class City {
     for (const b of [this.facade, ...this.panelTints, ...this.blockers]) uploadInstances(b, count)
     this.pavement.update(world, centerX, centerZ)
     this.street.update(world.cells.values(), centerX, centerZ)
-    this.walls.count = count
+    this.wallDepth.count = this.walls.count = count
     uploadInstances(this.walls.instanceMatrix, count)
     uploadInstances(this.walls.instanceColor!, count)
     this.walls.frustumCulled = false
