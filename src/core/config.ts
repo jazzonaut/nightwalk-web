@@ -28,6 +28,7 @@ export function validateControls(s = controlSettings) {
   }
   for (const row of s.help) check(row.text)
   const fields: Record<string, string[]> = {
+    explore: ['pause'],
     board: ['vehicle'],
     approach: ['vehicle'],
     platform: ['status'],
@@ -302,3 +303,5 @@ export const difficulties = [
   },
   { name: 'Architect', cost: 2, jet: 1.5, reward: 0.5, cap: 0.7, damage: 2, range: 0.7, lines: 2 },
 ]
+if (!Number.isInteger(core.ui.default_difficulty) || !difficulties[core.ui.default_difficulty])
+  throw RangeError('Invalid default difficulty')

@@ -1,17 +1,17 @@
+import wordmark from './nightwalk.svg'
 import { type Preferences, type Setting, sections, dependencies } from './preferences.ts'
-import { difficulties, settingsMenu } from '../core/config.ts'
+import { core, difficulties, settingsMenu } from '../core/config.ts'
 import { controls, expandHint } from './controls.ts'
 
-const levels = [
-  ['No pressure.', 'Free placements', 'No damage', 'Score disabled', 'Unlimited tools'],
-  ['Standard.', 'Standard costs', 'Normal damage', 'Full scoring', 'Baseline'],
-  ['Demanding.', 'Costs 1.5x', 'Rewards 75%', 'Damage 1.3x', 'Max 4 ziplines'],
-  ['Unforgiving.', 'Costs 2x', 'Rewards 50%', 'Damage 2x', 'Max 2 ziplines'],
-]
+const levels = difficulties.map(({ cost, reward, damage, lines }) => {
+  if (!reward) return 'Free tools, no damage, no score.'
+  if (cost === 1) return 'Standard costs and damage. Full scoring.'
+  return `${cost}× costs, ${Math.round(reward * 100)}% rewards, ${damage}× damage. ${lines} ziplines.`
+})
 const modes = ['Silence', 'Resonance']
 const features = [
-  ['Pure exploration.', 'No watchers', 'No pressure', 'Classic gameplay'],
-  ['Tension rises.', 'Alert system', 'Warden + Seekers', 'Stealth mechanics'],
+  'Explore and solve puzzles without pursuit.',
+  'Collecting pickups attracts Seekers.',
 ]
 const tabs = ['Audio', 'Graphics', 'Gameplay', 'Controls']
 type Screen = 'title' | 'new' | 'pause' | 'settings' | 'tour'
@@ -19,7 +19,7 @@ type Actions = {
   samples: number[]
   apply: () => void
   resume: () => void
-  start: () => void
+  start: (level: number) => void
   quit: () => void
   tour: () => void
   editScenery: () => void
@@ -34,23 +34,36 @@ function button(root: HTMLElement, text: string, click: () => void) {
   return b
 }
 
-function card(
-  root: HTMLElement,
-  title: string,
-  [description, ...details]: string[],
-  click: () => void,
+function choices(
+  panel: HTMLElement,
+  label: string,
+  names: string[],
+  descriptions: string[],
+  selected: number,
+  choose: (index: number) => void,
+  compare = false,
 ) {
-  const b = button(root, title, click)
-  b.className = 'card'
-  b.setAttribute('aria-label', title)
-  b.innerHTML =
-    '<strong>' +
-    title +
-    '</strong><small>' +
-    description +
-    '</small>' +
-    details.map((line) => '<span>- ' + line + '</span>').join('')
-  return b
+  const group = document.createElement('fieldset')
+  const legend = document.createElement('legend')
+  legend.textContent = label
+  const row = document.createElement('div')
+  const hint = document.createElement('p')
+  hint.setAttribute('aria-live', 'polite')
+  group.append(legend, row, hint)
+  panel.append(group)
+  function select(index: number) {
+    Array.from(row.children).forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)))
+    hint.textContent = compare
+      ? names.map((name, i) => name + ' — ' + descriptions[i]).join('\n')
+      : descriptions[index]
+  }
+  names.forEach((name, i) =>
+    button(row, name, () => {
+      select(i)
+      choose(i)
+    }),
+  )
+  select(selected)
 }
 
 export function createMenus(
@@ -68,12 +81,12 @@ export function createMenus(
     document.querySelector<HTMLElement>('#hud')!.hidden = true
     panel.replaceChildren()
     if (screen === 'title') {
-      panel.innerHTML = '<header><h1>NIGHTWALK</h1><small>explore the neon city</small></header>'
-      button(panel, 'Enter', () => show('new'))
-      button(panel, 'Settings', () => show('settings'))
+      panel.innerHTML = '<h1><img alt="Nightwalk" src="' + wordmark + '"></h1>'
+      button(panel, 'New game', () => show('new'))
       button(panel, 'City tour', actions.tour)
+      button(panel, 'Settings', () => show('settings'))
     } else if (screen === 'pause') {
-      panel.innerHTML = '<h2>PAUSED</h2>'
+      panel.innerHTML = '<h2>Paused</h2>'
       const guide = document.createElement('div')
       guide.className = 'walking-keys'
       for (const line of [
@@ -91,59 +104,59 @@ export function createMenus(
         row.append(key, line.slice(split))
         guide.append(row)
       }
-      panel.append(guide)
       button(panel, 'Resume', actions.resume)
       button(panel, 'Controls & help', () => {
         show('settings', 'Controls')
         panel.querySelector<HTMLDetailsElement>('.driving-help')!.open = true
       })
       button(panel, 'Settings', () => show('settings'))
-      button(panel, 'Scenery · F2', actions.editScenery)
+      button(panel, 'Scenery', actions.editScenery)
       button(panel, 'Main menu', () => {
         actions.quit()
         show('title')
       })
-      panel.insertAdjacentHTML('beforeend', '<small>Press ESC to resume</small>')
+      panel.append(guide)
     } else if (screen === 'new') {
-      panel.innerHTML = '<h1>NEW GAME</h1>'
-      if (prefs.showModes) {
-        panel.insertAdjacentHTML('beforeend', '<h3>GAME MODE</h3><div class="modes"></div>')
-        const row = panel.querySelector<HTMLElement>('.modes')!
-        modes.forEach((name, i) => {
-          const b = card(row, name, features[i], () => {
-            prefs.mode = i
-            actions.apply()
-            Array.from(row.children).forEach((child) =>
-              child.setAttribute('aria-pressed', String(child === b)),
-            )
-          })
-          b.setAttribute('aria-pressed', String(i === prefs.mode))
-        })
-      }
-      panel.insertAdjacentHTML('beforeend', '<h3>DIFFICULTY</h3><div class="levels"></div>')
-      const row = panel.querySelector<HTMLElement>('.levels')!
-      difficulties.forEach((d, i) =>
-        card(row, d.name, levels[i], () => {
-          prefs.level = i
+      panel.innerHTML = '<h2>New game</h2>'
+      let level = core.ui.default_difficulty
+      choices(
+        panel,
+        'Mode',
+        modes,
+        features,
+        prefs.mode,
+        (i) => {
+          prefs.mode = i
           actions.apply()
-          actions.start()
-        }),
+        },
+        prefs.showModes,
       )
-      button(panel, 'Back', back)
-      if (!prefs.showModes) {
-        const mode = button(panel, 'Mode · ' + modes[prefs.mode], () => {
-          prefs.mode = 1 - prefs.mode
-          mode.textContent = 'Mode · ' + modes[prefs.mode]
-          actions.apply()
-        })
-        mode.className = 'mode-switch'
-      }
+      choices(
+        panel,
+        'Difficulty',
+        difficulties.map((d) => d.name),
+        levels,
+        level,
+        (i) => {
+          level = i
+        },
+      )
+      const row = document.createElement('div')
+      row.className = 'launch'
+      panel.append(row)
+      button(row, 'Start game', () => actions.start(level))
+      button(row, 'Back', back)
     } else {
       panel.innerHTML =
-        '<h2>SETTINGS</h2><div class="tabs"><nav aria-label="Settings"></nav><article></article></div><div class="actions"></div>'
+        '<h2>Settings</h2><nav aria-label="Settings"></nav><article></article><div class="actions"></div>'
       const nav = panel.querySelector('nav')!
       for (const name of tabs) {
-        const b = button(nav, name, () => show('settings', name))
+        const b = button(nav, name, () => {
+          show('settings', name)
+          panel
+            .querySelector<HTMLButtonElement>('nav [aria-pressed=true]')!
+            .focus({ preventScroll: true })
+        })
         b.setAttribute('aria-pressed', String(tab === name))
       }
       settings(panel.querySelector('article')!, tab, prefs, actions.apply, actions.samples)
@@ -156,6 +169,11 @@ export function createMenus(
         actions.apply()
         show('settings', tab)
       })
+    }
+    if (screen === 'title' || screen === 'pause' || screen === 'new') {
+      for (const b of panel.querySelectorAll(':scope > button, .launch button:first-child')) {
+        b.insertAdjacentHTML('beforeend', '<span aria-hidden="true">→</span>')
+      }
     }
     main.scrollTop = 0
   }
@@ -262,7 +280,7 @@ function settings(
         parseFloat(getComputedStyle(root).paddingTop)
       jump.value = ''
     }
-    root.parentElement!.querySelector('nav')!.append(jump)
+    root.before(jump)
   }
   refresh()
   if (tab === 'Controls') {

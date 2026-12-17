@@ -45,13 +45,12 @@ export const defaults = {
   ambience: audio.sfx.extra_ambience,
   spatial: audio.sfx.spatial_ambience,
   loop: audio.music.loop_enabled,
-  level: 1,
   mode: 0,
   preset: 0,
 }
 export type Preferences = typeof defaults
 
-export type SettingKey = Exclude<keyof Preferences, 'bindings' | 'level' | 'mode' | 'preset'>
+export type SettingKey = Exclude<keyof Preferences, 'bindings' | 'mode' | 'preset'>
 export type Setting = {
   key: SettingKey
   title: string
@@ -69,6 +68,7 @@ export function dependencies(item: Setting) {
   return (item.requires?.split(' ') ?? []) as SettingKey[]
 }
 export function normalizeSettings(prefs: Preferences) {
+  if (prefs.mode !== 0 && prefs.mode !== 1) prefs.mode = defaults.mode
   for (const section of sections)
     for (const item of section.items) {
       const { key } = item

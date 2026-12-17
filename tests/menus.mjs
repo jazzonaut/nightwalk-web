@@ -15,8 +15,16 @@ try {
     await page.screenshot({ path: 'artifacts/menu-' + name + '.jpg', quality: 96 })
   }
   await capture('title')
-  await click('Enter')
+  await click('New game')
+  const selected = (name) =>
+    page.getByRole('button', { name, exact: true }).getAttribute('aria-pressed')
+  assert.equal(await selected('Observer'), 'true')
+  assert.equal(await selected('Silence'), 'true')
   await capture('new')
+  await click('Architect')
+  assert.equal(await selected('Architect'), 'true')
+  assert.equal(await selected('Observer'), 'false')
+  assert.ok(await page.getByText(/50% rewards/).isVisible())
   await page.keyboard.press('Escape')
   await click('Settings')
   await capture('settings')
@@ -35,10 +43,13 @@ try {
   await control('Use mph').check()
   await control('Vehicle prompts').uncheck()
   await capture('vehicles')
-  await page.getByLabel('Show Game Modes').check()
+  await page.getByLabel('Compare game modes').check()
   await click('Back')
-  await click('Enter')
+  await click('New game')
+  assert.equal(await selected('Observer'), 'true')
   await click('Resonance')
+  assert.equal(await selected('Resonance'), 'true')
+  assert.match(await page.locator('fieldset p').first().innerText(), /Silence .*Resonance/s)
   await capture('modes')
   await click('Back')
   await click('Settings')
@@ -58,7 +69,7 @@ try {
   assert.equal(await control('Road & air traffic').inputValue(), '1')
   assert.ok(await page.getByLabel('Music Enabled').isChecked())
   await click('Gameplay')
-  assert.ok(!(await page.getByLabel('Show Game Modes').isChecked()))
+  assert.ok(!(await page.getByLabel('Compare game modes').isChecked()))
   await click('Graphics')
   await jump('City detail')
   await control('Shadow strength').fill('0.25')
@@ -115,6 +126,9 @@ try {
     await page.setViewportSize({ width, height })
     for (const tab of ['Audio', 'Controls', 'Gameplay', 'Graphics']) {
       await click(tab)
+      assert.equal(await selected(tab), 'true')
+      if (tab !== 'Controls') assert.ok(await control('Jump to section').isVisible())
+      if (width === 375 && tab === 'Graphics') await capture('mobile')
       assert.ok(
         await page.evaluate(
           () =>
@@ -124,6 +138,21 @@ try {
         ),
         tab + ' ' + width,
       )
+    }
+  }
+  await click('Back')
+  for (const [width, height] of [
+    [375, 667],
+    [960, 540],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const name of ['New game', 'Back']) {
+      assert.ok(await page.evaluate(() => document.querySelector('main').scrollWidth <= innerWidth))
+      const button = page.getByRole('button', { name, exact: true })
+      const box = await button.boundingBox()
+      assert.ok(box.y >= 0 && box.y + box.height <= height, name + ' ' + width)
+      await click(name)
     }
   }
   assert.deepEqual(errors, [])

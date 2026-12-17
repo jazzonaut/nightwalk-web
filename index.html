@@ -115,7 +115,6 @@
   <body>
     <main hidden>
       <section id="panel"></section>
-      <footer>v0.1.0</footer>
     </main>
     <div id="boot" role="status" aria-live="polite">
       <div class="station">
@@ -161,10 +160,10 @@
     <div id="hud" hidden>
       <aside>
         <div id="points">
+          <small>Score</small>
           <div id="score"></div>
           <div id="combo"></div>
         </div>
-        <div id="power" aria-label="Jetpack fuel"></div>
         <div id="alert" hidden>
           ALERT
           <div id="danger" aria-label="Alert"></div>
@@ -177,6 +176,10 @@
       <div id="mode"></div>
       <div id="reticle" hidden></div>
       <div id="notice" role="status"></div>
+      <div id="fuel" hidden>
+        <small>Jetpack fuel</small><span id="fuel-value"></span>
+        <div id="power" aria-label="Jetpack fuel"></div>
+      </div>
       <div id="hud-bottom">
         <section id="transit" hidden><strong></strong><span></span></section>
         <div id="hint"></div>

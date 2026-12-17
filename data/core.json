@@ -1,6 +1,7 @@
 {
   "ui": {
-    "show_fps": true,
+    "default_difficulty": 0,
+    "show_fps": false,
     "show_mode_cards": false,
     "vehicle_hints": true,
     "walking_hint_seconds": 14,

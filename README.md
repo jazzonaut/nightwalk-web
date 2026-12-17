@@ -17,7 +17,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost on port 5181](http://localhost:5181/). Choose **Enter**. Use the mode switch in the lower right to pick Silence or Resonance. Select a difficulty card to start immediately. Click the game to capture the mouse if the browser asks for another gesture. Press Escape to pause or resume. **City tour** flies through the streets without starting a session.
+Open [localhost on port 5181](http://localhost:5181/). Choose **New game**, pick a mode and difficulty, then select **Start game**. New games open on Observer. Silence is the initial mode and the game remembers your last mode. Click the game to capture the mouse if the browser asks for another gesture. Press Escape to pause or resume. **City tour** flies through the streets without starting a session.
 
 For a static release run `pnpm build`. Serve the entire `dist/` folder over HTTP. The relative asset paths support subdirectories. Run `pnpm preview` to test the build at [localhost on port 4181](http://localhost:4181/). Music and fonts are served locally. There is no backend or Godot runtime.
 
@@ -27,7 +27,7 @@ Pushes to `main` run the tests and production build, then publish `dist/` throug
 
 ## Interface
 
-The blue number shows your score and the orange multiplier shows your combo. The eight cyan blocks show remaining jetpack fuel. In Resonance, orange and red bars appear when alert or exposure rises. Observer hides the score. **Settings → Gameplay** lets you hide FPS, adjust mouse sensitivity or show both game modes as cards. **Reset All** restores browser defaults including key bindings.
+The upper left shows your score and combo on scored difficulties. The fuel gauge appears during flight or while jetpack fuel is below full. In Resonance, orange and red bars appear when alert or exposure rises. **Settings → Gameplay** lets you show FPS, adjust mouse sensitivity or compare both mode descriptions. **Reset all** restores browser defaults including key bindings.
 
 Use **Jump to section** on wider screens to find a group in Settings. On smaller screens, scroll within the selected tab. Preferences are saved in this browser.
 
@@ -54,7 +54,7 @@ The east–west motorway runs above the starting junction. Look up along the ave
 
 ## Live scenery editor
 
-Press **F2** or choose **Scenery** from Pause. Gameplay and the tour camera stop while the city keeps animating. Use the preview list to inspect balconies, storefronts, street furniture and rooftops without moving your player. Press **F2** or **Esc** to return.
+Press **F2** or choose **Scenery** from Pause. Gameplay and the tour camera stop while the city keeps animating. Use the preview list to inspect balconies, storefronts, street furniture and rooftops without moving your player. Choose **Full view** to hide the panel while keeping the selected camera, then **Show controls** to continue editing. Press **F2** or **Esc** to return.
 
 Sliders, number fields and color swatches apply immediately. Reset one group or all groups to the project defaults. Edits last until reload. To keep a look, choose **Export JSON** and replace [data/scenery.json](data/scenery.json) with the downloaded file.
 

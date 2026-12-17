@@ -52,7 +52,7 @@ export function hintTemplate(id: keyof typeof settings.hints, values: Record<str
   return settings.hints[id].replace(/\{(\w+)\}/g, (match, token) => values[token] ?? match)
 }
 export function hintKey(token: string) {
-  return keyName(actions[token as Action])
+  return token === 'pause' ? 'Esc' : keyName(actions[token as Action])
 }
 export function expandHint(template: string) {
   return template.replace(/\{(\w+)\}/g, (_, token) => hintKey(token))
