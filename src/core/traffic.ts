@@ -46,7 +46,7 @@ export function medianPad(p: V) {
       cross.half + approachClearance + cfg.render.wash_radius
   )
 }
-export type Flight = { shuttle?: boolean; lift?: number } & Pick<
+export type Flight = { shuttle?: boolean; lift?: number; door?: number } & Pick<
   Craft,
   | 'p'
   | 'scale'

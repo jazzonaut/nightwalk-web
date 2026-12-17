@@ -8,6 +8,7 @@ import { PlayerCamera, eyeHeight } from './player-camera.ts'
 import { move } from './movement.ts'
 import { Vector3 as V, Line3, Ray, Euler, MathUtils } from 'three'
 import { physics, worldgen, gameplay as cfg, tools, beacons as b, difficulties } from './config.ts'
+import { updateRoom, type Room } from './interior.ts'
 import { World, pickup, type Site } from './world.ts'
 import {
   cable,
@@ -34,6 +35,7 @@ export class Game {
   street = new StreetPlay()
   aircraft = new Traffic()
   railTime = 0
+  room?: Room
   world: World
   readonly cues: Cue[] = []
   thrustTime = 0
@@ -630,6 +632,7 @@ export class Game {
     if (this.pov) this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, 10 * dt))
     if (!this.bird && !this.pov) {
       this.world.update(this.p)
+      updateRoom(this, dt)
       if (!this.street.aboard && !this.vertical.riding) this.walk(dt)
       this.street.update(this)
       this.camera.updateFov(dt, this.flight ? this.velocity.length() : 0)

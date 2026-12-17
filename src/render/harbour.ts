@@ -34,12 +34,38 @@ export function harbour(id: number, n: number): Route | undefined {
   }
 }
 export const berth = 11
+const halfStop = 0.065
+// Each traveller crosses, waits on the opposite jetty and returns on
+// the following sailing. Use absolute phases so eviction never restarts it.
+export function jetty(route: Route, time: number, low: boolean) {
+  if (route.cargo) return
+  const cycle = scenery.blocks.ferry_seconds
+  const clock = MathUtils.euclideanModulo(
+    time / cycle + route.phase - (low ? 0.5 : 0) + halfStop,
+    2,
+  )
+  if (clock > 1 + 2 * halfStop) return
+  const age = Math.min(clock, 1 + 2 * halfStop - clock) * cycle
+  const crossing = Math.min(halfStop * cycle, 2.5 / scenery.street.walking_speed)
+  const a = Math.min(1, age / crossing)
+  const b = MathUtils.clamp((age - crossing) * scenery.street.walking_speed, 0, 7.8)
+  const sign = low ? 1 : -1
+  const returning = clock > 0.5 + halfStop
+  return {
+    x: route.x + 1.38 + 2.5 * a,
+    z: (low ? route.low : route.high) + sign * (berth - b),
+    deck: 1 - a,
+    yaw: b === 0 ? Math.PI / 2 : b < 7.8 ? (sign === 1 ? Math.PI : 0) : Math.PI / 2,
+    returning,
+    travel: a * 2.5 + b,
+    moving: b < 7.8,
+  }
+}
 export function sailing(route: Route, t: number) {
   const cycle = scenery.blocks.ferry_seconds
   const p = MathUtils.euclideanModulo(t / cycle + route.phase, 1)
   // Half of each berth's stop falls on either side of the turnaround.
-  const halfStop = 0.065,
-    leg = 0.5 - 2 * halfStop
+  const leg = 0.5 - 2 * halfStop
   const u = MathUtils.clamp((Math.min(p, 1 - p) - halfStop) / leg, 0, 1)
   const travel = u * u * (3 - 2 * u)
   // Differentiate the eased crossing so a short or slow leg makes less foam.

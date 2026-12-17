@@ -2,9 +2,11 @@ import { FacadeParts } from './facadeParts.ts'
 import { frameRange } from './facadeModels.ts'
 import { markets } from '../core/viaduct.ts'
 import { castCityShadow } from './shadows.ts'
+import { shopCode, shopBay } from '../core/cityLife.ts'
 import * as T from 'three'
 import type { Block } from '../core/buildings.ts'
 import { worldgen as cfg, scenery } from '../core/config.ts'
+import { boothFront } from '../core/refuges.ts'
 import { frontage, type Frontage } from './frontage.ts'
 import type { World } from '../core/world.ts'
 import { relief, reliefPalette, type Vent } from './relief.ts'
@@ -138,10 +140,10 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
           )
         }
         const faceId = (side ? 0 : 2) + Number(sign < 0)
-        const code = ((seed >>> 6) ^ Math.imul(faceId, 2654435761)) >>> 0
+        const code = shopCode(seed, faceId)
         if (seed % 25 !== 0 && width / bays > 5)
           for (let k = 0; k < bays; k++) {
-            const tile = ((code >>> 8) + k * (3 + 2 * (code % 2))) % 8
+            const { tile } = shopBay(code, k)
             if (
               faceId !== plan.service &&
               width >= shops.min_retail_width &&
@@ -151,13 +153,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
             )
               continue
             const offset = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
-            if (
-              faceId === 2 &&
-              width >= 18 &&
-              (seed % 10 === 4 || seed % 10 === 5) &&
-              Math.abs(offset) < 4.2
-            )
-              continue
+            if (faceId === 2 && boothFront(width, seed) && Math.abs(offset) < 4.2) continue
             const out = sign * (face + 0.85)
             const shop = (code + k * 347) >>> 0
             workshops.push({
@@ -172,8 +168,10 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
         }
         trim(0, start + cfg.facades.floor_height - 0.01, 0.48, width + 0.36, 0.24, 1.04, steel)
         trim(0, start + cfg.facades.floor_height - 0.05, 1.01, width - 0.38, 0.075, 0.045, neon)
-        for (let k = 0; k <= bays; k++)
+        for (let k = 0; k <= bays; k++) {
+          if (faceId === 2 && k * 2 === bays && boothFront(width, seed)) continue
           trim(width * (k / bays - 0.5), 2.65, 0.08, 0.24, 4.5, 0.34, steel)
+        }
         // Match the face numbering and left-to-right bay order in shopfront().
         if (width < shops.min_retail_width || seed % 5 === 0 || width / bays < 5) continue
         // One enamel address board at the approach to a wide frontage.
@@ -190,7 +188,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
           )
         }
         for (let k = 0; k < bays; k++) {
-          const tile = ((code >>> 8) + k * (3 + 2 * (code % 2))) % 8
+          const { tile } = shopBay(code, k)
           // Register only openable retail bays, using the same seed and face as shopfront().
           if (tile <= 2 || tile === 4) {
             const a = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
@@ -198,7 +196,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
             displays.push({
               p: new T.Vector3(v.x + (side ? depth : a), 2.38, v.z + (side ? a : depth)),
               tile,
-              closure: tile === 1 ? -1 : (code % 97) + 97 * k,
+              closure: shopBay(code, k).closure,
               power: ((code >>> 16) % 11) * 0.1,
             })
           }
@@ -257,7 +255,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
           const art = tile === 4 ? 4 : tile + 1
           trim(offset, 4.55, 0.78, 0.09, 0.09, 1.18, steel)
           trim(offset, 3.52, 1.1, 0.14, 2.22, 0.61, steel, art)
-          boxes[boxes.length - 1].closure = tile === 1 ? -1 : (code % 97) + 97 * k
+          boxes[boxes.length - 1].closure = shopBay(code, k).closure
         }
       }
     }

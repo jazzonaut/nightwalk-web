@@ -420,6 +420,41 @@ export function tableware() {
     )
   return m.finish()
 }
+// Local +Z faces the pavement. The leaves slide apart into the jambs.
+export function entrance() {
+  const m = new Model()
+  m.joint = 15
+  m.box(0, 1.2, 0.035, 1.62, 2.4, 0.07, black)
+  m.joint = 14
+  m.box(0, 1.15, 0.078, 1.38, 2.3, 0.025, 0x4c3231)
+  m.joint = 0
+  m.box(0, 2.22, 0.096, 1.3, 0.04, 0.03, amber)
+  for (const side of [-1, 1]) {
+    m.box(side * 0.752, 1.18, 0.12, 0.084, 2.36, 0.16, steel)
+    m.box(side * 0.689, 1.16, 0.104, 0.032, 2.32, 0.03, brass)
+    m.joint = side * 13
+    m.box(side * 0.337, 1.14, 0.135, 0.673, 2.28, 0.051, 0x283449)
+    m.box(side * 0.337, 1.4, 0.169, 0.574, 1.51, 0.021, 0x395662)
+    m.box(side * 0.337, 1.17, 0.184, 0.58, 0.044, 0.01, 0xbeb698)
+    m.box(side * 0.065, 1.03, 0.213, 0.034, 0.43, 0.046, brass)
+    m.joint = 0
+  }
+  m.box(0, 2.39, 0.14, 1.71, 0.17, 0.29, black)
+  m.box(0, 2.32, 0.285, 1.5, 0.024, 0.019, cyan)
+  return m.finish()
+}
+export function shoppingBag() {
+  const m = new Model()
+  m.box(0, 0, 0, 0.185, 0.32, 0.29, 0xb57849)
+  m.box(0, 0.164, 0, 0.17, 0.013, 0.27, black)
+  m.box(0, -0.078, 0, 0.19, 0.04, 0.294, 0x263548)
+  for (const s of [-1, 1]) {
+    m.rod(new V(0, 0.27, 0), new V(0, 0.14, 0.093 * s), 0.011, brass)
+    m.box(0.094 * s, 0.03, 0, 0.008, 0.07, 0.08, 0xf5cf94)
+  }
+  return m.finish()
+}
+
 export function parcel() {
   const m = new Model()
   m.box(0, 0, 0, 0.56, 0.38, 0.48, brass)

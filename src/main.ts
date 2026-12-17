@@ -70,7 +70,7 @@ async function openEditor() {
       }, closeEditor)
     }
     game.clearInput()
-    editor.show()
+    editor.show(view.traffic, view.camera.position)
     document.exitPointerLock()
     main.hidden = true
     hud.hidden = true

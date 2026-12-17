@@ -1,6 +1,9 @@
 import { nearestRefuge, covered } from '../core/refuges.ts'
 import { SkywalkView } from './skywalks.ts'
 import { Viaduct } from './viaduct.ts'
+import { InteriorView } from './interior.ts'
+import { jamb, lintel } from '../core/interior.ts'
+import { sidewalkTop } from '../core/crosswalks.ts'
 import { Pedestrians } from './pedestrians.ts'
 import { platformRoof } from './motorModels.ts'
 import { Motors } from './motors.ts'
@@ -45,6 +48,7 @@ export class View {
   scene = new T.Scene()
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   city = new City(this.scene)
+  private interior = new InteriorView(this.scene)
   mist = new Mist(this.scene, this.city.uniforms)
   skywalks = new SkywalkView(this.scene, litSurface, this.city.uniforms)
   viaduct = new Viaduct(this.scene, this.city.atmosphere)
@@ -263,6 +267,7 @@ export class View {
     this.traffic.world = g.world
     if (screen === 'tour') this.traffic.tick(dt, c.position)
     else if (!this.traffic.cars.length) this.traffic.stream(g.p)
+    this.traffic.cityOffset = t - this.traffic.time
     this.city.update(g, c.position, t)
     // Align the dry patch with the local -X offset of the closest platform canopy.
     const roof = this.city.uniforms.stopRoof.value
@@ -296,10 +301,26 @@ export class View {
     this.city.ground.position.set(c.position.x, worldgen.roads.road_height, c.position.z)
     const site = nearestRefuge(g.world, c.position)
     const shelter = g.vertical.cover(c.position, g.world.skywalks)
-    this.sheltered = !!shelter || covered(site, c.position)
+    const room = screen === 'tour' ? undefined : g.room
+    this.interior.update(room)
+    if (room) {
+      u.portal.value.set(room.door.x, room.door.z, room.X ? 0.018 : jamb, room.Z ? 0.018 : jamb)
+      u.portalY.value.set(sidewalkTop, sidewalkTop + lintel)
+    } else u.portal.value.setScalar(0)
+    this.sheltered = !!room?.inside || !!shelter || covered(site, c.position)
     const weatherUniforms = this.effects.rain.material.uniforms
     if (shelter) weatherUniforms.cover.value.fromArray(shelter)
     weatherUniforms.coverHeight.value = shelter?.[4] ?? -1000
+    if (room) {
+      const { min, max } = room.block.box
+      weatherUniforms.cover.value.set(
+        (min.x + max.x) / 2,
+        (min.z + max.z) / 2,
+        (max.x - min.x) / 2,
+        (max.z - min.z) / 2,
+      )
+      weatherUniforms.coverHeight.value = room.height + sidewalkTop
+    }
     if (site) u.refuge.value.copy(site.center)
     else u.refuge.value.set(0, -1000, 0)
     this.effects.rain.material.uniforms.refuge.value.copy(u.refuge.value)
@@ -385,12 +406,14 @@ export class View {
       this.traffic.transit.shuttles,
       lag,
       screen === 'tour',
+      this.traffic.foot,
     )
     const volumes = this.effects.fleet.visibility
     this.viaduct.filter(volumes, c.position)
     this.city.filterStreet(volumes, c.position)
     this.city.life.update(g.world, c.position, this.effects.traffic.pool, t, volumes)
     this.pedestrians?.begin(c.position, volumes, core.weather.rain_enabled ? weather.rain : 0)
+    this.city.life.passengers(this.pedestrians, c.position, t)
     this.city.nightlife.update(
       g.world,
       c.position,
@@ -398,6 +421,7 @@ export class View {
       this.traffic.time,
       this.pedestrians,
       this.traffic.foot,
+      room,
     )
     this.city.nightlife.updateCrew(this.city.life.stops, c.position, t, this.pedestrians)
     this.motors.update(this.traffic, c.position, g, lag, volumes, this.pedestrians)

@@ -8,6 +8,9 @@ import { rise, type Station } from './skywalks.ts'
 import type { World } from './world.ts'
 
 export const booth = { halfWidth: 4.21, halfDepth: 1.35, height: 3.33, table: 2.1, seat: 0.84 }
+export function boothFront(width: number, seed: number) {
+  return width >= 18 && (seed % 10 === 5 || seed % 10 === 4)
+}
 export type Refuge = { center: V; roof: boolean; seed: number }
 let chance = scenery.blocks.terrace_chance
 let inventory = new WeakMap<Cell, Refuge[]>()
@@ -31,12 +34,7 @@ export function refuges(cell: Cell) {
       fraction(b.seed, 6192) < scenery.blocks.terrace_chance
     )
       list.push({ center: new V(x, max.y, max.z - 2), roof: true, seed: b.seed })
-    if (
-      min.y === 0 &&
-      w >= 18 &&
-      (b.seed % 10 === 5 || b.seed % 10 === 4) &&
-      clear(footways(cell), x, max.z + 1.42, 4.5, 1.5)
-    )
+    if (min.y === 0 && boothFront(w, b.seed) && clear(footways(cell), x, max.z + 1.42, 4.5, 1.5))
       list.push({ center: new V(x, sidewalkTop, max.z + 1.42), roof: false, seed: b.seed })
   }
   inventory.set(cell, list)

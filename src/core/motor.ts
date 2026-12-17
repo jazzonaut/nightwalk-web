@@ -1,16 +1,17 @@
+import { activity, drivePlan, neighbourhood } from './cityLife.ts'
 import { FreeDrive, clearanceAhead } from './driving.ts'
 import { ExpressTraffic, exitHold, type Journey } from './expressTraffic.ts'
 import { CycleTraffic } from './cycles.ts'
 import { Obstacles } from './obstacles.ts'
 import type { World } from './world.ts'
 import { FootTraffic } from './footTraffic.ts'
-import { Transit, busPlatform, busStop } from './transit.ts'
+import { Transit, busPlatform, busStop, platform, type StreetStop } from './transit.ts'
 import { Vector3 as V, MathUtils, Box3, Ray } from 'three'
-import { worldgen, scenery, roadTraffic as c, physics } from './config.ts'
+import { worldgen, scenery, roadTraffic as c, physics, cityLife as life } from './config.ts'
 import { approachClearance } from './streetPlan.ts'
 import { roadsBetween, chunkSize } from './roads.ts'
 import { aspect, Lane, Network, Turn, roadHeight, type Node } from './lanes.ts'
-import { hash, Rng } from './seed.ts'
+import { hash, Rng, fraction } from './seed.ts'
 import { crossings, walkAt, type Walk } from './crosswalks.ts'
 import { touchesChannel } from './waterways.ts'
 
@@ -161,6 +162,35 @@ export class Motor {
   parked = false
   served = false
   dwell = 0
+  stopDuration = c.dwell_seconds
+  stops = 0
+  itinerary: string[] = []
+  destination?: string
+  bay?: string
+  incident = false
+  get honking() {
+    return (
+      this.waiting > 5 &&
+      this.waiting < 6 &&
+      this.id % 5 === 0 &&
+      this.delay !== 'waiting at lights'
+    )
+  }
+  get style() {
+    return 1 - life.driver_variation * fraction(hash(this.id, 758), 271)
+  }
+  get status() {
+    if (this.free) return 'manual'
+    if (this.parked) return 'parked'
+    if (this.incident) return 'hazards'
+    if (this.dwell)
+      return this.kind === 'van' ? 'unloading' : this.kind === 'coupe' ? 'parked' : 'boarding'
+    if (this.turn) return 'turning'
+    if (this.waiting) return this.delay
+    return this.brake ? 'braking' : 'driving'
+  }
+  delay = 'yielding'
+  nextRetry = 0
   waiting = 0
   step = 0
   distance = 0
@@ -246,7 +276,9 @@ function serviceLane(l: Lane) {
   )
 }
 function serves(v: Motor, l: Lane) {
-  return v.kind === 'bus' ? busStop(l) : (v.kind === 'taxi' || v.kind === 'van') && serviceLane(l)
+  return v.kind === 'bus'
+    ? busStop(l)
+    : v.bay === l.key || ((v.kind === 'taxi' || v.kind === 'van') && serviceLane(l))
 }
 function vehicle(l: Lane, r: Rng): Kind {
   const q = r.double()
@@ -267,6 +299,7 @@ export type Controls = { car: Motor; keys: Set<string>; drive: boolean }
 export class MotorTraffic {
   express = new ExpressTraffic()
   transit = new Transit()
+  private stopsOnFoot: StreetStop[] = []
   cars: Motor[] = []
   parked: Motor[] = []
   private vacatedBays = new Set<string>()
@@ -276,6 +309,10 @@ export class MotorTraffic {
   network = new Network()
   time = 0
   rain = 0
+  cityOffset = 0
+  get cityTime() {
+    return this.time + this.cityOffset
+  }
   foot = new FootTraffic()
   cycles = new CycleTraffic()
   obstacles = new Obstacles()
@@ -323,6 +360,69 @@ export class MotorTraffic {
   private pending = new Map<string, Motor>()
   private departures = new Map<string, number>()
   private terminals = new Map<string, Lane>()
+  // A vacant parking strip must exclude the ramps, transit and scenery bays.
+  private vacant(l: Lane) {
+    return (
+      l.major &&
+      !!l.X &&
+      l.length >= c.minimum_bay_length &&
+      !this.transit.pads.has(l.key) &&
+      !this.express.entries.has(l.key) &&
+      !this.express.exits.has(l.key) &&
+      !this.bays.some((b) => b.lane.key === l.key) &&
+      !this.cars.some((v) => v.bay === l.key) &&
+      !touchesChannel(l.a.x - l.width, l.a.z - l.width, l.a.x + l.width, l.a.z + l.width)
+    )
+  }
+  private requestedPickup(v: Motor, l: Lane) {
+    return (
+      this.foot.waitingForTaxi(l.key) &&
+      !this.cars.some(
+        (u) =>
+          u !== v &&
+          u.kind === 'taxi' &&
+          (u.destination === l.key || (u.dwell && u.lane.key === l.key)),
+      )
+    )
+  }
+  private directions(v: Motor, bypass = false) {
+    if (v.kind === 'bus') return v.route(this.network)
+    const choices = this.network.exits(v.lane, v.heavy)
+    let step = bypass ? undefined : choices.find((l) => l.key === v.itinerary.at(-1))
+    if (!step) {
+      const service = v.kind === 'van' || v.kind === 'taxi'
+      const route = drivePlan(
+        this.network,
+        v.lane,
+        v.kind,
+        hash(v.id, v.trips),
+        this.cityTime,
+        this.rain,
+        (l) =>
+          v.kind === 'rescue'
+            ? this.cars.some((other) => other.incident && other.lane.key === l.key)
+            : service
+              ? serviceLane(l) &&
+                (v.kind === 'van' ||
+                  this.foot.loads.get(v)?.length === 1 ||
+                  this.requestedPickup(v, l))
+              : v.kind === 'coupe' && this.vacant(l),
+        (l) => this.queues.get(l.key)?.length ?? 0,
+        bypass ? { blocked: v.next.key, destination: v.destination } : undefined,
+      )
+      if (bypass) {
+        if (!route.length) return v.next
+        if (v.bay !== v.lane.key) v.bay = undefined
+      }
+      v.itinerary = route
+      v.destination = v.itinerary[0]
+      step = choices.find((l) => l.key === v.itinerary.at(-1))
+    }
+    if (!step) return v.route(this.network)
+    v.itinerary.pop()
+    if (step.key === v.destination && v.kind === 'coupe' && this.vacant(step)) v.bay = step.key
+    return step
+  }
   private spawn(l: Lane, initial: boolean, bus = initial && busStop(l), alongside?: Motor) {
     const r = new Rng(hash(l.seed, initial ? 0 : this.generation, alongside ? 289 : 288))
     const density =
@@ -332,7 +432,11 @@ export class MotorTraffic {
         (c.night_density_reduction *
           (1 - Math.cos((2 * Math.PI * this.time) / scenery.blocks.night_cycle_seconds))) /
           2)
-    if (!bus && r.double() > density) return
+    if (
+      !bus &&
+      r.double() > density * (initial ? 1 : activity(neighbourhood(l.a.x, l.a.z), this.cityTime))
+    )
+      return
 
     const kind = bus ? 'bus' : vehicle(l, r)
     const length = c.fleet[kind][0]
@@ -386,12 +490,14 @@ export class MotorTraffic {
   }
   stream(eye: V) {
     if (this.world) this.obstacles.update(this.world)
-    this.foot.stream(eye, this.obstacles)
-    this.cycles.stream(eye, this.time, this.obstacles)
     const x = eye.x,
       z = eye.z
     const dist = Math.hypot(this.anchor.x - x, this.anchor.z - z)
-    if (dist < chunkSize / 2) return
+    if (dist < chunkSize / 2) {
+      this.cycles.stream(eye, this.time, this.obstacles, this.stopsOnFoot)
+      this.foot.stream(eye, this.obstacles, this.stopsOnFoot, this.world, this.cityTime, this.rain)
+      return
+    }
     this.nextFeed = this.time
     const reset = dist > c.radius
     this.anchor.set(x, 0, z)
@@ -408,6 +514,7 @@ export class MotorTraffic {
       this.time,
       (l) => this.express.entries.has(l.key) || this.express.exits.has(l.key),
     )
+    this.stopsOnFoot = []
     // Keep passengers and roof riders attached to the same car across chunk boundaries.
     const parked = new Map(this.parked.map((v) => [v.lane.key, v]))
     this.parked = []
@@ -476,6 +583,7 @@ export class MotorTraffic {
           const stop = busStop(l)
           if (stop) this.transit.platforms.push(busPlatform(l))
           // Only east–west avenues have a parking strip outside both lanes.
+          if (serviceLane(l)) this.stopsOnFoot.push(platform(l, 'taxi', 'West'))
           if (!stop && (l.Z || serviceLane(l) || rng.double() > c.parking_chance)) continue
           const roll = rng.double(),
             bay = c.spawn_cutoffs.bay
@@ -520,6 +628,9 @@ export class MotorTraffic {
           this.parked.push(v)
         }
       }
+    this.stopsOnFoot.push(...this.transit.platforms)
+    this.cycles.stream(eye, this.time, this.obstacles, this.stopsOnFoot)
+    this.foot.stream(eye, this.obstacles, this.stopsOnFoot, this.world, this.cityTime, this.rain)
     lanes.sort((a, b) => Math.hypot(a.a.x - x, a.a.z - z) - Math.hypot(b.a.x - x, b.a.z - z))
     for (const l of lanes) {
       if (!reset && this.cars.length >= this.population) break
@@ -547,6 +658,11 @@ export class MotorTraffic {
     this.free(v.lane.b.key, v)
     v.turn = undefined
     v.changingAt = undefined
+    v.bay = undefined
+    v.itinerary = []
+    v.destination = undefined
+    v.incident = false
+    v.dwell = 0
     v.motorwayRequested = false
     v.pull = v.reverse = 0
     v.free ??= new FreeDrive(v)
@@ -584,6 +700,17 @@ export class MotorTraffic {
       run = c.street_lane_change_m
     let desired = v.inner
     if (driver && v.requestedInner !== undefined) desired = v.requestedInner
+    else if (
+      !driver &&
+      q.some(
+        (u) =>
+          u.kind === 'rescue' &&
+          u.s < v.s &&
+          u.inner === v.inner &&
+          v.s - u.s < c.pedestrian_lookahead_m,
+      )
+    )
+      desired = !v.inner
     else if (v.indicator === 3) desired = true
     else if (
       v.indicator === 1 ||
@@ -723,9 +850,13 @@ export class MotorTraffic {
 
         const tail = this.receiving(v)
         if (tail && tail.s - tail.length / 2 < v.length + c.gap) {
-          if (v.waiting > c.green_seconds * 2 && v !== control?.car && v.kind !== 'bus') {
-            const open = this.network.exits(l, v.heavy).find((edge) => !this.queues.has(edge.key))
-            if (open) v.next = open
+          if (v.waiting > c.green_seconds * v.style && v !== control?.car && v.kind !== 'bus') {
+            // Keep the original destination if the remaining legal graph
+            // reaches it. Avoid running the search on every blocked tick.
+            if (this.time >= v.nextRetry) {
+              v.nextRetry = this.time + c.headway_seconds
+              v.next = this.directions(v, true)
+            }
           }
           continue
         }
@@ -758,7 +889,16 @@ export class MotorTraffic {
           this.pending.set(n.key, v)
       }
     }
-    this.foot.tick(dt, this.time, this.cars, player, this.cycles.riders)
+    this.foot.tick(
+      dt,
+      this.time,
+      this.cars,
+      player,
+      this.cycles.riders,
+      this.rain,
+      this.transit.shuttles,
+      this.cityTime,
+    )
     this.cycles.tick(dt, this.foot.walkers, player)
     const people = this.walkers.map((w) => ({
       ...walkAt(w, this.time),
@@ -791,6 +931,7 @@ export class MotorTraffic {
         (1 - clamp(this.rain, 0, 1) * (1 - c.wet_speed_fraction))
       let target =
         cruise *
+        (driver || v.kind === 'bus' || v.kind === 'rescue' ? 1 : v.style) *
         (v.kind === 'sweeper' ? c.sweeper_speed_fraction : v.heavy ? c.heavy_speed_fraction : 1)
       let room = Infinity
       if (driver)
@@ -812,23 +953,48 @@ export class MotorTraffic {
         if (v.changingAt !== undefined)
           target = Math.min(target, Math.sqrt(c.braking * c.street_lane_change_m))
         const line = l.length - v.s - v.length / 2
-        const service = serves(v, l)
+        const service =
+          serves(v, l) &&
+          (v.kind !== 'taxi' || this.foot.loads.get(v)?.length || this.foot.waitingForTaxi(l.key))
         if (service && !v.served && !driver) {
           const gap = l.length / 2 - v.s
           if (gap < c.stop_arrival_tolerance_m) {
-            v.dwell = c.dwell_seconds
+            v.stops++
+            v.incident =
+              v.kind === 'coupe' && fraction(hash(v.id, v.stops), 919) < life.incident_fraction
+            v.stopDuration =
+              v.kind === 'bus'
+                ? this.foot.dwell(v)
+                : v.incident
+                  ? life.incident_seconds
+                  : v.kind === 'coupe'
+                    ? life.parking_seconds
+                    : c.dwell_seconds
+            v.dwell = v.stopDuration
             v.served = true
           } else limit(gap)
         }
         if (v.dwell > 0) {
-          v.dwell = Math.max(0, v.dwell - dt)
+          if (
+            v.incident &&
+            q.some((u) => u.kind === 'rescue' && Math.abs(u.s - v.s) < c.minimum_bay_length)
+          )
+            v.dwell = Math.min(v.dwell, c.dwell_seconds)
+          if (!this.foot.driverAway(v)) v.dwell = Math.max(0, v.dwell - dt)
+          if (!v.dwell) v.incident = false
           target = 0
         }
         if (leader) {
           const gap = leader.s - v.s - (v.length + leader.length) / 2 - c.gap
           limit(gap, leader.speed)
           room = Math.min(room, gap)
-          target = Math.min(target, Math.max(0, gap / c.headway_seconds))
+          // Cautious drivers leave more space. Keep the hard braking limit
+          // independent of style, including for vehicles under player control.
+          const caution =
+            driver || v.kind === 'bus' || v.kind === 'rescue'
+              ? 1
+              : v.style * MathUtils.lerp(1, c.wet_speed_fraction, clamp(this.rain, 0, 1))
+          target = Math.min(target, Math.max(0, (gap * caution) / c.headway_seconds))
         }
         const group = this.owners.get(l.b.key)
         if (group)
@@ -897,6 +1063,14 @@ export class MotorTraffic {
           limit(ahead - v.length / 2 - c.gap)
       }
       v.waiting = v.speed < c.stopped_mps ? v.waiting + dt : 0
+      if (v.waiting && !v.turn && !v.dwell) {
+        const queue = this.queues.get(l.key)!
+        if (this.leader(queue, v)) v.delay = 'queued behind traffic'
+        else if (aspect(l.b, l.d, this.time) !== 'green') v.delay = 'waiting at lights'
+        else if (this.conflicts(v)) v.delay = 'waiting for junction'
+        else if (this.receiving(v)) v.delay = 'waiting for space'
+        else v.delay = 'yielding'
+      }
       for (const car of independent) {
         const gap = clearanceAhead(v, car)
         if (gap < Infinity) limit(Math.max(0, gap - c.gap))
@@ -913,7 +1087,11 @@ export class MotorTraffic {
         v.s > v.length / 2 + c.gap &&
         v.speed === 0
       const old = v.speed
-      v.speed += clamp(target - v.speed, -c.braking * dt, c.acceleration * dt)
+      v.speed += clamp(
+        target - v.speed,
+        -c.braking * dt,
+        c.acceleration * dt * (driver || v.kind === 'bus' ? 1 : v.style),
+      )
       const step = Math.max(0, Math.min(room, ((old + v.speed) * dt) / 2))
       if (step === 0 && room <= 0) v.speed = 0
       v.reverse = backing ? Math.min(c.reverse_mps, v.reverse + c.acceleration * dt) : 0
@@ -959,9 +1137,10 @@ export class MotorTraffic {
         v.inner = !!v.turn.toInner
         v.turn = undefined
         v.exit = l.b.key
+        if (v.bay === l.key) v.bay = undefined
         v.lane = v.next
         v.trips++
-        v.next = v.route(this.network)
+        v.next = this.directions(v)
         v.served = false
       }
       if (!v.turn && serves(v, v.lane) && (!driver || v.pull > 0)) {

@@ -1,12 +1,8 @@
 import * as T from 'three'
 import { scenery } from '../core/config.ts'
 
-import { boulevard, lineAt } from '../core/rail.ts'
 export { boulevard, lineAt, linePhase } from '../core/rail.ts'
-export function district(x: number, z: number) {
-  if (Math.abs(x - lineAt(x)) < boulevard * 0.3) return 1
-  return Math.abs(z - Math.round(z / boulevard) * boulevard) < boulevard * 0.28 ? 0 : 2
-}
+export { district } from '../core/rail.ts'
 export function localTint(area: number) {
   return new T.Color(scenery.blocks.district_colors[area])
 }

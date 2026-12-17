@@ -247,3 +247,23 @@
 #scenery.full-view > :not(.sc-preview) {
   display: none;
 }
+
+#scenery .sc-life {
+  margin: 0 0 10px;
+  color: var(--accent);
+  cursor: pointer;
+}
+#scenery .sc-life output {
+  display: block;
+  white-space: pre-wrap;
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-height: 125px;
+  overflow: auto;
+  margin: 6px 0;
+  font: 12px/1.45 monospace;
+  color: #edf5ff;
+}
+#scenery .sc-life button {
+  margin-right: 6px;
+}
