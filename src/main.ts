@@ -9,6 +9,7 @@ import { defaults, normalizeSettings, applySettings } from './ui/preferences.ts'
 import { presets, beacons } from './core/config.ts'
 import { View } from './render/view.ts'
 import { Sound } from './audio.ts'
+import { restoreLevels } from './audio/levels.ts'
 // Keep the startup screen independent of the main stylesheet request.
 const sheet = document.createElement('style')
 sheet.textContent = styles
@@ -23,7 +24,10 @@ const view = new View(),
 const recovery = document.querySelector<HTMLDialogElement>('#graphics-recovery')!
 const prefs = { ...defaults, bindings }
 try {
-  Object.assign(prefs, JSON.parse(localStorage.getItem('nightwalk') ?? '{}'))
+  const saved = JSON.parse(localStorage.getItem('nightwalk') ?? '{}')
+  Object.assign(prefs, saved, restoreLevels(saved))
+  // Older saves used SFX for both movement and environmental sounds.
+  if (saved.ambienceVolume === undefined) prefs.ambienceVolume = prefs.sfxEnabled ? prefs.sfx : 0
 } catch {}
 normalizeSettings(prefs)
 if (!Number.isInteger(prefs.preset) || !presets[prefs.preset]) prefs.preset = 0
@@ -40,7 +44,7 @@ function apply() {
 }
 function save() {
   try {
-    localStorage.setItem('nightwalk', JSON.stringify(prefs))
+    localStorage.setItem('nightwalk', JSON.stringify({ ...prefs, audioVersion: 2 }))
   } catch {}
 }
 apply()

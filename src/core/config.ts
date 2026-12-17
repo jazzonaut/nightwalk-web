@@ -87,6 +87,27 @@ export function validatePilot(p = skycraft.pilot) {
 validatePilot()
 import audio from '../../data/audio.json' with { type: 'json' }
 export { audio }
+export function validateAudio(settings = audio) {
+  const { master_volume, midpoint_gain, max_gain } = settings.music
+  const { full_wind_height_m, thunder_delay_s } = settings.sfx.environment
+  if (!(
+    master_volume >= 0 &&
+    master_volume <= 1 &&
+    settings.sfx.master_volume >= 0 &&
+    settings.sfx.master_volume <= 1 &&
+    settings.sfx.max_gain >= 1 &&
+    settings.sfx.max_gain <= 2 &&
+    midpoint_gain > 0 &&
+    midpoint_gain < max_gain &&
+    max_gain < 1 &&
+    Number.isFinite(full_wind_height_m) &&
+    full_wind_height_m > 0 &&
+    Number.isFinite(thunder_delay_s) &&
+    thunder_delay_s >= 0
+  ))
+    throw new RangeError('Invalid audio gain, wind height or thunder delay')
+}
+validateAudio()
 import core from '../../data/core.json' with { type: 'json' }
 export { core }
 import aliveness from '../../data/aliveness.json' with { type: 'json' }

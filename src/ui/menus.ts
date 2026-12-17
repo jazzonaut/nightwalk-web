@@ -168,6 +168,15 @@ export function createMenus(
       settings(panel.querySelector('article')!, tab, prefs, actions.apply, actions.samples)
       const row = panel.querySelector<HTMLElement>('.actions')!
       button(row, 'Back', back)
+      if (tab === 'Audio') {
+        button(row, 'Reset audio', () => {
+          for (const section of sections)
+            if (section.tab === tab)
+              for (const { key } of section.items) Object.assign(prefs, { [key]: defaults[key] })
+          actions.apply()
+          show('settings', tab)
+        }).className = 'reset-audio'
+      }
       button(row, 'Reset all', () => {
         const bindings = prefs.bindings
         Object.assign(bindings, defaults.bindings)

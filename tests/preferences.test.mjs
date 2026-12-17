@@ -65,7 +65,7 @@ test('camera, city and audio switches apply independently and reset without edit
       ['tyres', 'engine', 'shuttle', 'beep', 'train', 'horn', 'water', 'vinyl', 'canopy'].map(
         layerVolume,
       ),
-      [0, 0, 0, 0, 0.25, 0.5, 0.5, 0.75, 0.75],
+      [0, 0, 0, 0, 0.25, 0.5, 0.5, 0.75, 0.75 * 0.4],
     )
     assert.deepEqual(scenery, original)
     applySettings(defaults)

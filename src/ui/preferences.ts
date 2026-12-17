@@ -38,6 +38,8 @@ export const defaults = {
   trafficVolume: audio.sfx.environment.traffic_volume,
   railVolume: audio.sfx.environment.rail_volume,
   waterfrontVolume: audio.sfx.environment.waterfront_volume,
+  rainNoiseVolume: audio.sfx.environment.rain_noise_volume,
+  footstepVolume: audio.sfx.player.footstep_volume,
   streetVolume: audio.sfx.environment.street_volume,
   shadows: core.graphics.city_shadows.enabled,
   bloom: core.graphics.bloom_enabled,
@@ -50,6 +52,7 @@ export const defaults = {
   sensitivity: physics.movement.mouse_sensitivity,
   music: audio.music.master_volume,
   sfx: audio.sfx.master_volume,
+  ambienceVolume: audio.sfx.ambience_volume,
   ambience: audio.sfx.extra_ambience,
   spatial: audio.sfx.spatial_ambience,
   loop: audio.music.loop_enabled,
@@ -140,5 +143,7 @@ export function applySettings(prefs: Preferences) {
   env.traffic_volume = prefs.trafficVolume
   env.rail_volume = prefs.railVolume
   env.waterfront_volume = prefs.waterfrontVolume
+  env.rain_noise_volume = prefs.rainNoiseVolume
+  audio.sfx.player.footstep_volume = prefs.footstepVolume
   env.street_volume = prefs.streetVolume
 }

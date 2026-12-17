@@ -24,15 +24,32 @@
       "heading": "Playback",
       "items": [
         {
+          "key": "music",
+          "title": "Music Volume",
+          "hint": "Background music",
+          "requires": "musicEnabled"
+        },
+        {
+          "key": "sfx",
+          "title": "SFX Volume",
+          "hint": "Footsteps, jetpack, pickups and other actions",
+          "requires": "sfxEnabled"
+        },
+        {
+          "key": "ambienceVolume",
+          "title": "Ambience Volume",
+          "hint": "Weather, city hum and nearby street sounds"
+        },
+        {
+          "key": "footstepVolume",
+          "title": "Footsteps",
+          "hint": "Walking, running and landing sounds within SFX",
+          "requires": "sfxEnabled"
+        },
+        {
           "key": "musicEnabled",
           "title": "Music Enabled",
           "hint": "Enable background music playback"
-        },
-        {
-          "key": "music",
-          "title": "Music Volume",
-          "hint": "Volume level for background music",
-          "requires": "musicEnabled"
         },
         {
           "key": "loop",
@@ -43,19 +60,12 @@
         {
           "key": "sfxEnabled",
           "title": "SFX Enabled",
-          "hint": "Enable sound effects and ambient sounds"
-        },
-        {
-          "key": "sfx",
-          "title": "SFX Volume",
-          "hint": "Volume level for sound effects",
-          "requires": "sfxEnabled"
+          "hint": "Enable movement and gameplay sounds"
         },
         {
           "key": "ambience",
-          "title": "Extra rain, hum and movement",
-          "hint": "Add city ambience, footsteps and jump sounds",
-          "requires": "sfxEnabled"
+          "title": "City and weather ambience",
+          "hint": "Hear the city hum, rooftop wind, rain and thunder"
         }
       ]
     },
@@ -64,34 +74,38 @@
       "heading": "City sound mix",
       "items": [
         {
+          "key": "rainNoiseVolume",
+          "title": "Rain hiss",
+          "hint": "Steady rain and wet tyre spray, separate from raindrops and thunder"
+        },
+        {
           "key": "spatial",
           "title": "Spatial city sounds",
-          "hint": "Pan nearby sounds as you move through the city",
-          "requires": "sfxEnabled"
+          "hint": "Pan nearby sounds as you move through the city"
         },
         {
           "key": "trafficVolume",
           "title": "Road & air traffic",
           "hint": "Engines, tyres, horns and air shuttles",
-          "requires": "sfxEnabled spatial"
+          "requires": "spatial"
         },
         {
           "key": "railVolume",
           "title": "Elevated trains",
           "hint": "Trains passing along the raised railway",
-          "requires": "sfxEnabled spatial"
+          "requires": "spatial"
         },
         {
           "key": "waterfrontVolume",
           "title": "Waterfront",
           "hint": "Water and ferry horns along the canals",
-          "requires": "sfxEnabled spatial"
+          "requires": "spatial"
         },
         {
           "key": "streetVolume",
           "title": "Street life",
           "hint": "Shops, vents, drones and rain on shelters",
-          "requires": "sfxEnabled spatial"
+          "requires": "spatial"
         }
       ]
     },

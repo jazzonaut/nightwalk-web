@@ -38,6 +38,8 @@ export function layerVolume(kind: Layer) {
     case 'water':
     case 'horn':
       return env.waterfront_volume
+    case 'canopy':
+      return env.street_volume * env.canopy_rain_gain
     default:
       return env.street_volume
   }
@@ -151,6 +153,8 @@ export class Soundscape {
       return
     }
     const { camera, city, weather } = view
+    const rain =
+      view.effects.rain.visible && view.effects.rain.geometry.instanceCount > 0 ? weather.rain : 0
     const { x, y, z } = camera.position
     const right = camera.matrixWorld.elements
     const t = city.uniforms.time.value
@@ -232,13 +236,9 @@ export class Soundscape {
         level *= 0.32 + speedRatio
         v.rate.setTargetAtTime(0.85 + 0.55 * speedRatio, when, 0.18)
       }
-      if (kind === 'tyres') level *= speedRatio * (1 + weather.rain)
+      if (kind === 'tyres') level *= speedRatio * (1 + rain * env.rain_noise_volume)
       if (kind === 'horn' && when % 64 >= 8) level = 0
-      if (kind === 'canopy')
-        level *=
-          view.effects.rain.visible && view.effects.rain.geometry.instanceCount > 0
-            ? weather.rain
-            : 0
+      if (kind === 'canopy') level *= rain
       if (kind === 'train')
         v.rate.setTargetAtTime(1 - (speed * dz) / (343 * Math.max(1, d)), when, 0.08)
       v.pan.setTargetAtTime(pan, when, 0.085)

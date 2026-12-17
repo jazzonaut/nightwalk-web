@@ -39,3 +39,43 @@ test('thrust timing counts physics ticks and clears on release', () => {
   g.tick(1 / 60)
   assert.equal(g.thrustTime, 0)
 })
+
+import { audio, validateAudio } from '../src/core/config.ts'
+import { musicGain, sfxGain, restoreLevels } from '../src/audio/levels.ts'
+import { defaults } from '../src/ui/preferences.ts'
+
+test('music keeps the quiet range and leaves room for effects', () => {
+  assert.equal(defaults.ambience, true)
+  assert.equal(defaults.music, 0.3)
+  assert.equal(defaults.sfx, 0.5)
+  assert.equal(sfxGain(defaults.sfx), 1)
+  assert.equal(sfxGain(0), 0)
+  assert.equal(sfxGain(1), 2)
+  assert.equal(musicGain(0), 0)
+  assert.ok(Math.abs(musicGain(0.5) - 0.02) < 1e-9)
+  assert.ok(musicGain(defaults.music) < musicGain(0.5))
+  assert.ok(Math.abs(musicGain(1) - audio.music.max_gain) < 1e-9)
+  for (let i = 1; i <= 100; i++) assert.ok(musicGain(i / 100) > musicGain((i - 1) / 100))
+})
+
+test('invalid music headroom and weather envelopes are rejected', () => {
+  const bad = structuredClone(audio)
+  bad.music.max_gain = bad.music.midpoint_gain
+  assert.throws(() => validateAudio(bad), RangeError)
+  bad.music.max_gain = audio.music.max_gain
+  bad.sfx.environment.full_wind_height_m = 0
+  assert.throws(() => validateAudio(bad), RangeError)
+  bad.sfx.environment.full_wind_height_m = 45
+  bad.sfx.environment.thunder_delay_s = -1
+  assert.throws(() => validateAudio(bad), RangeError)
+})
+
+test('old audio levels migrate once, including mute and custom settings', () => {
+  assert.deepEqual(restoreLevels({ music: 0.02, sfx: 1 }), { music: 0.5, sfx: 0.5 })
+  assert.deepEqual(restoreLevels({ music: 0, sfx: 0 }), { music: 0, sfx: 0 })
+  assert.deepEqual(restoreLevels({ audioVersion: 2, music: 0.5, sfx: 0.5 }), {})
+  assert.deepEqual(restoreLevels({ music: -1, sfx: 10 }), {})
+  const custom = restoreLevels({ music: 0.3, sfx: 0.6 })
+  assert.equal(custom.sfx, 0.3)
+  assert.ok(Math.abs(musicGain(custom.music) - 0.05714) < 0.002)
+})

@@ -1,6 +1,8 @@
 import { audio } from '../core/config.ts'
 const { music } = audio
 
+import { musicGain } from './levels.ts'
+
 /** Godot chooses a random ambient track and loops it. Playlist mode uses two decks. */
 export class Music {
   current = new Audio()
@@ -17,8 +19,9 @@ export class Music {
     this.update(volume, loop)
     if (this.current.paused) void this.current.play().catch(() => {})
   }
-  update(volume: number, loop: boolean) {
+  update(setting: number, loop: boolean) {
     if (!this.current.src) return
+    const volume = musicGain(setting)
     const repeat = loop || music.tracks.length === 1
     if (this.current.loop !== repeat) this.current.loop = repeat
     if (repeat) {

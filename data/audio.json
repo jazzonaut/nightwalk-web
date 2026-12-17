@@ -2,7 +2,9 @@
   "music": {
     "enabled": true,
     "master_volume": 0.3,
-    "loop_enabled": true,
+    "midpoint_gain": 0.02,
+    "max_gain": 0.15,
+    "loop_enabled": false,
     "crossfade_duration": 2.0,
     "tracks": [
       {
@@ -18,8 +20,10 @@
   },
   "sfx": {
     "enabled": true,
-    "master_volume": 1.0,
-    "extra_ambience": false,
+    "master_volume": 0.5,
+    "max_gain": 2,
+    "ambience_volume": 0.5,
+    "extra_ambience": true,
     "spatial_ambience": true,
     "player": {
       "jetpack_delay": 0.12,
@@ -31,6 +35,7 @@
       "sheltered_rain_gain": 0.36,
       "sheltered_cutoff_hz": 980,
       "open_cutoff_hz": 2600,
+      "footstep_volume": 0.4,
       "footstep_interval": 0.35,
       "run_pitch_multiplier": 1.15
     },
@@ -39,12 +44,17 @@
       "traffic_volume": 1,
       "rail_volume": 1,
       "waterfront_volume": 1,
+      "rain_noise_volume": 0.12,
       "street_volume": 1,
+      "canopy_rain_gain": 0.4,
       "audible_range": 24,
       "train_range": 86,
       "harbour_range": 110,
       "rain_crossfade_duration": 1.5,
-      "city_ambient_volume": 0.3
+      "city_ambient_volume": 0.3,
+      "wind_gain": 0.5,
+      "full_wind_height_m": 45,
+      "thunder_delay_s": 1.4
     }
   }
 }

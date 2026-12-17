@@ -71,7 +71,7 @@ try {
   assert.ok(await page.locator('#fuel').isHidden())
   assert.ok(await page.locator('#fps').isHidden())
   assert.ok(
-    await page.evaluate(() => window.songs.some((song) => song.loop && song.currentTime > 0)),
+    await page.evaluate(() => window.songs.some((song) => !song.loop && song.currentTime > 0)),
   )
   const timing = await page.evaluate(async () => {
     const frames = []
