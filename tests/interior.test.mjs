@@ -124,6 +124,30 @@ test('doors behind street cafés open onto the aisle between tables', () => {
   assert.ok(checked > 0)
 })
 
+test('ground-floor shops take precedence over apartments and match their display bays', () => {
+  const g = start()
+  const doors = g.street.traffic.foot.entrances
+  // Fixed examples from the default seed, including the clinic below apartments.
+  for (const [x, z, tenant] of [
+    [-14.5, 16.328, 'pharmacy'],
+    [14.5, 17.593, 'records'],
+    [39, 16.665, 'ramen'],
+    [-16.09, 39, 'repair'],
+    [27.95, 14.5, 'hotel'],
+  ]) {
+    const entry = doors.find((p) => Math.hypot(p.door.x - x, p.door.z - z) < 0.001)
+    assert.equal(entry?.door.tenant, tenant)
+    assert.equal(entry.venue, 'shop')
+    assert.equal(entry.closure === -1, tenant === 'repair' || tenant === 'hotel')
+  }
+  const pharmacy = doors.find((p) => p.door.x === -14.5 && p.door.tenant === 'pharmacy')
+  approach(g, pharmacy)
+  tick(g, 40)
+  assert.equal(g.room.door.tenant, 'pharmacy')
+  assert.ok(g.room.fittings.some((f) => f.kind === 'counter'))
+  assert.ok(!g.room.fittings.some((f) => f.kind === 'sofa'))
+})
+
 test('furnished rooms fit their parcels and leave a direct aisle for visitors', () => {
   const g = start()
   const venues = new Set()

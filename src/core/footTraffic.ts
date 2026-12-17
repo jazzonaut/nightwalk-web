@@ -5,6 +5,7 @@ import {
   night,
   trainPulse,
   type Area,
+  type Entrance,
   type Venue,
 } from './cityLife.ts'
 import { shopPower } from './shopHours.ts'
@@ -76,7 +77,7 @@ type Point = {
   closure?: number
   platform?: Platform
   exitOnly?: boolean
-  door?: { x: number; z: number }
+  door?: Entrance
   opening?: number
 }
 type Edge = { to: Point; length: number; cross?: Crossing }

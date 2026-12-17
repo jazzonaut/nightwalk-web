@@ -24,11 +24,13 @@ try {
     window.visit = (venue) => {
       const g = new Game(1)
       g.tick(1 / 60)
-      const entry = g.street.traffic.foot.entrances.find(
-        (p) => p.venue === venue && Math.hypot(p.x, p.z) < 32,
-      )
+      const entry = g.street.traffic.foot.entrances
+        .filter((p) => (p.door.tenant ?? p.venue) === venue)
+        .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]
       const { door, face } = entry
-      g.p.set(door.x - 3.2 * Math.sin(face), 0, door.z - 3.2 * Math.cos(face))
+      // The hotel faces a bus shelter. Start between the shelter and the door.
+      const approach = venue === 'hotel' ? 2 : 3.2
+      g.p.set(door.x - approach * Math.sin(face), 0, door.z - approach * Math.cos(face))
       g.yaw = face + Math.PI
       g.pitch = -0.14
       function frame(n) {
@@ -38,6 +40,8 @@ try {
         return view.renderer.domElement.toDataURL('image/jpeg', 0.94).split(',')[1]
       }
       const street = frame(40)
+      if ((g.room?.door.tenant ?? g.room?.venue) !== venue)
+        throw Error('Wrong interior at ' + venue)
       // Walking through a doorway can succeed even when the depth pass
       // occludes everything behind it. Sample well inside the open frame.
       const canvas = view.renderer.domElement
@@ -64,7 +68,7 @@ try {
       return { street, inside, outside }
     }
   })
-  for (const venue of ['shop', 'work', 'home']) {
+  for (const venue of ['pharmacy', 'records', 'repair', 'ramen', 'hotel', 'work', 'home']) {
     const frames = await page.evaluate((venue) => window.visit(venue), venue)
     for (const [name, jpg] of Object.entries(frames))
       await writeFile('artifacts/room-' + venue + '-' + name + '.jpg', Buffer.from(jpg, 'base64'))

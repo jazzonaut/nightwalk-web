@@ -69,13 +69,26 @@ export function trainPulse(x: number, z: number, time: number) {
   const along = (((time * s + lineAt(x) * linePhase - z) % period) + period) % period
   return Math.max(0, 1 - along / (period / 3))
 }
+// Rows of shops.webp in the same order as shopfront(). Non-retail
+// shutters, vending banks and loading gates retain the parcel's use.
+const tenants = [
+  'ramen',
+  'repair',
+  'records',
+  undefined,
+  'pharmacy',
+  undefined,
+  'hotel',
+  undefined,
+] as const
+export type Entrance = { x: number; z: number; tenant?: (typeof tenants)[number] }
 export type Venue = 'home' | 'shop' | 'work' | 'street'
 export function address(
   world: World | undefined,
   x: number,
   z: number,
   face: number,
-): { venue: Venue; closure?: number; approachX?: number; door?: { x: number; z: number } } {
+): { venue: Venue; closure?: number; approachX?: number; door?: Entrance } {
   const { sidewalk_width: reach } = worldgen.roads
   const X = x + Math.sin(face) * reach,
     Z = z + Math.cos(face) * reach
@@ -92,9 +105,6 @@ export function address(
     const width = side ? max.z - min.z : max.x - min.x
     const bays = Math.max(1, Math.round(width / scenery.shops.bay_width))
     const u = (side ? z - min.z : x - min.x) / width
-    const k = Math.min(bays - 1, Math.floor((sign * (side ? -1 : 1) > 0 ? u : 1 - u) * bays))
-    const { tile, closure } = shopBay(shopCode(b.seed, index), k)
-    const retail = width >= scenery.shops.min_retail_width && b.seed % 5 !== 0 && width / bays >= 5
     // Keep the portal between the bay dividers, on the actual ground wall.
     const low = (side ? min.z : min.x) + (Math.min(bays - 1, Math.floor(u * bays)) * width) / bays
     // Approach the door through the aisle between the two café tables.
@@ -107,17 +117,24 @@ export function address(
     const along = aisle
       ? center
       : Math.max(low + 1.2, Math.min(low + width / bays - 1.2, side ? z : x))
+    // Read the final door position, including the shift to a café aisle.
+    // Upper-floor apartments can sit over any of the ground-floor tenants.
+    const offset = along - (side ? min.z : min.x)
+    const oriented = sign * (side ? -1 : 1) > 0 ? offset : width - offset
+    const k = Math.min(bays - 1, Math.floor((oriented * bays) / width))
+    const { tile, closure } = shopBay(shopCode(b.seed, index), k)
+    const tenant =
+      width >= scenery.shops.min_retail_width && b.seed % 5 !== 0 ? tenants[tile] : undefined
     const door =
       width / bays < 3
         ? undefined
         : side
-          ? { x: sign < 0 ? min.x : max.x, z: along }
-          : { x: along, z: sign < 0 ? min.z : max.z }
+          ? { x: sign < 0 ? min.x : max.x, z: along, tenant }
+          : { x: along, z: sign < 0 ? min.z : max.z, tenant }
     const approachX = aisle ? center : undefined
-    if (plan.apartments) return { venue: 'home', door, approachX }
-    return retail && (tile <= 2 || tile === 4)
-      ? { venue: 'shop', closure, door, approachX }
-      : { venue: 'work', door, approachX }
+    if (tenant)
+      return { venue: 'shop', closure: tenant === 'hotel' ? -1 : closure, door, approachX }
+    return { venue: plan.apartments ? 'home' : 'work', door, approachX }
   }
   return { venue: 'street' }
 }

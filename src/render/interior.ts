@@ -20,7 +20,7 @@ void main(){
 const fragment = `
 varying vec3 pos,n,paint;
 uniform vec4 bounds;
-uniform vec3 accent;
+uniform vec3 accent,lightTint;
 uniform vec4 footprints[12];
 uniform int count;
 float hash(vec2 p){return fract(sin(dot(p,vec2(13.19,91.17)))*3571.8);}
@@ -52,7 +52,7 @@ void main(){
  vec3 lamp=vec3(.54,.41,.37);
  for(int i=0;i<3;i++){
    vec3 l=vec3(bounds.x+w*.5,h-.25,d*(float(i)+.5)/3.)-pos;
-   lamp+=vec3(1.,.79,.60)*(7.+6.*max(0.,dot(normalize(l),n)))/(2.+dot(l,l));
+   lamp+=lightTint*(7.+6.*max(0.,dot(normalize(l),n)))/(2.+dot(l,l));
  }
  lamp+=accent*2.1*exp(-abs(d-pos.z)*.78);
  lamp+=vec3(.28,.56,.95)*exp(-length(pos.xz)*.56);
@@ -61,6 +61,48 @@ void main(){
  gl_FragColor=vec4(c,1.);
 }`
 
+const shops = {
+  ramen: {
+    title: 'Ramen',
+    subtitle: 'ラーメン   /   NOODLE BAR',
+    accent: 0xff7929,
+    paint: 0x71352a,
+    wood: 0xa2522d,
+    print: 16,
+  },
+  repair: {
+    title: 'Robot Repair',
+    subtitle: 'ロボット修理工房   /   SERVICE',
+    accent: 0x28cfff,
+    paint: 0x234259,
+    wood: 0x456576,
+    print: 17,
+  },
+  pharmacy: {
+    title: 'Tokyo Central',
+    subtitle: 'クリニック薬局   /   PHARMACY',
+    accent: 0x32dba6,
+    paint: 0x30524d,
+    wood: 0x496d68,
+    print: 18,
+  },
+  hotel: {
+    title: 'Capsule Hotel',
+    subtitle: 'カプセルホテル   /   CHECK IN',
+    accent: 0xc379ff,
+    paint: 0x43274b,
+    wood: 0x764559,
+    print: 19,
+  },
+  records: {
+    title: 'Record Shop',
+    subtitle: 'レコードショップ   /   VINYL',
+    accent: 0xff2382,
+    paint: 0x522448,
+    wood: 0x78304b,
+    print: undefined,
+  },
+}
 export class InteriorView {
   private batch: Batch
   private round: Batch
@@ -76,15 +118,18 @@ export class InteriorView {
     uniforms: {
       bounds: { value: new T.Vector4() },
       accent: { value: new T.Color() },
+      lightTint: { value: new T.Color() },
       count: { value: 0 },
       footprints: { value: Array.from({ length: 12 }, () => new T.Vector4()) },
     },
   })
   constructor(scene: T.Scene) {
-    this.batch = new Batch(scene, new T.BoxGeometry(), 1, 1600, this.material)
+    // Two wall units and two double-sided gondolas can hold over 400 three-piece cartons.
+    this.batch = new Batch(scene, new T.BoxGeometry(), 1, 2048, this.material)
     this.batch.name = 'Walk-in interior'
     this.round = new Batch(scene, new RoundedBoxGeometry(1, 1, 1, 2, 0.17), 1, 80, this.material)
-    this.drum = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 24), 1, 128, this.material)
+    // The ramen shop uses 144 bottle parts in addition to lights, bowls and stools.
+    this.drum = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 24), 1, 256, this.material)
     this.leaf = new Batch(scene, new T.SphereGeometry(0.5, 10, 8), 1, 160, this.material)
     this.art = new InteriorArt(scene)
     this.batch.add(this.round, this.drum, this.leaf, this.art)
@@ -115,16 +160,28 @@ export class InteriorView {
     const shop = r.venue === 'shop',
       home = r.venue === 'home'
     const seed = r.block.seed
-    const accent = shop ? 0xff477e : home ? 0xf3994e : 0x36d9cf
-    const paint = shop ? 0x422b42 : home ? 0x655047 : 0x29414f
-    const wood = home ? 0xa26340 : 0x82523c,
+    const tenant = r.door.tenant
+    const style = tenant && shops[tenant]
+    const records = tenant === 'records',
+      pharmacy = tenant === 'pharmacy',
+      ramen = tenant === 'ramen',
+      repair = tenant === 'repair',
+      hotel = tenant === 'hotel'
+    const accent = style?.accent ?? (home ? 0xf3994e : 0x36d9cf)
+    const paint = style?.paint ?? (home ? 0x655047 : 0x29414f)
+    const wood = style?.wood ?? (home ? 0xa26340 : 0x82523c),
       dark = 0x201f2b,
       trim = 0xb8935a
     const glow = new T.Color(accent).multiplyScalar(2.1)
-    const ivory = new T.Color(2.4, 1.7, 1.04)
+    const ivory = pharmacy || repair ? new T.Color(1.38, 2.34, 2.18) : new T.Color(2.4, 1.7, 1.04)
+    const print = style?.print
     const u = this.material.uniforms
     u.bounds.value.set(a, w, d, h)
     u.accent.value.set(accent)
+    u.lightTint.value.setRGB(1, 0.79, 0.6)
+    if (style)
+      u.lightTint.value.setRGB(0.57, 0.58, 0.59).add(u.accent.value.clone().multiplyScalar(0.69))
+    if (pharmacy) u.lightTint.value.setRGB(0.39, 0.67, 0.62)
     u.count.value = r.fittings.length
     const p = new T.Vector3(),
       s = new T.Vector3(),
@@ -222,7 +279,7 @@ export class InteriorView {
       const inset = 0.02
       box(x, y, (end + inset) / 2, width, height, end - inset, color)
     }
-    shell(m, -0.038, d, w, 0.1, home ? 0x955a37 : 0x5a4852)
+    shell(m, -0.038, d, w, 0.1, pharmacy ? 0x586e70 : home || ramen ? 0x955a37 : 0x5a4852)
     shell(m, h + 0.05, d, w, 0.1, dark)
     box(m, h / 2, d + 0.04, w, h, 0.08, paint)
     for (const side of [-1, 1]) {
@@ -263,7 +320,7 @@ export class InteriorView {
             span,
             Math.min(h * 0.54, 2),
             h * 0.54,
-            12 + ((seed + i + 5) % 4),
+            i === 0 && print ? print : 12 + ((seed + i + 5) % 4),
           )
       } else if (d > 7) {
         frame(
@@ -272,7 +329,7 @@ export class InteriorView {
           1.53,
           1.81,
           shop
-            ? 4 + ((seed + (side < 0 ? 1 : 3)) % 4)
+            ? (print ?? 4 + ((seed + (side < 0 ? 1 : 3)) % 4))
             : home
               ? seed % 4
               : 12 + ((seed + side + 4) % 4),
@@ -287,10 +344,19 @@ export class InteriorView {
     // Pendants are clear of head height and line up with ceiling light pools.
     for (let i = 0; i < 3; i++) {
       const z = (d * (i + 0.5)) / 3
-      if (home) {
+      if (home || ramen) {
         const drop = Math.min(h - 2.68, 0.48 + i * 0.09)
         disc(m, h - drop / 2, z, 0.016, drop, dark)
-        shape(this.leaf, m, h - drop, z, 0.86, 0.57, 0.86, new T.Color(2.25, 1.2, 0.42))
+        shape(
+          this.leaf,
+          m,
+          h - drop,
+          z,
+          0.86,
+          0.57,
+          0.86,
+          ramen ? glow : new T.Color(2.25, 1.2, 0.42),
+        )
         for (let j = -3; j <= 3; j++)
           disc(
             m,
@@ -301,7 +367,7 @@ export class InteriorView {
             wood,
           )
         disc(m, h - drop + 0.28, z, 0.11, 0.075, trim)
-      } else if (shop) {
+      } else if (hotel) {
         box(m, h - 0.055, z, w, 0.085, 0.074, dark)
         for (const sign of [-1, 0, 1]) {
           const x = m + sign * w * 0.31
@@ -313,7 +379,7 @@ export class InteriorView {
         for (const side of [-1, 1])
           box(m + side * w * 0.23, h - 0.156, z, 0.017, 0.312, 0.017, dark)
         box(m, h - 0.32, z, w * 0.56, 0.104, 0.24, dark)
-        box(m, h - 0.38, z, w * 0.55, 0.035, 0.18, ivory)
+        box(m, h - 0.38, z, w * 0.55, 0.035, 0.18, records ? glow : ivory)
       }
     }
     for (let i = a + 0.08; i < b; i += 0.18) box(i, h * 0.5, d - 0.024, 0.064, h, 0.05, wood)
@@ -347,7 +413,15 @@ export class InteriorView {
           }
           box(x + 0.144, 2.038, d - 0.247, 0.04, 0.409, 0.015, dark, -0.84)
           box(x - 0.092, 1.976, d - 0.25, 0.044, 0.255, 0.015, dark, 0.965)
-        } else art.print(shop ? 4 + ((seed + side + 5) % 4) : 11, x, 1.91, d - 0.143, 1.3, 1.3)
+        } else
+          art.print(
+            shop ? (print ?? 4 + ((seed + side + 5) % 4)) : 11,
+            x,
+            1.91,
+            d - 0.143,
+            1.3,
+            1.3,
+          )
         box(x, 1.2, d - 0.14, 1.56, 0.057, 0.2, wood)
       }
     }
@@ -361,22 +435,10 @@ export class InteriorView {
     ctx.textAlign = 'center'
     ctx.fillStyle = '#fff1ce'
     ctx.font = 'bold 99px Georgia'
-    ctx.fillText(
-      shop ? ['Afterhours', 'Night Market', 'Side B'][seed % 3] : home ? 'Iris Court' : 'Northline',
-      512,
-      134,
-    )
+    ctx.fillText(style?.title ?? 'Northline', 512, 134)
     ctx.fillStyle = '#' + new T.Color(accent).getHexString()
     ctx.font = 'bold 29px Arial'
-    ctx.fillText(
-      shop
-        ? 'R E C O R D S    /    B O O K S'
-        : home
-          ? 'R E S I D E N T S    •    L O U N G E'
-          : 'D E S I G N    S T U D I O',
-      512,
-      204,
-    )
+    ctx.fillText(style?.subtitle ?? 'D E S I G N    S T U D I O', 512, 204)
     this.label.material.map!.needsUpdate = true
     this.label.position.set(m, 2.19, d - 0.14)
     this.label.scale.set(signWidth, 0.96, 1)
@@ -384,8 +446,69 @@ export class InteriorView {
     for (const [index, f] of r.fittings.entries()) {
       const { x, z, w: width, h: height, d: depth, kind, side } = f
       u.footprints.value[index].set(x, z, width / 2, depth / 2)
-      if (kind === 'shelf') {
-        if (shop && width > 1) {
+      if (kind === 'bar') {
+        const top = x + side * 0.21
+        box(top, height * 0.5, z, 0.51, height - 0.1, depth - 0.1, dark)
+        box(top, height - 0.05, z, 0.72, 0.1, depth, wood)
+        box(top - side * 0.34, height - 0.13, z, 0.022, 0.042, depth, glow)
+        for (const t of [z - 0.54, z + 0.54]) {
+          const stool = x - side * 0.36
+          disc(stool, 0.03, t, 0.21, 0.05, trim)
+          disc(stool, 0.34, t, 0.048, 0.64, dark)
+          disc(stool, 0.67, t, 0.214, 0.09, 0xa63526)
+          disc(top, height + 0.062, t, 0.135, 0.123, cream)
+          disc(top, height + 0.125, t, 0.12, 0.008, 0xbb6628)
+          for (const delta of [-0.014, 0.014])
+            box(top, height + 0.137, t + delta, 0.338, 0.01, 0.01, wood)
+          disc(top + side * 0.19, height + 0.112, t + 0.23, 0.052, 0.224, 0x7b1e15)
+        }
+      } else if (kind === 'shelf') {
+        if (hotel || repair || ramen) {
+          // Each unit faces the aisle. Hotel lockers and stacked sleeping
+          // pods share their outside dimensions with the shelving.
+          const front = x - (side * width) / 2
+          box(x, height / 2, z, width * 0.92, height, depth, dark)
+          const columns = width > 1 ? 3 : 4,
+            rows = width > 1 ? 2 : 3
+          const pitch = depth / columns,
+            rise = height / rows
+          for (let j = 0; j < rows; j++)
+            for (let k = 0; k < columns; k++) {
+              const y = (j + 0.5) * rise,
+                t = z - depth / 2 + (k + 0.5) * pitch
+              box(front, y, t, 0.045, rise - 0.04, pitch - 0.035, wood)
+              if (hotel) {
+                box(front - side * 0.026, y, t, 0.027, rise - 0.107, pitch - 0.117, dark)
+                box(front - side * 0.047, y + rise * 0.36, t, 0.015, 0.023, pitch * 0.7, glow)
+                if (width < 1) {
+                  box(front - side * 0.05, y - rise * 0.25, t, 0.051, 0.117, pitch * 0.8, cream)
+                  box(front - side * 0.078, y - rise * 0.14, t + 0.19, 0.076, 0.107, 0.26, 0xc0a3cd)
+                } else box(front - side * 0.07, y, t - 0.16, 0.05, 0.12, 0.038, trim)
+              } else if (repair) {
+                box(front - side * 0.04, y, t, 0.085, rise * 0.63, pitch * 0.73, 0x152a39)
+                box(front - side * 0.092, y + 0.05, t, 0.036, rise * 0.26, pitch * 0.59, 0x447493)
+                for (const delta of [-0.1, 0.1])
+                  box(front - side * 0.12, y - 0.103, t + delta, 0.021, 0.038, 0.085, glow)
+              } else {
+                box(front - side * 0.04, y, t, 0.076, rise * 0.88, pitch * 0.93, 0x461e17)
+                for (const delta of [-0.23, 0, 0.23]) {
+                  disc(
+                    front - side * 0.08,
+                    y - 0.082,
+                    t + delta,
+                    0.085,
+                    0.25,
+                    delta === 0 ? 0x824b2e : cream,
+                  )
+                  disc(front - side * 0.08, y + 0.09, t + delta, 0.038, 0.1, trim)
+                }
+                box(front - side * 0.083, y - rise * 0.39, t, 0.23, 0.045, pitch, wood)
+              }
+            }
+          box(x, height, z, width, 0.057, depth, wood)
+          continue
+        }
+        if (records && width > 1) {
           // Open vinyl bins with individual sleeves. The front cover faces the entrance.
           box(x, 0.52, z, width, 1.01, depth, wood)
           box(x, 0.08, z, width + 0.03, 0.16, depth + 0.03, dark)
@@ -436,6 +559,14 @@ export class InteriorView {
               const n = fraction(seed, Math.imul(index * 8192 + j * 53 + k, 2654435761))
               if (n < 0.09) continue
               const t = z - depth / 2 + 0.14 + k * 0.14
+              if (pharmacy) {
+                const bh = 0.19 + 0.1 * n
+                const band = [0x28bea7, 0x62a3ce, 0xee9570, 0x398378][(j + Math.floor(k / 5)) % 4]
+                box(face + sign * 0.098, y + 0.03 + bh / 2, t, 0.196, bh, 0.126, 0x9bacac)
+                box(face - sign * 0.004, y + 0.082, t, 0.01, 0.05, 0.123, band)
+                box(face - sign * 0.004, y + 0.158, t, 0.01, 0.014, 0.087, dark)
+                continue
+              }
               const bh = 0.22 + 0.11 * n
               box(
                 face + sign * 0.12,
@@ -452,9 +583,16 @@ export class InteriorView {
         }
         box(x, height, z, width, 0.065, depth, wood)
         box(x, height - 0.053, z, width + 0.018, 0.023, depth, glow)
+        if (pharmacy) {
+          const front = z - depth / 2
+          box(x, height * 0.5, front, width, height, 0.043, wood)
+          box(x, height * 0.55, front - 0.031, width * 0.59, 0.12, 0.024, glow)
+          box(x, height * 0.55, front - 0.032, 0.12, width * 0.59, 0.024, glow)
+          if (width > 1) continue
+        }
         // Plants and face-out titles break up the rows of spines.
         plant(x, height + 0.04, z - depth * 0.34, 0.62, cream)
-        if (shop) {
+        if (records) {
           for (let j = 0; j < 3; j++) {
             box(x, height + 0.385, z + (j - 1) * 0.73, 0.075, 0.661, 0.66, dark)
             art.print(
@@ -569,7 +707,7 @@ export class InteriorView {
         box(x, height + 0.018, screenZ, 0.335, 0.027, 0.191, dark)
         box(x, height + 0.441, screenZ, 0.795, 0.478, 0.072, dark)
         art.print(
-          counter ? 5 : side < 0 ? 11 : 9,
+          counter ? (print ?? 5) : side < 0 ? 11 : 9,
           x,
           height + 0.441,
           screenZ - 0.042,
@@ -601,11 +739,29 @@ export class InteriorView {
           disc(x - 0.388, height + 0.553, z + 0.071, 0.13, 0.015, ivory)
         } else {
           plant(x + width * 0.364, height, z, 0.52, cream)
-          if (counter) {
+          if (counter && records) {
             box(x - width * 0.31, height + 0.068, z, 0.68, 0.136, 0.5, dark)
             disc(x - width * 0.31, height + 0.148, z, 0.222, 0.016, 0x0c0a14)
             disc(x - width * 0.31, height + 0.16, z, 0.067, 0.009, accent)
             box(x - width * 0.31 + 0.211, height + 0.196, z, 0.016, 0.024, 0.29, trim)
+          } else if (counter && repair) {
+            const center = x - width * 0.31
+            shape(this.round, center, height + 0.212, z, 0.53, 0.42, 0.427, 0xb2ccdb)
+            box(center, height + 0.238, z - 0.21, 0.433, 0.191, 0.048, dark)
+            for (const dx of [-0.104, 0.104])
+              box(center + dx, height + 0.246, z - 0.242, 0.056, 0.076, 0.02, glow)
+            disc(center, height + 0.48, z, 0.016, 0.13, dark)
+            disc(center, height + 0.565, z, 0.045, 0.046, glow)
+          } else if (counter && ramen) {
+            for (let j = 0; j < 5; j++)
+              disc(x - width * 0.33, height + 0.061 + j * 0.04, z, 0.154, 0.105, cream)
+          } else if (counter && pharmacy) {
+            for (let j = 0; j < 4; j++) {
+              const px = x - width * 0.35 + j * 0.14
+              disc(px, height + 0.096, z, 0.058, 0.19, 0xf5eee0)
+              disc(px, height + 0.204, z, 0.053, 0.034, 0x298d88)
+              disc(px, height + 0.085, z, 0.06, 0.05, 0x77cfc4)
+            }
           } else {
             for (let j = 0; j < 4; j++)
               box(

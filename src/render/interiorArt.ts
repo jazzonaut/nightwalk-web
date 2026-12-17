@@ -7,7 +7,8 @@ import { fraction } from '../core/seed.ts'
 function artwork() {
   const canvas = document.createElement('canvas')
   const size = 384
-  canvas.width = canvas.height = 4 * size
+  canvas.width = 4 * size
+  canvas.height = 5 * size
   const ctx = canvas.getContext('2d')!
   const palettes = [
     ['#122637', '#405a68', '#c76b51', '#ffc277', '#ffedca'],
@@ -21,7 +22,7 @@ function artwork() {
     ctx.arc(x, y, r, 0, 2 * Math.PI)
     ctx.fill()
   }
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 20; i++) {
     ctx.save()
     ctx.translate((i % 4) * size, Math.floor(i / 4) * size)
     ctx.beginPath()
@@ -30,7 +31,45 @@ function artwork() {
     const [night, shade, medium, sun, paper] = palettes[i % 4]
     ctx.fillStyle = night
     ctx.fillRect(0, 0, size, size)
-    if (i === 8) {
+    if (i >= 16) {
+      const index = i - 16
+      const ink = ['#ffb956', '#69e9ff', '#62ffcc', '#ecc2ff'][index]
+      ctx.fillStyle = ['#791a17', '#063459', '#074138', '#372052'][index]
+      ctx.fillRect(0, 0, size, size)
+      ctx.strokeStyle = ink
+      ctx.lineWidth = 5
+      ctx.strokeRect(14, 14, 356, 356)
+      ctx.fillStyle = ink
+      ctx.textAlign = 'center'
+      ctx.font = 'bold 38px sans-serif'
+      ctx.fillText(['RAMEN', 'ROBOT LAB', 'PHARMACY', 'CAPSULE'][index], 192, 332)
+      if (i === 16) {
+        ctx.beginPath()
+        ctx.arc(192, 151, 109, 0, Math.PI)
+        ctx.fill()
+        ctx.fillRect(138, 256, 108, 10)
+        for (let x = 142; x <= 242; x += 50) {
+          ctx.beginPath()
+          ctx.moveTo(x, 134)
+          ctx.bezierCurveTo(x + 42, 97, x - 38, 96, x, 56)
+          ctx.stroke()
+        }
+      } else if (i === 17) {
+        ctx.fillRect(81, 91, 222, 152)
+        ctx.fillRect(186, 55, 12, 44)
+        disc(192, 55, 16, ink)
+        for (const x of [142, 242]) disc(x, 157, 24, night)
+        ctx.fillStyle = night
+        ctx.fillRect(147, 211, 90, 8)
+      } else if (i === 18) {
+        ctx.fillRect(150, 49, 84, 222)
+        ctx.fillRect(81, 118, 222, 84)
+      } else {
+        disc(192, 162, 107, ink)
+        disc(233, 123, 96, '#372052')
+        disc(256, 132, 12, ink)
+      }
+    } else if (i === 8) {
       // Woven stepped medallions and a double diamond border.
       ctx.fillStyle = '#722f34'
       ctx.fillRect(0, 0, size, size)
@@ -208,7 +247,7 @@ export class InteriorArt extends Batch {
         vertexShader: `varying vec2 st;varying float light;
     void main(){
      float i=instanceColor.x;
-     st=(vec2(mod(i,4.),3.-floor(i/4.))+.012+uv*.976)/4.;
+     st=(vec2(mod(i,4.),4.-floor(i/4.))+.012+uv*.976)/vec2(4.,5.);
      light=instanceColor.y;
      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
     }`,

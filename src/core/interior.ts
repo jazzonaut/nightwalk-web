@@ -4,7 +4,7 @@ import type { Game } from './game.ts'
 import type { Walker } from './footTraffic.ts'
 import { physics, scenery, worldgen } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
-import { night, type Venue } from './cityLife.ts'
+import { night, type Entrance, type Venue } from './cityLife.ts'
 import { shopPower } from './shopHours.ts'
 import { solid, type Contact } from './viaduct.ts'
 
@@ -26,9 +26,9 @@ export function validateInterior(s = cfg) {
 }
 validateInterior()
 
-type Door = { x: number; z: number }
+type Door = Pick<Entrance, 'x' | 'z'>
 export type Fitting = {
-  kind: 'counter' | 'shelf' | 'desk' | 'sofa' | 'table' | 'plant' | 'chair'
+  kind: 'counter' | 'bar' | 'shelf' | 'desk' | 'sofa' | 'table' | 'plant' | 'chair'
   x: number
   z: number
   w: number
@@ -50,10 +50,10 @@ export class Room {
   contacts: Contact[] = []
   fittings: Fitting[] = []
   readonly block: Block
-  readonly door: Door
+  readonly door: Entrance
   readonly face: number
   readonly venue: Venue
-  constructor(block: Block, door: Door, face: number, venue: Venue) {
+  constructor(block: Block, door: Entrance, face: number, venue: Venue) {
     this.block = block
     this.door = door
     this.face = face
@@ -132,11 +132,11 @@ export class Room {
           add('plant', edge - s * 0.65, this.depth - 1.04, 0.63, 1.7, 0.63, s)
         if (Math.abs(edge) > 3.8 && this.depth >= 8) {
           add(
-            home ? 'chair' : shop ? 'shelf' : 'desk',
+            home ? 'chair' : door.tenant === 'ramen' ? 'bar' : shop ? 'shelf' : 'desk',
             s * 2.3,
             this.depth * 0.48,
             1.16,
-            home ? 1.03 : shop ? 1.27 : 0.82,
+            home ? 1.03 : door.tenant === 'ramen' ? 0.98 : shop ? 1.27 : 0.82,
             home ? 1.12 : 2.12,
             s,
           )
