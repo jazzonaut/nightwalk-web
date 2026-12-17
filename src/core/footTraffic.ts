@@ -1,7 +1,7 @@
 import {
   activity,
   address,
-  neighbourhood,
+  pedestrianArea,
   night,
   trainPulse,
   type Area,
@@ -220,7 +220,7 @@ export function footways(
       if (!stop.edges.length) return
       stop.face = yaw
       stop.visit = visit
-      stop.area = neighbourhood(x, z)
+      stop.area = pedestrianArea(x, z)
       if (visit === 'frontage') {
         Object.assign(stop, place)
         if (stop.door) {
@@ -375,7 +375,7 @@ export function footways(
       if (!stop.edges.length) continue
       stop.visit = 'platform'
       stop.platform = platform
-      stop.area = neighbourhood(x, z)
+      stop.area = pedestrianArea(x, z)
       stop.face = Math.atan2(Z, -X)
       stop.exitOnly = !slots.length
       slots.push(stop)

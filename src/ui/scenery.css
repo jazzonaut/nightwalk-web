@@ -267,3 +267,34 @@
 #scenery .sc-life button {
   margin-right: 6px;
 }
+#scenery .sc-places {
+  margin: 0 0 10px;
+  color: var(--accent);
+  cursor: pointer;
+}
+#scenery .sc-places output {
+  display: block;
+  margin: 8px 0;
+  color: #d4e7f5;
+  font-size: 12px;
+}
+#scenery .sc-places div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#scenery .sc-places h4 {
+  width: 100%;
+  margin: 7px 0 2px;
+}
+#scenery .sc-places button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+#scenery .sc-places button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #10192c;
+}
+#scenery .sc-places > button {
+  margin-top: 12px;
+}

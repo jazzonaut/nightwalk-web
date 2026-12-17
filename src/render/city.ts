@@ -139,7 +139,7 @@ const wallFragment =
   windowShader +
   `
 uniform float shopBayWidth, retailWidth, vendingHeight;
-uniform vec3 areaTint[3];
+uniform vec3 areaTint[3],quarterTint[8];
 uniform sampler2D masonryMap,lettering;
 uniform float masonryDetail,mutedNeon,baseWetness;
 uniform float residentialWarmth,detailFadeStart,frameEnd;
@@ -205,8 +205,10 @@ vec2 a=max(fwidth(grid),vec2(.004));
 float style=mod(detail.x,4.);
 vec2 pane=.5*windowSize[int(style)]/vec2(spacingX,floorHeight);
 vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
-int area=int(floor(info.z));
-vec3 localTint=areaTint[area];
+// The integer holds both the frontage district and the larger quarter.
+int area=int(info.z)%3, ward=int(info.z)/3;
+vec3 enamel=quarterTint[ward];
+vec3 localTint=mix(areaTint[area],enamel,.59);
 // Give a few towers a signature light. Their neighbours pick up the sky.
 int flags=int(detail.w)/${variants.length};
 bool apartmentBlock=(flags&2)!=0;
@@ -302,7 +304,7 @@ if(finish>0.){
 }
 // The packed texture holds staggered brick relief, aggregate and mineral streaks.
 float closeWall=1.-smoothstep(.055,.22,max(pixel.x,pixel.y));
-bool brick=bottom<.01&&D.y<${cfg.buildings.heritage_max_height.toFixed(2)}&&area!=1;
+bool brick=bottom<.01&&D.y<${cfg.buildings.heritage_max_height.toFixed(2)}&&(area!=1||ward==2||ward==6);
 // Finer courses on brickwork. Match the sampling footprint to the UVs
 // so distant walls resolve to the average clay colour.
 vec2 materialUV=uv/(brick?vec2(3.6,3.2):vec2(5.76,5.12));
@@ -365,6 +367,22 @@ if(closeWall>0.&&!painted){
    c+=weight*archStone*vec3(.039,.031,.056)*(.54+stain);
  }
 }
+// Exchange fins, lantern lintels, foundry ties, garden trellises,
+// theatre chase lights, station bands, museum colonnades and marina rails.
+if(closeWall>0.&&!painted){
+ float vertical=(.5-abs(q.x))*spacingX;
+ float sill=(.5-abs(q.y))*floorHeight;
+ float motif=0.;
+ if(ward==0)motif=strip(vertical-.11,.048,pixel.x);
+ else if(ward==1)motif=strip(sill-.19,.067,pixel.y)*step(.0,q.y);
+ else if(ward==2)motif=strip(abs(q.x)-abs(q.y),.046,max(a.x,a.y))*step(.31,abs(q.y));
+ else if(ward==3)motif=strip(length(vec2(q.x,q.y*1.8))-.72,.035,max(a.x,a.y));
+ else if(ward==4)motif=strip(sill-.12,.049,pixel.y)*(.95+.73*sin(time*1.6+cell.x*.61+cell.y)) * step(.16,abs(q.x));
+ else if(ward==5)motif=band*step(.5,mod(cell.y,2.));
+ else if(ward==6)motif=strip(vertical-.13,.11,pixel.x)*step(.5,mod(cell.x+step(0.,q.x),3.));
+ else motif=strip(abs(sill-.34)-.12,.04,pixel.y)*step(q.y,0.);
+ c+=motif*enamel*closeWall*districtStrength*(ward==4?.39:.088);
+}
 // Three-window bays and stone string courses give homes a smaller rhythm.
 if(apartmentBlock){
     float pier=strip(mod(uv.x-start+spacingX*1.5,spacingX*3.)-spacingX*1.5,.24,pixel.x);
@@ -414,6 +432,14 @@ if(apartmentBlock){
         if(room<2.)lit=room<1.?1.-move:move;
     }
 }
+// A late shift at the foundry, the theatre rush and the office lights
+// going out floor by floor use the same night as the occupied flats.
+float phaseNight=fract(time/nightCycle);
+if(ward==0&&phaseNight>floorRand*.71+.18&&r>.14)lit=0.;
+if(ward==2&&floorRand<.21&&r<.55)lit=1.;
+if(ward==4&&phaseNight<.68&&r<.42)lit=1.;
+if(ward==3&&r>.29)lit=0.;
+col=mix(col,col*(.64+.61*enamel),.52*districtStrength);
 // Vacant shop houses retain only a few lit rooms on the upper floors.
 if(info.y<.5&&towerSeed%25u==0u&&r>.04)lit=0.;
 // Wet pavement resolves the overall light of the pane, not its furnishings.
@@ -685,9 +711,11 @@ export class City {
     rainContact: { value: new T.Vector2() },
     boards: { value: streetAtlas() },
     notices: { value: noticeAtlas() },
+    quarterTint: { value: scenery.blocks.quarter_colors.map((c) => new T.Color(c)) },
     areaTint: { value: [0, 1, 2].map(localTint) },
     residentialWarmth: { value: scenery.blocks.residential_warmth },
     squareLight: { value: scenery.blocks.square_lighting },
+    wheelPeriod: { value: scenery.blocks.wheel_period_s },
     squareEnd: { value: scenery.visibility.facade_end },
     districtStrength: { value: scenery.blocks.district_strength },
     cladding: { value: scenery.blocks.cladding_strength },
@@ -1197,17 +1225,21 @@ export class City {
     const { shops, visibility } = scenery
     const b = scenery.blocks
     if (!section || section === 'blocks' || section === 'visibility') this.corridor.invalidate()
+    u.quarterTint.value = b.quarter_colors.map((c) => new T.Color(c))
     u.areaTint.value = [0, 1, 2].map(localTint)
     u.districtStrength.value = b.district_strength
     this.life.invalidate()
     u.residentialWarmth.value = b.residential_warmth
     u.squareLight.value = b.square_lighting
+    u.wheelPeriod.value = b.wheel_period_s
     u.squareEnd.value = visibility.facade_end
     if (
       !section ||
       section === 'visibility' ||
       section === 'facades' ||
+      key === 'quarter_colors' ||
       key === 'crown_height' ||
+      key === 'crown_span_fraction' ||
       key === 'square_lighting' ||
       (section === 'blocks' && !key)
     )
@@ -1420,7 +1452,7 @@ export class City {
           color.setRGB(
             tint,
             climbed.has(id) ? 1 : 0,
-            plan.area + Math.min(0.999, (tint * 3.1) % 1),
+            plan.quarter * 3 + plan.area + Math.min(0.999, (tint * 3.1) % 1),
           ),
         )
       }

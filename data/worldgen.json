@@ -6,6 +6,13 @@
     "minimum_street_m": 32
   },
   "seed": 12345,
+  "places": {
+    "quarter_m": 224,
+    "spans_per_region": 3,
+    "waterfront_fraction": 0.35,
+    "station_fraction": 0.24,
+    "promenade_fraction": 0.25
+  },
   "motorway": {
     "height_m": 49,
     "network": {

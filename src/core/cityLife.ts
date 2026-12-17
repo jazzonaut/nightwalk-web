@@ -1,5 +1,6 @@
 import { cityLife as cfg, scenery, worldgen, roadTraffic } from './config.ts'
 import { district, boulevard, lineAt, linePhase } from './rail.ts'
+import { quarter } from './places.ts'
 import { fraction, hash } from './seed.ts'
 import { touchesChannel } from './waterways.ts'
 import { chunkSize } from './roads.ts'
@@ -48,6 +49,28 @@ export function validateLife(c = cfg) {
 validateLife()
 export type Area = keyof typeof cfg.activity
 export const night = (time: number) => (time / scenery.blocks.night_cycle_seconds) % 1
+// Quarter order matches places.ts. Waterside access and stations still
+// take priority over local destinations on their own streets.
+const destinations: Area[] = [
+  'office',
+  'market',
+  'depot',
+  'court',
+  'clubs',
+  'rail',
+  'office',
+  'quay',
+]
+export function pedestrianArea(x: number, z: number): Area {
+  const d = district(x, z)
+  const demand = destinations[quarter(x, z)]
+  if (touchesChannel(x, z, x, z, roadTraffic.quay_range_m))
+    return demand === 'depot' ? 'depot' : 'quay'
+  if (d === 1) return 'rail'
+  if (d === 0 || demand === 'clubs' || demand === 'depot') return demand
+  return 'court'
+}
+// Keep the motor demand stream independent of changes to footfall.
 export function neighbourhood(x: number, z: number): Area {
   const d = district(x, z)
   const group = hash(worldgen.seed, Math.floor(x / boulevard), Math.floor(z / boulevard), 823) % 3

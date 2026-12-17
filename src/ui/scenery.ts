@@ -1,6 +1,7 @@
 import './scenery.css'
+import { monuments, spaces, crowns, quarters, quarter } from '../core/places.ts'
 import { cityLife } from '../core/config.ts'
-import { activity, neighbourhood, night } from '../core/cityLife.ts'
+import { activity, pedestrianArea, night } from '../core/cityLife.ts'
 import type { MotorTraffic } from '../core/motor.ts'
 import type { Vector3 } from 'three'
 import { scenery, sceneryEditor } from '../core/config.ts'
@@ -96,6 +97,8 @@ const labels: Record<string, string> = {
   cooling: 'Cooling unit',
   shelter: 'Transit shelter',
   kiosk: 'Holographic kiosk',
+  branch_spacing_m: 'Branch spacing · m',
+  wheel_period_s: 'Wheel revolution · s',
   cabinet: 'Electrical cabinet',
   dish: 'Satellite dish',
   duct: 'Ventilation duct',
@@ -108,7 +111,8 @@ const labels: Record<string, string> = {
   fade_end: 'Fade end · m',
 }
 const defaults = structuredClone(scenery)
-const { ranges, views } = sceneryEditor
+const { ranges } = sceneryEditor
+const views = { ...sceneryEditor.views, ...sceneryEditor.landmarks }
 
 // Keep paired limits ordered even while dragging a slider.
 function limits(group: Group, key: string) {
@@ -144,7 +148,7 @@ export function createSceneryPanel(
     <select class="section-jump" aria-label="Preview camera"><option value="">Current camera</option></select>
     <button class="sc-preview">Full view</button>
     <nav aria-label="Scenery categories"></nav>
-    <article class="sc-fields" aria-labelledby="sc-group"><details class="sc-life"><summary>City life</summary><div></div></details></article>
+    <article class="sc-fields" aria-labelledby="sc-group"><details class="sc-places"><summary>City of Landmarks</summary><output></output><div></div></details><details class="sc-life"><summary>City life</summary><div></div></details></article>
     <div class="actions">
       <button class="sc-close" aria-label="Back from scenery">Back</button>
       <button class="sc-export">Export JSON</button>
@@ -162,16 +166,52 @@ export function createSceneryPanel(
   const fields = dialog.querySelector<HTMLElement>('.sc-fields')!
   const view = dialog.querySelector('select')!
   for (const label of Object.keys(views)) view.add(new Option(label, label))
+  const places = dialog.querySelector<HTMLElement>('.sc-places')!
+  const location = places.querySelector('output')!
+  const destinations = places.querySelector('div')!
+  const buttons = new Map<string, HTMLButtonElement>()
+  function showPlace(x: number, z: number) {
+    location.textContent =
+      quarters[quarter(x, z)] + ' · Camera at ' + Math.round(x) + ', ' + Math.round(z) + ' m'
+    for (const [name, button] of buttons)
+      button.setAttribute('aria-pressed', String(view.value === name))
+  }
+  function jump(name: string) {
+    view.value = name
+    view.dispatchEvent(new Event('change'))
+  }
+  for (const [label, names] of [
+    ['River islands', monuments],
+    ['Public spaces', spaces],
+    ['Skyline', crowns],
+  ] as const) {
+    const h = document.createElement('h4')
+    h.textContent = label
+    destinations.append(h)
+    for (const name of names) {
+      const button = document.createElement('button')
+      button.textContent = name
+      button.onclick = () => jump(name)
+      buttons.set(name, button)
+      destinations.append(button)
+    }
+  }
+  const home = document.createElement('button')
+  home.textContent = 'Return to current camera'
+  home.onclick = () => jump('')
+  places.append(home)
+  let origin = [0, 0]
   let group: Group = 'visibility'
   let preview: Game | undefined
   view.onchange = () => {
-    if (!view.value) return
+    if (!view.value) return showPlace(origin[0], origin[1])
     preview ??= new Game(0)
     const [x, y, z, yaw, pitch] = views[view.value as keyof typeof views]
     preview.p.set(x, y - preview.eyeHeight, z)
     preview.yaw = yaw
     preview.pitch = pitch
     preview.world.update(preview.p)
+    showPlace(x, z)
   }
   const nav = dialog.querySelector('nav')!
   for (const [key, label] of Object.entries(groups)) {
@@ -189,7 +229,7 @@ export function createSceneryPanel(
     const heading = document.createElement('h3')
     heading.id = 'sc-group'
     heading.textContent = groups[group]
-    fields.replaceChildren(heading, fields.querySelector('.sc-life')!)
+    fields.replaceChildren(heading, places, fields.querySelector('.sc-life')!)
     fields.scrollTop = 0
     const values: Record<string, number | string | string[]> = scenery[group]
     const original: Record<string, number | string | string[]> = defaults[group]
@@ -219,7 +259,10 @@ export function createSceneryPanel(
           const input = document.createElement('input')
           input.type = 'color'
           input.id = title.htmlFor + (i ? '-' + i : '')
-          input.setAttribute('aria-label', colors.length > 1 ? name + ' ' + (i + 1) : name)
+          const caption =
+            key === 'quarter_colors' ? quarters[i] : colors.length > 1 ? name + ' ' + (i + 1) : name
+          input.setAttribute('aria-label', caption)
+          input.title = caption
           input.value = color
           input.oninput = () => {
             if (Array.isArray(value)) value[i] = input.value
@@ -306,8 +349,11 @@ export function createSceneryPanel(
     },
     show(traffic: MotorTraffic, eye: Vector3) {
       fullView(false)
+      origin = [eye.x, eye.z]
+      view.value = ''
+      showPlace(eye.x, eye.z)
       const life = dialog.querySelector<HTMLElement>('.sc-life div')!
-      const area = neighbourhood(eye.x, eye.z)
+      const area = pedestrianArea(eye.x, eye.z)
       const minute =
         Math.floor((cityLife.start_hour + night(traffic.cityTime) * cityLife.night_hours) * 60) %
         1440
@@ -370,7 +416,6 @@ export function createSceneryPanel(
         life.append(b)
       }
       update()
-      view.value = ''
       render()
       dialog.showModal()
     },

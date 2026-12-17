@@ -2,6 +2,7 @@ import { dashConstants } from './pavement.ts'
 import bridgeRoad from './shaders/bridge-road.glsl?raw'
 import * as T from 'three'
 import { core, worldgen } from '../core/config.ts'
+import { foundations, riverSites } from '../core/places.ts'
 import { landform } from '../core/terrain.ts'
 import { pairAt, crossingHalf } from '../core/waterways.ts'
 import { chunkSize } from '../core/roads.ts'
@@ -168,6 +169,7 @@ export class RiverTerrain {
   }
   update(x: number, z: number) {
     const forms = []
+    const sites = riverSites(x, z, reach + chunkSize)
     const spacing = road.major_spacing
     this.needles.count = this.solids.count = 0
     let vertices = 0
@@ -191,11 +193,19 @@ export class RiverTerrain {
         for (const p of land.trees) {
           const h = rng.range(short, tall)
           const tint = foliage.clone().multiplyScalar(rng.range(0.65, 1.55))
-          this.solids.put(new V(p.x, p.y + h * 0.12, p.z), new V(0.32, h * 0.6, 0.32), trunk)
           const rotation = new T.Quaternion().setFromAxisAngle(
             new V(0, 1, 0),
             rng.double() * Math.PI * 2,
           )
+          // Consume the original tree draws before excluding the deck.
+          if (
+            sites.some((site) => {
+              const [rx, rz] = foundations[site.kind]
+              return ((p.x - site.x) / rx) ** 2 + ((p.z - site.z) / rz) ** 2 <= 1
+            })
+          )
+            continue
+          this.solids.put(new V(p.x, p.y + h * 0.12, p.z), new V(0.32, h * 0.6, 0.32), trunk)
           this.needles.put(p, new V(h, h, h), tint, rotation)
         }
         if (land.deck) {

@@ -24,6 +24,18 @@ try {
   }
   await press('F2')
   await panel.waitFor()
+  await panel.getByText('City of Landmarks', { exact: true }).click()
+  for (const name of ['Tidewheel', 'Cascade fountain', 'Helix']) {
+    await click(name)
+    assert.equal(await panel.locator('select').inputValue(), name)
+    assert.equal(
+      await panel.getByRole('button', { name, exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
+  }
+  await click('Return to current camera')
+  assert.equal(await panel.locator('select').inputValue(), '')
+  await panel.getByText('City of Landmarks', { exact: true }).click()
   await panel.locator('select').selectOption('Holographic kiosk')
   for (const [group, label] of Object.entries({
     visibility: 'Range',

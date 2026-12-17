@@ -1,3 +1,6 @@
+import { publicSpace } from '../core/places.ts'
+import { roofFrame } from './crowns.ts'
+import { RiverLandmarks } from './riverLandmarks.ts'
 import { marketLot } from '../core/viaduct.ts'
 import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
@@ -20,12 +23,14 @@ const slate = new T.Color(scenery.facades.graphite)
 const V = T.Vector3
 export class Landmarks {
   private pieces: Batch
+  private river: RiverLandmarks
   constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
+    this.river = new RiverLandmarks(scene, shared, uniforms, crownRange)
     this.pieces = new Batch(
       scene,
       new T.BoxGeometry(),
       1,
-      16384,
+      32768,
       new T.ShaderMaterial({
         uniforms,
         vertexShader: `
@@ -82,11 +87,22 @@ export class Landmarks {
  float ray=min(min(abs(p.x),abs(p.y)),abs(abs(p.x)-abs(p.y))*.7071);
  float star=ray+.19*d;
  float line=min(min(ring,abs(edge-.461)),abs(star-.031));
+ // Top faces preserve the full colour attribute. Inlay for each walk
+ // follows the same local coordinates as the surrounding furniture.
+ int kind=int(tint.b+.5);
+ if(kind==0)line=min(abs(edge-.461),abs(d-.19-.033*cos(8.*atan(p.y,p.x))));
+ if(kind==2)line=min(abs(edge-.461),abs(mod(d+.035,.07)-.035)+max(0.,d-.31));
+ if(kind==4)line=min(abs(edge-.461),abs(max(abs(p.x),abs(p.y))-.235));
+ if(kind==5)line=min(abs(edge-.461),abs(abs(p.x)+abs(p.y)-.3));
+ if(kind==6)line=min(abs(edge-.461),abs(abs(p.x)-.291)+step(.045,mod(p.y+.5,.08)));
  float brass=1.-smoothstep(.001,.001+pixel,line);
  vec2 joints=abs(fract((p+.5)*24.)-.5);
  float seam=1.-smoothstep(.012,.012+24.*pixel,min(joints.x,joints.y));
  c=vec3(.01,.022,.075)*(.76+.4*noise(P.xz*1.4))*(1.-.48*seam);
- c+=vec3(.38,.19,.067)*brass/(1.+115.*pixel);
+ if(kind==6)c=mix(c,vec3(.042,.043,.059)*(.6+noise(P.xz*3.)),.74);
+ if(kind==2)c+=vec3(.0,.094,.16)*squareLight*exp(-14.*length(abs(p)-vec2(.31,.2)));
+ if(kind==0)c+=vec3(.013,.043,.018)*exp(-12.*abs(abs(p.x)-.32));
+ c+=(kind==2?vec3(.1,.45,.56):vec3(.38,.19,.067))*brass/(1.+115.*pixel);
  vec2 lamps=vec2(abs(p.x)-.376,mod(p.y+.0875,.175)-.0875);
  c+=vec3(.18,.128,.094)*squareLight*exp(-12.*length(lamps))*(1.-smoothstep(.35,.46,abs(p.y)));
  }else if(max(tint.r,max(tint.g,tint.b))<.5){
@@ -95,7 +111,7 @@ export class Landmarks {
     c=finishSurface(max(c,vec3(.012)),wallNormal,eye,metres,.55,1.);
     if(tint.r>tint.b)c=mix(c,foundryBrass(metres,wallNormal,eye),.36);
  }
- fadeDetail(P.y<6.?squareEnd:${crownRange.toFixed(1)});
+ fadeDetail(tint.r<0.||P.y<6.?squareEnd:${crownRange.toFixed(1)});
  gl_FragColor=vec4(fog(c),1.);
  }`,
       }),
@@ -104,23 +120,31 @@ export class Landmarks {
     this.pieces.name = 'Civic squares and skyline crowns'
   }
   update(world: World) {
+    const plots = []
     this.pieces.count = 0
     steel.set(scenery.facades.alloy)
     slate.set(scenery.facades.graphite)
     const winners = landmarks(world.cells)
-    for (const [block, kind] of winners) this.crown(block, kind)
+    for (const [block, kind] of winners) {
+      if (block.seed % 4 === 0) this.crown(block, kind)
+      else roofFrame(this.pieces, block, steel, bronze)
+    }
     for (const cell of world.cells.values()) {
-      const reach = scenery.visibility.facade_end / chunkSize + 1
+      const reach = Math.ceil(scenery.visibility.facade_end / chunkSize) + 1
       if (Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) > reach)
         continue
-      for (const [x, z, X, Z] of civicPlots(cell))
+      for (const [x, z, X, Z] of civicPlots(cell)) {
+        const kind = publicSpace((x + X) / 2, (z + Z) / 2, marketLot(x, z, X, Z))
+        if (kind !== 1) plots.push({ x: (x + X) / 2, z: (z + Z) / 2, kind })
         this.square(
           (x + X) / 2,
           (z + Z) / 2,
           Math.min(X - x, Z - z) - 2 * worldgen.roads.sidewalk_width,
-          marketLot(x, z, X, Z),
+          kind,
         )
+      }
     }
+    this.river.update((world.center.x + 0.5) * chunkSize, (world.center.z + 0.5) * chunkSize, plots)
     this.pieces.flush()
     return winners
   }
@@ -264,7 +288,7 @@ export class Landmarks {
       }
     }
   }
-  private square(x: number, z: number, size: number, market: boolean) {
+  private square(x: number, z: number, size: number, kind: number) {
     const box = (
       u: number,
       y: number,
@@ -274,8 +298,8 @@ export class Landmarks {
       d: number,
       color: T.Color,
     ) => this.pieces.put(new V(x + u, sidewalkTop + y, z + v), new V(w, h, d), color)
-    box(0, 0.016, 0, size, 0.032, size, new T.Color(-1, 0, 0))
-    if (market) return
+    box(0, 0.016, 0, size, 0.032, size, new T.Color(-1, 0, kind))
+    if (kind !== 1) return
     const lamp = new T.Color(core.graphics.waterways.quay_light).multiplyScalar(
       1.45 * scenery.blocks.square_lighting,
     )

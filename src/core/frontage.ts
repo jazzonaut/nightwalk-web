@@ -1,3 +1,4 @@
+import { quarter } from './places.ts'
 import type { Block } from './buildings.ts'
 import { worldgen, scenery } from './config.ts'
 import { touchesChannel } from './waterways.ts'
@@ -8,6 +9,7 @@ import { district } from './rail.ts'
 // Same face indices as shopfront(): +X, -X, +Z, -Z. A tower's upper
 // setbacks inherit the use and street orientation of the ground parcel.
 export type Frontage = {
+  quarter: number
   area: number
   front: number
   service: number
@@ -54,6 +56,7 @@ export function frontage(ground: Block): Frontage {
   const service = [front ^ 1, front ^ 2, front ^ 3].find((i) => !(streetMask & (1 << i))) ?? -1
   const roll = fraction(ground.seed, 0x42b1)
   const plan = {
+    quarter: quarter((min.x + max.x) / 2, (min.z + max.z) / 2),
     area,
     front,
     service,

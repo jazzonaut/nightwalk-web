@@ -229,12 +229,16 @@ export function validateVisualSettings(
     'ferry_seconds',
     'terrace_chance',
     'night_cycle_seconds',
+    'wheel_period_s',
+    'crown_span_fraction',
   ] as const) {
     const [lo, hi] = sceneryEditor.ranges[key]
     if (!finite(blocks[key]) || blocks[key] < lo || blocks[key] > hi)
       throw new RangeError('Invalid scenery.blocks.' + key)
   }
   if (
+    blocks.quarter_colors.length !== 8 ||
+    blocks.quarter_colors.some((c) => !/^#[0-9a-f]{6}$/i.test(c)) ||
     !finite(worldgen.buildings.heritage_max_height) ||
     !finite(worldgen.buildings.renovation_chance) ||
     worldgen.buildings.renovation_chance > 1 ||
