@@ -25,6 +25,17 @@ export const hall = {
   link: 1.8,
   ceiling: 3.35,
 }
+// Paired shop balconies fit between the escalator exit and the next station.
+// Offsets are measured from the bridge axis and the middle of the shop bay.
+export const arcade = {
+  edge: 6.3,
+  half: 5.6,
+  start: 16.5,
+  counter: 4.45,
+  stall: 1.25,
+  bench: 5.62,
+  seat: 3.55,
+}
 export type DeckPart = Contact & {
   role: 'deck' | 'step' | 'rail' | 'wall' | 'glazing' | 'canopy' | 'belt'
 }
@@ -40,6 +51,12 @@ export class Station {
   readonly roof: boolean
   readonly id: string
   next?: Station
+  get marketZ() {
+    const end = this.next && this.next.z + back
+    const start = this.z + arcade.start
+    if (end === undefined || end - start < 2 * arcade.half) return
+    return start + arcade.half
+  }
   constructor(x: number, z: number, roof?: number) {
     this.x = x
     this.z = z
@@ -137,7 +154,36 @@ export class Station {
         const split = side < 0
         if (split) rail(-link, 4, upper, 0.1, 16)
         const start = split ? 14.8 : front
-        rail(side * link, (start + end) / 2, upper, 0.1, end - start)
+        if (this.marketZ === undefined) {
+          rail(side * link, (start + end) / 2, upper, 0.1, end - start)
+          continue
+        }
+        const mid = this.marketZ - this.z,
+          lo = mid - arcade.half,
+          hi = mid + arcade.half
+        const depth = arcade.edge - link,
+          cx = side * (link + depth / 2)
+        rail(side * link, (start + lo) / 2, upper, 0.1, lo - start)
+        if (end > hi) rail(side * link, (hi + end) / 2, upper, 0.1, end - hi)
+        deck(cx - depth / 2, cx + depth / 2, lo, hi, upper)
+        put('canopy', cx, upper + ceiling, mid, depth, 0.18, 2 * arcade.half)
+        for (const edge of [lo, hi]) rail(cx, edge, upper, depth, 0.1)
+        rail(side * arcade.edge, mid, upper, 0.1, 2 * arcade.half)
+        // The counter and return panels separate staff from the public floor.
+        const shop = mid + side * arcade.stall
+        put('wall', side * arcade.counter, upper + 0.52, shop, 0.78, 1.04, 4.6)
+        put('wall', side * (arcade.edge - 0.1), upper + ceiling / 2, shop, 0.16, ceiling, 4.6)
+        for (const edge of [-2.22, 2.22])
+          put(
+            'wall',
+            (side * (arcade.edge + arcade.counter)) / 2,
+            upper + 0.52,
+            shop + edge,
+            arcade.edge - arcade.counter,
+            1.04,
+            0.16,
+          )
+        put('wall', side * arcade.bench, upper + 0.27, mid - side * arcade.seat, 0.6, 0.54, 2.36)
       }
       // A separate ascending escalator. Moving treads use the same grade
       // as the fixed contact surface. The west stairs remain bidirectional.
@@ -358,6 +404,16 @@ export class VerticalTravel {
       }
     }
   }
+  bench(g: Game) {
+    if (Math.abs(g.p.y - 2 * rise) > 0.1) return
+    for (const s of g.world.skywalks) {
+      const z = s.marketZ
+      if (z === undefined) continue
+      const side = Math.sign(g.p.x - s.x)
+      const seat = new V(s.x + side * arcade.bench, 2 * rise, z - side * arcade.seat)
+      if (side && seat.distanceTo(g.p) <= gameplay.on_foot.seat_reach_m) return { seat, side }
+    }
+  }
   // Return the nearest overhead surface. A single volume follows the
   // physical eye so rain outside the covered route remains visible.
   cover(p: V, stations: Station[]) {
@@ -372,6 +428,20 @@ export class VerticalTravel {
         p.y < s.levels[3] + ceiling
       )
         return [s.x + lift, s.z + front + car, car, car, s.levels[3] + ceiling]
+      const market = s.marketZ
+      if (
+        market !== undefined &&
+        Math.abs(p.z - market) <= arcade.half &&
+        Math.abs(x) <= arcade.edge &&
+        p.y < rise * 2 + ceiling
+      )
+        return [
+          s.x,
+          market,
+          arcade.edge,
+          arcade.half,
+          p.y < rise * 2 ? rise * 2 : rise * 2 + ceiling,
+        ]
       if (z >= back && z <= front) {
         for (const h of [rise, rise + ceiling, rise * 2, rise * 2 + ceiling, s.levels[3]])
           if (p.y < h) return [s.x, s.z - 6, half, 2, h]

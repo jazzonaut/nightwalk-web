@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { district, localTint } from './districts.ts'
-import { hall, rise, type Station, Lift } from '../core/skywalks.ts'
+import { shopfronts, marketCrowd } from './bridgeMarket.ts'
+import { arcade, hall, rise, type Station, Lift } from '../core/skywalks.ts'
 import { scenery, gameplay, worldgen } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 import { bridgeTrusses, StreetKit, wood, amber, iron, teal, V, runoff } from './streetKit.ts'
@@ -28,6 +29,8 @@ const rows = [
   '↑   STAIRS',
   'SKYWALK',
   'NIGHT ARCADE',
+  'NIGHT RAMEN',
+  'SIDE B   /   LP',
 ]
 export function wayfinding() {
   const canvas = document.createElement('canvas')
@@ -37,7 +40,8 @@ export function wayfinding() {
   for (const [i, label] of rows.entries()) {
     ctx.fillStyle = '#0a1a29'
     ctx.fillRect(0, i * 128, 512, 128)
-    ctx.strokeStyle = ctx.fillStyle = i === 5 ? '#ffc58a' : '#88faff'
+    ctx.strokeStyle = ctx.fillStyle =
+      i === 9 ? '#c8adff' : i === 5 || i === 8 ? '#ffc58a' : '#88faff'
     ctx.lineWidth = 4
     ctx.strokeRect(9, 128 * i + 10, 494, 108)
     ctx.font = 'bold 62px sans-serif'
@@ -133,6 +137,10 @@ function structure(k: StreetKit, s: Station, glass: Batch) {
       continue
     }
     if (role === 'belt') continue
+    if (role === 'wall') {
+      k.box(a, b, d, w, h, l, wood)
+      continue
+    }
     k.box(
       a,
       b,
@@ -255,11 +263,13 @@ function structure(k: StreetKit, s: Station, glass: Batch) {
     }
   }
   if (!s.next) return
+  if (s.marketZ !== undefined) shopfronts(k, s, s.marketZ)
   balustrade(-2.7, rise, front, 12, rise, 1.8)
   const end = s.next.z + hall.back
   for (let j = 0; j < bridgeTrusses; j++) {
     const d = T.MathUtils.lerp(z + front, end, j / bridgeTrusses)
     for (const side of [-1, 1]) {
+      if (s.marketZ !== undefined && Math.abs(d - s.marketZ) < arcade.half) continue
       k.box(x + side * link, rise * 2 + 1.65, d, 0.14, 3.3, 0.14, enamel)
       k.box(x + side * (link - 0.09), rise * 2 + 2.46, d, 0.047, 0.78, 0.086, tint)
     }
@@ -364,6 +374,8 @@ export class SkywalkView {
         k.box(s.x - 2.7, y, z - run * 0.42, 1.76, 0.028, 0.045, amber)
       }
       if (!people || !scenery.street.pedestrian_chance) continue
+      if (s.marketZ !== undefined)
+        marketCrowd(people, s, s.marketZ, g.time, this.point, this.rotation)
       const length = s.next.z - s.z - 4
       for (const side of [-1, 1]) {
         const speed = scenery.street.walking_speed

@@ -143,6 +143,7 @@
     "cycle_spacing_m": 16,
     "pavement_spacing_m": 12,
     "walking_speed": 1.23,
+    "browsing_seconds": 4,
     "pace_variation": 0.31,
     "umbrella_fraction": 0.35,
     "phone_fraction": 0.36,

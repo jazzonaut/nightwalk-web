@@ -254,3 +254,5 @@ Run `node --test tests/afterDark.test.mjs` for sitting, walking, event timing an
 ### Skywalks
 
 Run `node --test tests/skywalks.test.mjs` for the approach from spawn, stairs, escalator, lift gates, rooftop site, chunk crossing and return after eviction. Follow the [Night Arcade route](skywalks.md) with V enabled. Check both directions through the landing gates, the arrival chime, rain over the bridge edges and the transition to the roof. Compare the view through the lift glass with the tour clip.
+
+The bridge market route test also walks into each bay, sits on each bench and checks both counter faces. In Chrome, follow the [night market walk](skywalks.md#night-market-on-the-bridge). Check the sheltered benches in rain, customer turns, counter gestures and the open centre lane. The approach comparison faces south from x −48, eye height 17.95 m, z 38.5, yaw π, pitch −0.07 and render time 4 s on Default. The browser test checks first-session key hints, the pause shortcut and remapping.

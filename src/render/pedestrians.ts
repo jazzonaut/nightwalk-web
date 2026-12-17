@@ -19,7 +19,7 @@ const coats = scenery.street.pedestrian_coats.map((c) => new T.Color(c))
 const vertex = `
 varying vec3 P,N;
 #ifdef WALKER
-attribute vec2 attention;
+attribute vec3 attention;
 #endif
 flat out vec3 state;
 #ifdef PLATFORM
@@ -111,6 +111,8 @@ void main(){
  }else if(_rig==2.){
    // Counter-swing the free sleeve. Keep the other hand fixed to the handle.
    float swing=-sign(position.x)*reach*.92*smoothstep(0.,.2,1.47-position.y);
+   // Lift one free sleeve towards the counter, independent of the planted feet.
+   if(position.x>0.)swing+=attention.z*smoothstep(0.,.16,1.47-position.y);
    mat2 shoulder=mat2(cos(swing),-sin(swing),sin(swing),cos(swing));
    vec2 pivot=vec2(1.43,0.);
    p.yz=pivot+shoulder*(p.yz-pivot);
@@ -380,7 +382,7 @@ export class Pedestrians {
       if (moving)
         geometry.setAttribute(
           'attention',
-          new T.InstancedBufferAttribute(new Float32Array(batch.instanceMatrix.count * 2), 2),
+          new T.InstancedBufferAttribute(new Float32Array(batch.instanceMatrix.count * 3), 3),
         )
       batch.name = name
       batch.setColorAt(0, new T.Color())
@@ -438,6 +440,7 @@ export class Pedestrians {
     look = 0,
     time = 0,
     sheltered = false,
+    gesture = 0,
   ) {
     const scale = this.size(variant)
     const model = this[walkingModel(variant, sheltered ? 0 : this.rain)]
@@ -448,8 +451,8 @@ export class Pedestrians {
       !(kit && this.visible(kit, p, rotation, this.end.value, scale))
     )
       return
-    this.step(model, p, rotation, scale, reach, lift, variant, look, time)
-    if (kit) this.step(kit, p, rotation, scale, reach, lift, variant, look, time)
+    this.step(model, p, rotation, scale, reach, lift, variant, look, time, gesture)
+    if (kit) this.step(kit, p, rotation, scale, reach, lift, variant, look, time, gesture)
   }
   private step(
     model: Batch,
@@ -461,11 +464,13 @@ export class Pedestrians {
     variant: number,
     look: number,
     time: number,
+    gesture: number,
   ) {
-    model.geometry.attributes.attention.setXY(
+    model.geometry.attributes.attention.setXYZ(
       model.count,
       look,
       0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
+      gesture,
     )
     model.put(p, scale, this.state.setRGB(reach / scale.z, lift, variant), rotation)
   }

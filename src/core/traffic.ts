@@ -1,4 +1,4 @@
-import { hall, rise } from './skywalks.ts'
+import { arcade, hall, rise } from './skywalks.ts'
 import { bridgeSolids } from './viaduct.ts'
 import { lineAt } from './rail.ts'
 import { MathUtils, Vector3 as V } from 'three'
@@ -344,7 +344,12 @@ function flightClearance(world: World, c: Craft) {
     )
     if (s.next && y + radius >= rise * 2 - 0.36) {
       const span = Math.max(dx - hall.link, s.z + hall.front - z, z - s.next.z - hall.back)
-      lift = Math.max(lift, clear(span, rise * 2 + hall.ceiling))
+      const market = s.marketZ
+      const gap =
+        market === undefined
+          ? span
+          : Math.min(span, Math.max(dx - arcade.edge, Math.abs(z - market) - arcade.half))
+      lift = Math.max(lift, clear(gap, rise * 2 + hall.ceiling))
     }
   }
   for (

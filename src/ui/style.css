@@ -165,6 +165,23 @@ button:active {
 .pause #panel {
   gap: 16px;
 }
+.walking-keys {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 8px 14px;
+  text-align: left;
+  font-size: 13px;
+  color: #d6e5ee;
+}
+.walking-keys kbd {
+  display: inline-block;
+  text-align: center;
+  min-width: 21px;
+  padding: 2px;
+  color: cyan;
+  border: 1px solid #50828a;
+  border-radius: 4px;
+}
 .pause button + button {
   margin-top: -4px;
 }

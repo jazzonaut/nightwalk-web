@@ -54,6 +54,16 @@ try {
     { timeout: 6000 },
   )
   await capture('street')
+  for (const [action, key] of [
+    ['grounded', 'V'],
+    ['rest', 'X'],
+    ['lift', 'L'],
+  ]) {
+    assert.equal(
+      await page.locator('#hint kbd[data-action=' + action + ']').textContent({ timeout: 3000 }),
+      key,
+    )
+  }
   assert.equal(await page.locator('#power .lit').count(), 8)
   assert.ok(
     await page.evaluate(() => window.songs.some((song) => song.loop && song.currentTime > 0)),
@@ -145,6 +155,9 @@ try {
     { timeout: 4000 },
   )
   await page.keyboard.press('Escape')
+  await click('Controls & help')
+  assert.ok(await page.locator('.driving-help').evaluate((el) => el.open))
+  await page.locator('.actions').getByRole('button', { name: 'Back', exact: true }).click()
   await click('Settings')
   await click('Controls')
   const help = page.locator('.driving-help')
@@ -166,6 +179,8 @@ try {
   await click('Graphics')
   await click('Back')
   await capture('pause')
+  assert.match(await page.locator('.walking-keys').innerText(), /V Walking only/)
+  assert.match(await page.locator('.walking-keys').innerText(), /T Camera bob/)
   assert.equal((await page.getByRole('button', { name: 'Resume' }).boundingBox()).width, 300)
   await click('Main menu')
   await click('City tour')

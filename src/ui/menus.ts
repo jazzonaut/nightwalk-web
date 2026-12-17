@@ -1,6 +1,6 @@
 import { type Preferences, type Setting, sections, dependencies } from './preferences.ts'
 import { difficulties, settingsMenu } from '../core/config.ts'
-import { controls } from './controls.ts'
+import { controls, expandHint } from './controls.ts'
 
 const levels = [
   ['No pressure.', 'Free placements', 'No damage', 'Score disabled', 'Unlimited tools'],
@@ -74,7 +74,29 @@ export function createMenus(
       button(panel, 'City tour', actions.tour)
     } else if (screen === 'pause') {
       panel.innerHTML = '<h2>PAUSED</h2>'
+      const guide = document.createElement('div')
+      guide.className = 'walking-keys'
+      for (const line of [
+        '{grounded} Walking only',
+        '{lift} Find / call lift',
+        '{floor} Choose floor',
+        '{rest} Sit / stand',
+        '{stride} Camera bob',
+        '{immersive} Hide HUD',
+      ]) {
+        const row = document.createElement('span')
+        const key = document.createElement('kbd')
+        const split = line.indexOf(' ')
+        key.textContent = expandHint(line.slice(0, split))
+        row.append(key, line.slice(split))
+        guide.append(row)
+      }
+      panel.append(guide)
       button(panel, 'Resume', actions.resume)
+      button(panel, 'Controls & help', () => {
+        show('settings', 'Controls')
+        panel.querySelector<HTMLDetailsElement>('.driving-help')!.open = true
+      })
       button(panel, 'Settings', () => show('settings'))
       button(panel, 'Scenery · F2', actions.editScenery)
       button(panel, 'Main menu', () => {

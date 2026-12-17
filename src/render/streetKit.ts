@@ -129,9 +129,10 @@ export class StreetKit extends Batch {
    c=plant.rgb*.32*skyExposure(P,N);
  }else if(tag.x>=21.&&tag.x<24.){
    c=texture2D(boards,vec2(signUV.x,(28.-tag.x+clamp(signUV.y,.02,.98))*.125)).rgb*(.65+.65*districtStrength);
- }else if(tag.x>=13.&&tag.x<21.){
+ }else if((tag.x>=13.&&tag.x<21.)||tag.x==26.||tag.x==27.){
  vec2 uv=clamp(signUV,.01,.99);
- c=texture2D(wayfinding,vec2(uv.x,(20.-tag.x+uv.y)/8.)).rgb*(.6+.28*signBrightness);
+ float row=tag.x>=26.?tag.x-18.:tag.x-13.;
+ c=texture2D(wayfinding,vec2(uv.x,(9.-row+uv.y)/10.)).rgb*(.6+.28*signBrightness);
  }else if(tag.x>=7.&&tag.x<11.){
  float id=tag.x-7.;
  vec2 offset=vec2(mod(id,2.),1.-floor(id*.5));

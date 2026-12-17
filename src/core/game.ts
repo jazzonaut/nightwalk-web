@@ -125,7 +125,7 @@ export class Game {
       this.flyby
     )
       return
-    return seatAt(nearestRefuge(this.world, this.p), this.p)
+    return this.vertical.bench(this) ?? seatAt(nearestRefuge(this.world, this.p), this.p)
   }
   get walkOffset() {
     if (
@@ -359,7 +359,9 @@ export class Game {
         this.velocity.setScalar(0)
         this.resting = place.seat
         this.renderOffset.setScalar(0)
-        this.yaw = -place.side * Math.PI * 0.7
+        this.yaw = this.vertical.bench(this)
+          ? (place.side * Math.PI) / 2
+          : -place.side * Math.PI * 0.7
         this.pitch = -0.13
       }
       return

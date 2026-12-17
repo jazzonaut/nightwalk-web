@@ -68,15 +68,15 @@
       "label": "Street race"
     }
   },
-  "help_title": "Driving & public transport",
+  "help_title": "Walking, lifts, driving & public transport",
   "help": [
     {
       "title": "Skywalks",
-      "text": "Find the lifts west of the start on the pedestrian mall. Use {lift} to call, walk inside, pick a floor with {floor} or the mouse wheel and press {lift} to depart. {grounded} disables flight and jet thrust while exploring."
+      "text": "Press {lift} outdoors for a direction to the nearest lift. At the doors, use {lift} to call it. Inside, choose a floor with {floor} or the wheel and press {lift} to go. Try Skywalk for the bridge shops west of the start. {grounded} toggles walking only and shows directions without using flight or jet thrust."
     },
     {
       "title": "Walking",
-      "text": "Step inside a café booth or roof pavilion and press {rest} to sit. Press again or walk to stand. Use {immersive} for a clear view and {stride} to toggle camera motion."
+      "text": "Approach a skywalk bench or step into a café booth or roof pavilion and press {rest} to sit. Press again or walk to stand. Use {immersive} for a clear view and {stride} to toggle camera motion."
     },
     {
       "title": "Motorways",
@@ -118,6 +118,8 @@
     "bus": "N07 bus"
   },
   "hints": {
+    "explore": "{grounded} Walking only  •  {lift} Find lift  •  {rest} Sit at benches  •  Esc Controls",
+    "walking": "{grounded} Exit walking only",
     "board": "{board}  Board {vehicle}",
     "approach": "Move closer to board the {vehicle}",
     "ride": "{board}  Exit to roof   •   {drive}  Drive",

@@ -3,6 +3,7 @@
     "show_fps": true,
     "show_mode_cards": false,
     "vehicle_hints": true,
+    "walking_hint_seconds": 14,
     "parcel_markers": true,
     "speed_in_mph": false,
     "invert_look_y": false

@@ -19,6 +19,26 @@ Follow the avenue west for about 43 metres, then turn south into the pedestrian 
 
 Press **V** again on the ground to restore flight and jetpack controls. All three new keys can be rebound in Settings → Controls.
 
+## Night market on the bridge
+
+[Watch the 19-second walk through the market](skywalks/night-market.mp4)
+
+From the first lift, choose **Skywalk (16 m)**. Walk south along the covered passage, past the top of the escalator to x −48, z 49. The new shops are on this bridge, one level above the **Market** café.
+
+| Before                                                          | Now                                                                      |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![Covered bridge without the shops](skywalks/bridge-before.jpg) | ![New side balconies and projecting shop signs](skywalks/bridge-now.jpg) |
+
+**Night Ramen** is on the right as you approach from the north. Look for the lanterns, stacked bowls and shelves of sauces. **Side B** on the left has a turntable, speakers and crates of records. Watch a customer turn off the bridge to browse, or sit on either bench to see people passing. The stalls are ambient scenes. There is no purchase menu.
+
+| Night Ramen                                                    | Side B                                               |
+| -------------------------------------------------------------- | ---------------------------------------------------- |
+| ![Cook and customers at the ramen counter](skywalks/ramen.jpg) | ![Record seller and customers](skywalks/records.jpg) |
+
+## Finding the controls
+
+A short prompt appears when you start walking. Press **Esc** at any time during normal play to see your current walking, lift, bench, camera and HUD keys. Select **Controls & help** for the full guide and key bindings. Nearby seats and lifts show the actions available where you're standing. Press **H** if you previously hid the HUD.
+
 ## What ties the levels together
 
 The sign over the street uses the district emblem from the shops. Lift signs stay cyan and stair signs stay amber in every district. Compare the steam emblem here with the cyan express lines in Northline and the violet flower in Iris Court. On the upper walkway, the markers follow the district colour and the ceiling lamps follow the bridge trusses. The roof planters use the same foliage as the residential balconies.

@@ -313,7 +313,18 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
   } else if (g.resting) transit = '{rest}   Stand'
   else if (canSit) transit = '{rest}   Sit'
   else if (!transit && g.walkingOnly && !g.bird && !g.street.aboard)
-    transit = g.vertical.direction(g) + '    •    {grounded}   Walking only'
+    transit = g.vertical.direction(g) + '    •    ' + hintTemplate('walking')
+  else if (
+    !transit &&
+    g.ground &&
+    !g.flight &&
+    !g.bird &&
+    !g.ride &&
+    !g.flyby &&
+    !g.street.aboard &&
+    g.time < core.ui.walking_hint_seconds
+  )
+    transit = hintTemplate('explore')
   el('reticle').hidden = g.bird || (!g.tool && !g.pov && !focus)
   text(el('notice'), g.time < g.until && !/^[+-]\d/.test(g.message) ? g.message : '')
   showHint(

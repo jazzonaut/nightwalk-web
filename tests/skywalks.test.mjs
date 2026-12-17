@@ -106,6 +106,33 @@ test('escalator carries a stationary player up and a lift opens onto a real roof
   assert.ok(g.climbed.has('-1/0/0'))
   assert.equal(g.p.y, 65)
 })
+test('bridge shops keep a covered central route with seats at both edges', () => {
+  const g = mall()
+  const station = g.world.skywalks.find((s) => s.x === -48 && s.next)
+  const z = station.marketZ
+  assert.ok(Number.isFinite(z))
+  for (const side of [-1, 1]) {
+    g.p.set(station.x, 2 * rise, z - side * 3.55)
+    g.velocity.setScalar(0)
+    g.tick(timestep)
+    walk(g, 'x', station.x + side * 4.61)
+    assert.ok(g.vertical.cover(g.eye, g.world.skywalks))
+    g.key('KeyX')
+    assert.ok(g.resting)
+    assert.equal(g.yaw, (side * Math.PI) / 2)
+    g.key('KeyX')
+    assert.equal(g.resting, undefined)
+    g.yaw = 0
+    walk(g, 'x', station.x)
+    walk(g, 'z', z + side * 1.25)
+    const towards = side < 0 ? 'KeyA' : 'KeyD'
+    g.keys.add(towards)
+    advance(g, 90)
+    g.keys.clear()
+    const dx = side * (g.p.x - station.x)
+    assert.ok(dx > 3 && dx < 4, 'stops at the customer side of the counter')
+  }
+})
 test('closed gates and service schedule, return after eviction and invalid settings', () => {
   const g = mall()
   const s = g.world.skywalks.find((v) => v.x === -48 && v.z === 26.75)

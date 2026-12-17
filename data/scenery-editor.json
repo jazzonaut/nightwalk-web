@@ -147,6 +147,7 @@
     "cycle_spacing_m": [12, 36, 1],
     "pavement_spacing_m": [10, 40, 1],
     "walking_speed": [0.7, 1.7, 0.01],
+    "browsing_seconds": [1, 20, 0.5],
     "curb_wait_seconds": [2, 40, 1],
     "district_strength": [0, 1, 0.01],
     "cladding_strength": [0, 1.5, 0.01],
