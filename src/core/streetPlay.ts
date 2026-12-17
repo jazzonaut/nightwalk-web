@@ -477,6 +477,8 @@ export class StreetPlay {
         .sub(m.prev)
         .applyAxisAngle(up, m.yaw - m.lastYaw)
         .add(m.p)
+      // The suspension moves the roof independently of the chassis.
+      g.p.y = m.roof
     }
     this.airborne += dt
   }

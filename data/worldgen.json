@@ -86,6 +86,12 @@
     "curb_width": 0.2
   },
   "buildings": {
+    "interior": {
+      "width_m": 10,
+      "depth_m": 11,
+      "height_m": 3.65,
+      "open_distance_m": 3.6
+    },
     "landmark_min_height": 86,
     "landmark_min_span": 10,
     "square_min_span": 24,

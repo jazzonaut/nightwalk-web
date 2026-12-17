@@ -3,6 +3,7 @@ import { CameraVolumes } from './visibility.ts'
 import { shuttleCapacity } from '../core/transit.ts'
 import type { City } from './city.ts'
 import * as T from 'three'
+import passengers from './shaders/passengers.glsl?raw'
 import glass from './shaders/vehicle-glass.glsl?raw'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import { roadTraffic, scenery, skycraft as cfg } from '../core/config.ts'
@@ -45,6 +46,8 @@ function finish(atmosphere: City['atmosphere']) {
     },
     vertexShader: `
  attribute float surface;
+ attribute float occupied;
+ flat out float seatsTaken;
  attribute vec4 service;
  attribute vec3 lightTint;
  flat out vec3 accent;
@@ -53,7 +56,7 @@ function finish(atmosphere: City['atmosphere']) {
  varying vec3 N,P,paint,local,vLocalNormal;
  varying vec2 st;
  void main(){
- tag=surface; state=service;accent=lightTint;
+ seatsTaken=occupied;tag=surface; state=service;accent=lightTint;
  if((tag==9.||tag==15.)&&abs(normal.z)<.5 || tag==10.&&abs(normal.x)<.5 || tag==11.&&abs(normal.y)>.5)tag=1.;
  local=position;vLocalNormal=normal;
 
@@ -70,6 +73,7 @@ function finish(atmosphere: City['atmosphere']) {
       glass +
       lampShader +
       detailFade +
+      passengers +
       `
  uniform float trimStrength,windowGlow;
  uniform sampler2D lettering;
@@ -100,6 +104,11 @@ function finish(atmosphere: City['atmosphere']) {
  float cabin=smoothstep(.05,.95,local.y)*windowGlow*(.22+.78*idle);
  float inside=cabin*(1.-seats*.95);
  color=vehicleGlass(vec3(.009,.022,.043)+vec3(.69,.31,.12)*inside,n,v);
+ if(state.w<0. && abs(vLocalNormal.x)>.7){
+   float rowId=local.z<0.?0.:local.z<1.46?1.:2.;
+   float center=rowId==0.?-1.23:rowId==1.?1.04:1.86;
+   color=passengers(color,rowId,local.x,vec2(local.z-center,local.y-.69));
+ }
  }
  if(tag==16.)color=foundryBrass(faceMetres(local,normalize(vLocalNormal)),n,v);
  if(tag==4.)color=neon*1.2;
@@ -121,6 +130,23 @@ function finish(atmosphere: City['atmosphere']) {
  }
  if((tag<=3. && tag!=2.) || tag==12. || tag==13.){
   color=finishSurface(color,n,v,faceMetres(local,normalize(vLocalNormal)),.28,1.);
+ }
+ // Northline's service channel is negative. Its offset from -2 is
+ // the signed door travel. Clip the two leaves over a lit stairwell.
+ if(state.w<0. && abs(local.x)>.83 && local.y>-.46 && local.y<1.04 && abs(local.z)<.59){
+   float opening=clamp(sign(local.x)*(2.+state.w),0.,1.)*.53;
+   float jamb=abs(local.z)-opening;
+   float height=local.y+.46;
+   if(jamb<0.){
+     float stepLight=1.-smoothstep(.012,.034,abs(mod(height,.19)-.095));
+     color=vec3(.034,.026,.035)+vec3(.34,.18,.064)*smoothstep(.41,1.51,height);
+     color+=vec3(1.2,.67,.24)*stepLight*(1.-smoothstep(.28,.41,height));
+     color+=accent*1.7*smoothstep(1.39,1.49,height);
+   }else if(jamb<.034 || abs(local.z)>.54 || height<.045 || height>1.45){
+     color=accent*(opening>.01?1.55:.46);
+   }else if(height>.57&&height<1.35&&jamb>.084&&abs(local.z)<.47){
+     color=vehicleGlass(vec3(.049,.08,.105),n,v);
+   }else color=metal*.44+spec*.5;
  }
  gl_FragColor=vec4(fog(color),1.);
  }`,
@@ -162,6 +188,10 @@ export class SkycraftRenderer {
     this.batches = models.map((name) => {
       const geometry = airframe(name)
       geometry.setAttribute(
+        'occupied',
+        new T.InstancedBufferAttribute(new Float32Array(capacity), 1),
+      )
+      geometry.setAttribute(
         'service',
         new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4),
       )
@@ -187,7 +217,7 @@ export class SkycraftRenderer {
   private angles = new T.Euler()
   private bounds = new T.Sphere()
   readonly visibility = new CameraVolumes()
-  update(crafts: Craft[], eye: T.Camera, mirror?: T.Camera, time = 0) {
+  update(crafts: (Craft & { occupied?: number })[], eye: T.Camera, mirror?: T.Camera, time = 0) {
     this.drives.begin(time)
     this.visibility.update(eye, mirror)
     const camera = eye.position
@@ -244,12 +274,17 @@ export class SkycraftRenderer {
         .set(craft.shuttle ? scenery.fleet.shuttle_accent : cfg[profile].accent_color)
         .offsetHSL(craft.hue, 0, 0)
       mesh.geometry.attributes.lightTint.setXYZ(mesh.count, this.tint.r, this.tint.g, this.tint.b)
+      mesh.geometry.attributes.occupied.setX(mesh.count, craft.occupied ?? 0)
       mesh.geometry.attributes.service.setXYZW(
         mesh.count++,
         travel,
         idle,
         craft.shuttle ? 2 : number,
-        craft.shuttle ? -1 : profile === 'drifter' && paint % 2 === 0 ? 0.87 : 0,
+        craft.shuttle
+          ? -2 + (craft.door ?? 0)
+          : profile === 'drifter' && paint % 2 === 0
+            ? 0.87
+            : 0,
       )
       const distance = camera.distanceTo(p)
       const fade =
@@ -298,7 +333,7 @@ export class SkycraftRenderer {
     }
     this.drives.flush()
     for (const mesh of this.batches) {
-      for (const key of ['service', 'lightTint'])
+      for (const key of ['service', 'lightTint', 'occupied'])
         uploadInstances(mesh.geometry.attributes[key] as T.InstancedBufferAttribute, mesh.count)
     }
     for (const mesh of [...this.batches, this.lights]) {

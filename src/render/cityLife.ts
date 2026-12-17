@@ -10,7 +10,10 @@ import { Celebrations } from './celebrations.ts'
 import { refuges, type Refuge } from '../core/refuges.ts'
 import { serviceDetails } from './quarter.ts'
 import { gathering, furnish } from './afterHours.ts'
-import { harbour, sailing, type Route } from './harbour.ts'
+import { fraction, hash } from '../core/seed.ts'
+import { sidewalkTop } from '../core/crosswalks.ts'
+import type { Pedestrians } from './pedestrians.ts'
+import { harbour, sailing, jetty, type Route } from './harbour.ts'
 import { RiverFleet } from './ferry.ts'
 import { pier } from './vessels.ts'
 import { pairAt } from '../core/waterways.ts'
@@ -107,6 +110,32 @@ export class CityLife {
       }
     }
     k.flush()
+  }
+  private passenger = new V()
+  private rotation = new T.Quaternion()
+  private up = new V(0, 1, 0)
+  passengers(people: Pedestrians | undefined, eye: T.Vector3, time: number) {
+    if (!people || !scenery.street.pedestrian_chance) return
+    for (const route of this.routes) {
+      if (route.cargo || Math.abs(route.x - eye.x) > scenery.visibility.model_end + 5) continue
+      for (const low of [false, true]) {
+        const p = jetty(route, time, low)
+        if (!p) continue
+        const floor = sidewalkTop + 0.06
+        const phase = (p.travel * Math.PI * 2) / 1.3
+        const direction = p.returning ? -1 : 1
+        const yaw = p.yaw + (p.returning && p.moving ? Math.PI : 0)
+        people.walk(
+          this.passenger.set(p.x, T.MathUtils.lerp(floor, 1, p.deck), p.z),
+          this.rotation.setFromAxisAngle(this.up, yaw),
+          p.moving ? 0.21 * Math.sin(phase) : 0,
+          p.moving ? direction * Math.cos(phase) : 0,
+          fraction(hash(route.x, route.low, +low), 903),
+          0,
+          time,
+        )
+      }
+    }
   }
   update(world: World, eye: T.Vector3, traffic: Craft[], t: number, view: CameraVolumes) {
     if (this.cells !== world.cells) this.rebuild(world)

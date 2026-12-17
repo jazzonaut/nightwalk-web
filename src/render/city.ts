@@ -150,7 +150,11 @@ const float darkChance=${cfg.windows.variation.dark_floor_chance.toFixed(4)};
 const float fullChance=darkChance+${cfg.windows.variation.fully_lit_floor_chance.toFixed(4)};
 const float checkerChance=fullChance+${cfg.windows.variation.checkerboard_floor_chance.toFixed(4)};
 varying vec3 N,D,L,info;
+uniform vec4 portal;
+uniform vec2 portalY;
 void main(){
+if(portal.z>0. && P.y>=portalY.x && P.y<portalY.y &&
+   all(lessThan(abs(P.xz-portal.xy),portal.zw)))discard;
 float seed=info.x;
 float w=abs(N.x)>.5?D.z:D.x;
 float u=abs(N.x)>.5?L.z:L.x;
@@ -559,6 +563,8 @@ export class City {
   })
   private textures = new T.TextureLoader(this.textureManager)
   uniforms = {
+    portal: { value: new T.Vector4() },
+    portalY: { value: new T.Vector2() },
     wayfinding: { value: wayfinding() },
     ...this.shadows.uniforms,
     ...Object.fromEntries(

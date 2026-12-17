@@ -4,6 +4,7 @@ import type { Pedestrians } from './pedestrians.ts'
 import { loadCourier } from './courier.ts'
 import type { CameraVolumes } from './visibility.ts'
 import * as T from 'three'
+import passengers from './shaders/passengers.glsl?raw'
 import glass from './shaders/vehicle-glass.glsl?raw'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
@@ -98,6 +99,8 @@ const vertex = `
 attribute float joint;
 attribute vec2 label;
 attribute vec4 state;
+attribute float occupied;
+flat out float seatsTaken;
 attribute vec4 springs;
 attribute vec4 dents;
 attribute vec2 panel;
@@ -106,7 +109,7 @@ varying vec3 P,N,tint,local;
 flat out float part;
 uniform float motorTime, crushFraction;
 void main(){
- part=joint;local=position;uvSign=label;
+ seatsTaken=occupied;part=joint;local=position;uvSign=label;
  vec3 p=position;
  tint=color;
  if(abs(joint)==8.)p.z+=sign(joint)*state.w*${doorTravel};
@@ -178,6 +181,11 @@ void main(){
      float seat=(1.-smoothstep(.13,.28,row))*(1.-smoothstep(.24,.34,height+.3*row));
      color+=vec3(.076,.048,.027)*smoothstep(.03,.98,height);
      color*=1.-seat*.52;
+     // Nine rows in the passenger saloon, clear of the front step.
+     float rowId=clamp(floor((local.z+3.96)/.78),0.,8.);
+     color=passengers(color,rowId,local.x,vec2(local.z+3.57-.78*rowId,local.y-1.93));
+   }else if(seatsTaken>0. && abs(local.x)>.5 && local.z<0.){
+     color=passengers(color,0.,local.x,vec2(local.z+.58,(height-.54)*.73));
    }
  }else{
    vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
@@ -239,12 +247,14 @@ export class Motors {
         plates: { value: atlas() },
       },
       vertexShader: vertex,
-      fragmentShader: air.shader + shadowShader + finish + glass + lampShader + fade + fragment,
+      fragmentShader:
+        air.shader + shadowShader + finish + glass + lampShader + fade + passengers + fragment,
     })
     const add = (name: string, g: T.BufferGeometry) => {
       const size = c.capacity * 4
       for (const key of ['state', 'springs', 'dents'])
         g.setAttribute(key, new T.InstancedBufferAttribute(new Float32Array(size * 4), 4))
+      g.setAttribute('occupied', new T.InstancedBufferAttribute(new Float32Array(size), 1))
       const pos = g.attributes.position
       const panel = new T.BufferAttribute(new Float32Array(pos.count * 2), 2)
       const dims =
@@ -390,6 +400,7 @@ export class Motors {
     this.pools.set('bike', near)
     this.pools.set('distant', far)
   }
+  private workerRotation = new T.Quaternion()
   update(
     t: MotorTraffic,
     eye: T.Vector3,
@@ -430,6 +441,7 @@ export class Motors {
       bounds.center.applyQuaternion(rot).add(p)
       bounds.radius += doorTravel + (car?.free ? c.driving.travel_m : 0)
       if (!view.intersects(bounds) || bounds.distanceToPoint(eye) > c.fade_end) return
+      batch.geometry.attributes.occupied?.setX(batch.count, car ? t.foot.seatMask(car) : 0)
       batch.geometry.attributes.state.setXYZW(batch.count, a, b, d / scale.x, e)
       if (car && key !== 'bike' && key !== 'distant') {
         const wheels = car.free?.wheels,
@@ -491,10 +503,10 @@ export class Motors {
           loc.set(x, y, z).applyQuaternion(rot).add(pos)
         const indicator =
           v.changingAt !== undefined ? (v.inner ? 1 : -1) : v.indicator === 3 ? -1 : v.indicator
-        const door = Math.min(
-          1,
-          Math.min(v.dwell, c.dwell_seconds - v.dwell) / scenery.fleet.door_seconds,
-        )
+        const door =
+          v.kind === 'coupe'
+            ? 0
+            : Math.min(1, Math.min(v.dwell, v.stopDuration - v.dwell) / scenery.fleet.door_seconds)
         put(
           vehicleBody(v.kind, v.id),
           pos,
@@ -610,15 +622,40 @@ export class Motors {
               )
             }
         }
-        if (v.dwell > 0 && v.kind === 'bus') {
+        if (v.kind === 'van' && v.dwell > 0 && v.pull > 0) {
+          // A courier steps out behind the van, sets down the parcel and returns.
           const f = 1 - v.dwell / c.dwell_seconds
-          if (f < 0.84) {
-            const offset = 3.1 - 2 * f
-            const rise =
-              worldgen.roads.curb_height *
-              T.MathUtils.smoothstep(offset, c.parking_clearance - 0.14, c.parking_clearance + 0.14)
-            rider(point(-offset, rise, 3.55), v.lane.seed)
-          }
+          const travel = Math.min(1, f * 3, (1 - f) * 3)
+          const x = -c.parking_clearance - 0.45 - travel
+          const z = -v.length / 2 - 0.55
+          const y = worldgen.roads.curb_height
+          const worker = point(x, y, z)
+          const phase = travel * Math.PI * 2
+          if (people)
+            people.walk(
+              worker,
+              this.workerRotation.setFromEuler(
+                angles.set(0, yaw + ((f < 0.5 ? -1 : 1) * Math.PI) / 2, 0, 'YXZ'),
+              ),
+              0.17 * Math.sin(phase),
+              travel === 1 ? 0 : Math.cos(phase),
+              fraction(v.id, 965),
+              0,
+              time,
+              true,
+              travel,
+            )
+          else rider(worker, v.id)
+          const lower = T.MathUtils.smoothstep(f, 1 / 3, 0.5)
+          put(
+            'parcel',
+            point(
+              Math.min(x, -c.parking_clearance - 0.45) - (f > 0.5 ? 1 - travel : 0),
+              y + 1.05 - 0.8 * lower,
+              z - 0.4,
+            ),
+            gold,
+          )
         }
         if (v.cargo && (core.ui.parcel_markers || g.street.courier === v)) {
           orient(time * 1.6)
@@ -682,7 +719,7 @@ export class Motors {
       const shuttle = air ? t.transit.shuttles.find((s) => s.at?.id === stop.id) : undefined
       const bus =
         !air && t.cars.find((v) => v.kind === 'bus' && v.dwell > 0 && v.lane.key === stop.lane.key)
-      if (!bus && !shuttle) {
+      if (!bus && !shuttle && !t.foot.queues.has(stop.id)) {
         const pos = loc.set(0.09, 0, 1.38).applyQuaternion(rot).add(stop.kerb)
         orient(Math.atan2(stop.lane.Z, -stop.lane.X))
         rider(pos, stop.lane.seed)
@@ -749,7 +786,7 @@ export class Motors {
     for (const rider of t.cycles.riders) {
       rot.setFromEuler(angles.set(0, rider.yaw, rider.lean, 'YXZ'))
       loc.set(rider.x, sidewalkTop, rider.z)
-      if (people) people.ride(loc, rot, rider.travel, rider.variant)
+      if (people) people.ride(loc, rot, rider.wheelDistance, rider.variant)
       else put('cycle', loc)
       orient(rider.yaw)
       shadow()
@@ -765,7 +802,7 @@ export class Motors {
     }
     for (const b of this.pools.values()) {
       b.flush()
-      for (const key of ['state', 'springs', 'dents'])
+      for (const key of ['state', 'springs', 'dents', 'occupied'])
         if (b.geometry.attributes[key])
           uploadInstances(b.geometry.attributes[key] as T.BufferAttribute, b.count)
     }

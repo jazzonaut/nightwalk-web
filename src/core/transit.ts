@@ -37,7 +37,12 @@ export type Platform = {
   kerb: V
   heading: string
 }
-function platform(lane: Lane, line: Platform['line'], heading: string): Platform {
+export type StreetStop = Omit<Platform, 'line'> & { line: Platform['line'] | 'taxi' }
+export function platform<T extends StreetStop['line']>(
+  lane: Lane,
+  line: T,
+  heading: string,
+): StreetStop & { line: T } {
   const p = lane.point(lane.length / 2, new V(), 1)
   p.y = r.road_height
   const kerb = p.clone()

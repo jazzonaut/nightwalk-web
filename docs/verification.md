@@ -207,13 +207,29 @@ The two [courier capture setups](nightwalk/index.html#courier) use difficulty 1,
 
 Run `pnpm test:motor` to check the bike fits its simulation envelope and both detail levels render through the transition. Check the wheel spokes in motion, the warm front light, the brake lamp and the parked state. The original mesh remains available during loading.
 
+### City life
+
+Run `node --test tests/cityLife.test.mjs` for the district clock, legal route continuity, passenger queues and identity across streaming, exclusive parking, paired walking and transfers at stationary ferries. The simulation uses the default seed. The N07 test follows the northbound bus from the opening queue through two stops. Watch the A02 near (27, 11) from the end of the shelter. Compare the empty window before the doors open with the occupied window three seconds later. For a longer soak, tick the starting street at 30 Hz for 15 minutes, vary rain from zero to one and check once a second for duplicate IDs across the pavement, active transfers and passenger lists. Compare the number of walkers, people seen within 55 m, boardings, alightings and moving cars at one-minute intervals. Confirm returning services replenish the crowd.
+
+The parked driver test follows a coupe through a visit and checks the car stays in its bay until the driver gets back in. For a street view use the default seed and difficulty 1, eye (70, 2.1, −9.5), yaw −0.64 and pitch −0.14. Advance traffic from spawn at 30 Hz. Look towards the record shop around 20–25 seconds. Check that the doors open before the last step, close during the visit and reopen for departure. Check for bags on shoppers leaving shops and parcels on outbound delivery walks.
+
+In Chrome open F2, expand City life and cycle between nearby people and vehicles. Close F2 to resume. Watch the platforms from the road side of the shelter so the rear glass does not hide the queue. Check both arrivals and departures, then ride the N07 across a chunk boundary and request the next stop. Check the street, roof and flight captures from `pnpm test:motor`.
+
+For matching A02 and N07 captures use the default preset and seed, level 0 at 1280 × 720 and render scale 1. Advance the game one tick, draw once and await pedestrian loading. Tick the traffic at 60 Hz from the origin with its rain input fixed at zero. Use the traffic clock for rendering. At 2,571 additional ticks set eye (32.85, 2.6, 10.88), facing (26.75, 11.36) in XZ. Continue to 3,811 additional ticks for eye (7.96, 2.75, 116.7) facing (8.4, 123.4). Set pitch to −0.23 radians for both. Inspect the queue from the kerb and check that the air coach opens its doors on the platform side.
+
 ### Street pedestrians
 
 The [pedestrian comparisons](nightwalk/index.html#rainwalk) use seed 12345, difficulty 1, Default, 1280 × 720, render scale 100%, one tick and render time 4 seconds. The original views use 733ae36. Keep the first active car and clear parked traffic. Place a single raised walk along Z at (10.35, 17.5), half-width 4 m, offset 0. Set the traffic clock to (5.4 + 0.19) / 1.23 seconds. The walker camera uses eye (8.39, 1.64, 19.26), yaw −0.9 and pitch −0.1. The waiting passenger camera uses eye (9.5, 1.86, 28.62), yaw −1.16 and pitch −0.22.
 
 The graphics check measures each person's height from the soles, excluding umbrella parts. At default scale the walker is 1.84 m and the passenger is 1.72 m. Compare them with the 2.00 m vending machine and 2.85 m shelter. In F2 change the pedestrian scale under Street and check that feet stay on the same surface. Check the gait in the Rain walk clip and the pause at either kerb in Crosswalk.
 
+### Walk-in interiors
+
+Run `node --test tests/interior.test.mjs` for the four approach directions, closed shops, exit after closing, ceiling, rear wall, doorway and counter contacts. Run `node tests/interiors.mjs` against the development server to capture each venue from the street, inside and looking out. For a manual Chrome check use the default seed and difficulty 1. At (11.1, 0, 17.59349), look east with yaw −π/2 and pitch −0.14. Let the doors open and walk forward for 50 ticks. Inspect the shelves, turn round and walk back to the street. Compare the three 960 × 540 inside views with the same tick and camera. Check the shop attendant, vinyl bins and sleeve art, the studio desk screens and chairs, and the lounge rug, lamps and seating. The parcel test checks for furniture overlaps, wall clearance and a clear route from the entrance. Check the floor from both directions, the view through the aperture, the door panels and the absence of indoor rain. Apartment and office examples have entrances near (−14.5, 16.33) and (−26.75, −14.5). At the office, verify that the path between the café tables lines up with the open door and the street is visible from inside.
+
 ### Pavements and cyclists
+
+Run `node --test tests/navigation.test.mjs` for blocked paths, shop exits, cycle overtaking, narrow gaps and driver detours. At the A02 platform near (27, 172), watch riders pass behind the queue. Stand across a clear section of their path and check that they slow before passing. In a narrow gap they should wait and resume once you move.
 
 The [street life comparisons](nightwalk/index.html#bikelane) use 42f7917 for the originals, seed 12345, difficulty 1, Default, 1280 × 720 at 100% scale, one 1/60 s tick and traffic time (10π − 58.5) × 22 / (2π) + 110 seconds. To make the original bicycle visible, draw the original cycle mesh in robot slots for the baseline captures. This illustrates the model, not original rider density.
 

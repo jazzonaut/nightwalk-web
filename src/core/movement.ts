@@ -1,3 +1,5 @@
+import { sidewalkTop } from './crosswalks.ts'
+import { jamb } from './interior.ts'
 import { solid, type Contact } from './viaduct.ts'
 import { lineAt, linePhase, carriageCount, carriageLength } from './rail.ts'
 import { landing } from './flightHeight.ts'
@@ -146,6 +148,11 @@ function collide(game: Game, dt: number) {
   const clearance = Math.max(height, game.eyeHeight + r / 4)
   const grounded = game.ground
   const close: Contact[] = [...game.world.near]
+  const room = game.room
+  if (room?.passable) {
+    const i = close.indexOf(room.block)
+    if (i >= 0) close.splice(i, 1, ...room.contacts)
+  }
   game.vertical.contacts(game, close, dt)
   for (const hit of game.world.obstacles) {
     const { min, max } = hit.box
@@ -259,6 +266,17 @@ function collide(game: Game, dt: number) {
   }
   let floor = groundHeight(p.x, p.z, game.flight, below),
     roof: string | undefined
+  if (room?.passable) {
+    const x = room.across(p),
+      z = room.inward(p)
+    if (
+      z <= room.depth &&
+      x >= room.left &&
+      x <= room.right &&
+      (z >= 0 || (z >= -0.25 && Math.abs(x) < jamb))
+    )
+      floor = Math.max(floor, sidewalkTop)
+  }
   for (const {
     box: { min, max },
     id,

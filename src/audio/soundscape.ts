@@ -19,6 +19,7 @@ const layers = [
   'tyres',
   'beep',
   'shuttle',
+  'crowd',
 ] as const
 type Layer = (typeof layers)[number]
 type Point = { x: number; y: number; z: number }
@@ -70,7 +71,12 @@ function loop(ctx: BaseAudioContext, kind: Layer) {
     }
     const tap = drop * Math.exp(-(t - hit) * 143)
     let v = 0
-    if (kind === 'engine') v = 0.16 * tone(48) + 0.085 * tone(96) + 0.06 * tone(145) + 0.18 * low
+    if (kind === 'crowd') {
+      // Overlapping, syllable-length envelopes around two formant bands.
+      const phrase = 0.5 + 0.5 * tone(0.375)
+      v = (low * 0.62 + mid * 0.12) * (0.5 + 0.3 * tone(3.25) + 0.2 * tone(4.875)) * phrase
+    } else if (kind === 'engine')
+      v = 0.16 * tone(48) + 0.085 * tone(96) + 0.06 * tone(145) + 0.18 * low
     else if (kind === 'shuttle')
       v = 0.09 * tone(92) + 0.07 * tone(94) + 0.045 * tone(276) + 0.17 * low
     else if (kind === 'tyres') v = 0.24 * mid + 0.08 * n
@@ -168,17 +174,25 @@ export class Soundscape {
       [train],
       view.mist.outlets,
       city.stalls,
-      city.records,
+      [
+        ...city.records,
+        ...(view.traffic?.foot.walkers.filter((w) => w.status === 'performing').map((w) => w.p) ??
+          []),
+      ],
       city.nightlife.shelters,
       city.nightlife.drones,
       banks,
       city.life?.boats ?? [],
       view.traffic?.cars.map((v) => v.p) ?? [],
       view.traffic?.cars.filter((v) => v.speed > 2).map((v) => v.p) ?? [],
-      view.traffic?.cars
-        .filter((v) => v.waiting > 5 && v.waiting < 6 && v.id % 5 === 0)
-        .map((v) => v.p) ?? [],
+      view.traffic?.cars.filter((v) => v.honking).map((v) => v.p) ?? [],
       view.traffic?.transit.shuttles.map((s) => s.p) ?? [],
+      view.traffic?.foot.walkers
+        .filter(
+          (w) =>
+            !w.indoors && (w.conversation || w.companion !== undefined || w.status === 'queuing'),
+        )
+        .map((w) => w.p) ?? [],
     ]
     for (const [i, list] of sources.entries()) {
       const kind = layers[i]

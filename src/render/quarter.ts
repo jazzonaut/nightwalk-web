@@ -31,7 +31,10 @@ export function pavilion(k: StreetKit, site: Refuge) {
   k.box(x, y + 0.018, z, 8.35, 0.036, 2.68, wood)
   for (const s of [-1, 1]) {
     const a = x + s * booth.table
-    k.box(a, y + 1.56, back, 3.76, 3.08, 0.095, wood)
+    // Keep the outer edges fixed and end the ground screens at the inner seats.
+    const inset = roof ? 0 : (3.76 / 2 - booth.seat - 0.23) / 2
+    const panel = a + s * inset
+    k.box(panel, y + 1.56, back, 3.76 - 2 * inset, 3.08, 0.095, wood)
     k.box(
       a,
       y + 1.79,
@@ -42,7 +45,7 @@ export function pavilion(k: StreetKit, site: Refuge) {
       iron,
       poster + (s < 0 ? area : seed % 10 === 4 ? 3 : 2),
     )
-    k.box(a, y + 1.02, back + 0.16, 3.56, 0.09, 0.25, copper)
+    k.box(panel, y + 1.02, back + 0.16, 3.56 - 2 * inset, 0.09, 0.25, copper)
     for (const edge of [-1, 1]) {
       k.box(a + edge * 1.03, y + 1.65, back + 0.07, 0.08, 3.3, 0.1, iron)
       k.box(a + edge * 1.24, y + 2.93, front, 0.8, 0.65, 0.035, fabric, curtain)
@@ -51,8 +54,8 @@ export function pavilion(k: StreetKit, site: Refuge) {
     for (let j = 0; j < 7; j++)
       k.box(x + s * 3.9, y + 2.12, z - 0.99 + j * 0.33, 0.08, 1.89, 0.049, copper)
     k.box(x + s * 3.95, y + 1.24, front - 0.05, 0.19, 2.48, 0.18, iron)
-    k.box(a, y + 0.32, front - 0.12, 3.67, 0.64, 0.13, wood)
-    k.box(a, y + 0.68, front - 0.12, 3.67, 0.09, 0.22, copper)
+    k.box(panel, y + 0.32, front - 0.12, 3.67 - 2 * inset, 0.64, 0.13, wood)
+    k.box(panel, y + 0.68, front - 0.12, 3.67 - 2 * inset, 0.09, 0.22, copper)
     k.box(a, y + 2.49, front - 0.14, 3.68, 0.09, 0.12, wood)
     for (let j = -1; j <= 1; j++) {
       const lx = a + j * 0.73

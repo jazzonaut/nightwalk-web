@@ -11,3 +11,7 @@ export const lineAt = (x: number) =>
 export const railSpan = boulevard / 5
 export const carriageLength = 14,
   carriageCount = 5
+export function district(x: number, z: number) {
+  if (Math.abs(x - lineAt(x)) < boulevard * 0.3) return 1
+  return Math.abs(z - Math.round(z / boulevard) * boulevard) < boulevard * 0.28 ? 0 : 2
+}

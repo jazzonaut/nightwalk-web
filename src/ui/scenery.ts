@@ -1,4 +1,8 @@
 import './scenery.css'
+import { cityLife } from '../core/config.ts'
+import { activity, neighbourhood, night } from '../core/cityLife.ts'
+import type { MotorTraffic } from '../core/motor.ts'
+import type { Vector3 } from 'three'
 import { scenery, sceneryEditor } from '../core/config.ts'
 import { Game } from '../core/game.ts'
 
@@ -138,6 +142,7 @@ export function createSceneryPanel(
    <div class="sc-head"><div><span>DEVELOPER &nbsp; / &nbsp; F2</span><h2>Scenery</h2></div>
    <button class="sc-close" aria-label="Close scenery">×</button></div>
    <label class="sc-view">Preview<select aria-label="Preview camera"><option value="">Current camera</option></select></label>
+   <details class="sc-life"><summary>City life</summary><div></div></details>
    <nav aria-label="Scenery categories"></nav>
    <div class="sc-fields"></div>
    <div class="sc-bottom">
@@ -286,12 +291,77 @@ export function createSceneryPanel(
     get preview() {
       return view.value ? preview : undefined
     },
-    show() {
+    show(traffic: MotorTraffic, eye: Vector3) {
+      const life = dialog.querySelector<HTMLElement>('.sc-life div')!
+      const area = neighbourhood(eye.x, eye.z)
+      const minute =
+        Math.floor((cityLife.start_hour + night(traffic.cityTime) * cityLife.night_hours) * 60) %
+        1440
+      const clock = [Math.floor(minute / 60), minute % 60]
+        .map((n) => String(n).padStart(2, '0'))
+        .join(':')
+      const foot = traffic.foot
+      const actors = [...foot.walkers, ...traffic.cars, ...traffic.parked].sort(
+        (a, b) => eye.distanceToSquared(a.p) - eye.distanceToSquared(b.p),
+      )
+      let index = 0
+      const label = document.createElement('output')
+      const update = () => {
+        const a = actors[index]
+        if (!a) {
+          label.textContent = 'No nearby people or vehicles'
+          return
+        }
+        const route =
+          'role' in a
+            ? [a.from, ...a.path.slice().reverse()].map(
+                (p) => Math.round(p.x) + ', ' + Math.round(p.z),
+              )
+            : [
+                a.lane.key,
+                ...(a.parked || a.free ? [] : [a.next.key, ...a.itinerary.slice().reverse()]),
+              ].map((key) => {
+                const [from, dir] = key.split('/')
+                return from + ' ' + ['E', 'S', 'W', 'N'][Number(dir)]
+              })
+        const detail =
+          'role' in a
+            ? a.role + ' → ' + a.intention + (a.rest ? ' · ' + Math.ceil(a.rest) + ' s' : '')
+            : a.kind +
+              (foot.driverAway(a)
+                ? ' · driver away'
+                : ' · ' + (foot.loads.get(a)?.length ?? 0) + ' aboard')
+        label.textContent = [
+          clock + ' · ' + area + ' · demand ' + activity(area, traffic.cityTime).toFixed(2) + '×',
+          foot.walkers.filter((w) => !w.indoors).length +
+            ' outside · ' +
+            foot.walkers.filter((w) => w.indoors).length +
+            ' inside · ' +
+            traffic.cars.length +
+            ' vehicles',
+          detail + ' · ' + eye.distanceTo(a.p).toFixed(1) + ' m',
+          '#' + a.id + ' · ' + a.status,
+          'Route (m)  ' + route.join(' → '),
+        ].join('\n')
+      }
+      life.replaceChildren(label)
+      for (const n of [-1, 1]) {
+        const b = document.createElement('button')
+        b.disabled = actors.length < 2
+        b.textContent = n === 1 ? 'Next person or car' : 'Previous'
+        b.onclick = () => {
+          index = (index + n + actors.length) % actors.length
+          update()
+        }
+        life.append(b)
+      }
+      update()
       view.value = ''
       render()
       dialog.showModal()
     },
     hide() {
+      dialog.querySelector('.sc-life div')!.replaceChildren()
       dialog.close()
     },
   }

@@ -1,3 +1,5 @@
+import { fraction } from '../core/seed.ts'
+import type { Room } from '../core/interior.ts'
 import type { FootTraffic } from '../core/footTraffic.ts'
 import { cleanerX, workerX, workerZ } from '../core/obstacles.ts'
 import type { Pedestrians } from './pedestrians.ts'
@@ -12,7 +14,17 @@ import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 import { places, courierAt, walkAt, type Places } from './places.ts'
 import { counterTop, type Stall } from './architecture.ts'
-import { tableware, stopClock, commuter, courier, dock, garden, parcel } from './nightModels.ts'
+import {
+  entrance,
+  shoppingBag,
+  tableware,
+  stopClock,
+  commuter,
+  courier,
+  dock,
+  garden,
+  parcel,
+} from './nightModels.ts'
 const V = T.Vector3,
   up = new V(0, 1, 0)
 function timetable() {
@@ -57,8 +69,10 @@ const vertex = `
     crewRange=instanceColor.b;
     // Joint 10 rolls the shutter up. 11–12 encode sweep weights from
     // the jacket shoulder to the broom so both gloves stay on its shaft.
-    if(joint==10.) p.y+=instanceColor.g;
-    else if(joint>=11.) p.x+=(joint-11.)*instanceColor.r;
+    if(instanceColor.g>0. && (joint==14.||joint==15.))p=vec3(0.);
+    if(abs(joint)==13.)p.x+=sign(joint)*instanceColor.r*.646;
+    else if(joint==10.) p.y+=instanceColor.g;
+    else if(joint>=11.&&joint<=12.) p.x+=(joint-11.)*instanceColor.r;
     else if(abs(joint)==1.){
       // Swing from the hip. Shader motion follows distance along the crossing.
       float angle=joint*.43*instanceColor.r;
@@ -102,6 +116,15 @@ const fragment = `
    vec3 c=tint*light*skyExposure(P,n)+rim*vec3(.026,.06,.105)+tint*flash*flashPower*.2;
    c=finishSurface(c,n,v,faceMetres(local,normalize(N)),.18,1.);
    if(max(tint.x,max(tint.y,tint.z))>1.)c=tint;
+   if(plate==14.){
+     // Recessed lobby with a warm ceiling and threshold strips.
+     float y=local.y;
+     float wall=smoothstep(.4,.68,abs(local.x));
+     c=vec3(.11,.055,.041)*(.55+.38*y+wall);
+     c+=vec3(.93,.47,.21)*exp(-abs(y-2.12)*13.);
+     c+=vec3(.48,.23,.08)*exp(-abs(y-.11)*24.);
+     c*=1.-.6*step(.36,abs(local.x))*step(y,1.93);
+   }
    if(plate==9.){
      // Warm spill under the lanterns. Grain runs along the counter.
      float grain=texture2D(aggregate,local.xz*vec2(.45,6.)/textureSpan).r;
@@ -128,7 +151,16 @@ export class Nightlife {
   private anchor = new V(Infinity, 0, 0)
   private cells?: World['cells']
   private batches: Record<
-    'stop' | 'umbrella' | 'commuter' | 'garden' | 'courier' | 'dock' | 'parcel' | 'tableware',
+    | 'entry'
+    | 'bag'
+    | 'stop'
+    | 'umbrella'
+    | 'commuter'
+    | 'garden'
+    | 'courier'
+    | 'dock'
+    | 'parcel'
+    | 'tableware',
     Batch
   >
   private range = { value: 0 }
@@ -140,6 +172,7 @@ export class Nightlife {
     return this.sites?.shelters ?? []
   }
   readonly drones: T.Vector3[] = []
+  private visitor = new V()
   private feet = { reach: 0, lift: 0 }
   private p = new V()
   private scale = new V()
@@ -159,6 +192,8 @@ export class Nightlife {
       return batch
     }
     this.batches = {
+      entry: pool(entrance(), 'Sliding entrances'),
+      bag: pool(shoppingBag(), 'Shopping bags'),
       tableware: pool(tableware(), 'Noodle service'),
       stop: pool(stopClock(), 'Transit clocks'),
       commuter: pool(commuter(false), 'Waiting for transit'),
@@ -296,6 +331,7 @@ export class Nightlife {
     walkTime = time,
     people?: Pedestrians,
     foot?: FootTraffic,
+    room?: Room,
   ) {
     const { model_end, model_step } = scenery.visibility
     const end = (this.range.value = Math.min(model_end, scenery.blocks.activity_range))
@@ -332,6 +368,50 @@ export class Nightlife {
       b.dock.flush()
       b.commuter.flush()
     }
+    b.entry.count = b.bag.count = 0
+    if (foot)
+      for (const stop of foot.entrances) {
+        const door = stop.door!
+        if (this.p.set(door.x, sidewalkTop, door.z).distanceToSquared(eye) > (end + 3) ** 2)
+          continue
+        const active = room?.matches(door)
+        this.put(
+          b.entry,
+          door.x,
+          sidewalkTop,
+          door.z,
+          stop.face! + Math.PI,
+          Math.max(stop.opening ?? 0, active ? room!.opening : 0),
+          active ? 1 : 0,
+        )
+      }
+    b.entry.flush()
+    if (people && room?.venue === 'shop') {
+      const counter = room.fittings.find((f) => f.kind === 'counter')
+      if (counter) {
+        const phase = walkTime * scenery.interiors.staff_radians_per_second
+        const variant = fraction(room.block.seed, 509)
+        room.world(
+          counter.x + counter.w * scenery.interiors.staff_travel_fraction,
+          0,
+          counter.z + counter.d / 2 + 0.39,
+          this.p,
+        )
+        const glance = Math.atan2(eye.x - this.p.x, eye.z - this.p.z) - room.face - Math.PI
+        const look = T.MathUtils.clamp(Math.atan2(Math.sin(glance), Math.cos(glance)), -0.6, 0.6)
+        people.walk(
+          this.p,
+          this.rotation.setFromAxisAngle(up, room.face + Math.PI),
+          0,
+          0,
+          variant,
+          look * 0.7 + 0.14 * Math.sin(phase),
+          walkTime,
+          true,
+          Math.max(0, Math.sin(phase * 2)) * 0.82,
+        )
+      }
+    }
     this.shadows.count = b.umbrella.count = b.courier.count = b.parcel.count = 0
     if (eye.y < end + 4)
       for (const p of this.sites.waiting) {
@@ -361,20 +441,74 @@ export class Nightlife {
       }
     if (foot && eye.y < end + 4)
       for (const w of foot.walkers) {
-        if (w.p.distanceToSquared(eye) > (end + 3) ** 2 || scenery.street.pedestrian_chance === 0)
+        if (w.indoors && (!room || !w.from.door || !room.matches(w.from.door))) continue
+        const indoor = w.indoors ? room!.visitor(w, this.visitor) : undefined
+        const pose = indoor ? this.visitor : (w.threshold ?? w.p)
+        const yaw = indoor?.yaw ?? w.yaw
+        const reach = indoor?.moving ? 0.22 * Math.sin(indoor.phase) : w.reach
+        if (pose.distanceToSquared(eye) > (end + 3) ** 2 || scenery.street.pedestrian_chance === 0)
           continue
         if (people)
           people.walk(
-            w.p,
-            this.rotation.setFromAxisAngle(up, w.yaw),
-            w.reach,
-            w.lift,
+            pose,
+            this.rotation.setFromAxisAngle(up, yaw),
+            reach,
+            indoor?.moving ? Math.cos(indoor.phase) : w.lift,
             w.variant,
             w.look,
             walkTime,
+            !!w.threshold ||
+              w.delivery ||
+              w.shopping ||
+              (!w.next &&
+                (w.from.visit === 'shelter' ||
+                  (!!w.from.platform && w.from.platform.line !== 'taxi'))),
+            w.delivery && !w.returning
+              ? 1.45
+              : w.status === 'performing'
+                ? 0.5 + 0.5 * Math.sin(walkTime * 6)
+                : !w.next && w.from.visit === 'kiosk'
+                  ? Math.sin(Math.PI * Math.min(1, w.rest))
+                  : w.gesture,
           )
-        else this.put(b.umbrella, w.p.x, w.p.y, w.p.z, w.yaw, w.reach / 0.36, w.variant)
-        this.put(this.shadows, w.p.x, w.p.y + 0.016, w.p.z, w.yaw)
+        else this.put(b.umbrella, pose.x, pose.y, pose.z, yaw, reach / 0.36, w.variant)
+        if (w.shopping || (w.delivery && !w.returning)) {
+          const size = scenery.street.pedestrian_scale
+          const parcel = w.delivery
+          const offset = this.p
+            .set(parcel ? 0 : -0.32, parcel ? 1.1 : 0.56, parcel ? 0.36 : reach * 0.45)
+            .multiplyScalar(size)
+            .applyAxisAngle(up, yaw)
+            .add(pose)
+          this.put(
+            parcel ? b.parcel : b.bag,
+            offset.x,
+            offset.y,
+            offset.z,
+            yaw,
+            0,
+            0,
+            size * (parcel ? 0.77 : 1),
+          )
+        }
+        this.put(this.shadows, pose.x, pose.y + 0.016, pose.z, w.yaw)
+      }
+    if (foot)
+      for (const e of foot.exchanges.values()) {
+        if (e.p.distanceToSquared(eye) > (end + 3) ** 2) continue
+        const phase = e.elapsed * Math.PI * 4
+        if (people)
+          people.walk(
+            e.p,
+            this.rotation.setFromAxisAngle(up, e.yaw),
+            0.2 * Math.sin(phase),
+            Math.cos(phase),
+            e.variant,
+            0,
+            walkTime,
+            true,
+          )
+        else this.put(b.umbrella, e.p.x, e.p.y, e.p.z, e.yaw, Math.sin(phase), e.variant)
       }
     this.drones.length = 0
     for (const r of this.sites.routes) {
@@ -388,5 +522,6 @@ export class Nightlife {
     b.umbrella.flush()
     b.courier.flush()
     b.parcel.flush()
+    b.bag.flush()
   }
 }

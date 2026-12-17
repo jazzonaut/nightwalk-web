@@ -8,14 +8,14 @@ import type { Game } from '../core/game.ts'
 import { Traffic, type Flight } from '../core/traffic.ts'
 import { Batch } from './batch.ts'
 import { Objects } from './objects.ts'
-import { gameplay, resonance } from '../core/config.ts'
+import { gameplay, resonance, roadTraffic, scenery } from '../core/config.ts'
 const V = T.Vector3
 const bright = (color: string, power = 3) => new T.Color(color.slice(0, 7)).multiplyScalar(power)
 export class Effects {
   objects: Objects
   traffic = new Traffic()
   flights: Flight[] = []
-  private shuttlePoses = new WeakMap<Shuttle, Flight>()
+  private shuttlePoses = new WeakMap<Shuttle, Flight & { occupied?: number }>()
   fleet: SkycraftRenderer
   activity: Aliveness
   private tourTraffic = new Traffic()
@@ -63,6 +63,7 @@ export class Effects {
     shuttles: Shuttle[] = [],
     lag = 0,
     tour = false,
+    foot = g.street.traffic.foot,
   ) {
     for (const b of this.batches) b.count = 0
     const [cone, shard, core, ring] = this.batches
@@ -121,6 +122,16 @@ export class Effects {
       pose.yaw = T.MathUtils.lerp(s.yaw, s.lastYaw, lag)
       pose.speed = s.speed
       pose.phase = s.phase
+      pose.occupied = foot.seatMask(s)
+      // Signed opening selects the platform side after the return turn.
+      pose.door = s.at
+        ? (s.index ? -1 : 1) *
+          T.MathUtils.smoothstep(
+            Math.min(s.clock, roadTraffic.dwell_seconds - s.clock),
+            0,
+            scenery.fleet.door_seconds,
+          )
+        : 0
       this.flights.push(pose)
     }
     this.fleet.update(this.flights, camera, mirror, t)

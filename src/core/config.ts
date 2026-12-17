@@ -1,3 +1,5 @@
+import cityLife from '../../data/city-life.json' with { type: 'json' }
+export { cityLife }
 import basin from '../../data/basin.json' with { type: 'json' }
 export { basin }
 import physics from '../../data/physics.json' with { type: 'json' }

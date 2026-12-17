@@ -1,0 +1,613 @@
+import * as T from 'three'
+import { Room, jamb, lintel } from '../core/interior.ts'
+import { sidewalkTop } from '../core/crosswalks.ts'
+import { fraction } from '../core/seed.ts'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { InteriorArt } from './interiorArt.ts'
+import { Batch } from './batch.ts'
+
+// One reusable batch for the room by the player. Geometry and shading use
+// door-relative coordinates, so patterns do not slide when crossing a chunk.
+const vertex = `
+varying vec3 pos,n,paint;
+void main(){
+ vec4 p=instanceMatrix*vec4(position,1.);
+ pos=p.xyz;
+ n=normalize(mat3(instanceMatrix)*normal);
+ paint=instanceColor;
+ gl_Position=projectionMatrix*modelViewMatrix*p;
+}`
+const fragment = `
+varying vec3 pos,n,paint;
+uniform vec4 bounds;
+uniform vec3 accent;
+uniform vec4 footprints[12];
+uniform int count;
+float hash(vec2 p){return fract(sin(dot(p,vec2(13.19,91.17)))*3571.8);}
+void main(){
+ vec3 c=paint;
+ float value=max(c.r,max(c.g,c.b));
+ if(value>1.){ gl_FragColor=vec4(c,1.);return; }
+ float x=pos.x-bounds.x;
+ float w=bounds.y,d=bounds.z,h=bounds.w;
+ float wall=min(min(x,w-x),min(d-pos.z,pos.z));
+ vec2 uv=abs(n.y)>.5?pos.xz:vec2(pos.x+pos.z,pos.y);
+ float grain=hash(floor(uv*vec2(65.,430.)));
+ c*=.91+.15*grain;
+ float ao=.48+.52*smoothstep(.0,.62,min(pos.y+.05,wall+.05));
+ if(pos.y<.024){
+   vec2 tile=uv*vec2(3.3,.71);
+   tile.y+=floor(tile.x)*.5;
+   vec2 seam=abs(fract(tile)-.5);
+   c*=.82+.26*hash(floor(tile));
+   c*=1.-.42*smoothstep(.47,.5,max(seam.x,seam.y));
+   ao=.48+.52*smoothstep(0.,.68,wall);
+   for(int i=0;i<12;i++){
+     if(i>=count)break;
+     vec4 f=footprints[i];
+     float dist=length(max(abs(pos.xz-f.xy)-f.zw,0.));
+     ao*=.28+.72*smoothstep(0.,.58,dist);
+   }
+ }else if(wall<.07)ao=.55+.45*smoothstep(.0,.8,pos.y);
+ vec3 lamp=vec3(.54,.41,.37);
+ for(int i=0;i<3;i++){
+   vec3 l=vec3(bounds.x+w*.5,h-.25,d*(float(i)+.5)/3.)-pos;
+   lamp+=vec3(1.,.79,.60)*(7.+6.*max(0.,dot(normalize(l),n)))/(2.+dot(l,l));
+ }
+ lamp+=accent*2.1*exp(-abs(d-pos.z)*.78);
+ lamp+=vec3(.28,.56,.95)*exp(-length(pos.xz)*.56);
+ c*=lamp*ao*(.76+.24*n.y);
+ c+=accent*.052*exp(-abs(h-pos.y-.19)*5.);
+ gl_FragColor=vec4(c,1.);
+}`
+
+export class InteriorView {
+  private batch: Batch
+  private round: Batch
+  private drum: Batch
+  private leaf: Batch
+  private art: InteriorArt
+  private label: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>
+  private canvas = document.createElement('canvas')
+  private current?: Room
+  private material = new T.ShaderMaterial({
+    vertexShader: vertex,
+    fragmentShader: fragment,
+    uniforms: {
+      bounds: { value: new T.Vector4() },
+      accent: { value: new T.Color() },
+      count: { value: 0 },
+      footprints: { value: Array.from({ length: 12 }, () => new T.Vector4()) },
+    },
+  })
+  constructor(scene: T.Scene) {
+    this.batch = new Batch(scene, new T.BoxGeometry(), 1, 1600, this.material)
+    this.batch.name = 'Walk-in interior'
+    this.round = new Batch(scene, new RoundedBoxGeometry(1, 1, 1, 2, 0.17), 1, 80, this.material)
+    this.drum = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 24), 1, 128, this.material)
+    this.leaf = new Batch(scene, new T.SphereGeometry(0.5, 10, 8), 1, 160, this.material)
+    this.art = new InteriorArt(scene)
+    this.batch.add(this.round, this.drum, this.leaf, this.art)
+    this.canvas.width = 1024
+    this.canvas.height = 256
+    const map = new T.CanvasTexture(this.canvas)
+    map.colorSpace = T.SRGBColorSpace
+    this.label = new T.Mesh(
+      new T.PlaneGeometry(),
+      new T.MeshBasicMaterial({ map, toneMapped: false }),
+    )
+    this.label.rotation.y = Math.PI
+    this.batch.add(this.label)
+    this.batch.visible = false
+  }
+  update(r?: Room) {
+    if (this.current === r) return
+    this.current = r
+    const batch = this.batch
+    batch.count = this.art.count = this.round.count = this.drum.count = this.leaf.count = 0
+    batch.visible = !!r
+    if (!r) return
+    batch.position.set(r.door.x, sidewalkTop, r.door.z)
+    batch.rotation.y = r.face
+    const { left: a, right: b, height: h, depth: d } = r,
+      w = b - a,
+      m = (a + b) / 2
+    const shop = r.venue === 'shop',
+      home = r.venue === 'home'
+    const seed = r.block.seed
+    const accent = shop ? 0xff477e : home ? 0xf3994e : 0x36d9cf
+    const paint = shop ? 0x422b42 : home ? 0x655047 : 0x29414f
+    const wood = home ? 0xa26340 : 0x82523c,
+      dark = 0x201f2b,
+      trim = 0xb8935a
+    const glow = new T.Color(accent).multiplyScalar(2.1)
+    const ivory = new T.Color(2.4, 1.7, 1.04)
+    const u = this.material.uniforms
+    u.bounds.value.set(a, w, d, h)
+    u.accent.value.set(accent)
+    u.count.value = r.fittings.length
+    const p = new T.Vector3(),
+      s = new T.Vector3(),
+      c = new T.Color(),
+      q = new T.Quaternion()
+    const box = (
+      x: number,
+      y: number,
+      z: number,
+      width: number,
+      height: number,
+      depth: number,
+      color: number | T.Color,
+      tilt = 0,
+    ) => {
+      batch.put(
+        p.set(x, y, z),
+        s.set(width, height, depth),
+        c.set(color),
+        q.setFromAxisAngle(axis, tilt),
+      )
+    }
+    const axis = new T.Vector3(0, 0, 1)
+    const angles = new T.Euler()
+    const shape = (
+      pool: Batch,
+      x: number,
+      y: number,
+      z: number,
+      width: number,
+      height: number,
+      depth: number,
+      color: number | T.Color,
+      tilt = 0,
+      yaw = 0,
+      pitch = 0,
+    ) => {
+      pool.put(
+        p.set(x, y, z),
+        s.set(width, height, depth),
+        c.set(color),
+        q.setFromEuler(angles.set(pitch, yaw, tilt, 'YXZ')),
+      )
+    }
+    const disc = (
+      x: number,
+      y: number,
+      z: number,
+      r: number,
+      height: number,
+      color: number | T.Color,
+      pitch = 0,
+    ) => shape(this.drum, x, y, z, r * 2, height, r * 2, color, 0, 0, pitch)
+    const art = this.art
+    const fabric = home ? [0xa44745, 0x365e5d, 0x9f5d36][seed % 3] : 0x344453
+    const cream = 0xdec49a
+    const plant = (x: number, y: number, z: number, size: number, tone: number) => {
+      disc(x, y + 0.14 * size, z, 0.177 * size, 0.28 * size, tone)
+      disc(x, y + 0.27 * size, z, 0.19 * size, 0.055 * size, trim)
+      disc(x, y + 0.3 * size, z, 0.165 * size, 0.014 * size, dark)
+      for (let i = 0; i < 14; i++) {
+        const phi = i * 2.4 + (seed % 9)
+        const angle = 0.15 + i * 0.074
+        const len = size * (0.65 + 0.35 * fraction(i, seed))
+        shape(
+          this.leaf,
+          x + Math.sin(angle) * Math.sin(phi) * len * 0.43,
+          y + 0.27 * size + Math.cos(angle) * len * 0.43,
+          z + Math.sin(angle) * Math.cos(phi) * len * 0.43,
+          len * 0.16,
+          len,
+          0.048 * size,
+          [0x53835c, 0x235947, 0x80a856][i % 3],
+          0,
+          phi,
+          angle,
+        )
+      }
+    }
+    const cup = (x: number, y: number, z: number) => {
+      disc(x, y + 0.072, z, 0.065, 0.144, cream)
+      disc(x, y + 0.145, z, 0.055, 0.005, 0x462820)
+      box(x + 0.073, y + 0.075, z, 0.04, 0.061, 0.015, cream)
+    }
+    box(m, -0.038, d / 2, w, 0.1, d, home ? 0x955a37 : 0x5a4852)
+    box(m, h + 0.05, d / 2, w, 0.1, d, dark)
+    box(m, h / 2, d + 0.04, w, h, 0.08, paint)
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? a : b
+      const width = Math.abs(edge) - jamb
+      box(edge + side * 0.035, h / 2, d / 2, 0.07, h, d, paint)
+      box((edge + side * jamb) / 2, h / 2, 0.07, width, h, 0.14, paint)
+      box(edge - side * 0.025, 0.105, d / 2, 0.052, 0.21, d, dark)
+      box(edge - side * 0.055, h - 0.18, d / 2, 0.11, 0.035, d, glow)
+      box(side * (jamb + 0.033), lintel / 2, 0.145, 0.066, lintel, 0.036, trim)
+      for (let i = 1; i < d; i += 1.2) box(edge - side * 0.015, h / 2, i, 0.04, h, 0.034, dark)
+    }
+    box(0, (h + lintel) / 2, 0.07, jamb * 2, h - lintel, 0.14, paint)
+    box(0, lintel + 0.05, 0.158, 1.48, 0.055, 0.08, ivory)
+    // Backlit exit panel and small enamel plaques on the street-facing wall.
+    box(0, lintel + 0.31, 0.16, 0.77, 0.3, 0.06, 0x155843)
+    art.print(10, 0, lintel + 0.31, 0.196, 0.71, 0.235, 0, 0, 1.4)
+    for (let x = a + 1, i = 0; x < b - 0.85; x += 1.65, i++) {
+      if (Math.abs(x) < 1.56) continue
+      box(x, 1.65, 0.18, 1.11, 1.48, 0.06, dark)
+      box(x, 1.65, 0.22, 1.04, 1.41, 0.035, cream)
+      art.print(12 + ((i + seed) % 4), x, 1.65, 0.242, 0.956, 1.32, 0)
+    }
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? a : b
+      const frame = (z: number, width: number, height: number, y: number, id: number) => {
+        box(edge - side * 0.067, y, z, 0.112, height + 0.16, width + 0.16, dark)
+        box(edge - side * 0.128, y, z, 0.035, height + 0.095, width + 0.095, trim)
+        art.print(id, edge - side * 0.15, y, z, width, height, (-side * Math.PI) / 2)
+        box(edge - side * 0.23, y + height / 2 + 0.15, z, 0.11, 0.035, width * 0.64, trim)
+        box(edge - side * 0.23, y + height / 2 + 0.128, z, 0.07, 0.016, width * 0.55, ivory)
+      }
+      if (Math.abs(edge) < 2) {
+        const span = d * 0.235
+        for (let i = -1; i <= 1; i++)
+          frame(
+            d * 0.51 + i * (span + 0.26),
+            span,
+            Math.min(h * 0.54, 2),
+            h * 0.54,
+            12 + ((seed + i + 5) % 4),
+          )
+      } else if (d > 7) {
+        frame(
+          d * 0.78,
+          1.28,
+          1.53,
+          1.81,
+          shop
+            ? 4 + ((seed + (side < 0 ? 1 : 3)) % 4)
+            : home
+              ? seed % 4
+              : 12 + ((seed + side + 4) % 4),
+        )
+        frame(d * 0.204, 1.05, 1.34, 1.91, 12 + (seed % 4))
+      }
+    }
+    box(0, 0.018, 0.72, 1.55, 0.012, 1.1, dark)
+    if (home) {
+      art.print(8, m, 0.021, d * 0.61, Math.min(5.4, w - 0.4), d * 0.69, 0, -Math.PI / 2, 0.52)
+    }
+    // Pendants are clear of head height and line up with ceiling light pools.
+    for (let i = 0; i < 3; i++) {
+      const z = (d * (i + 0.5)) / 3
+      if (home) {
+        const drop = Math.min(h - 2.68, 0.48 + i * 0.09)
+        disc(m, h - drop / 2, z, 0.016, drop, dark)
+        shape(this.leaf, m, h - drop, z, 0.86, 0.57, 0.86, new T.Color(2.25, 1.2, 0.42))
+        for (let j = -3; j <= 3; j++)
+          disc(
+            m,
+            h - drop + j * 0.067,
+            z,
+            0.437 * Math.sqrt(1 - ((j * 0.067) / 0.285) ** 2),
+            0.009,
+            wood,
+          )
+        disc(m, h - drop + 0.28, z, 0.11, 0.075, trim)
+      } else if (shop) {
+        box(m, h - 0.055, z, w, 0.085, 0.074, dark)
+        for (const sign of [-1, 0, 1]) {
+          const x = m + sign * w * 0.31
+          disc(x, h - 0.155, z, 0.018, 0.21, trim)
+          disc(x, h - 0.32, z, 0.135, 0.234, dark)
+          disc(x, h - 0.44, z, 0.125, 0.024, ivory)
+        }
+      } else {
+        for (const side of [-1, 1])
+          box(m + side * w * 0.23, h - 0.156, z, 0.017, 0.312, 0.017, dark)
+        box(m, h - 0.32, z, w * 0.56, 0.104, 0.24, dark)
+        box(m, h - 0.38, z, w * 0.55, 0.035, 0.18, ivory)
+      }
+    }
+    for (let i = a + 0.08; i < b; i += 0.18) box(i, h * 0.5, d - 0.024, 0.064, h, 0.05, wood)
+    if (home) {
+      const span = Math.min(1.51, (w - 0.8) / 3)
+      for (let k = -1; k <= 1; k++) {
+        const x = m + k * (span + 0.09)
+        box(x, 2.08, d - 0.096, span, 1.65, 0.08, dark)
+        box(x, 2.08, d - 0.15, span - 0.055, 1.585, 0.04, cream)
+        art.print((seed + 5 + k) % 4, x, 2.08, d - 0.177, span - 0.14, 1.49)
+      }
+    } else if (w >= 6.5) {
+      for (const side of [-1, 1]) {
+        const x = m + side * w * 0.353
+        box(x, 1.91, d - 0.098, 1.39, 1.39, 0.08, dark)
+        if (!shop && side > 0) {
+          disc(x, 1.91, d - 0.164, 0.57, 0.084, trim, Math.PI / 2)
+          disc(x, 1.91, d - 0.214, 0.522, 0.022, cream, Math.PI / 2)
+          for (let i = 0; i < 12; i++) {
+            const theta = (Math.PI * i) / 6
+            box(
+              x + 0.456 * Math.sin(theta),
+              1.91 + 0.456 * Math.cos(theta),
+              d - 0.231,
+              0.026,
+              0.079,
+              0.015,
+              dark,
+              -theta,
+            )
+          }
+          box(x + 0.144, 2.038, d - 0.247, 0.04, 0.409, 0.015, dark, -0.84)
+          box(x - 0.092, 1.976, d - 0.25, 0.044, 0.255, 0.015, dark, 0.965)
+        } else art.print(shop ? 4 + ((seed + side + 5) % 4) : 11, x, 1.91, d - 0.143, 1.3, 1.3)
+        box(x, 1.2, d - 0.14, 1.56, 0.057, 0.2, wood)
+      }
+    }
+    this.label.visible = !home
+    const signWidth = Math.min(3.65, w * 0.59)
+    if (!home) box(m, 2.19, d - 0.086, signWidth + 0.1, 0.99, 0.078, dark)
+    if (!home) box(m, 1.69, d - 0.127, signWidth + 0.1, 0.025, 0.026, glow)
+    const ctx = this.canvas.getContext('2d')!
+    ctx.fillStyle = '#151521'
+    ctx.fillRect(0, 0, 1024, 256)
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#fff1ce'
+    ctx.font = 'bold 99px Georgia'
+    ctx.fillText(
+      shop ? ['Afterhours', 'Night Market', 'Side B'][seed % 3] : home ? 'Iris Court' : 'Northline',
+      512,
+      134,
+    )
+    ctx.fillStyle = '#' + new T.Color(accent).getHexString()
+    ctx.font = 'bold 29px Arial'
+    ctx.fillText(
+      shop
+        ? 'R E C O R D S    /    B O O K S'
+        : home
+          ? 'R E S I D E N T S    •    L O U N G E'
+          : 'D E S I G N    S T U D I O',
+      512,
+      204,
+    )
+    this.label.material.map!.needsUpdate = true
+    this.label.position.set(m, 2.19, d - 0.14)
+    this.label.scale.set(signWidth, 0.96, 1)
+    const covers = [0xe58953, 0x447b82, 0x523c60, 0xa83b48, 0xffcf8a, 0x284157]
+    for (const [index, f] of r.fittings.entries()) {
+      const { x, z, w: width, h: height, d: depth, kind, side } = f
+      u.footprints.value[index].set(x, z, width / 2, depth / 2)
+      if (kind === 'shelf') {
+        if (shop && width > 1) {
+          // Open vinyl bins with individual sleeves. The front cover faces the entrance.
+          box(x, 0.52, z, width, 1.01, depth, wood)
+          box(x, 0.08, z, width + 0.03, 0.16, depth + 0.03, dark)
+          for (let j = 0; j < 3; j++) {
+            const u = x + (j - 1) * 0.356
+            for (let k = 0; k < 14; k++) {
+              const t = z - depth * 0.5 + 0.12 + 0.143 * k
+              box(
+                u,
+                1.122,
+                t,
+                0.338,
+                0.29 + 0.06 * fraction(j * 27 + k, seed),
+                0.041,
+                covers[(j + k + seed) % 6],
+              )
+              if (k % 5 === 0)
+                art.print(4 + ((j + k + seed) % 4), u, 1.165, t - 0.024, 0.326, 0.285)
+            }
+            art.print(4 + ((j + seed) % 4), u, 0.656, z - depth / 2 - 0.018, 0.327, 0.327)
+          }
+          for (const sign of [-1, 1]) {
+            const face = x + sign * (width / 2 + 0.006)
+            for (let i = -1; i <= 1; i++)
+              art.print(
+                4 + ((seed + i + 5) % 4),
+                face,
+                0.573,
+                z + i * 0.558,
+                0.469,
+                0.469,
+                (sign * Math.PI) / 2,
+              )
+          }
+          for (const side of [-1, 1])
+            box(x + side * (width / 2 - 0.021), 1.05, z, 0.045, 0.35, depth, wood)
+          box(x, 1.02, z - depth / 2 - 0.01, width, 0.034, 0.05, glow)
+          continue
+        }
+        box(x, height / 2, z, width * 0.88, height, depth, dark)
+        const tiers = height > 2 ? 5 : 3
+        for (const sign of width > 1 ? [-1, 1] : [side]) {
+          const face = x - (sign * width) / 2
+          for (let j = 0; j < tiers; j++) {
+            const y = 0.12 + (j * (height - 0.16)) / tiers
+            box(x, y, z, width, 0.055, depth, wood)
+            for (let k = 0; k < Math.floor(depth / 0.14) - 1; k++) {
+              const n = fraction(seed, Math.imul(index * 8192 + j * 53 + k, 2654435761))
+              if (n < 0.09) continue
+              const t = z - depth / 2 + 0.14 + k * 0.14
+              const bh = 0.22 + 0.11 * n
+              box(
+                face + sign * 0.12,
+                y + 0.03 + bh / 2,
+                t,
+                0.26,
+                bh,
+                0.128,
+                covers[Math.floor(n * covers.length)],
+              )
+              box(face - sign * 0.014, y + 0.1, t, 0.012, 0.018, 0.104, trim)
+            }
+          }
+        }
+        box(x, height, z, width, 0.065, depth, wood)
+        box(x, height - 0.053, z, width + 0.018, 0.023, depth, glow)
+        // Plants and face-out titles break up the rows of spines.
+        plant(x, height + 0.04, z - depth * 0.34, 0.62, cream)
+        if (shop) {
+          for (let j = 0; j < 3; j++) {
+            box(x, height + 0.385, z + (j - 1) * 0.73, 0.075, 0.661, 0.66, dark)
+            art.print(
+              4 + ((j + seed) % 4),
+              x - side * 0.043,
+              height + 0.385,
+              z + (j - 1) * 0.73,
+              0.642,
+              0.64,
+              (-side * Math.PI) / 2,
+            )
+          }
+        }
+      } else if (kind === 'plant') {
+        plant(x, 0, z, height * 0.94, side > 0 ? cream : 0x965238)
+      } else if (kind === 'chair') {
+        if (home) {
+          shape(this.round, x, 0.33, z, width, 0.48, depth, fabric)
+          shape(this.round, x + side * 0.441, 0.762, z, 0.253, 0.62, depth, fabric)
+          for (const dir of [-1, 1])
+            shape(this.round, x, 0.548, z + dir * 0.475, width, 0.438, 0.178, fabric)
+          shape(this.round, x - side * 0.1, 0.55, z, 0.81, 0.18, 0.806, 0xc68c56)
+          shape(this.round, x + side * 0.245, 0.755, z, 0.255, 0.41, 0.465, 0x407471, -side * 0.21)
+        } else {
+          disc(x, 0.22, z, 0.054, 0.36, dark)
+          disc(x, 0.075, z, 0.29, 0.045, 0x425269)
+          shape(this.round, x, 0.49, z, 0.6, 0.126, 0.57, 0x465166)
+          shape(this.round, x, 0.791, z - 0.248, 0.57, 0.669, 0.11, dark)
+          for (const v of [-1, 1]) {
+            box(x + v * 0.274, 0.59, z, 0.048, 0.26, 0.052, dark)
+            box(x + v * 0.274, 0.722, z, 0.063, 0.046, 0.316, 0x526178)
+          }
+        }
+      } else if (kind === 'sofa') {
+        shape(this.round, x, 0.234, z, width, 0.29, depth, fabric)
+        for (const dir of [-1, 1]) {
+          shape(this.round, x + dir * (width / 2 - 0.12), 0.454, z, 0.244, 0.523, depth, fabric)
+          for (const dz of [-1, 1])
+            disc(x + dir * (width / 2 - 0.218), 0.075, z + 0.298 * dz, 0.058, 0.15, wood)
+        }
+        for (const i of [-1, 0, 1]) {
+          const cushion = (width - 0.52) / 3
+          shape(
+            this.round,
+            x + cushion * i,
+            0.418,
+            z - 0.084,
+            cushion - 0.014,
+            0.171,
+            0.654,
+            fabric,
+          )
+          shape(
+            this.round,
+            x + cushion * i,
+            0.647,
+            z + 0.269,
+            cushion - 0.014,
+            0.608,
+            0.253,
+            fabric,
+          )
+          if (i)
+            shape(
+              this.round,
+              x + width * 0.305 * i,
+              0.695,
+              z - 0.016,
+              0.474,
+              0.44,
+              0.225,
+              i < 0 ? trim : 0x447372,
+              -i * 0.21,
+            )
+        }
+      } else if (kind === 'table') {
+        for (const dir of [-1, 1]) {
+          for (const dz of [-1, 1])
+            disc(
+              x + dir * width * 0.405,
+              height * 0.46,
+              z + depth * 0.38 * dz,
+              0.037,
+              height * 0.92,
+              trim,
+            )
+        }
+        shape(this.round, x, height - 0.057, z, width, 0.114, depth, wood)
+        for (let k = 0; k < 3; k++) {
+          box(x - 0.45, height + 0.022 + k * 0.044, z, 0.36, 0.044, 0.46, covers[k])
+        }
+        art.print(12 + (seed % 4), x - 0.45, height + 0.134, z, 0.354, 0.45, 0, -Math.PI / 2)
+        plant(x + 0.545, height, z + 0.08, 0.37, cream)
+        cup(x + 0.126, height, z - 0.071)
+      } else {
+        const counter = kind === 'counter'
+        if (counter) {
+          box(x, 0.473, z, width - 0.11, 0.916, depth - 0.11, dark)
+          for (let k = -width * 0.46; k < width * 0.46; k += 0.096)
+            box(x + k, 0.462, z - depth * 0.46, 0.043, 0.813, 0.06, wood)
+          box(x, height - 0.149, z - depth * 0.46, width * 0.94, 0.026, 0.043, glow)
+        } else {
+          for (const sign of [-1, 1]) {
+            box(x + sign * width * 0.42, height * 0.45, z, 0.062, height * 0.9, depth * 0.85, dark)
+            box(x + sign * width * 0.42, 0.045, z, 0.12, 0.09, depth * 0.91, dark)
+          }
+          box(x, height - 0.152, z, width * 0.9, 0.12, 0.196, dark)
+        }
+        box(x, height - 0.045, z, width, 0.09, depth, wood)
+        const screenZ = z + (depth > 1 ? -0.318 : 0.036)
+        box(x, height + 0.189, screenZ, 0.068, 0.37, 0.072, trim)
+        box(x, height + 0.018, screenZ, 0.335, 0.027, 0.191, dark)
+        box(x, height + 0.441, screenZ, 0.795, 0.478, 0.072, dark)
+        art.print(
+          counter ? 5 : side < 0 ? 11 : 9,
+          x,
+          height + 0.441,
+          screenZ - 0.042,
+          0.766,
+          0.445,
+          Math.PI,
+          0,
+          1.26,
+        )
+        box(x, height + 0.015, screenZ - 0.29, 0.446, 0.03, 0.142, 0x323340)
+        for (let j = 0; j < 4; j++)
+          for (let i = 0; i < 13; i++)
+            box(
+              x + (i - 6) * 0.032,
+              height + 0.034,
+              screenZ - 0.335 + 0.031 * j,
+              0.027,
+              0.009,
+              0.025,
+              0x8195a1,
+            )
+        cup(x + 0.365, height, screenZ - 0.18)
+        if (depth > 1) {
+          plant(x - 0.22, height, z + 0.65, 0.52, cream)
+          art.print(11, x + 0.16, height + 0.005, z + 0.39, 0.44, 0.51, 0, -Math.PI / 2)
+          disc(x - 0.388, height + 0.04, z + 0.071, 0.121, 0.06, dark)
+          box(x - 0.388, height + 0.32, z + 0.071, 0.033, 0.58, 0.033, trim)
+          disc(x - 0.388, height + 0.626, z + 0.071, 0.143, 0.129, dark)
+          disc(x - 0.388, height + 0.553, z + 0.071, 0.13, 0.015, ivory)
+        } else {
+          plant(x + width * 0.364, height, z, 0.52, cream)
+          if (counter) {
+            box(x - width * 0.31, height + 0.068, z, 0.68, 0.136, 0.5, dark)
+            disc(x - width * 0.31, height + 0.148, z, 0.222, 0.016, 0x0c0a14)
+            disc(x - width * 0.31, height + 0.16, z, 0.067, 0.009, accent)
+            box(x - width * 0.31 + 0.211, height + 0.196, z, 0.016, 0.024, 0.29, trim)
+          } else {
+            for (let j = 0; j < 4; j++)
+              box(
+                x - width * 0.33,
+                height + 0.035 + j * 0.066,
+                z,
+                0.41,
+                0.064,
+                0.36,
+                covers[(seed + j) % 6],
+              )
+          }
+        }
+      }
+    }
+    for (const pool of [batch, this.round, this.drum, this.leaf, this.art]) pool.flush()
+  }
+}
