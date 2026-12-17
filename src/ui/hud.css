@@ -98,6 +98,10 @@
 #alert #danger {
   color: #ff991a;
 }
+#objective {
+  margin-top: 5px;
+  color: white;
+}
 #gear {
   margin-top: 8px;
 }

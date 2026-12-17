@@ -16,10 +16,11 @@ export const iron = new T.Color('#34374a'),
   concrete = new T.Color('#535467'),
   amber = new T.Color(1.7, 0.76, 0.24),
   teal = new T.Color(0.08, 0.78, 0.91)
-export const signJazz = 1,
-  signCafe = 2,
-  signPier = 3,
+// Preserve the original Blue Hour and Kissa tags. Later signs follow the other street details.
+export const cafeTags = [1, 2, 29, 30, 31, 32, 33, 34] as const
+export const signPier = 3,
   net = 4
+
 // A single shared material handles all opaque parts. Per-instance data
 // selects a stencil or a perforated mesh.
 export class StreetKit extends Batch {
@@ -185,13 +186,18 @@ export class StreetKit extends Batch {
  if(abs(signUV.y-.13)<.027)c+=vec3(.24,.14,.055);
  }else if(tag.x==12.){
  c*=.22+.78*step(.68,fract(time*.76+P.x));
- }else if(tag.x>.5&&tag.x<3.5){
+ }else if((tag.x>.5 && tag.x<3.5) || (tag.x>=${cafeTags[2]}.0 && tag.x<=${cafeTags[7]}.0)){
  // Box UVs read left-to-right on both broad faces. Never project the
  // stencil across the thin sides or sample the neighbouring atlas row.
  float ink=0.;
  if(abs(N.z)>.5){
    vec2 st=clamp(signUV,0.,1.);
-   ink=max(panelFrame(st),texture2D(lettering,vec2(st.x,(3.-tag.x+st.y)*.25)).a);
+   vec2 atlas=vec2(st.x,st.y*.25);
+   if(tag.x!=3.){
+     float id=tag.x<3.?tag.x-1.:tag.x-${cafeTags[2]}.0+2.;
+     atlas=(vec2(mod(id,2.),5.-floor(id*.5))+st)*vec2(.5,.125);
+   }
+   ink=max(panelFrame(st),texture2D(lettering,atlas).a);
  }
  c*=.035+ink*1.35;
  }else if(tag.x==4.){

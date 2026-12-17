@@ -155,6 +155,22 @@ let lastGame: Game | undefined,
 let frames = 0,
   start = 0,
   lastTime = 0
+function toolHint(g: Game, fallback: string) {
+  if (g.flyby || g.rotating || g.ride || g.vertical.riding) return fallback
+  if (g.tool === 'Zipline') {
+    if (g.hoveredCable) return 'Right click Remove cable'
+    if (!g.anchor) return 'Click Set first anchor'
+    const { point, normal, range } = g.toolTarget()
+    const length = normal.lengthSq()
+      ? g.anchor.point.distanceTo(point).toFixed(1) + ' / ' + range + ' m'
+      : 'Max ' + range + ' m'
+    return 'Click Set second anchor • ' + length + ' • Right click Cancel'
+  }
+  if (g.tool === 'Prism') return 'Click Place prism on a surface or beam'
+  if (g.tool === 'Decoy')
+    return g.hoveredDecoy ? 'Right click Recall decoy' : 'Hold click on a surface to charge'
+  return fallback
+}
 export function updateHud(g: Game, showFps: boolean, now: number) {
   if (g !== lastGame) {
     lastGame = g
@@ -235,6 +251,7 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
   mode.style.opacity = String(Math.max(0, Math.min(1, modeUntil - g.time)))
   const { seat, goal, deadline, courier, race } = g.street
   const turn = seat?.car.indicator
+  const damage = seat ? Math.ceil(seat.car.damage * 100) : 0
   const arrow = goal ? bearing(g, goal) : ''
   const objective = goal
     ? (courier ? 'Courier' : 'Gates ' + race.length) +
@@ -246,11 +263,12 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
       Math.ceil(deadline - g.time) +
       ' s'
     : ''
+  const raceHint = race.length && g.flight ? ' · ' + drivingHint('race_land') : ''
+  text(el('objective'), objective + raceHint)
   text(
     el('gear'),
-    objective ||
-      (seat
-        ? seat.car.kind.toUpperCase() +
+    seat
+      ? seat.car.kind.toUpperCase() +
           '   ' +
           (seat.car.step < 0 ? 'R ' : '') +
           Math.round(
@@ -258,13 +276,13 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
           ) +
           (core.ui.speed_in_mph ? ' mph  ' : ' km/h  ') +
           (seat.car.free
-            ? 'Condition ' + Math.round((1 - seat.car.damage) * 100) + '%'
+            ? 'Condition ' + (100 - damage) + '%' + (damage ? ' · reduced power' : '')
             : turn === 3
               ? '←'
               : turn === 1
                 ? '→'
                 : '↑')
-        : g.tool),
+      : g.tool,
   )
   const focus = core.ui.vehicle_hints ? g.street.focus(g) : undefined
   const routeHint = publicTransport(g, focus && 'stop' in focus ? focus.stop : undefined)
@@ -349,10 +367,8 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
                 : g.nearby
                   ? '{interact}   ' +
                     (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
-                  : g.anchor
-                    ? 'Click   Set second anchor'
-                    : r?.vulnerable
-                      ? 'CORE OPEN   ' + r.contact.toFixed(1) + 's'
-                      : transit,
+                  : r?.vulnerable
+                    ? 'CORE OPEN   ' + r.contact.toFixed(1) + 's'
+                    : toolHint(g, transit),
   )
 }

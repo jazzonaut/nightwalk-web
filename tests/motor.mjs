@@ -32,6 +32,16 @@ try {
     }
     const shuttle = g.street.traffic.transit.shuttles.find((s) => s.id === 'A02/0,0/0')
     aim(shuttle.p)
+    const objective = () => document.querySelector('#objective').textContent
+    g.street.race = [g.p.clone()]
+    g.street.deadline = 75
+    g.flight = true
+    read()
+    const airRace = objective()
+    g.flight = false
+    read()
+    const groundRace = objective()
+    g.street.race = []
     const stop = read()
     const parked = g.street.traffic.parked.find((v) => v.kind === 'coupe')
     g.p.copy(parked.p).add({ x: 0, y: 0, z: parked.lane.X * 2 })
@@ -48,6 +58,13 @@ try {
     const ride = read()
     g.key('KeyG')
     const drive = read()
+    car.damage = 1
+    g.street.race = [g.p.clone()]
+    read()
+    const damaged = document.querySelector('#gear').textContent
+    const gates = objective()
+    car.damage = 0
+    g.street.race = []
     const keycaps = [...document.querySelectorAll('#hint kbd')].map((key) => [
       key.dataset.action,
       key.textContent,
@@ -67,6 +84,10 @@ try {
     g.key('KeyE')
     const recovered = read()
     return {
+      airRace,
+      groundRace,
+      damaged,
+      gates,
       parkingHint,
       near,
       away,
@@ -81,6 +102,10 @@ try {
       keycaps,
     }
   })
+  assert.match(prompts.airRace, /Tab Stop flying to count gates/)
+  assert.doesNotMatch(prompts.groundRace, /Stop flying/)
+  assert.match(prompts.damaged, /km\/h.*Condition 0%.*reduced power/)
+  assert.match(prompts.gates, /Gates 1/)
   assert.match(prompts.stop, /A02/)
   assert.match(prompts.parkingHint, /F +Board coupe/)
   assert.match(prompts.near, /F +Board coupe/)

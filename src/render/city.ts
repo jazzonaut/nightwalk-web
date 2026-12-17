@@ -7,7 +7,7 @@ import { castCityShadow, CityShadows, shadowShader } from './shadows.ts'
 import { Landmarks, crownRange } from './landmarks.ts'
 import { CityLife } from './cityLife.ts'
 import masonry from './masonry.webp'
-import { lettering } from './lettering.ts'
+import { lettering, recordBranch, recordPalettes } from './lettering.ts'
 import bridgeRoad from './shaders/bridge-road.glsl?raw'
 import { windowSizes, frameRange, fanProfiles, hoopRadius, leafWind } from './facadeModels.ts'
 import { Architecture, shiftEdges } from './architecture.ts'
@@ -152,6 +152,9 @@ const float shopTop=${(cfg.facades.ground_floor_height + cfg.facades.floor_heigh
   interiors +
   closingTime +
   `const vec4 shiftEdges=vec4(${shiftEdges.map((n) => n.toFixed(4)).join(',')});` +
+  'vec3 recordTint(vec3 c,uint branch){' +
+  recordPalettes.map((order, i) => 'if(branch==' + i + 'u)return c.' + order + ';').join('') +
+  'return c;}\n' +
   architecture +
   `
 uniform sampler2D windowMasks;
@@ -253,8 +256,9 @@ if(detail.z<0.){
     c+=accent*trim*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 if(ground>0.&&L.y<shopTop){
-    int service=flags>>2;
-    c+=shopfront(u,w,L.y,towerSeed,N,service,area)*(apartmentBlock?.74:1.);
+    int service=(flags>>2)&7;
+    uint branches=uint(flags>>5);
+    c+=shopfront(u,w,L.y,towerSeed,N,service,area,branches)*(apartmentBlock?.74:1.);
     // Diffuse spill from the district lamps at the bay divisions.
     int faceId=abs(N.x)>.5?(N.x>0.?1:2):(N.z>0.?3:4);
     if(faceId!=service){
@@ -591,6 +595,11 @@ export class City {
   objectLights = new ObjectLights()
   private displays = new ObjectLights()
   private displayColors = [0xff8038, 0x50caff, 0xff3288, 0, 0x46ffd0].map((c) => new T.Color(c))
+  private recordColors = recordPalettes.map((order) => {
+    const c = this.displayColors[2]
+    const [r, g, b] = Array.from(order, (key) => c[key as 'r' | 'g' | 'b'])
+    return new T.Color(r, g, b)
+  })
   private counters = new ObjectLights()
   private counterTint = new T.Color()
   private debris: WindDebris
@@ -1277,7 +1286,7 @@ export class City {
     this.displays.reset(eye)
     const clock = (time / scenery.blocks.night_cycle_seconds) % 1
     const end = scenery.visibility.facade_end
-    for (const { p, tile, closure, power } of this.architecture.displays) {
+    for (const { p, tile, branch, closure, power } of this.architecture.displays) {
       const d = p.distanceTo(eye)
       if (d >= end) continue
       const fade = 1 - T.MathUtils.smoothstep(d, end * scenery.visibility.fade_start_fraction, end)
@@ -1288,7 +1297,7 @@ export class City {
       )
       this.displays.add(
         p,
-        this.displayColors[tile],
+        tile === 2 ? this.recordColors[branch] : this.displayColors[tile],
         3.2 *
           scenery.street.shop_spill *
           brightness *
@@ -1364,11 +1373,14 @@ export class City {
       for (const block of cell.blocks) {
         if (block.box.min.y === 0) ground = block
         const plan = frontage(ground)
-        // Material is the remainder. Pack crown, housing and service face
-        // in the quotient to stay within the WebGL vertex attribute limit.
-        const flags =
-          Number(winners.has(block)) | (Number(plan.apartments) << 1) | ((plan.service + 1) << 2)
         const { box: bounds, id, seed, roof, lit, panels } = block
+        // Material is the remainder. Pack the crown, housing, service face
+        // and two palette bits per ground face into the quotient.
+        let flags =
+          Number(winners.has(block)) | (Number(plan.apartments) << 1) | ((plan.service + 1) << 2)
+        if (bounds.min.y === 0)
+          for (let face = 0; face < 4; face++)
+            flags |= recordBranch(face, seed, plan.streetMask) << (5 + 2 * face)
         this.wallBounds.union(bounds)
         const tint = (seed & 65535) / 65535
         this.facade.setXYZW(

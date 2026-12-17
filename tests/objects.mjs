@@ -18,6 +18,27 @@ try {
     const g = new Game(0),
       view = new View()
     view.resize(1)
+    window.decoyCheck = () => {
+      const game = new Game(0, true)
+      game.tool = 'Decoy'
+      game.yaw = -Math.PI / 2
+      game.pitch = 0
+      const sizes = []
+      for (const x of [0, 12, 14.1, 14.2]) {
+        game.p.set(x, 0.05, 18)
+        view.draw(game, 0, 4, 'game', true)
+        const dot = view.effects.objects.dot
+        const distance = game.preview().point.distanceTo(view.camera.position)
+        const radius = dot.geometry.parameters.radius * dot.instanceMatrix.array[0]
+        sizes.push(
+          dot.count
+            ? (radius * view.camera.projectionMatrix.elements[5]) /
+                Math.sqrt(distance ** 2 - radius ** 2)
+            : 0,
+        )
+      }
+      return sizes
+    }
     const site = g.world.sites.find((q) => q.id === '0/-1/1')
     g.yaw = 0
     g.flight = true
@@ -143,6 +164,13 @@ try {
       quality: 95,
     })
   }
+  const [far, near, close, wall] = await page.evaluate(() => window.decoyCheck())
+  console.log('Decoy screen fractions', { far, near, close, wall })
+  assert.ok(
+    far > 0 && near > far && near <= 0.03501 && close <= 0.03501,
+    'Decoy marker should stay small near a wall',
+  )
+  assert.equal(wall, 0)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

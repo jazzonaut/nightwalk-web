@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { cafeIndex, recordBranch } from '../src/render/lettering.ts'
 import { Rain } from '../src/render/rain.ts'
 import {
+  validateDecoy,
+  tools,
   validateAmbience,
   validateCityShadows,
   core,
@@ -147,4 +150,44 @@ test('halation stays within the finite unit range', () => {
         ),
       RangeError,
     )
+})
+
+test('decoy projection and branch spacing reject invalid dimensions', () => {
+  for (const dot_max_screen_fraction of [0, -1, 1.1, NaN])
+    assert.throws(() => validateDecoy({ ...tools.decoy, dot_max_screen_fraction }), RangeError)
+  assert.throws(() => validateDecoy({ ...tools.decoy, dot_radius: tools.decoy.range }), RangeError)
+  const saved = scenery.shops.branch_spacing_m
+  try {
+    scenery.shops.branch_spacing_m = 0
+    assert.throws(() => validateVisualSettings(), RangeError)
+  } finally {
+    scenery.shops.branch_spacing_m = saved
+  }
+})
+test('nearby café signs vary across signed cells and preserve the opening Blue Hour', () => {
+  assert.equal(cafeIndex(-26.75, -13.08), 0)
+  const step = scenery.shops.branch_spacing_m
+  for (let i = -4; i <= 4; i++)
+    for (let j = -4; j <= 4; j++) {
+      const index = cafeIndex(i * step, j * step)
+      for (const [dx, dz] of [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [-1, 1],
+      ])
+        assert.notEqual(index, cafeIndex((i + dx) * step, (j + dz) * step))
+    }
+})
+
+test('record shops facing each other or flanking a cross street get different neon', () => {
+  for (let face = 0; face < 4; face++) {
+    const other = face < 2 ? 2 : 0
+    const corner = (1 << face) | (1 << other)
+    assert.notEqual(
+      recordBranch(face, 0, corner),
+      recordBranch(face, 0, (1 << face) | (1 << (other + 1))),
+    )
+    assert.notEqual(recordBranch(face, 0, corner), recordBranch(face ^ 1, 0, corner))
+  }
 })

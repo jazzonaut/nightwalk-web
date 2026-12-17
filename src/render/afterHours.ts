@@ -1,8 +1,9 @@
 import { Color, Vector3 as V } from 'three'
 import { sidewalkTop } from './pavement.ts'
-import { StreetKit, amber, wood, iron, signCafe, signJazz } from './streetKit.ts'
+import { StreetKit, teal, amber, wood, iron, cafeTags } from './streetKit.ts'
 import type { Block } from '../core/buildings.ts'
 import { booth, type Refuge } from '../core/refuges.ts'
+import { cafeIndex } from './lettering.ts'
 import { pavilion } from './quarter.ts'
 const canopyY = booth.height,
   canopyThickness = 0.18,
@@ -82,7 +83,6 @@ export function furnish(k: StreetKit, site: Refuge, cups: V[], lights: V[]) {
   const {
     center: { x, y: floor, z },
     roof,
-    seed,
   } = site
   shelter(k, x, floor, z, roof, cups)
   pavilion(k, site)
@@ -90,7 +90,17 @@ export function furnish(k: StreetKit, site: Refuge, cups: V[], lights: V[]) {
   // Seat the panel on the canopy. Overlap puts the two front faces at
   // exactly the same depth and hides the lower border as the camera moves.
   const y = sidewalkTop + canopyY + (canopyThickness + signHeight) / 2
-  k.box(x, y, z + 1.26, 4.2, signHeight, 0.18, amber, seed % 10 === 5 ? signJazz : signCafe)
+  const branch = cafeIndex(x, z)
+  k.box(
+    x,
+    y,
+    z + 1.26,
+    4.2,
+    signHeight,
+    0.18,
+    branch > 1 && branch % 2 ? teal : amber,
+    cafeTags[branch],
+  )
   lights.push(new V(x, y - 0.2, z + 1.43))
 }
 

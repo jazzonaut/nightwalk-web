@@ -2,7 +2,7 @@ uniform sampler2D flyers,broadsides,workshops;
 
 // Each row contains two 3:1 elevations. Mirror the coordinate frame on
 // X-facing walls so lettering always reads from outside the building.
-vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int service,int area){
+vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int service,int area,uint branches){
     float bays=max(1.,floor(width/shopBayWidth+.5));
     float x=(normal.x!=0.?width-u:u)*bays/width;
     vec2 st=vec2(x,(height-shopBase)/(shopTop-shopBase));
@@ -35,6 +35,9 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
     if(tile<=2u||tile==4u){
         float staff=windowHash(vec2(float(code%997u),floor(x)+19.));
         color=displayBay(color,local,width/bays,lod,tile,normal,power,staff);
+        // Same branch as recordBranch() on the CPU. Recolour the neon and
+        // illustrated window together without changing the tenant or hours.
+        if(tile==2u) color=recordTint(color,(branches>>(2u*face))&3u);
         // A broad band moves along the lightbox above the fixed window frame.
         float phase=float(code%97u)+floor(x)*.43;
         float sweep=.5+.5*cos(local.x*4.-time*signSpeed*(.85+.17*float(tile))+phase);

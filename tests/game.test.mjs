@@ -315,3 +315,42 @@ test('cancel leaves an editable lens and the zipline tool removes only the targe
   g.click(true)
   assert.deepEqual(g.lines, [far])
 })
+
+test('rejected tools explain the target and keep pending anchors and points', () => {
+  const g = new Game(1, true)
+  g.score = 100
+  g.p.set(0, 0, 0)
+  g.yaw = 0
+  g.pitch = 0.4
+  for (const tool of ['Decoy', 'Prism', 'Zipline']) {
+    g.tool = tool
+    g.click()
+    assert.match(g.message, /Aim at .*within 50 m/)
+    g.release()
+  }
+  g.pitch = -0.65
+  g.click()
+  const first = g.anchor
+  assert.ok(first)
+  g.click()
+  assert.match(g.message, /Anchors too close/)
+  g.p.z += 55
+  g.click()
+  assert.match(g.message, /Cable too long .*50 m/)
+  assert.equal(g.anchor, first)
+  assert.equal(g.score, 100)
+  assert.equal(g.lines.length, 0)
+  g.click(true)
+  assert.equal(g.anchor, undefined)
+})
+test('cable feedback uses the selected difficulty and reports a blocked span', () => {
+  const g = new Game(0)
+  g.tool = 'Zipline'
+  g.anchor = { point: new V(0, 8, 21), normal: new V(0, 1, 0) }
+  g.p.set(45, 10, 21)
+  g.yaw = 0
+  g.pitch = -1.5
+  assert.equal(g.preview().range, 75)
+  g.click()
+  assert.equal(g.message, 'Cable obstructed')
+})

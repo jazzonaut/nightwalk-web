@@ -448,7 +448,7 @@ export class Game {
     this.pov = undefined
     this.release()
   }
-  preview() {
+  toolTarget() {
     const range =
       this.tool === 'Zipline'
         ? z.max_distance * this.difficulty.range
@@ -459,42 +459,58 @@ export class Game {
       d = this.dir,
       normal = new V()
     const point = this.world.hit(eye, d, range, normal)
+    return { point, normal, range, eye, d }
+  }
+  preview() {
+    const { point, normal, range, eye, d } = this.toolTarget()
     if (this.tool === 'Prism') {
       const placement = prismPlacement(eye, d, point, normal, this.beam)
-      return {
-        ...placement,
-        path: [],
-        normal,
-        obstructed: false,
-        valid:
-          placement.valid &&
-          this.prismAvailable &&
-          this.score >= this.cost(b.prism.placement_cost) &&
-          !this.prisms.some((q) => q.p.distanceTo(placement.point) < 2),
-      }
+      const cost = this.cost(b.prism.placement_cost)
+      const reason = !this.prismAvailable
+        ? 'Prism limit'
+        : this.score < cost
+          ? 'Need ' + cost + ' points'
+          : !placement.valid
+            ? 'Aim at a surface or beam within ' + range + ' m'
+            : this.prisms.some((q) => q.p.distanceTo(placement.point) < 2)
+              ? 'Too close to another prism'
+              : ''
+      return { ...placement, path: [], normal, obstructed: false, valid: !reason, reason, range }
     }
+    const surface = normal.lengthSq() > 0
+    const aim = 'Aim at a solid surface within ' + range + ' m'
     if (this.tool !== 'Zipline') {
       point.addScaledVector(normal, 0.1)
       return {
         point,
         normal,
         path: [],
-        valid: normal.lengthSq() > 0,
+        valid: surface,
+        reason: surface ? '' : aim,
+        range,
         obstructed: false,
         direction: d,
       }
     }
     const anchor = this.anchor
     const span = anchor?.point.distanceTo(point) ?? 0
-    const eligible =
-      normal.lengthSq() > 0 &&
-      this.lines.length < this.difficulty.lines &&
-      this.score >= this.cost(z.placement_cost) &&
-      (!anchor || (span >= z.min_cable_length && span <= range))
-    const path = eligible && anchor ? cable(anchor.point, point) : []
-    // Keep the markers on the actual surface. Only clearance probes start outside it.
-    const obstructed = !!anchor && eligible && blocked(this.world, path, anchor.normal, normal)
-    return { point, normal, path, valid: eligible && !obstructed, obstructed, direction: d }
+    const cost = this.cost(z.placement_cost)
+    let reason =
+      this.lines.length >= this.difficulty.lines
+        ? 'Cable limit'
+        : this.score < cost
+          ? 'Need ' + cost + ' points'
+          : !surface
+            ? aim
+            : anchor && span < z.min_cable_length
+              ? 'Anchors too close · Minimum ' + z.min_cable_length + ' m'
+              : span > range
+                ? 'Cable too long · Maximum ' + range + ' m'
+                : ''
+    const path = !reason && anchor ? cable(anchor.point, point) : []
+    const obstructed = !!anchor && !reason && blocked(this.world, path, anchor.normal, normal)
+    if (obstructed) reason = 'Cable obstructed'
+    return { point, normal, path, valid: !reason, reason, range, obstructed, direction: d }
   }
   clearInput() {
     this.keys.clear()
@@ -527,11 +543,8 @@ export class Game {
         return
       }
       if (line) return
-      if (this.lines.length >= this.difficulty.lines) return this.say('Cable limit')
-      const { point, normal, path, valid } = this.preview()
-      if (this.score < this.cost(z.placement_cost))
-        return this.say('Need ' + this.cost(z.placement_cost) + ' points')
-      if (!valid) return
+      const { point, normal, path, reason } = this.preview()
+      if (reason) return this.say(reason)
       if (!this.anchor) {
         this.anchor = { point, normal }
         this.cues.push('AnchorPlace')
@@ -550,11 +563,9 @@ export class Game {
         return
       }
       if (right) return
-      if (!this.prismAvailable) return this.say('Prism limit')
-      if (this.score < this.cost(b.prism.placement_cost))
-        return this.say('Need ' + this.cost(b.prism.placement_cost) + ' points')
-      const { point, direction, valid } = this.preview()
-      if (valid && this.pay(b.prism.placement_cost)) {
+      const { point, direction, reason } = this.preview()
+      if (reason) return this.say(reason)
+      if (this.pay(b.prism.placement_cost)) {
         this.cues.push('PrismPlace')
         this.prisms.push({ p: point, dir: direction })
       }
@@ -563,7 +574,11 @@ export class Game {
       if (right) {
         this.release()
         if (ping) this.mode.pings.splice(this.mode.pings.indexOf(ping), 1)
-      } else if (!ping) this.held = true
+      } else if (!ping) {
+        this.held = true
+        const { reason } = this.preview()
+        if (reason) this.say(reason)
+      }
     }
   }
   private transferCable() {

@@ -132,6 +132,7 @@
   },
   "shops": {
     "bay_width": 12,
+    "branch_spacing_m": 18,
     "canopy_colors": ["#34cbff", "#ff3268", "#986aff", "#ff852e"],
     "min_retail_width": 7,
     "min_brightness": 0.5,

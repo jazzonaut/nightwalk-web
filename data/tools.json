@@ -47,6 +47,7 @@
     "charge_time": 2.0,
     "aim_tolerance": 1.5,
     "dot_radius": 0.25,
+    "dot_max_screen_fraction": 0.035,
     "dot_color": "#FF8020",
     "dot_emission": 8
   }

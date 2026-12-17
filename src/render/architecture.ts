@@ -13,6 +13,7 @@ import { relief, reliefPalette, type Vent } from './relief.ts'
 import { chunkSize } from '../core/roads.ts'
 import { uploadInstances } from './batch.ts'
 import { fraction } from '../core/seed.ts'
+import { recordBranch } from './lettering.ts'
 import { localTint } from './districts.ts'
 
 // Shared with the roller in architecture.glsl. The phase is local to each door.
@@ -27,7 +28,7 @@ function palette() {
     ...reliefPalette(),
   }
 }
-type Display = { p: T.Vector3; tile: number; closure: number; power: number }
+type Display = { p: T.Vector3; tile: number; branch: number; closure: number; power: number }
 export type Stall = T.Vector3 & { yaw: number }
 export const counterTop = 1.525
 type Detail = {
@@ -196,6 +197,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
             displays.push({
               p: new T.Vector3(v.x + (side ? depth : a), 2.38, v.z + (side ? a : depth)),
               tile,
+              branch: recordBranch(faceId, seed, plan.streetMask),
               closure: shopBay(code, k).closure,
               power: ((code >>> 16) % 11) * 0.1,
             })

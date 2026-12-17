@@ -7,11 +7,14 @@ test('control defaults and remapped hints use the same physical keys', () => {
   const initial = controlSettings.bindings.board.key
   assert.equal(action(initial), 'KeyF')
   try {
+    bindings.Tab = 'KeyY'
+    assert.match(drivingHint('race_land'), /^Y Stop flying to count gates/)
     bindings.KeyF = 'KeyB'
     assert.equal(action('KeyB'), 'KeyF')
     assert.match(drivingHint('board', { vehicle: 'coupe' }), /^B +Board coupe/)
     assert.equal(controlSettings.bindings.board.key, initial)
   } finally {
+    bindings.Tab = controlSettings.bindings.flight.key
     bindings.KeyF = initial
   }
 })

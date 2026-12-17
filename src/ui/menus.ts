@@ -4,7 +4,7 @@ import { core, difficulties, settingsMenu } from '../core/config.ts'
 import { controls, expandHint } from './controls.ts'
 
 const levels = difficulties.map(({ cost, reward, damage, lines }) => {
-  if (!reward) return 'Free tools, no damage, no score.'
+  if (!reward) return 'Free tools, no player damage or score. Vehicles can still take damage.'
   if (cost === 1) return 'Standard costs and damage. Full scoring.'
   return `${cost}× costs, ${Math.round(reward * 100)}% rewards, ${damage}× damage. ${lines} ziplines.`
 })

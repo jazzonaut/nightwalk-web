@@ -57,6 +57,16 @@ import resonance from '../../data/resonance.json' with { type: 'json' }
 export { resonance }
 import tools from '../../data/tools.json' with { type: 'json' }
 export { tools }
+export function validateDecoy(d = tools.decoy) {
+  if (!(
+    d.dot_radius > 0 &&
+    d.dot_radius < d.range &&
+    d.dot_max_screen_fraction > 0 &&
+    d.dot_max_screen_fraction <= 1
+  ))
+    throw RangeError('Decoy radius must be below its range and screen fraction in (0, 1]')
+}
+validateDecoy()
 import skycraft from '../../data/skycraft.json' with { type: 'json' }
 export { skycraft }
 import audio from '../../data/audio.json' with { type: 'json' }
@@ -161,6 +171,8 @@ export function validateVisualSettings(
   bloomPeak = core.graphics.bloom_peak_limit,
   halation = core.graphics.halation_strength,
 ) {
+  if (!Number.isFinite(scenery.shops.branch_spacing_m) || scenery.shops.branch_spacing_m < 1)
+    throw RangeError('Shop branch spacing must be at least one metre')
   if (!(
     Number.isFinite(scenery.fleet.nitro_length_m) &&
     scenery.fleet.nitro_length_m > 0 &&

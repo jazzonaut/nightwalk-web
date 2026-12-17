@@ -244,8 +244,21 @@ export class Objects {
       if (playing && !g.bird && !g.flyby && !g.pov && g.tool === 'Decoy' && !hover) {
         const { point, valid } = g.preview()
         if (valid) {
-          this.dot.put(point, unit, gain(orange, tools.decoy.dot_emission))
-          this.lights.add(point, orange, 1, 2)
+          // Use the visible FOV before overscan. The sphere's silhouette subtends
+          // a half angle of asin(radius / distance).
+          const { dot_radius: radius, dot_max_screen_fraction: fraction } = tools.decoy
+          const distance = point.distanceTo(camera.position)
+          const halfAngle = Math.atan(fraction * Math.tan(T.MathUtils.degToRad(g.camera.fov) / 2))
+          const scale = Math.min(1, (distance * Math.sin(halfAngle)) / radius)
+          const visibility = T.MathUtils.smoothstep(distance, radius, 2 * radius)
+          if (visibility > 0) {
+            this.dot.put(
+              point,
+              new V().setScalar(scale),
+              gain(orange, tools.decoy.dot_emission * visibility * scale),
+            )
+            this.lights.add(point, orange, visibility * scale, 2)
+          }
         }
       }
       for (const ping of g.mode.pings) {

@@ -104,7 +104,7 @@
     },
     {
       "title": "Street runs",
-      "text": "{courier} Intercept a courier   {race} Race through the gates. Press either key to cancel an active run."
+      "text": "{courier} Intercept a courier   {race} Race through the gates. Switch off flight with {flight} to count a gate. Press either key to cancel an active run."
     }
   ],
   "vehicles": {
@@ -119,6 +119,7 @@
   },
   "hints": {
     "explore": "{forward}{left}{back}{right} Move  •  {flight} Fly  •  {pause} Pause",
+    "race_land": "{flight} Stop flying to count gates",
     "flying": "{forward} Fly forward  •  {flight} Stop flying",
     "walking": "{grounded} Exit walking only",
     "board": "{board}  Board {vehicle}",

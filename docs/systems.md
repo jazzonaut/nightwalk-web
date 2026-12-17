@@ -42,7 +42,15 @@ Each roof without a beacon has a shape worth 30 plus half its height. Empty plot
 | Wanderer   | 1.5×      | 1.2×     | 0.75×  | 4           | 42.5 m      |
 | Architect  | 2×        | 1.5×     | 0.5×   | 2           | 35 m        |
 
+## Storefronts
+
+Café signs repeat on a staggered grid. `scenery.shops.branch_spacing_m` sets its cell width in metres (at least 1, default 18). Adjacent cells, including diagonals, use different names. Two cafés within the same cell may share a name. Opposite record shops use separate colour pairs, with the cross street selecting the colour on corners. These visual choices leave the tenant, door and opening hours unchanged.
+
 ## Tools
+
+The decoy preview diameter is capped by `tools.decoy.dot_max_screen_fraction` as a fraction of the visible screen height in (0, 1]. It fades between two marker radii and one radius from the camera. Keep `dot_radius` positive and below the decoy range in metres. The cap and fade affect only the preview.
+
+Rejected placements show the reason. The cable readout measures the straight span between anchors, before sag. The maximum span is `zipline.max_distance` multiplied by the difficulty's range factor.
 
 Start empty-handed. Scroll down for Spotlight, Prism, Zipline and, in Resonance, Decoy. Scroll up to reverse the order. The spotlight illuminates a 20° cone up to 100 m while equipped. Changing tools cancels a pending anchor, rotation or decoy charge.
 
