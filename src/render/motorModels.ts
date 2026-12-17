@@ -1,3 +1,13 @@
+import {
+  arches,
+  customWheel,
+  bodyDetails,
+  pilot,
+  bikeHardware,
+  truckHardware,
+  axleLabels,
+  coachwork,
+} from './customMotors.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -16,6 +26,7 @@ const V = T.Vector3
 // Horizontal sections (height, half width, rear, nose). Clipped corners
 // preserve the long enamel highlights without subdivision surfaces.
 function loft(m: Model, paint: number, rows: number[][]) {
+  if (m.joint === -1) return coachwork(m, rows, paint)
   const points: number[] = [],
     index: number[] = []
   for (const [i, [y, x, a, b]] of rows.entries()) {
@@ -238,20 +249,161 @@ function marketBed(m: Model, x: number, z: number) {
   }
 }
 
+function racer(m: Model, mono: boolean) {
+  const radius = cfg.fleet.monowheel[2] / 2
+  if (mono) {
+    // Only the outer tyre and its luminous tread rotate. The cockpit hangs inside.
+    m.joint = 7
+    const first = m.parts.length
+    const hoop = (r: number, tube: number, x: number, colour: number | T.Color) => {
+      m.part(new T.TorusGeometry(r, tube, 16, 96).rotateY(Math.PI / 2), colour, x, radius, 0)
+    }
+    hoop(radius - 0.14, 0.14, 0, rubber)
+    for (const s of [-1, 1]) {
+      hoop(radius - 0.14, 0.024, s * 0.137, ice)
+      hoop(radius - 0.23, 0.034, s * 0.106, steel)
+    }
+    for (let j = 0; j < 64; j++) {
+      const a = (j * Math.PI) / 32
+      for (const side of [-1, 1]) {
+        m.part(
+          new T.BoxGeometry(0.049, 0.042, 0.073).rotateX(a),
+          j % 4 === 0 ? brass : steel,
+          side * 0.137,
+          radius + 0.863 * Math.cos(a),
+          0.863 * Math.sin(a),
+        )
+        m.part(
+          new T.BoxGeometry(0.103, 0.014, 0.026).rotateX(a),
+          0x242330,
+          side * 0.055,
+          radius + (radius - 0.019) * Math.cos(a),
+          (radius - 0.019) * Math.sin(a),
+        )
+      }
+    }
+    axleLabels(m, first, radius, 0)
+    for (const s of [-1, 1]) {
+      m.part(
+        new T.TorusGeometry(radius - 0.27, 0.039, 6, 36, Math.PI)
+          .rotateZ(Math.PI)
+          .rotateY(Math.PI / 2),
+        brass,
+        s * 0.18,
+        radius,
+        0,
+      )
+      m.rod(new V(s * 0.18, 0.32, 0), new V(s * 0.28, 0.96, -0.4), 0.048, steel)
+    }
+    m.joint = -1
+    m.ball(0, 0.64, 0, 0.36, 0.28, 0.57, ivory)
+
+    m.joint = 0
+  } else {
+    for (const s of [-1, 1]) {
+      customWheel(m, 'superbike', 0, s * 0.77, 0.34)
+      for (const x of [-0.19, 0.19])
+        m.rod(new V(x, 0.34, s * 0.77), new V(x, 0.76, s * 0.32), 0.042, brass)
+      m.rod(new V(s * 0.21, 0.31, -0.15), new V(s * 0.25, 0.57, -0.91), 0.061, steel)
+      m.rod(new V(s * 0.34, 0.45, -0.25), new V(s * 0.32, 0.73, 0.49), 0.023, ice)
+    }
+    m.joint = -1
+    loft(m, ivory, [
+      [0.21, 0.21, -0.29, 0.27],
+      [0.53, 0.34, -0.43, 0.45],
+      [0.86, 0.29, 0.02, 0.89],
+      [0.94, 0.21, 0.17, 0.77],
+    ])
+    loft(m, ivory, [
+      [0.61, 0.15, -0.61, -0.15],
+      [0.81, 0.26, -1, -0.22],
+      [0.87, 0.2, -0.96, -0.51],
+    ])
+    m.joint = 0
+  }
+  pilot(m, mono)
+  bikeHardware(m, mono)
+  for (const s of [-1, 1]) {
+    m.joint = 3
+    m.box(s * 0.16, mono ? 0.75 : 0.82, mono ? 0.48 : 0.829, 0.134, 0.053, 0.09, ice)
+    m.joint = 4
+    m.box(s * 0.12, mono ? 1.12 : 0.81, mono ? -0.47 : -0.984, 0.172, 0.047, 0.047, amber)
+    m.joint = 0
+  }
+  return labelled(m)
+}
+
+function monsterTruck(m: Model) {
+  const [length, width, height] = cfg.fleet.monster
+  const x = width / 2,
+    z = length / 2
+  const radius = 0.82
+  truckHardware(m, x, z, z * cfg.wheelbase_fraction)
+  for (const end of [-1, 1]) {
+    const axle = end * z * cfg.wheelbase_fraction
+    m.rod(new V(-1.1, radius, axle), new V(1.1, radius, axle), 0.12, steel)
+    for (const s of [-1, 1]) {
+      const hub = s * (x - 0.34)
+      customWheel(m, 'monster', hub, axle, radius)
+      m.rod(new V(s * 0.72, 0.76, axle), new V(s * 0.43, 1.58, axle * 0.62), 0.092, brass)
+      m.rod(new V(s * 0.53, 0.85, axle), new V(s * 0.55, 1.4, -axle * 0.32), 0.067, steel)
+
+      m.joint = end > 0 ? 3 : 4
+      m.box(s * 0.69, 1.76, end * z, 0.36, 0.14, 0.06, ivory)
+      m.joint = 0
+    }
+  }
+  m.joint = -1
+  loft(m, ivory, [
+    [1.22, 0.66, -z + 0.15, z - 0.16],
+    [1.58, 0.93, -z, z],
+    [1.95, 1, -z, z],
+    [2, 0.93, -z + 0.1, z - 0.11],
+  ])
+  m.joint = 2
+  glassCoordinates(
+    coachwork(
+      m,
+      [
+        [1.99, 0.92, -0.62, 1.5],
+        [height - 0.22, 0.73, -0.55, 0.94],
+      ],
+      0x182d42,
+    ),
+    false,
+  )
+  m.joint = -1
+  m.box(0, height - 0.17, 0.22, 1.63, 0.12, 1.65, ivory)
+  m.joint = 0
+  m.box(0, 2, -1.62, 1.63, 0.06, 1.75, ink)
+  m.box(0, 1.72, z, 1.01, 0.36, 0.08, ink)
+  for (let i = -4; i <= 4; i++) m.box(i * 0.11, 1.72, z + 0.05, 0.047, 0.33, 0.04, steel)
+  for (const s of [-1, 1]) {
+    m.rod(new V(s * 0.73, 2, -2.31), new V(s * 0.73, 2.59, -0.58), 0.069, brass)
+    m.rod(new V(s * 0.9, 2, 1.48), new V(s * 0.72, 2.63, 0.95), 0.062, ink)
+    m.box(s * 1.002, 1.84, 0, 0.03, 0.064, 4.81, amber)
+  }
+  for (let i = -2; i <= 2; i++) m.box(i * 0.275, height - 0.07, 0.81, 0.212, 0.12, 0.16, amber)
+  return labelled(m)
+}
+
 export function motorModel(body: Kind | BodyStyle) {
   const estate = body === 'brake',
-    classic = body === 'classic',
+    classic = body === 'classic' || body === 'lowrider',
     rally = body === 'rally',
     market = body === 'market'
-  const kind = estate || classic || rally ? 'coupe' : market ? 'van' : body
+  const kind = estate || body === 'classic' || rally ? 'coupe' : market ? 'van' : body
   const m = new Model()
   if (kind === 'bike') return bike(m)
+  if (kind === 'monowheel' || kind === 'superbike') return racer(m, kind === 'monowheel')
+  if (kind === 'monster') return monsterTruck(m)
   const [length, width, h] = cfg.fleet[kind],
     x = width / 2,
     z = length / 2
+  const enamel = kind === 'drift' || kind === 'rocket' || kind === 'lowrider' ? -1 : 1
   const bus = kind === 'bus',
     cab = kind === 'taxi',
-    sport = kind === 'coupe',
+    sport = kind === 'coupe' || kind === 'lowrider' || kind === 'drift' || kind === 'rocket',
     car = cab || sport,
     truck = kind === 'freight',
     sweeper = kind === 'sweeper'
@@ -273,7 +425,7 @@ export function motorModel(body: Kind | BodyStyle) {
   }
   m.box(0, 0.17, 0, 0.15, 0.09, length * cfg.wheelbase_fraction, steel)
   m.box(0, 0.16, z * 0.34, width * 0.42, 0.11, z * 0.33, 0x343949)
-  m.joint = 1
+  m.joint = enamel
   loft(m, ivory, [
     [0.235, x - 0.085, rear + 0.08, z - 0.095],
     [0.32, x - 0.015, rear + 0.025, z - 0.025],
@@ -306,11 +458,13 @@ export function motorModel(body: Kind | BodyStyle) {
   const start = tail + (estate ? 0.19 : classic ? 0.48 : sport ? 0.94 : cab ? 0.42 : 0.14)
   const top = x - (car ? 0.235 : bus ? 0.075 : 0.14)
   m.joint = 2
-  loft(m, 0x183149, [
+  const windows = [
     [belt - 0.035, x - 0.075, tail, wind],
     [roof - 0.08, top, start, end],
-  ])
-  m.joint = 1
+  ]
+  if (enamel === -1) glassCoordinates(coachwork(m, windows, 0x183149), false)
+  else loft(m, 0x183149, windows)
+  m.joint = enamel
   loft(m, ivory, [
     [roof - 0.09, top + 0.035, start - 0.045, end + 0.04],
     [roof - 0.035, top - 0.022, start + 0.018, end - 0.015],
@@ -493,7 +647,10 @@ export function motorModel(body: Kind | BodyStyle) {
         r,
         wheelZ,
       )
-      wheel(m, side * (x - 0.125), wheelZ, r, sport && !classic ? 'alloy' : 'steel')
+      if (kind === 'lowrider' || kind === 'drift' || kind === 'rocket') {
+        arches(m, sx, r, wheelZ, classic)
+        customWheel(m, kind, side * (x - 0.115), wheelZ, r)
+      } else wheel(m, side * (x - 0.125), wheelZ, r, sport && !classic ? 'alloy' : 'steel')
     }
     for (const dir of [-1, 1]) {
       const y = car ? 0.57 : 0.72
@@ -615,6 +772,57 @@ export function motorModel(body: Kind | BodyStyle) {
     m.box(0, 1.15, -z + 0.144, 1.814, 0.044, 0.255, ink)
     m.box(0, 0.925, 1.598, 0.557, 0.09, 0.376, steel)
     m.box(0, 0.924, 1.79, 0.477, 0.059, 0.02, ink)
+  }
+  if (kind === 'lowrider' || kind === 'drift' || kind === 'rocket') bodyDetails(m, kind, x, z, belt)
+  if (kind === 'drift') {
+    m.box(0, 1.22, -z + 0.12, width, 0.052, 0.29, ink)
+    m.box(0, 1.224, -z - 0.03, width, 0.03, 0.023, ice)
+    m.box(0, 0.19, z - 0.11, width, 0.058, 0.32, ink)
+    for (const s of [-1, 1]) {
+      m.box(0.61 * s, 1.04, -z + 0.16, 0.05, 0.39, 0.16, steel)
+      m.box(s * (x - 0.014), 1.21, -z + 0.13, 0.036, 0.19, 0.35, ink)
+      m.box(x * s, 0.25, 0, 0.052, 0.066, 2 * (z * 0.64 - r), ice)
+      for (let i = 0; i < 4; i++)
+        m.part(
+          new T.BoxGeometry(0.034, 0.34, 0.119).rotateX(0.53),
+          i === 0 ? ice : ink,
+          x * s,
+          0.55,
+          -0.49 + i * 0.24,
+        )
+    }
+  }
+  if (kind === 'lowrider') {
+    for (const s of [-1, 1]) {
+      for (const y of [0.39, 0.69, 0.74])
+        m.box(s * x, y, 0, 0.037, 0.019, 2 * (z * 0.64 - 0.43), brass)
+      m.box(s * (x - 0.06), 0.82, -z + 0.48, 0.09, 0.19, 0.79, brass)
+      m.joint = 4
+      m.box(s * (x - 0.06), 0.81, -z + 0.064, 0.091, 0.19, 0.06, amber)
+      m.joint = 0
+    }
+  }
+  if (kind === 'rocket') {
+    for (const s of [-1, 1]) {
+      const u = s * width * 0.3
+      for (const [radius, depth, offset, paint] of [
+        [0.325, 1.26, 0.55, steel],
+        [0.34, 0.11, -0.05, brass],
+        [0.28, 0.05, -0.12, ink],
+        [0.207, 0.04, -0.15, ice],
+      ] as const) {
+        m.part(
+          new T.CylinderGeometry(radius, radius, depth, 20).rotateX(Math.PI / 2),
+          paint,
+          u,
+          0.82,
+          -z + offset,
+        )
+      }
+      m.part(new T.BoxGeometry(0.065, 0.59, 0.78).rotateX(0.42), ink, s * 0.92, 0.87, -z + 0.49)
+      m.box(s * x, 0.48, 0, 0.036, 0.046, 2 * (z * 0.64 - r), amber)
+      m.box(s * 0.24, 0.891, z - 0.83, 0.117, 0.024, 1.18, ink)
+    }
   }
   if (sport && !classic && !estate) {
     m.joint = 1

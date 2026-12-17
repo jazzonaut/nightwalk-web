@@ -24,7 +24,7 @@ test('fleet wheels turn about their own axles and touch road level', () => {
       assert.ok(radius <= r + 1e-6, kind)
       axles.set(z, Math.min(axles.get(z) ?? Infinity, r - radius))
     }
-    assert.equal(axles.size, kind === 'freight' ? 3 : 2, kind)
+    assert.equal(axles.size, kind === 'monowheel' ? 1 : kind === 'freight' ? 3 : 2, kind)
     for (const gap of axles.values()) assert.ok(Math.abs(gap) < 1e-6, kind)
   }
   const delivery = robot()
@@ -69,7 +69,7 @@ test('parked, street and motorway traffic reuse stable body styles', () => {
 
 test('vehicle glass spans the sill and roof with cabin lighting confined to bus side panes', () => {
   for (const kind of [...Object.keys(roadTraffic.fleet), ...bodyStyles]) {
-    if (kind === 'bike') continue
+    if (['bike', 'superbike', 'monowheel'].includes(kind)) continue
     const { label, joint } = motorModel(kind).attributes
     const heights = new Set()
     let busSides = false

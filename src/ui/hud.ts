@@ -3,6 +3,7 @@ import { timestep, type Game } from '../core/game.ts'
 import { floorNames } from '../core/skywalks.ts'
 import { hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
 import { core, gameplay, roadTraffic, controlSettings, scenery } from '../core/config.ts'
+import { isGarageVehicle } from '../core/motor.ts'
 
 const el = (id: string) => document.getElementById(id)!
 const hud = el('hud'),
@@ -284,7 +285,9 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
           Math.round(sky.craft.roof - sky.craft.height / 2) +
           ' m'
       : seat
-        ? seat.car.kind.toUpperCase() +
+        ? (seat.car.kind === 'drift' && seat.car.free
+            ? 'DRIFT ' + Math.round(seat.car.free.driftCharge * 100) + '%'
+            : seat.car.kind.toUpperCase()) +
           '   ' +
           (seat.car.step < 0 ? 'R ' : '') +
           speedLabel(seat.car.step / timestep) +
@@ -308,7 +311,9 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
   else if (seat && !g.street.publicBus) {
     transit = hintTemplate(
       !seat.drive
-        ? 'ride'
+        ? seat.car.parked
+          ? 'garage'
+          : 'ride'
         : seat.car.motorwayRequested
           ? 'queued'
           : seat.car.journey
@@ -321,6 +326,11 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
                   : 'free'
               : 'drive',
     )
+    const { kind, free, parked } = seat.car
+    if (parked) transit = controlSettings.vehicles[kind] + '  •  ' + transit
+    if (seat.drive && free && (!free.overturned || !free.touching) && isGarageVehicle(kind)) {
+      transit = hintTemplate(kind) + '  •  ' + transit
+    }
   } else if (focus && 'car' in focus && (focus.inRange || !g.street.nearbyStop(g.p))) {
     transit = hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: controlSettings.vehicles[focus.car.kind],

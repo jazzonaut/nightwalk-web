@@ -388,6 +388,10 @@ export class StreetPlay {
     }
     if (!this.seat) return false
     const v = this.seat.car
+    if (v.parked && key === 'KeyE') {
+      v.cycleGarage()
+      return true
+    }
     if (key === 'KeyG') {
       const guided = g.keys.has('ShiftLeft')
       if (
@@ -426,10 +430,10 @@ export class StreetPlay {
       return true
     }
     if (v.free) {
-      if (this.seat.drive && key === 'Space') v.free.launch(g.keys.has('KeyQ'))
-      if (this.seat.drive && key === 'KeyE' && v.free.overturned) {
+      if (this.seat.drive && key === 'Space') v.free.jump(v, g.keys.has('KeyQ'))
+      if (this.seat.drive && key === 'KeyE' && v.free.overturned && v.free.touching) {
         g.say(v.free.right(v) ? 'Back on wheels' : 'Wait for the car to stop')
-      }
+      } else if (this.seat.drive && key === 'KeyE') v.free.special(v, g.keys)
       return true
     }
     if (v.journey) {

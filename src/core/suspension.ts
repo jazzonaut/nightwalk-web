@@ -97,6 +97,16 @@ export class Suspension {
   get ready() {
     return this.grounded === 4 && !this.overturned
   }
+  protected pitchTarget = 0
+  protected liftedWheel = -1
+  protected pump(side: number, pitch: number) {
+    if (!this.ready) return
+    this.launch()
+    this.vertical = d.hydraulic_hop_mps
+    this.velocity.addScaledVector(this.across, side * d.hydraulic_side_mps)
+    this.momentum.addScaledVector(this.nose, -side * d.hydraulic_spin_rad_s * this.inertia.z)
+    this.momentum.addScaledVector(this.across, -pitch * d.hydraulic_spin_rad_s * this.inertia.x)
+  }
   launch(stunt = false) {
     if (!this.ready) return
     this.vertical = stunt ? d.stunt_jump_mps : physics.jump.force
@@ -259,15 +269,19 @@ export class Suspension {
       if (speed < other.speed) other.brake = true
       other.speed = speed
     }
-    v.hit(closing, damageZone(side, front))
-    if (other && !other.parked) other.hit(closing, damageZone(-contact.dot(obstacleX), -along))
+    const crush = other && v.kind === 'monster' && contact.y > 0.5 && !this.overturned
+    if (!crush) v.hit(closing, damageZone(side, front))
+    if (other && (!other.parked || crush))
+      other.hit(closing, damageZone(-contact.dot(obstacleX), -along))
     this.impulse(arm, contact, amount)
     this.velocity.clampLength(0, d.top_speed_mps)
   }
   private patch(v: Motor, i: number) {
+    // Pair the spring samples on each bike tyre so banking doesn't cost grip.
+    const track = v.singleTrack ? 0 : v.width * d.track_fraction
     return arm
       .copy(this.across)
-      .multiplyScalar(((i % 2 ? 1 : -1) * v.width * d.track_fraction) / 2)
+      .multiplyScalar(((i % 2 ? 1 : -1) * track) / 2)
       .addScaledVector(this.nose, ((i < 2 ? -1 : 1) * v.length * c.wheelbase_fraction) / 2)
       .addScaledVector(this.normal, -v.height / 2)
   }
@@ -315,6 +329,8 @@ export class Suspension {
     const h = v.height / 2
     const airborne = !this.touching
     const landingSpeed = -this.vertical + gravity * dt
+    const balance = v.singleTrack && !this.overturned
+    const stuntBike = balance && v.kind === 'superbike'
     this.grounded = 0
     let lift = -gravity
     for (let i = 0; i < 4; i++) {
@@ -322,6 +338,10 @@ export class Suspension {
       const compression = this.support[i] - (v.p.y + h + arm.y)
       const roadSpeed = (this.support[i] - this.floors[i]) / dt
       this.floors[i] = this.support[i]
+      if (i === this.liftedWheel && !this.overturned) {
+        this.wheels[i] = d.travel_m
+        continue
+      }
       this.wheels[i] =
         this.normal.y <= 0 ? -d.travel_m : clamp(compression, -d.travel_m, d.travel_m)
       if (this.normal.y <= 0 || compression < -d.travel_m) continue
@@ -333,17 +353,42 @@ export class Suspension {
         ) / 4
       if (!force) continue
       lift += force
-      this.momentum.addScaledVector(torque.crossVectors(arm, up), force * dt)
+      torque.crossVectors(arm, up)
+      // On a rideable bike the rider controls roll. Keep spring lift and pitch.
+      if (balance) torque.addScaledVector(this.nose, -torque.dot(this.nose))
+      if (stuntBike) torque.addScaledVector(this.across, -torque.dot(this.across))
+      this.momentum.addScaledVector(torque, force * dt)
       this.grounded++
     }
     this.touching = this.grounded > 0
     if (this.touching) {
-      this.momentum.addScaledVector(this.nose, sideAcceleration * h * d.load_transfer * dt)
-      this.momentum.addScaledVector(this.across, -forwardAcceleration * h * d.load_transfer * dt)
+      if (balance) {
+        // Follow a finite bank angle and damp roll as the rider straightens up.
+        const speed = MathUtils.smoothstep(v.speed, d.steer_falloff_mps, d.top_speed_mps)
+        // At full grip and top speed the lower body corner just clears the tyre plane.
+        const clearanceSlope = d.travel_m / (v.width / 2)
+        const fullGripSlope = (d.grip_mps2 * d.load_transfer) / gravity
+        const slope = MathUtils.lerp(Math.min(fullGripSlope, clearanceSlope), clearanceSlope, speed)
+        const bank = Math.atan((-sideAcceleration / d.grip_mps2) * slope)
+        const acceleration =
+          omega * omega * (bank - this.roll) -
+          2 * d.damping_ratio * omega * this.spin.dot(this.nose)
+        this.momentum.addScaledVector(this.nose, acceleration * this.inertia.z * dt)
+      } else {
+        this.momentum.addScaledVector(this.nose, sideAcceleration * h * d.load_transfer * dt)
+      }
+      if (stuntBike) {
+        const pitch =
+          omega * omega * (this.pitchTarget - v.pitch) -
+          2 * d.damping_ratio * omega * this.spin.dot(this.across)
+        this.momentum.addScaledVector(this.across, pitch * this.inertia.x * dt)
+      } else
+        this.momentum.addScaledVector(this.across, -forwardAcceleration * h * d.load_transfer * dt)
       this.momentum.y *= Math.exp(-dt / d.grip_seconds)
     } else if (airborne) {
       const control = stunt ? d.stunt_torque_rad_s2 : d.air_roll_rad_s2
-      this.momentum.addScaledVector(this.nose, steer * this.inertia.z * control * dt)
+      // Positive steer means left, but positive rotation about the nose lifts the left side.
+      this.momentum.addScaledVector(this.nose, -steer * this.inertia.z * control * dt)
       this.momentum.addScaledVector(this.across, flip * this.inertia.x * control * dt)
     }
     this.vertical += lift * dt
@@ -364,7 +409,11 @@ export class Suspension {
     if (airborne && this.touching) {
       // A four-wheel landing can dissipate energy through the dampers
       // over their stroke. Hard bottoming and body strikes still count.
-      const absorbed = this.ready ? 2 * d.damping_ratio * omega * d.travel_m : 0
+      const absorbed = this.ready
+        ? v.kind === 'monster'
+          ? d.monster_jump_mps
+          : 2 * d.damping_ratio * omega * d.travel_m
+        : 0
       const speed = Math.max(hit, landingSpeed - absorbed)
       v.hit(
         this.overturned ? Math.hypot(speed, rimSpeed) : speed,

@@ -28,7 +28,8 @@ export class TyreSpray extends Batch {
         void main(){
           float id=float(gl_VertexID/4);
           float seed=instanceColor.g+id*31.47;
-          bool mist=id<5.;
+          bool smoke=instanceColor.b<0.;
+          bool mist=smoke||id<5.;
           float cycle=time*(2.3+rand(seed))+(mist?id*.2:rand(seed+1.));
           float age=fract(cycle);
           float scatter=rand(seed+floor(cycle))-.5;
@@ -42,8 +43,8 @@ export class TyreSpray extends Batch {
           vec2 size=mist?vec2(.25+age*1.25,.1+age*.74):vec2(.013,.038);
           v.xy+=position.xy*size;
           st=uv;
-          float alpha=instanceColor.r*baseWetness*(1.-age)*smoothstep(.0,.1,age);
-          tint=vec4(mix(vec3(.24,.34,.51),vec3(.74,.11,.055),instanceColor.b),alpha*(mist?.39:1.));
+          float alpha=instanceColor.r*(smoke?1.:baseWetness)*(1.-age)*smoothstep(.0,.1,age);
+          tint=vec4(smoke?vec3(.51,.52,.61):mix(vec3(.24,.34,.51),vec3(.74,.11,.055),instanceColor.b),alpha*(mist?.39:1.));
           if(!mist)tint.rgb+=.32;
           gl_Position=projectionMatrix*v;
         }`,
@@ -70,6 +71,7 @@ export class TyreSpray extends Batch {
     wet: number,
     brake: boolean,
     reverse: boolean,
+    smoke = false,
   ) {
     const amount = T.MathUtils.smoothstep(speed, 0, roadTraffic.speed_mps)
     const gain = amount * wet * scenery.street.tyre_spray
@@ -79,7 +81,7 @@ export class TyreSpray extends Batch {
       0.14 + 0.64 * amount,
       (reverse ? -1 : 1) * (0.71 + 2.58 * amount),
     )
-    this.power.setRGB(gain, (Math.abs(id) % 317) + side * 0.71, brake ? 0.7 : 0.18)
+    this.power.setRGB(gain, (Math.abs(id) % 317) + side * 0.71, smoke ? -1 : brake ? 0.7 : 0.18)
     this.put(p, this.size, this.power, rot)
   }
 }

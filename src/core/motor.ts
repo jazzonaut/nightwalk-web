@@ -16,6 +16,10 @@ import { crossings, walkAt, type Walk } from './crosswalks.ts'
 import { touchesChannel } from './waterways.ts'
 
 export type Kind = keyof typeof c.fleet
+export const garage = ['drift', 'superbike', 'lowrider', 'rocket', 'monster', 'monowheel'] as const
+export function isGarageVehicle(kind: Kind): kind is (typeof garage)[number] {
+  return garage.some((entry) => entry === kind)
+}
 const { clamp, smoothstep } = MathUtils
 export function validateTraffic(s = c) {
   const { driving, fleet, spawn_cutoffs: mix, shuttle_body, shelter_target, ...numbers } = s
@@ -30,6 +34,11 @@ export function validateTraffic(s = c) {
       ...Object.values(shelter_target),
     ].every((v) => Number.isFinite(v) && v > 0) ||
     driving.spring_hz > 6 ||
+    driving.drift_grip >= 1 ||
+    driving.superbike_pitch_rad >= Math.PI / 4 ||
+    driving.rocket_lift_mps2 >= physics.movement.gravity ||
+    driving.monster_jump_mps > driving.top_speed_mps ||
+    driving.superbike_power * driving.nitro_top_speed_mps > 100 ||
     driving.air_roll_rad_s2 > 4 * Math.PI ||
     driving.stunt_jump_mps < physics.jump.force ||
     driving.stunt_jump_mps > driving.top_speed_mps ||
@@ -118,6 +127,19 @@ function pullOver(f: number) {
   return smoothstep(f, 0, c.pull_in_fraction) * (1 - smoothstep(f, 1 - c.pull_in_fraction, 1))
 }
 export class Motor {
+  private original?: Kind
+  get singleTrack() {
+    return this.kind === 'bike' || this.kind === 'superbike' || this.kind === 'monowheel'
+  }
+  cycleGarage() {
+    if (!this.parked) return
+    this.original ??= this.kind
+    const index = garage.findIndex((kind) => kind === this.kind)
+    this.kind = garage.at(index + 1) ?? this.original
+    ;[this.length, this.width, this.height] = c.fleet[this.kind]
+    // Boarding already collected any delivery. A preview must not refill it.
+    this.cargo = false
+  }
   free?: FreeDrive
   damage = 0
   // Local front, rear, left and right crush, retained across driver changes.

@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 as V } from 'three'
-import { roadTraffic as c } from './config.ts'
+import { roadTraffic as c, physics } from './config.ts'
 import type { Motor, MotorTraffic } from './motor.ts'
 import type { World } from './world.ts'
 import { Suspension } from './suspension.ts'
@@ -78,6 +78,32 @@ export function rejoin(v: Motor, t: MotorTraffic) {
 }
 
 export class FreeDrive extends Suspension {
+  driftCharge = 0
+  slipping = false
+  private secondJump = false
+  private hopping = false
+  private ramp = 0
+  jump(v: Motor, stunt: boolean) {
+    if (this.ready) {
+      this.launch(stunt)
+      if (v.kind === 'monster') this.vertical = d.monster_jump_mps
+      this.secondJump = v.kind === 'monowheel'
+    } else if (!this.touching && this.secondJump) {
+      this.secondJump = false
+      this.vertical = physics.jump.force
+    }
+  }
+  special(v: Motor, keys: Set<string>) {
+    if (v.kind === 'lowrider' && this.ready) {
+      this.hopping = true
+      this.pump(
+        Number(keys.has('KeyA')) - Number(keys.has('KeyD')),
+        Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
+      )
+    }
+    if (v.kind === 'monster' && !this.touching)
+      this.vertical = Math.min(this.vertical, -d.monster_slam_mps)
+  }
   nitro = 0
   steering = 0
   yawRate = 0
@@ -93,25 +119,54 @@ export class FreeDrive extends Suspension {
     const slide = !traction && this.touching
     v.prev.copy(v.p)
     v.lastYaw = v.yaw
+    const input = Number(!!keys?.has('KeyA')) - Number(!!keys?.has('KeyD'))
+    const hydraulics = v.kind === 'lowrider' && keys?.has('KeyQ') && input !== 0 && this.touching
     const throttle = keys?.has('KeyW'),
-      brake = keys?.has('KeyS'),
-      hand = keys?.has('KeyQ'),
+      brake = !hydraulics && keys?.has('KeyS'),
+      hand = !hydraulics && keys?.has('KeyQ'),
       boost = keys?.has('ShiftLeft') && !brake && !hand
     const flip = hand ? Number(!!throttle) - Number(!!brake) : 0
-    const input = Number(!!keys?.has('KeyA')) - Number(!!keys?.has('KeyD'))
+    // Q selects the hydraulic valve bank. A/D select a side, S the rear axle.
+    this.liftedWheel = hydraulics ? (keys?.has('KeyS') ? 0 : 2) + Number(input > 0) : -1
+    if (this.touching) this.secondJump = this.hopping = false
+    this.pitchTarget = keys?.has('KeyE')
+      ? d.superbike_pitch_rad * (Number(!!brake) - Number(!!throttle))
+      : 0
     this.steering = approach(this.steering, traction ? input : 0, dt / d.steer_seconds)
     const wet = MathUtils.lerp(1, c.wet_speed_fraction, clamp(t.rain, 0, 1))
     const power =
       MathUtils.lerp(1, d.limp_power, v.damage) *
-      (v.heavy ? c.heavy_speed_fraction : v.kind === 'sweeper' ? c.sweeper_speed_fraction : 1)
+      (v.kind === 'superbike'
+        ? d.superbike_power
+        : v.heavy || v.kind === 'monster'
+          ? c.heavy_speed_fraction
+          : v.kind === 'sweeper'
+            ? c.sweeper_speed_fraction
+            : 1)
     const s = Math.sin(v.yaw),
       f = Math.cos(v.yaw)
     let forward = this.velocity.x * s + this.velocity.z * f
     const before = forward
     const side = this.velocity.x * f - this.velocity.z * s
+    const drift = v.kind === 'drift'
+    this.slipping = !!(drift && traction && Math.abs(side) > d.grip_mps2 * d.grip_seconds)
+    const burst = drift && boost && traction && forward >= 0 && this.driftCharge > 0
+    if (burst) this.driftCharge = Math.max(0, this.driftCharge - dt / d.drift_burst_seconds)
+    else if (this.slipping && !boost)
+      this.driftCharge = Math.min(1, this.driftCharge + dt / d.drift_charge_seconds)
     const accelerate = throttle || boost
-    this.nitro =
-      boost && traction && forward >= 0 ? Math.min(1, this.nitro + dt / d.nitro_ramp_seconds) : 0
+    this.ramp =
+      boost && traction && forward >= 0 ? Math.min(1, this.ramp + dt / d.nitro_ramp_seconds) : 0
+    this.nitro = burst ? 1 : this.ramp
+    if (!this.touching && boost && v.kind === 'rocket') {
+      this.nitro = 1
+      forward = approach(
+        forward,
+        d.nitro_top_speed_mps * power,
+        d.nitro_acceleration_mps2 * power * dt,
+      )
+      this.vertical += d.rocket_lift_mps2 * dt
+    }
     const reverse = brake && !throttle && forward <= 0
     v.brake = !!(hand || (brake && !reverse) || !keys || (accelerate && forward < 0))
     if (!traction) forward = slide ? approach(forward, 0, d.braking_mps2 * dt) : forward
@@ -143,11 +198,13 @@ export class FreeDrive extends Suspension {
         slide
           ? 0
           : clamp(yaw, -c.steer_radians_per_second, c.steer_radians_per_second) *
-              (hand ? d.handbrake_yaw : 1),
+              (hand ? d.handbrake_yaw : v.kind === 'monowheel' ? d.monowheel_turn_multiplier : 1),
         1 / d.grip_seconds,
         dt,
       )
-    const grip = slide ? 1 : traction * wet * (hand ? d.handbrake_grip : 1)
+    const grip = slide
+      ? 1
+      : traction * wet * (hand ? d.handbrake_grip : drift && input ? d.drift_grip : 1)
     const lateral = approach(
       side,
       0,
@@ -186,8 +243,8 @@ export class FreeDrive extends Suspension {
         sub,
         (lateral - side) / dt,
         (forward - before) / dt,
-        keys ? input : 0,
-        flip,
+        keys && !this.hopping ? input : 0,
+        this.hopping ? 0 : flip,
         !!hand,
         this.yawRate,
       )

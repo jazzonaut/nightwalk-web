@@ -11,6 +11,11 @@ const dt = 1 / 60
 test('traffic rejects invalid timing, dimensions and streaming budgets', () => {
   for (const options of [
     { capacity: Infinity },
+    { driving: { ...c.driving, drift_grip: 1 } },
+    { driving: { ...c.driving, drift_charge_seconds: 0 } },
+    { driving: { ...c.driving, superbike_pitch_rad: Math.PI / 4 } },
+    { driving: { ...c.driving, rocket_lift_mps2: 100 } },
+    { driving: { ...c.driving, monster_jump_mps: 100 } },
     { driving: { ...c.driving, nitro_ramp_seconds: 0 } },
     { driving: { ...c.driving, nitro_launch_multiplier: 0.5 } },
     { driving: { ...c.driving, nitro_launch_multiplier: 8 } },
@@ -237,8 +242,8 @@ function avenue() {
   const l = t.network.lane(t.network.node(96, 0), 0)
   t.cars = []
   t.walkers = []
-  function add(s, inner) {
-    const car = new Motor(1000 + t.cars.length, 'coupe', l, s, t.network)
+  function add(s, inner, kind = 'coupe') {
+    const car = new Motor(1000 + t.cars.length, kind, l, s, t.network)
     car.inner = inner
     car.next = t.network.lane(l.b, 0)
     car.speed = c.turn_mps
@@ -302,9 +307,9 @@ test('straight traffic can cross an avenue junction side by side', () => {
   assert.ok(!a.inner && b.inner)
 })
 
-function freeCar(speed = 0) {
+function freeCar(speed = 0, kind = 'coupe') {
   const { g, t, add } = avenue()
-  const v = add(10, false)
+  const v = add(10, false, kind)
   v.speed = speed
   g.p.copy(v.p)
   g.street.seat = { car: v, drive: false, keys: g.keys }
@@ -512,6 +517,40 @@ test('speed alone carries a coupe off the crest of a raised bridge', () => {
   assert.ok(Math.abs(v.p.y - deck.rise - 0.05) < 0.01)
 })
 
+for (const key of ['KeyA', 'KeyD']) {
+  // With the nose along local +Z, local +X is the driver's left.
+  const side = key === 'KeyA' ? 1 : -1
+  test(`bike leans farther at speed and recovers with ${key}`, () => {
+    let previous = 0
+    for (const speed of [12, 24, c.driving.top_speed_mps, c.driving.nitro_top_speed_mps]) {
+      const { v, g, run } = freeCar(speed, 'bike')
+      // Start near the origin so even the longest Nitro run stays on dry ground.
+      v.p.x = 0
+      g.world.near = []
+      g.world.obstacles = []
+      const start = v.yaw
+      for (let i = 0; i < 60; i++) {
+        run(1, 'KeyW', key)
+        assert.ok(v.free.ready, `lost tyre contact or tipped at tick ${i}`)
+      }
+      assert.ok((v.yaw - start) * side > 0)
+      const lean = -v.free.roll * side
+      if (speed <= c.driving.top_speed_mps) assert.ok(lean > previous)
+      else assert.ok(Math.abs(lean - previous) < 0.01)
+      previous = lean
+      run(180, 'KeyW')
+      assert.ok(v.free.ready && Math.abs(v.free.roll) < 0.01)
+      assert.equal(v.damage, 0)
+    }
+  })
+  test(`air roll lowers the side selected by ${key}`, () => {
+    const { v, g, run } = freeCar()
+    g.key('Space')
+    run(12, key)
+    assert.ok(!v.free.touching && v.free.roll * side < 0)
+  })
+}
+
 test('air roll lands roof down, prevents acceleration and allows recovery at rest', () => {
   const { v, g, run } = freeCar()
   g.key('Space')
@@ -575,6 +614,8 @@ test('front flips, back flips and barrel rolls carry momentum through inversion 
     run(15, 'KeyQ', input)
     if (input === 'KeyW') assert.ok(v.pitch > 0)
     if (input === 'KeyS') assert.ok(v.pitch < 0)
+    if (input === 'KeyA') assert.ok(f.roll < 0)
+    if (input === 'KeyD') assert.ok(f.roll > 0)
     run(16, 'KeyQ', input)
     assert.ok(f.overturned && !f.touching)
     assert.ok(start.angleTo(f.orientation) > 2.9)
@@ -618,4 +659,107 @@ test('combined-axis tumbling stays normalized and settles for each vehicle shape
     if (f.overturned) assert.ok(f.right(v), kind)
     assert.ok(f.ready, kind)
   }
+})
+
+test('a parked garage cycles back to stock and hands each chassis to free driving', () => {
+  const kinds = ['drift', 'superbike', 'lowrider', 'rocket', 'monster', 'monowheel']
+  for (const [i, kind] of kinds.entries()) {
+    const g = new Game(1)
+    g.tick(dt)
+    const t = g.street.traffic,
+      v = t.parked.find((v) => v.kind === 'coupe')
+    g.p.copy(v.p)
+    g.pitch = 1.5
+    g.key('KeyF')
+    assert.equal(g.street.seat.car, v)
+    for (let j = 0; j <= kinds.length; j++) g.key('KeyE')
+    assert.equal(v.kind, 'coupe')
+    for (let j = 0; j <= i; j++) g.key('KeyE')
+    assert.equal(v.kind, kind)
+    assert.deepEqual([v.length, v.width, v.height], c.fleet[kind])
+    g.key('KeyG')
+    assert.ok(v.free && t.cars.includes(v) && !t.parked.includes(v))
+    g.keys.add('KeyW')
+    for (let j = 0; j < 12; j++) g.tick(dt)
+    assert.ok(v.speed > 0, kind)
+  }
+})
+test('the drift coupe stores slide energy and spends it for immediate thrust', () => {
+  const { v, run } = freeCar(12, 'drift')
+  run(50, 'KeyW', 'KeyA')
+  const charge = v.free.driftCharge
+  assert.ok(v.free.slipping && charge > 0)
+  run(1, 'ShiftLeft')
+  assert.equal(v.free.nitro, 1)
+  assert.ok(v.free.driftCharge < charge)
+})
+test('superbike lifts either axle then comes down safely', () => {
+  for (const key of ['KeyW', 'KeyS']) {
+    const { v, run } = freeCar(12, 'superbike')
+    run(24, 'KeyE', key)
+    assert.equal(v.free.grounded, 2)
+    assert.ok((key === 'KeyW' ? -v.pitch : v.pitch) > 0.2)
+    run(90)
+    assert.ok(v.free.ready && Math.abs(v.pitch) < 0.01 && !v.damage)
+  }
+})
+test('hydraulics hop sideways without turning held steering into a barrel roll', () => {
+  for (const key of ['KeyA', 'KeyD']) {
+    const { v, g, run } = freeCar(0, 'lowrider')
+    const z = v.p.z
+    g.keys.add(key)
+    g.key('KeyE')
+    run(14, key)
+    assert.ok(!v.free.touching && Math.abs(v.free.roll) > 0.1)
+    assert.ok((v.p.z - z) * (key === 'KeyA' ? -1 : 1) > 0.5)
+    run(90, key)
+    assert.ok(v.free.ready && !v.damage)
+  }
+})
+test('hydraulic valves select each corner while the other three wheels drive', () => {
+  for (let i = 0; i < 4; i++) {
+    const { v, run } = freeCar(0, 'lowrider')
+    run(24, 'KeyQ', 'KeyW', i % 2 ? 'KeyA' : 'KeyD', ...(i < 2 ? ['KeyS'] : []))
+    assert.equal(v.free.grounded, 3)
+    assert.equal(v.free.wheels[i], c.driving.travel_m)
+    assert.ok(v.speed > 0)
+    run(60)
+    assert.ok(v.free.ready)
+  }
+})
+test('rocket thrust adds speed and extends the jump while held', () => {
+  const { v, g, run } = freeCar(0, 'rocket')
+  g.key('Space')
+  run(60, 'ShiftLeft')
+  assert.ok(!v.free.touching && v.free.nitro === 1 && v.speed > 30)
+  run(90)
+  assert.ok(v.free.touching && !v.free.nitro)
+})
+test('monowheel can jump a second time but cannot chain indefinitely', () => {
+  const { v, g, run } = freeCar(0, 'monowheel')
+  g.key('Space')
+  run(30)
+  assert.ok(v.free.vertical < 0)
+  g.key('Space')
+  assert.ok(v.free.vertical > 0)
+  run(10)
+  const before = v.free.vertical
+  g.key('Space')
+  assert.equal(v.free.vertical, before)
+  run(90)
+  assert.ok(v.free.ready)
+})
+test('monster truck can slam down and dent a parked car under it', () => {
+  const { v, g, t, run, add } = freeCar(0, 'monster')
+  g.key('Space')
+  run(32)
+  assert.ok(v.p.y > 3)
+  const target = add(10, false)
+  target.parked = true
+  t.parked.push(t.cars.pop())
+  target.speed = 0
+  g.key('KeyE')
+  assert.ok(v.free.vertical <= -c.driving.monster_slam_mps)
+  run(14)
+  assert.ok(target.damage > 0 && !v.damage)
 })

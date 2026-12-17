@@ -121,6 +121,28 @@ test('all rain presets fit one seeded buffer and retain distinct intensities', (
   for (const n of [NaN, -1, Infinity, 1 + drops.count / core.weather.rain_particle_count])
     assert.throws(() => rain.setIntensity(n), RangeError)
 })
+test('garage effects allow zero gain and require bounded positive lifetimes', () => {
+  for (const [key, min, max] of [
+    ['garage_glow', 0, 2],
+    ['garage_trail_seconds', 0.05, 1],
+    ['garage_pulse_seconds', 0.1, 2],
+  ]) {
+    const saved = scenery.fleet[key]
+    try {
+      for (const value of [min, max]) {
+        scenery.fleet[key] = value
+        validateVisualSettings()
+      }
+      for (const value of [min - 0.01, max + 0.01, Infinity, NaN]) {
+        scenery.fleet[key] = value
+        assert.throws(() => validateVisualSettings(), /fleet animation/)
+      }
+    } finally {
+      scenery.fleet[key] = saved
+    }
+  }
+})
+
 test('beam dimensions must be positive finite distances', () => {
   for (const key of ['headlight_throw_m', 'headlight_width_m']) {
     const saved = scenery.fleet[key]

@@ -217,6 +217,12 @@ export function validateVisualSettings(
     scenery.fleet.nitro_width_m > 0 &&
     scenery.fleet.nitro_glow >= 0 &&
     scenery.fleet.nitro_glow <= 2 &&
+    scenery.fleet.garage_glow >= 0 &&
+    scenery.fleet.garage_glow <= 2 &&
+    scenery.fleet.garage_trail_seconds >= 0.05 &&
+    scenery.fleet.garage_trail_seconds <= 1 &&
+    scenery.fleet.garage_pulse_seconds >= 0.1 &&
+    scenery.fleet.garage_pulse_seconds <= 2 &&
     Number.isFinite(scenery.fleet.crush_fraction) &&
     scenery.fleet.crush_fraction >= 0 &&
     scenery.fleet.crush_fraction <= 1 &&

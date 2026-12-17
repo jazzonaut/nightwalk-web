@@ -1,4 +1,5 @@
 import { TyreSpray } from './tyreSpray.ts'
+import { GarageEffects } from './garageEffects.ts'
 import lampShader from './shaders/vehicle-lamps.glsl?raw'
 import type { Pedestrians } from './pedestrians.ts'
 import { loadCourier } from './courier.ts'
@@ -10,10 +11,10 @@ import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { laneHalf } from '../core/streetPlan.ts'
-import { type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
+import { garage, type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
 import { fraction } from '../core/seed.ts'
 import { robots, robotAt } from '../core/cycles.ts'
-import type { Game } from '../core/game.ts'
+import { timestep, type Game } from '../core/game.ts'
 import { commuter, Model } from './nightModels.ts'
 import { Batch, uploadInstances } from './batch.ts'
 import {
@@ -44,6 +45,8 @@ const cyan = new T.Color(0.06, 2.3, 3.3),
 function servicePaint(kind: Kind) {
   if (kind === 'taxi' || kind === 'bus' || kind === 'rescue' || kind === 'sweeper')
     return scenery.fleet[`${kind}_paint`]
+  const slot = garage.findIndex((entry) => entry === kind)
+  if (slot >= 0) return scenery.fleet.paint[slot % scenery.fleet.paint.length]
 }
 function atlas() {
   const canvas = document.createElement('canvas')
@@ -110,13 +113,15 @@ flat out float part;
 uniform float motorTime, crushFraction;
 void main(){
  seatsTaken=occupied;part=joint;local=position;uvSign=label;
- vec3 p=position;
+ vec3 p=position, motorNormal=normal;
  tint=color;
  if(abs(joint)==8.)p.z+=sign(joint)*state.w*${doorTravel};
- if(joint==1.)tint*=instanceColor;
+ if(abs(joint)==1.)tint*=instanceColor;
  if(joint==7.){
  float theta=state.z/label.x;
- p.yz=label+mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*(p.yz-label);
+ mat2 spin=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
+ p.yz=label+spin*(p.yz-label);
+ motorNormal.yz=spin*motorNormal.yz;
    vec2 axle=label.y>0.?springs.zw:springs.xy;
    p.y+=p.x>0.?axle.y:axle.x;
  }else if(any(greaterThan(dents,vec4(0.)))){
@@ -140,7 +145,7 @@ void main(){
  if(joint==6.)tint*=step(0.,sin(motorTime*11.)*sign(p.x))+.08;
  if(joint>=20.)tint*=joint==state.x?1.:.012;
  P=(instanceMatrix*vec4(p,1.)).xyz;
- N=mat3(instanceMatrix)*normal;
+ N=mat3(instanceMatrix)*motorNormal;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
 const fragment = `
@@ -168,6 +173,10 @@ void main(){
    vec2 grain=vec2(local.z,local.y+local.x);
    float fibre=noise(grain*vec2(2.,83.))+.4*noise(grain*vec2(6.,251.));
    color=finishSurface(tint*vec3(.69,.49,.31)*(.67+.47*fibre)*(.76+.42*n.y),n,v,grain,.24,.15);
+ }else if(part==-2.){
+   vec3 r=reflect(-v,n);
+   color=vehicleGlass(color,n,v)+vec3(.08,.38,.5)*pow(1.-abs(dot(v,n)),3.);
+   color+=vec3(.38,.72,.82)*exp(-32.*abs(r.y-.14));
  }else if(part==2.){
    float height=uvSign.y;
    // Shade the sill and roof seal in pane space. The bus ceiling strips
@@ -189,7 +198,7 @@ void main(){
    }
  }else{
    vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
-   if(part==1.){
+   if(abs(part)==1.){
      // Road spray collects along the lower painted panels.
      color=mix(color,worn,mix(.21,.055,smoothstep(.23,.91,local.y)));
      vec3 r=reflect(-v,n);
@@ -200,6 +209,13 @@ void main(){
      vec3 neon=mix(vec3(.84,.17,.23),vec3(.07,.57,.76),.5+.5*sin(7.*r.x+P.x*.19+P.z*.13));
      float panes=smoothstep(.32,.49,fract((r.x+r.z)*4.+P.x*.07+P.z*.16));
      color+=neon*(band*(.29+.71*panes)+.048+edge*.68)*.117;
+     if(part<0.){
+       // Clear coat on the curved garage panels picks up street lamps and shop windows.
+       float line=exp(-28.*abs(r.y-.11));
+       vec3 reflection=streetReflection(r,1.7);
+       color+=reflection*(.12+.32*edge)+neon*line*(.12+.23*panes);
+       color+=vec3(.18,.23,.31)*smoothstep(.4,.96,r.y)*(.22+edge);
+     }
    }else color=worn;
  }
  color+=displayLight(n)*(.24+.55*tint);
@@ -230,6 +246,7 @@ export class Motors {
   private shine: Batch
   private shade: Batch
   private jets: Batch
+  private garageFX: GarageEffects
   private spray: TyreSpray
   private links: Parameters<typeof robotAt>[0][] = []
   private center = new V(Infinity, 0, Infinity)
@@ -327,6 +344,7 @@ export class Motors {
       )
     this.beams = patch(false, true)
     this.spray = new TyreSpray(scene, air.uniforms)
+    this.garageFX = new GarageEffects(scene)
     this.shine = patch(false)
     this.shade = patch(true)
     // Two camera-facing ribbons share the player's interpolated chassis transform.
@@ -344,7 +362,7 @@ export class Motors {
         uniforms: { motorTime: this.clock },
         vertexShader: `
         varying vec2 plume;
-        varying float energy;
+        varying float energy,rocket;
         void main(){
           vec3 nozzle=instanceMatrix[3].xyz, axis=-instanceMatrix[2].xyz;
           vec3 side=cross(cameraPosition-nozzle,axis);
@@ -352,11 +370,12 @@ export class Motors {
           vec3 p=nozzle+axis*uv.y+side*position.x*length(instanceMatrix[0].xyz);
           plume=vec2(uv.x*2.-1.,uv.y);
           energy=instanceColor.r;
+          rocket=instanceColor.g;
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         fragmentShader: `
         varying vec2 plume;
-        varying float energy;
+        varying float energy,rocket;
         uniform float motorTime;
         void main(){
           float y=plume.y, t=motorTime;
@@ -369,6 +388,12 @@ export class Motors {
           vec3 tint=mix(vec3(.005,.85,1.),vec3(.38,.018,1.),smoothstep(.22,.72,y+abs(x)));
           vec3 light=tint*(halo*.32+exp(-10.*radius*radius)*flame*3.);
           light+=vec3(1.6,3.,5.)*core*core;
+          if(rocket>0.){
+            // Repeating compression diamonds in the nozzle plume.
+            float shock=.5+.5*cos(31.*y-1.4*sin(23.*t));
+            float beam=exp(-x*x*(14.+64.*shock))*(1.-smoothstep(.08,1.,y));
+            light+=rocket*beam*mix(vec3(.45,.07,1.7),vec3(1.45,2.,3.),shock*shock);
+          }
           // Short streaks diverge from the jet as they cool.
           for(int i=0;i<6;i++){
             float seed=float(i)*.618;
@@ -413,6 +438,7 @@ export class Motors {
       position = new V()
     this.crush.value = scenery.fleet.crush_fraction
     const time = (this.clock.value = t.time)
+    this.garageFX.begin(g.street.seat?.car)
     for (const b of this.pools.values()) b.count = 0
     this.spray.count = this.jets.count = this.beams.count = this.shine.count = this.shade.count = 0
     const { headlight_throw_m: throwLength, headlight_width_m: beamWidth } = scenery.fleet
@@ -527,17 +553,21 @@ export class Motors {
           v,
         )
         const fade = 1 - T.MathUtils.smoothstep(dist, c.fade_start, c.fade_end)
+        if (v === g.street.seat?.car)
+          this.garageFX.draw(v, pos, rot, time - lag * timestep, fade, this.shine, lag)
         const boost = v === g.street.seat?.car ? g.street.nitro : 0
         const energy = boost > 0 ? fade * scenery.fleet.nitro_glow * Math.sqrt(boost) : 0
-        const jetLength = scenery.fleet.nitro_length_m * (0.3 + 0.7 * boost)
+        const rocket =
+          v.kind === 'rocket' && core.graphics.speed_effects ? scenery.fleet.garage_glow : 0
+        const jetLength = scenery.fleet.nitro_length_m * (0.3 + 0.7 * boost) * (1 + rocket * boost)
         const rear = -v.length * 0.5 * (1 - v.dents[1] * this.crush.value)
         if (energy > 0) {
           for (const side of [-1, 1]) {
             const pulse = 1 + 0.08 * Math.sin(41 * time + side)
             this.jets.put(
-              point(side * v.width * 0.3, 0.32, rear),
+              point(side * v.width * 0.3, v.kind === 'rocket' ? 0.82 : 0.32, rear),
               size.set(scenery.fleet.nitro_width_m * pulse, 1, jetLength * pulse),
-              paint.setScalar(energy),
+              paint.setRGB(energy, rocket, 0),
               rot,
             )
           }
@@ -561,7 +591,7 @@ export class Motors {
             paint.set(0x030312),
             rot,
           )
-          const bike = v.kind === 'bike'
+          const bike = v.singleTrack
           if (bike) {
             for (const z of [-0.574, 0.674])
               this.shade.put(
@@ -575,12 +605,12 @@ export class Motors {
           if (
             !v.parked &&
             v.speed > 0 &&
-            t.rain > 0 &&
+            (t.rain > 0 || suspension?.slipping) &&
             dist < sprayEnd &&
             (!suspension || suspension.grounded > 0)
           ) {
             const wet =
-              t.rain *
+              (suspension?.slipping ? 1 : t.rain) *
               (1 -
                 T.MathUtils.smoothstep(
                   dist,
@@ -600,6 +630,7 @@ export class Motors {
                 wet,
                 v.brake,
                 v.step < 0,
+                suspension?.slipping,
               )
             }
           }
@@ -810,6 +841,7 @@ export class Motors {
     this.shine.flush()
     this.shade.flush()
     this.jets.flush()
+    this.garageFX.flush()
     this.spray.flush()
   }
 }
