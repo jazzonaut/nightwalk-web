@@ -111,6 +111,24 @@ For a longer session, fly across multiple districts and return to a collected it
 
 ## Rendering performance
 
+### Performance presets
+
+In Settings → Graphics, the performance preset matches resolution scale, MSAA, wet reflections, city shadows and road traffic. Each level in `data/settings.json` inherits omitted fields from the game defaults. MSAA falls back to the highest supported sample count within the request. Changing a managed setting can yield Custom. The number keys still control the separate color looks.
+
+Set `LEVELS=1` for both benchmarks. Run `pnpm test:performance` with `UNCAPPED=1` and Chrome against the development server. Use `GAME_URL` to override the server origin. Each level starts with a fresh page and traffic population. These are median GPU milliseconds over 90 frames after 30 warm-up frames at 1920 × 1080 on a Radeon RX 9060 XT. Lower is faster. Displayed frame rate also depends on CPU work, scheduling and the display.
+
+| Level           | Scale | MSAA | Reflections and shadows | Road traffic | Street | Skyline | Storm |  Sky |
+| --------------- | ----: | ---: | ----------------------- | -----------: | -----: | ------: | ----: | ---: |
+| Very low        |   60% |  Off | Off                     |          25% |   1.89 |    1.00 |  1.00 | 0.48 |
+| Low             |   90% |  Off | On                      |          50% |   4.01 |    1.21 |  1.20 | 0.71 |
+| Medium          |  100% |   4× | On                      |         100% |   4.71 |    1.81 |  1.83 | 1.22 |
+| High            |  125% |   4× | On                      |         100% |   6.16 |    2.66 |  2.61 | 1.57 |
+| Ultra (default) |  150% |   4× | On                      |         100% |   8.06 |    3.65 |  3.67 | 2.29 |
+
+In a separate street sweep with 20 warm-up and 60 measured frames per setting, the default measured 7.75 ms before and 7.73 ms after. Changing only scale to 100% gave 4.42 ms. Disabling one effect at a time gave 6.12 ms without wet reflections, 6.66 without MSAA, 7.18 without shadows and 7.41 without bloom. Reflections had negligible effect at skyline height. All levels keep the player's bloom choice.
+
+Run `pnpm test:simulation` separately with `LEVELS=1` for the CPU comparison. Node 24 runs the starting junction in both density orders with 600 warm-up ticks and 2,400 timed ticks per population. Mean tick costs averaged across the two orders were 0.574, 0.611 and 0.653 ms at 25%, 50% and 100% road density. Timings varied between runs. Vehicle counts ended at 46, 70 and 108 respectively. In ongoing games, population changes take effect as traffic enters and leaves.
+
 ### Measuring simulation and frame costs
 
 Run `pnpm test:simulation` with Node 24 to isolate the fixed-step simulation. After 600 warm-up ticks it measures 3,600 ticks at the starting junction and another 3,600 in flight, moving one metre per tick. Each sample includes world streaming. Use the mean to track total work and p99 to spot stalls during route and chunk updates. The timing excludes rendering, audio and the HUD.

@@ -1,4 +1,12 @@
-import { core, audio, skycraft, roadTraffic, physics, settingsMenu } from '../core/config.ts'
+import {
+  core,
+  audio,
+  skycraft,
+  roadTraffic,
+  physics,
+  settingsMenu,
+  supportedSamples,
+} from '../core/config.ts'
 import { bindings } from './controls.ts'
 export const defaults = {
   bindings: { ...bindings },
@@ -49,6 +57,20 @@ export const defaults = {
   preset: 0,
 }
 export type Preferences = typeof defaults
+
+// Resolve omitted fields from the original defaults, never the previous level.
+export function performanceLevels(samples: number[]) {
+  return settingsMenu.performance.levels.map((level) => ({
+    name: level.name,
+    values: {
+      scale: level.scale ?? defaults.scale,
+      msaa: supportedSamples(samples, level.msaa ?? defaults.msaa),
+      wet: level.wet ?? defaults.wet,
+      shadows: level.shadows ?? defaults.shadows,
+      roadDensity: level.road_density ?? defaults.roadDensity,
+    },
+  }))
+}
 
 export type SettingKey = Exclude<keyof Preferences, 'bindings' | 'mode' | 'preset'>
 export type Setting = {

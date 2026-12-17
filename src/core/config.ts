@@ -8,6 +8,9 @@ import worldgen from '../../data/worldgen.json' with { type: 'json' }
 export { worldgen }
 import settingsMenu from '../../data/settings.json' with { type: 'json' }
 export { settingsMenu }
+export function supportedSamples(samples: number[], request: number) {
+  return samples.findLast((n) => n <= request) ?? 0
+}
 import controlSettings from '../../data/controls.json' with { type: 'json' }
 export { controlSettings }
 export function canBind(code: string) {

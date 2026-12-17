@@ -3,7 +3,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
 import { TexturePass } from 'three/addons/postprocessing/TexturePass.js'
 import contact from './shaders/contact.glsl?raw'
-import { core } from '../core/config.ts'
+import { core, supportedSamples } from '../core/config.ts'
 
 // Subpixel offsets from the first eight samples of the Halton (2,3) sequence.
 const offsets = [
@@ -94,7 +94,7 @@ export class AntiAlias {
   }
   configure(request: number, fxaa: boolean, taa: boolean) {
     this.fxaa.enabled = fxaa
-    const samples = this.supported.findLast((n) => n <= request) ?? 0
+    const samples = supportedSamples(this.supported, request)
     const { width, height } = this.target
     const shadows = core.graphics.city_shadows
     this.input.material.uniforms.contactStrength.value = shadows.enabled

@@ -1,5 +1,11 @@
 import wordmark from './nightwalk.svg'
-import { type Preferences, type Setting, sections, dependencies } from './preferences.ts'
+import {
+  type Preferences,
+  type Setting,
+  sections,
+  dependencies,
+  performanceLevels,
+} from './preferences.ts'
 import { core, difficulties, settingsMenu } from '../core/config.ts'
 import { controls, expandHint } from './controls.ts'
 
@@ -187,6 +193,45 @@ function settings(
   save: () => void,
   samples: number[],
 ) {
+  const syncControls: (() => void)[] = []
+  if (tab === 'Graphics') {
+    const levels = performanceLevels(samples)
+    const { title, hint } = settingsMenu.performance
+    const row = document.createElement('label')
+    row.className = 'setting'
+    row.textContent = title
+    const select = document.createElement('select')
+    select.setAttribute('aria-label', title)
+    const custom = new Option('Custom', '')
+    custom.disabled = true
+    select.add(custom)
+    for (const level of levels) select.add(new Option(level.name, level.name))
+    const description = document.createElement('small')
+    description.textContent = hint
+    row.append(select, description)
+    root.append(row)
+    function matchLevel() {
+      select.value =
+        levels.find(({ values }) =>
+          Object.entries(values).every(
+            ([key, value]) => prefs[key as keyof typeof values] === value,
+          ),
+        )?.name ?? ''
+    }
+    select.onchange = () => {
+      const level = levels.find((l) => l.name === select.value)
+      if (!level) return
+      Object.assign(prefs, level.values)
+      save()
+      for (const sync of syncControls) sync()
+      refresh()
+    }
+    root.oninput = (event) => {
+      if (event.target instanceof HTMLInputElement) matchLevel()
+    }
+    root.onchange = matchLevel
+    matchLevel()
+  }
   const inputs = new Map<Setting, HTMLInputElement>()
   function refresh() {
     for (const [item, input] of inputs)
@@ -212,6 +257,9 @@ function settings(
         select.add(option)
       }
       select.value = String(value)
+      syncControls.push(() => {
+        select.value = String(prefs.msaa)
+      })
       select.onchange = () => {
         prefs.msaa = Number(select.value)
         save()
@@ -220,6 +268,9 @@ function settings(
     } else if (typeof value === 'boolean') {
       input.type = 'checkbox'
       input.checked = value
+      syncControls.push(() => {
+        input.checked = Boolean(prefs[k])
+      })
       input.onchange = () => {
         Object.assign(prefs, { [k]: input.checked })
         refresh()
@@ -232,10 +283,9 @@ function settings(
       input.min = String(min)
       input.max = String(max)
       input.step = String(step)
-      input.value = String(value)
-      const update = () => {
+      const display = () => {
+        input.value = String(prefs[k])
         const v = +input.value
-        Object.assign(prefs, { [k]: v })
         input.style.setProperty('--fill', (100 * (v - min)) / (max - min) + '%')
         output.value =
           k === 'sensitivity'
@@ -245,8 +295,12 @@ function settings(
               : Math.round(item.unit === 'percent' ? v : v * 100) + '%'
         input.setAttribute('aria-valuetext', output.value)
       }
-      update()
-      input.oninput = update
+      display()
+      syncControls.push(display)
+      input.oninput = () => {
+        Object.assign(prefs, { [k]: +input.value })
+        display()
+      }
       input.onchange = save
     }
     const hint = document.createElement('small')
