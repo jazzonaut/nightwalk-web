@@ -45,6 +45,9 @@ export class SkyMap {
       renderer.setRenderTarget(previous)
     }
   }
+  invalidate() {
+    this.tick = -1
+  }
   update(renderer: T.WebGLRenderer, time: number) {
     const tick = Math.floor(time * 24)
     if (tick === this.tick && this.aurora.value === c.aurora_enabled) return

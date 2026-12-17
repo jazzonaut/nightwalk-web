@@ -115,6 +115,13 @@ export class View {
     this.composer.addPass(this.grade)
     setPreset(this, 0)
   }
+  // Three.js rebuilds GL resources, but our cached render targets have lost their contents.
+  restoreGraphics(scale: number) {
+    this.renderer.resetState()
+    this.city.shadows.invalidate()
+    this.city.skyMap.invalidate()
+    this.resize(scale) // Also discards temporal AA history.
+  }
   resize(scale: number) {
     const w = Math.round(innerWidth * scale),
       h = Math.round(innerHeight * scale)
@@ -148,6 +155,7 @@ export class View {
     ])
   }
   private compileCity(object: T.Object3D) {
+    if (this.renderer.getContext().isContextLost()) return Promise.resolve(object)
     const previous = this.renderer.getRenderTarget()
     try {
       this.renderer.setRenderTarget(this.city.mirror)

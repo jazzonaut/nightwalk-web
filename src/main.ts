@@ -20,6 +20,7 @@ const main = el('main'),
   sound = new Sound()
 const view = new View(),
   canvas = view.renderer.domElement
+const recovery = document.querySelector<HTMLDialogElement>('#graphics-recovery')!
 const prefs = { ...defaults, bindings }
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem('nightwalk') ?? '{}'))
@@ -43,7 +44,9 @@ function save() {
   } catch {}
 }
 apply()
-window.addEventListener('resize', apply)
+window.addEventListener('resize', () => {
+  if (!recovery.open) apply()
+})
 // Browsers require a gesture before the title music can start.
 window.addEventListener('pointerdown', () => sound.start(prefs), { once: true })
 window.addEventListener('keydown', () => sound.start(prefs), { once: true })
@@ -134,12 +137,13 @@ function leaveTour() {
   else menu('title')
 }
 document.addEventListener('pointerlockchange', () => {
-  if (!editor?.open && playing && !document.pointerLockElement) pause()
+  if (!recovery.open && !editor?.open && playing && !document.pointerLockElement) pause()
 })
 window.addEventListener('blur', () => {
   if (playing && !editor?.open) pause()
 })
 window.addEventListener('keydown', (e) => {
+  if (recovery.open) return
   if (e.code === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault()
     if (!e.repeat) editor?.open ? closeEditor() : openEditor()
@@ -189,7 +193,7 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => game.keys.delete(action(e.code)))
 canvas.onmousemove = (e) => {
-  if (editor?.open) return
+  if (recovery.open || editor?.open) return
   if (playing && !tour && (document.pointerLockElement || e.buttons)) {
     const scale =
       game.pov || game.rotating ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
@@ -200,7 +204,7 @@ canvas.onmousemove = (e) => {
   }
 }
 canvas.onmousedown = (e) => {
-  if (editor?.open) return
+  if (recovery.open || editor?.open) return
   if (tour) {
     leaveTour()
     return
@@ -215,11 +219,11 @@ canvas.onmousedown = (e) => {
 window.onmouseup = () => game.release()
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onwheel = (e) => {
-  if (!editor?.open && playing && !tour) game.wheel(Math.sign(e.deltaY))
+  if (!recovery.open && !editor?.open && playing && !tour) game.wheel(Math.sign(e.deltaY))
 }
 const boot = el('#boot'),
   status = el('#boot span')
-let ready = false
+let loading: 'starting' | 'title' | 'preparing' | 'ready' = 'starting'
 const textures = view.city.texturesReady
 status.textContent = 'Loading city textures…'
 view.city.textureManager.onProgress = (_, done, total) => {
@@ -235,30 +239,36 @@ async function prepare() {
     await textures
   }
 
-  ready = true
+  loading = 'ready'
   if (main.hidden) status.textContent = 'Entering the city…'
 }
-function titleFrame(now: number) {
-  if (ready) {
-    boot.remove()
-    frame(now)
-    return
-  }
-  time += Math.min(0.1, (now - last) / 1000)
-  last = now
-  view.draw(game, 0, time, 'title', prefs.wet)
-  requestAnimationFrame(titleFrame)
-}
 function frame(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000)
+  if (recovery.open || view.renderer.getContext().isContextLost()) return
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
+  if (loading !== 'ready') {
+    time += dt
+    view.draw(game, 0, time, 'title', prefs.wet)
+    if (loading === 'starting') {
+      boot.classList.add('live')
+      loading = 'title'
+    } else if (loading === 'title') {
+      loading = 'preparing'
+      void prepare()
+    }
+  } else {
+    if (boot.isConnected) boot.remove()
+    drawFrame(now, dt)
+  }
+  animation = requestAnimationFrame(frame)
+}
+function drawFrame(now: number, dt: number) {
   if (editor?.open) {
     // Freeze gameplay and the tour camera while shaders keep animating.
     time += dt
     const preview = editor.preview
     view.draw(preview ?? game, 0, time, tour && !preview ? 'tour' : 'game', prefs.wet)
     sound.update(game, false, prefs, view)
-    requestAnimationFrame(frame)
     return
   }
   if (playing && !tour) {
@@ -275,11 +285,21 @@ function frame(now: number) {
     prefs.wet,
   )
   sound.update(game, playing && !tour, prefs, playing || tour ? view : undefined)
-  requestAnimationFrame(frame)
 }
-menu('title')
-requestAnimationFrame((now) => {
-  titleFrame(now)
-  boot.classList.add('live')
-  requestAnimationFrame(prepare)
+// Three.js registers its listeners first and recreates the renderer state on restore.
+recovery.oncancel = (event) => event.preventDefault()
+canvas.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault()
+  cancelAnimationFrame(animation)
+  game.clearInput()
+  recovery.showModal()
+  sound.update(game, false, prefs)
 })
+canvas.addEventListener('webglcontextrestored', () => {
+  view.restoreGraphics(prefs.scale)
+  last = performance.now()
+  recovery.close()
+  animation = requestAnimationFrame(frame)
+})
+menu('title')
+let animation = requestAnimationFrame(frame)

@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test:loading": "node tests/loading.mjs",
+    "test:context-loss": "node tests/context-loss.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:menus": "node tests/menus.mjs",
     "test:scenery": "node tests/scenery.mjs",

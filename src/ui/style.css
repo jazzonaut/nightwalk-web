@@ -23,6 +23,19 @@ body {
   margin: 0;
   overflow: hidden;
 }
+#graphics-recovery {
+  max-width: min(90vw, 24rem);
+  padding: 1.5rem;
+  background: #101a30;
+  border: 1px solid #93ecff42;
+  text-align: center;
+}
+#graphics-recovery::backdrop {
+  background: #080b15;
+}
+#graphics-recovery :is(strong, a) {
+  color: var(--accent);
+}
 canvas,
 main,
 #hud {
