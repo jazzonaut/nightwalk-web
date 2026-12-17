@@ -118,7 +118,8 @@
     "bus": "N07 bus"
   },
   "hints": {
-    "explore": "{grounded} Walking only  •  {lift} Find lift  •  {rest} Sit at benches  •  Esc Controls",
+    "explore": "{forward}{left}{back}{right} Move  •  {flight} Fly  •  {pause} Pause",
+    "flying": "{forward} Fly forward  •  {flight} Stop flying",
     "walking": "{grounded} Exit walking only",
     "board": "{board}  Board {vehicle}",
     "approach": "Move closer to board the {vehicle}",

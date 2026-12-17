@@ -30,6 +30,7 @@ try {
     after_dark: 'After dark',
     facades: 'Facades',
     fleet: 'Fleet',
+    motorway: 'Motorway',
     blocks: 'City',
     interiors: 'Life',
     shops: 'Shops',
@@ -106,8 +107,8 @@ try {
   await click('Reset all')
   assert.deepEqual(await exported(), scenery)
   await press('Escape')
-  await click('Enter')
-  await click('Observer')
+  await click('New game')
+  await click('Start game')
   await page.locator('#hud').waitFor()
   await press('F2')
   for (const name of [
@@ -137,8 +138,46 @@ try {
   await press('n')
   await page.locator('#hud').waitFor()
   await press('Escape')
-  await click('Scenery · F2')
-  await click('Close scenery')
+  const sceneryButton = page.getByRole('button', { name: 'Scenery', exact: true })
+  for (const [width, height] of [
+    [640, 240],
+    [375, 667],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const box = await sceneryButton.boundingBox()
+    const resume = await page.getByRole('button', { name: 'Resume' }).boundingBox()
+    assert.equal(box.x, resume.x, 'Pause actions must stay in one column')
+    assert.ok(
+      box && box.y >= 0 && box.y + box.height <= height,
+      'Scenery must be visible on pause at ' + width + ' × ' + height,
+    )
+  }
+  await click('Scenery')
+  await click('Fleet')
+  await click('Full view')
+  assert.ok(await panel.locator('article').isHidden())
+  await click('Show controls')
+  assert.equal(await panel.locator('h3').textContent(), 'Fleet')
+  for (const [width, height] of [
+    [375, 667],
+    [640, 360],
+    [960, 540],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    assert.ok(
+      await panel.evaluate(
+        (dialog) =>
+          [dialog, ...dialog.querySelectorAll('article,nav')].every(
+            (el) => el.scrollWidth <= el.clientWidth,
+          ) && dialog.scrollHeight <= dialog.clientHeight,
+      ),
+      'Scenery layout ' + width + ' × ' + height,
+    )
+  }
+  await click('Back from scenery')
+  await sceneryButton.waitFor()
   await click('Resume')
   await page.locator('#hud').waitFor()
   assert.deepEqual(errors, [])

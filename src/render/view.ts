@@ -6,7 +6,6 @@ import { Motors } from './motors.ts'
 import { MotorTraffic } from '../core/motor.ts'
 import { gradingPass, setPreset } from './presets.ts'
 import bloomFragment from './shaders/bloom.glsl?raw'
-import menuFragment from './menu.frag?raw'
 import { Lightning } from '../core/lightning.ts'
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
@@ -33,17 +32,6 @@ import {
 import type { Game } from '../core/game.ts'
 const V = T.Vector3
 export class View {
-  private menu = new T.Mesh(
-    new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      uniforms: { TIME: { value: 0 }, resolution: { value: new T.Vector2() } },
-      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: menuFragment,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  )
   lightning = new Lightning()
   climate = { fog: 0, volume: 0 }
   weather = weatherAt(0, 0, 0)
@@ -97,7 +85,6 @@ export class View {
     this.courierReady = this.city.texturesReady
       .then(() => this.motors.loadCourier(litSurface, (mesh) => this.compileCity(mesh)))
       .catch((error) => console.warn('Using the fallback courier', error))
-    this.menu.frustumCulled = false
     document.body.prepend(this.renderer.domElement)
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = core.graphics.tonemap_exposure
@@ -135,7 +122,6 @@ export class View {
     this.grade.uniforms.crop.value.copy(this.crop)
     this.composer.setSize(width, height)
     this.aa.resize(width, height)
-    this.menu.material.uniforms.resolution.value.set(w, h)
     this.camera.aspect = w / h
     const reflection = core.graphics.reflection_scale
     // Keep the first four mip reductions exact 2:1 averages on both axes.
@@ -143,8 +129,7 @@ export class View {
     this.city.mirror.setSize(mirrorSize(width), mirrorSize(height))
     this.city.uniforms.resolution.value.set(w, h)
   }
-  // Compile for the linear HDR target used by both city passes. Restore the
-  // screen immediately so the title can keep drawing during compilation.
+  // Compile for the linear HDR target used by both city passes.
   prepareCity(g: Game, wet: boolean) {
     // Build streamed batches first. Instance colors change the shader variant.
     this.populate(g, 0, 0, 'game', wet)
@@ -165,7 +150,7 @@ export class View {
     }
   }
   sheltered = false
-  draw(g: Game, dt: number, t: number, screen: 'title' | 'tour' | 'game', wet: boolean) {
+  draw(g: Game, dt: number, t: number, screen: 'tour' | 'game', wet: boolean) {
     const c = this.camera
     const player = screen === 'game' && !g.flyby
     if (!player || this.playerView !== g) this.blendStart = -Infinity
@@ -174,15 +159,10 @@ export class View {
       this.blendPosition.copy(c.position)
       this.blendRotation.copy(c.quaternion)
     }
-    if (this.playerView !== (player ? g : undefined) || screen === 'title') this.aa.reset()
+    if (this.playerView !== (player ? g : undefined)) this.aa.reset()
     this.playerView = player ? g : undefined
     this.prism = g.pov
     c.fov = physics.flight.base_fov
-    if (screen === 'title') {
-      this.menu.material.uniforms.TIME.value = t
-      this.renderer.render(this.menu, c)
-      return
-    }
     const { showRain, reflect } = this.populate(g, dt, t, screen, wet)
     this.render(g, t, dt, player, showRain, reflect)
   }

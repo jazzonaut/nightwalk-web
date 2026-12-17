@@ -96,8 +96,8 @@ const menu = createMenus(panel, prefs, defaults, {
   samples: view.aa.supported,
   apply,
   resume,
-  start() {
-    game = new Game(prefs.level, !!prefs.mode)
+  start(level) {
+    game = new Game(level, !!prefs.mode)
     session = true
     resume()
   },
@@ -116,7 +116,7 @@ function resume() {
   playing = true
   tour = false
   main.hidden = true
-  hud.hidden = false
+  // updateHud reveals the current session on its first frame.
   sound.start(prefs)
   captureMouse()
 }
@@ -133,8 +133,7 @@ function pause() {
 function leaveTour() {
   tour = false
   game.world.update(game.p)
-  if (session) hud.hidden = false
-  else menu('title')
+  if (!session) menu('title')
 }
 document.addEventListener('pointerlockchange', () => {
   if (!recovery.open && !editor?.open && playing && !document.pointerLockElement) pause()
@@ -248,7 +247,6 @@ function frame(now: number) {
   last = now
   if (loading !== 'ready') {
     time += dt
-    view.draw(game, 0, time, 'title', prefs.wet)
     if (loading === 'starting') {
       boot.classList.add('live')
       loading = 'title'
@@ -273,17 +271,11 @@ function drawFrame(now: number, dt: number) {
   }
   if (playing && !tour) {
     game.advance(dt)
-    hud.hidden = game.immersive
     updateHud(game, prefs.showFps, now)
   }
   if (playing || !session || tour) time += dt
-  view.draw(
-    game,
-    session && !playing ? 0 : dt,
-    time,
-    tour ? 'tour' : session ? 'game' : 'title',
-    prefs.wet,
-  )
+  if (session || tour)
+    view.draw(game, session && !playing ? 0 : dt, time, tour ? 'tour' : 'game', prefs.wet)
   sound.update(game, playing && !tour, prefs, playing || tour ? view : undefined)
 }
 // Three.js registers its listeners first and recreates the renderer state on restore.

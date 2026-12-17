@@ -57,7 +57,7 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(server.resolvedUrls.local[0])
-  for (const name of ['Enter', 'Observer'])
+  for (const name of ['New game', 'Start game'])
     await page.getByRole('button', { name, exact: true }).click()
   await page.locator('#boot').waitFor({ state: 'detached' })
   await page.waitForTimeout(1800)

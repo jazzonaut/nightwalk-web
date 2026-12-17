@@ -44,9 +44,10 @@ try {
   }
   await capture('title')
   const click = (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 6000 })
-  await click('Enter')
+  await click('New game')
   await capture('new')
   await click('Explorer')
+  await click('Start game')
   await page.locator('#boot').waitFor({ state: 'detached' })
   await page.waitForFunction(
     () => /^FPS: \d+/.test(document.querySelector('#fps').textContent),
@@ -55,9 +56,11 @@ try {
   )
   await capture('street')
   for (const [action, key] of [
-    ['grounded', 'V'],
-    ['rest', 'X'],
-    ['lift', 'L'],
+    ['forward', 'W'],
+    ['left', 'A'],
+    ['back', 'S'],
+    ['right', 'D'],
+    ['flight', 'Tab'],
   ]) {
     assert.equal(
       await page.locator('#hint kbd[data-action=' + action + ']').textContent({ timeout: 3000 }),
@@ -65,6 +68,8 @@ try {
     )
   }
   assert.equal(await page.locator('#power .lit').count(), 8)
+  assert.ok(await page.locator('#fuel').isHidden())
+  assert.ok(await page.locator('#fps').isHidden())
   assert.ok(
     await page.evaluate(() => window.songs.some((song) => song.loop && song.currentTime > 0)),
   )
@@ -115,13 +120,9 @@ try {
   for (let n = 2; n <= 9; n++) await selectPreset(n)
   await selectPreset(1)
   await page.keyboard.down('w')
-  await page.waitForFunction(
-    () => document.querySelector('#score').textContent === 'Score: 150',
-    null,
-    {
-      timeout: 12000,
-    },
-  )
+  await page.waitForFunction(() => document.querySelector('#score').textContent === '150', null, {
+    timeout: 12000,
+  })
   await page.keyboard.up('w')
   assert.equal(await page.locator('#popups b').first().textContent(), '+150')
   assert.deepEqual(await page.evaluate(() => window.motionVoices), [
@@ -144,6 +145,8 @@ try {
   await page.keyboard.up('w')
   await look(900)
   await capture('flight')
+  assert.ok(await page.locator('#fuel').isVisible())
+  assert.match(await page.locator('#fuel-value').textContent(), /^\d+%$/)
   assert.match(await page.locator('#mode').textContent(), /Flight/)
   await page.keyboard.press('q')
   await capture('overhead')
@@ -181,7 +184,9 @@ try {
   await capture('pause')
   assert.match(await page.locator('.walking-keys').innerText(), /V Walking only/)
   assert.match(await page.locator('.walking-keys').innerText(), /T Camera bob/)
-  assert.equal((await page.getByRole('button', { name: 'Resume' }).boundingBox()).width, 300)
+  const resume = await page.getByRole('button', { name: 'Resume' }).boundingBox()
+  assert.ok(resume.x + resume.width < page.viewportSize().width / 2)
+  assert.ok(resume.height >= 44)
   await click('Main menu')
   await click('City tour')
   await selectPreset(6)
@@ -194,10 +199,20 @@ try {
   await capture('tour')
   await selectPreset(1)
   await page.keyboard.press('n')
-  await click('Enter')
-  await click('Mode · Silence')
-  await click('Observer')
+  await click('New game')
+  assert.equal(
+    await page.getByRole('button', { name: 'Observer' }).getAttribute('aria-pressed'),
+    'true',
+  )
+  await click('Resonance')
+  await click('Start game')
   await page.waitForSelector('#hud')
+  assert.ok(await page.locator('#points').isHidden())
+  assert.equal(await page.locator('#hint kbd[data-action=forward]').textContent(), 'I')
+  await page.keyboard.press('h')
+  await page.locator('#hud').waitFor({ state: 'hidden', timeout: 3000 })
+  await page.keyboard.press('h')
+  await page.locator('#hud').waitFor({ timeout: 3000 })
   assert.equal(await page.locator('#alert').isVisible(), false)
   await page.keyboard.press('j')
   await page.waitForFunction(

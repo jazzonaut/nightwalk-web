@@ -34,8 +34,8 @@ const labels: Record<string, string> = {
   delivery_seconds: 'Delivery cycle · s',
   activity_range: 'Street and roof activity · m',
   cyclist_density: 'Cyclist density',
-  cycle_spacing_m: 'Cyclist spacing � m',
-  pavement_spacing_m: 'Pedestrian spacing � m',
+  cycle_spacing_m: 'Cyclist spacing · m',
+  pavement_spacing_m: 'Pedestrian spacing · m',
   walking_speed: 'Walking speed · m/s',
   curb_wait_seconds: 'Curb wait · s',
   district_colors: 'Market / Rail / Court',
@@ -127,17 +127,28 @@ export function createSceneryPanel(
 ) {
   const dialog = document.createElement('dialog')
   dialog.id = 'scenery'
-  dialog.setAttribute('aria-label', 'Scenery developer menu')
+  dialog.className = 'settings'
+  dialog.setAttribute('aria-labelledby', 'sc-title')
   dialog.innerHTML = `
-   <div class="sc-head"><div><span>DEVELOPER &nbsp; / &nbsp; F2</span><h2>Scenery</h2></div>
-   <button class="sc-close" aria-label="Close scenery">×</button></div>
-   <label class="sc-view">Preview<select aria-label="Preview camera"><option value="">Current camera</option></select></label>
-   <nav aria-label="Scenery categories"></nav>
-   <div class="sc-fields"></div>
-   <div class="sc-bottom">
-   <div><button class="sc-reset">Reset group</button><button class="sc-all">Reset all</button><button class="sc-export">Export JSON</button></div>
-   <span>Live until reload · Export to keep your edits</span></div>`
+    <h2 id="sc-title">Scenery</h2>
+    <select class="section-jump" aria-label="Preview camera"><option value="">Current camera</option></select>
+    <button class="sc-preview">Full view</button>
+    <nav aria-label="Scenery categories"></nav>
+    <article class="sc-fields" aria-labelledby="sc-group"></article>
+    <div class="actions">
+      <button class="sc-close" aria-label="Back from scenery">Back</button>
+      <button class="sc-export">Export JSON</button>
+      <button class="sc-reset">Reset group</button>
+      <button class="sc-all">Reset all</button>
+    </div>
+    <small>Changes last until reload. Export to keep a copy.</small>`
   document.body.append(dialog)
+  const toggle = dialog.querySelector<HTMLButtonElement>('.sc-preview')!
+  function fullView(active: boolean) {
+    dialog.classList.toggle('full-view', active)
+    toggle.textContent = active ? 'Show controls' : 'Full view'
+  }
+  toggle.onclick = () => fullView(!dialog.classList.contains('full-view'))
   const fields = dialog.querySelector<HTMLElement>('.sc-fields')!
   const view = dialog.querySelector('select')!
   for (const label of Object.keys(views)) view.add(new Option(label, label))
@@ -165,7 +176,10 @@ export function createSceneryPanel(
   function render() {
     for (const button of nav.children)
       button.setAttribute('aria-pressed', String(button.textContent === groups[group]))
-    fields.replaceChildren()
+    const heading = document.createElement('h3')
+    heading.id = 'sc-group'
+    heading.textContent = groups[group]
+    fields.replaceChildren(heading)
     fields.scrollTop = 0
     const values: Record<string, number | string | string[]> = scenery[group]
     const original: Record<string, number | string | string[]> = defaults[group]
@@ -281,6 +295,7 @@ export function createSceneryPanel(
       return view.value ? preview : undefined
     },
     show() {
+      fullView(false)
       view.value = ''
       render()
       dialog.showModal()

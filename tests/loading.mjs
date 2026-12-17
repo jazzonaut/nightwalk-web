@@ -40,15 +40,17 @@ try {
     'none',
   )
   entry.resolve()
-  await page.getByRole('button', { name: 'Enter', exact: true }).click()
+  await page.getByRole('button', { name: 'New game', exact: true }).click()
   await page.getByText(/Loading city textures ·/).waitFor()
   assert.equal(await page.locator('#scenery').count(), 0)
-  await page.getByRole('button', { name: 'Observer', exact: true }).click()
+  await page.getByRole('button', { name: 'Start game', exact: true }).click()
   assert.ok(await page.locator('#boot b').isVisible())
   assert.equal(await page.locator('#fps').textContent(), '')
   texture.resolve()
   await page.locator('#boot').waitFor({ state: 'detached' })
-  await page.locator('#power .lit').first().waitFor()
+  await page.locator('#hud').waitFor()
+  await page.locator('#power .lit').first().waitFor({ state: 'attached' })
+  assert.ok(await page.locator('#points').isHidden())
   props.resolve()
   await page.waitForFunction(() =>
     performance.getEntriesByType('resource').some((r) => r.name.endsWith('.glb')),

@@ -33,9 +33,11 @@ try {
   }
   await recover()
   texture.resolve()
-  await page.getByRole('button', { name: 'Enter', exact: true }).click()
-  await page.getByRole('button', { name: 'Observer', exact: true }).click()
-  await page.locator('#power .lit').first().waitFor()
+  await page.getByRole('button', { name: 'New game', exact: true }).click()
+  await page.getByRole('button', { name: 'Start game', exact: true }).click()
+  await page.locator('#hud').waitFor()
+  await page.locator('#power .lit').first().waitFor({ state: 'attached' })
+  assert.ok(await page.locator('#points').isHidden())
   for (let i = 0; i < 2; i++) {
     await recover()
     // Sample the actual game canvas before the browser clears the drawing buffer.
@@ -45,7 +47,7 @@ try {
       const rgb = ctx.getImageData(0, 0, 32, 18).data.filter((_, i) => i % 4 !== 3)
       return Math.max(...rgb) - Math.min(...rgb) > 40
     }, canvas)
-    assert.ok(await page.locator('#power .lit').first().isVisible())
+    assert.ok(await page.locator('#hud').isVisible())
     assert.ok(await page.locator('main').isHidden())
   }
   assert.deepEqual(errors, [])

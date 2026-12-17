@@ -9,7 +9,7 @@ import { layerVolume } from '../src/audio/soundscape.ts'
 
 test('every player setting has one menu control and a valid default', () => {
   const items = sections.flatMap((group) => group.items)
-  const excluded = ['bindings', 'level', 'mode', 'preset']
+  const excluded = ['bindings', 'mode', 'preset']
   assert.deepEqual(
     items.map((i) => i.key).sort(),
     Object.keys(defaults)
@@ -24,6 +24,7 @@ test('every player setting has one menu control and a valid default', () => {
   }
   const prefs = {
     ...defaults,
+    mode: 3,
     chaseGap: Infinity,
     roadDensity: -1,
     shadowStrength: 5,

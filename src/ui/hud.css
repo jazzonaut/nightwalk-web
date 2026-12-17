@@ -1,50 +1,60 @@
 #hud {
   pointer-events: none;
-  font-size: 16px;
-  text-shadow: 1px 1px #000b;
-  color: cyan;
+  font-size: 14px;
+  text-shadow: 0 1px 5px #000;
+  color: var(--accent);
+  background: linear-gradient(#02071277, transparent 18%, transparent 78%, #03071599);
+  --inset: clamp(16px, 2.85vw, 52px);
 }
 #hud > * {
   position: absolute;
 }
 #hud aside {
-  left: 16px;
-  top: 16px;
+  top: var(--inset);
+  left: var(--inset);
 }
-#hud aside:before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: -16px;
-  left: -16px;
-  width: 170px;
-  height: 150px;
-  background: linear-gradient(105deg, #070e168c, #05091166 64%, #0cc4 64.4%, transparent 65%)
-    center/100% 100%;
-  clip-path: polygon(0 0, 100% 0, 90% 23%, 83% 33%, 68% 79%, 56% 85%, 40% 83%, 0 100%);
-}
-#hud aside:after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 103px;
-  width: 8px;
-  height: 3px;
-  background: #0885;
-  box-shadow:
-    18px 0 #0885,
-    36px 0 #0885;
-}
-#points {
-  height: 53px;
-}
-#score {
-  color: #39f;
-  font-size: 20px;
-  line-height: 28px;
+#points:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font:
+    600 clamp(18px, 1.5vw, 26px) Consolas,
+    monospace;
+  color: white;
 }
 #combo {
-  color: #ff8000;
+  color: #ffab72;
+  font-size: 0.75em;
+}
+#fuel:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  bottom: var(--inset);
+  left: var(--inset);
+  width: clamp(152px, 13.4vw, 230px);
+  font:
+    600 clamp(14px, 1.13vw, 19px) Consolas,
+    monospace;
+  color: white;
+}
+#power {
+  grid-column: 1/-1;
+  color: var(--accent);
+  transform: skew(-24deg);
+}
+#power i {
+  height: 6px;
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+}
+#power i:not(.lit) {
+  background: #ffffff55;
+}
+#power.pulse {
+  color: #ffab72;
 }
 .segments {
   display: flex;
@@ -92,8 +102,11 @@
   margin-top: 8px;
 }
 #fps {
-  top: 16px;
-  right: 16px;
+  top: var(--inset);
+  right: var(--inset);
+  font:
+    13px Consolas,
+    monospace;
   color: #fff9;
 }
 #mode,
@@ -102,14 +115,14 @@
   right: 0;
   text-align: center;
   top: 40px;
-  font-size: 20px;
+  font-size: 16px;
 }
 #notice {
   top: 16px;
 }
 #hud-bottom {
   inset-inline: 16px;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: max(var(--inset), env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
@@ -119,60 +132,54 @@
 #hint:empty {
   display: none;
 }
+
+#fuel:not([hidden]) ~ #hud-bottom {
+  inset-inline: calc(var(--inset) + clamp(168px, 15vw, 248px));
+}
+@media (max-width: 800px) {
+  #fuel:not([hidden]) ~ #hud-bottom {
+    inset-inline: 12px;
+    bottom: calc(var(--inset) + 48px);
+  }
+}
 #hint {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 9px 20px;
-  width: fit-content;
+  gap: 6px 18px;
   max-width: 100%;
-  padding: 10px 16px;
-  border: 1px solid #bfdef638;
-  border-radius: 14px;
-  background: linear-gradient(110deg, #081323e6, #10172cd9);
-  box-shadow: 0 4px 16px #02051059;
+  padding: 7px 14px;
+  border-radius: 4px;
+  background: #030918aa;
   color: #f7faff;
-  font-size: 15px;
-  font-weight: 550;
-  text-shadow: none;
-  text-wrap: balance;
+  font-size: clamp(13px, 1.03vw, 17px);
+  font-weight: 500;
 }
 #hint > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
+  min-height: 22px;
 }
 #hint kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 29px;
-  padding: 3px 7px;
-  border-radius: 7px;
-  background: #edf3ff;
-  box-shadow: inset 0 -2px #14243a40;
-  color: #081323;
   font:
-    800 15px/22px 'Noto Sans Variable',
-    sans-serif;
+    600 clamp(12px, 0.95vw, 16px) Consolas,
+    monospace;
+  border: 1px solid #a8cccf82;
+  color: #e5fffa;
+  padding: 3px 5px;
+  border-radius: 4px;
+}
+#hint kbd + kbd {
+  margin-left: -4px;
 }
 #hint kbd[data-action='board'] {
-  background: #72f4ed;
+  color: var(--accent);
+  border-color: currentColor;
 }
 #hint kbd[data-action='drive'] {
-  background: #ffd489;
-}
-@media (max-width: 1000px) {
-  #hint {
-    gap: 6px 14px;
-    padding: 8px 10px;
-    font-size: 14px;
-  }
-  #hint kbd {
-    min-width: 26px;
-    font-size: 14px;
-    line-height: 20px;
-  }
+  color: #ffd489;
+  border-color: currentColor;
 }
 #transit {
   max-width: 100%;

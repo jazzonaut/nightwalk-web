@@ -165,7 +165,7 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
     mode.textContent = ''
     fps.textContent = 'FPS: --'
   }
-  hud.hidden = !!g.flyby
+  hud.hidden = g.immersive || !!g.flyby
   fps.hidden = !showFps
   // Ignore the menu interval and the first GPU upload when starting or resuming.
   if (frames === 0 || now - start > 1500) {
@@ -198,11 +198,13 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
       displayed +=
         Math.sign(diff) * Math.min(Math.abs(diff), Math.max(1, Math.floor(Math.abs(diff) / 10)))
     }
-    text(score, 'Score: ' + format.format(displayed))
-    text(el('combo'), g.combo > 1 ? 'x' + g.combo.toFixed(1) : '')
+    text(score, format.format(displayed))
+    text(el('combo'), g.combo > 1 ? '×' + g.combo.toFixed(1) : '')
   } else text(score, '')
   lastTime = g.time
   const power = g.energy / gameplay.energy.max_energy
+  el('fuel').hidden = !g.flight && power >= 1
+  text(el('fuel-value'), Math.round(power * 100) + '%')
   fuel(power, power > 0 && power <= 0.33)
   const r = g.mode
   el('alert').hidden = !r || (r.alert <= 0.01 && r.exposure <= 0.01)
@@ -312,6 +314,7 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
             : '{lift}   Call lift · ' + floorNames[c.floor]
   } else if (g.resting) transit = '{rest}   Stand'
   else if (canSit) transit = '{rest}   Sit'
+  else if (!transit && g.flight && !g.bird && !g.street.aboard) transit = hintTemplate('flying')
   else if (!transit && g.walkingOnly && !g.bird && !g.street.aboard)
     transit = g.vertical.direction(g) + '    •    ' + hintTemplate('walking')
   else if (

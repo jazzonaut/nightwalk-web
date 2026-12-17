@@ -282,8 +282,8 @@
         },
         {
           "key": "showModes",
-          "title": "Show Game Modes",
-          "hint": "Show Silence and Resonance cards above the difficulty choices"
+          "title": "Compare game modes",
+          "hint": "Show descriptions of both modes together on the New game screen"
         }
       ]
     }
