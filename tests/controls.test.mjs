@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { controlSettings, validateControls, scenery, sceneryEditor } from '../src/core/config.ts'
-import { action, bindings, drivingHint } from '../src/ui/controls.ts'
+import { action, bindings, drivingHint, restoreBindings } from '../src/ui/controls.ts'
 
 test('control defaults and remapped hints use the same physical keys', () => {
   const initial = controlSettings.bindings.board.key
@@ -13,6 +13,18 @@ test('control defaults and remapped hints use the same physical keys', () => {
     assert.equal(controlSettings.bindings.board.key, initial)
   } finally {
     bindings.KeyF = initial
+  }
+})
+
+test('older custom controls keep their physical keys when rest is introduced', () => {
+  const original = { ...bindings }
+  try {
+    restoreBindings({ KeyF: 'KeyX' })
+    assert.equal(action('KeyX'), 'KeyF')
+    assert.equal(action('KeyF'), 'KeyX')
+    assert.equal(new Set(Object.values(bindings)).size, Object.keys(bindings).length)
+  } finally {
+    Object.assign(bindings, original)
   }
 })
 

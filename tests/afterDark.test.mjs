@@ -1,0 +1,61 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Game, timestep } from '../src/core/game.ts'
+import { scenery, gameplay, validateAfterDark } from '../src/core/config.ts'
+import { nearestRefuge, covered, seatAt, booth } from '../src/core/refuges.ts'
+import { celebration } from '../src/render/celebrations.ts'
+import { Vector3 as V } from 'three'
+
+test('street and roof booths support a seated view without moving the collision body', () => {
+  for (const p of [new V(-26.75, 0, -13.08), new V(-73.24, 39.283729553222656, 37)]) {
+    const g = new Game(1)
+    g.p.copy(p)
+    g.tick(timestep)
+    const site = nearestRefuge(g.world, p)
+    assert.ok(covered(site, g.eye))
+    assert.equal(covered(site, site.center.clone().add(new V(0, booth.height + 0.01, 0))), false)
+    assert.equal(seatAt(site, site.center.clone().add(new V(0, 0, 2))), undefined)
+    assert.ok(g.seat)
+    const start = g.p.clone()
+    g.key('KeyX')
+    assert.ok(g.resting)
+    g.tick(timestep)
+    assert.ok(g.p.equals(start))
+    assert.ok(Math.abs(g.eye.y - site.center.y - gameplay.on_foot.seated_eye_m) < 1e-5)
+    g.key('KeyH')
+    assert.ok(g.resting && g.immersive)
+    g.key('KeyW')
+    assert.equal(g.resting, undefined)
+    g.flight = true
+    assert.equal(g.seat, undefined)
+  }
+})
+test('walking motion follows footfalls and can be disabled without stopping movement', () => {
+  const g = new Game(1)
+  g.keys.add('KeyW')
+  for (let i = 0; i < 65; i++) g.tick(timestep)
+  assert.ok(Number.isFinite(g.lastStep))
+  assert.ok(Math.abs(g.walkOffset) > 0)
+  g.key('KeyJ')
+  assert.equal(g.walkOffset, 0)
+})
+test('celebrations survive time jumps and reject bad event ranges', () => {
+  const time = 845.04
+  const phase = celebration(633228642, time)
+  assert.ok(phase > 2 && phase < 3)
+  assert.equal(celebration(633228642, 4) > 6, true)
+  assert.equal(celebration(633228642, time), phase)
+  for (const bad of [
+    { event_cycle_seconds: 0 },
+    { outage_seconds: 60 },
+    { fireworks_chance: NaN },
+    { tank_chance: 1.1 },
+    { patina: -1 },
+  ]) {
+    assert.throws(() => validateAfterDark({ ...scenery.after_dark, ...bad }), RangeError)
+  }
+  assert.throws(
+    () => validateAfterDark(undefined, { ...gameplay.on_foot, settle_seconds: 0 }),
+    RangeError,
+  )
+})

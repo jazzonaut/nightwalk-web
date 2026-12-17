@@ -234,3 +234,23 @@ For the four clothing studies, isolate one instance at (10.35, 0.3, 17.5) facing
 The [shelter clip](nightwalk/index.html#errand) and historical cornering clip compare e066938 with the revised street simulation. Use seed 12345, difficulty 1, Default, 1280 × 720 and 100% scale. Start after one 1/60 s tick. Advance motor traffic twice per frame at 30 fps with the camera fixed, starting the render clock at 4 seconds. Use eye (7, 1.79, 23.92), yaw −2.21 and pitch −0.22 for the shelter at frame 152. For cornering use eye (7.8, 2.35, −8.45), yaw −0.69 and pitch −0.19 at frame 175. Both clips show eight seconds of live simulation.
 
 Run `node --test tests/footTraffic.test.mjs` for continuous strides, goal visits, cornering, braking, player avoidance, fixture clearance and streaming. On foot, stand in the path of a cyclist, let the bike come to a stop and then step aside. Check the rider starts again without a jump in wheel rotation.
+
+### After dark
+
+The [After dark collection](nightwalk/index.html#nwcanopy) compares 3e9e75c with the updated city in Chrome. Use seed 12345, difficulty 1, Default, 1280 × 720, 100% scale, wet reflections, one tick at 1/60 s and loaded furnishings. The angles are radians and the eye is in metres.
+
+| Scene         | Eye                 |  Yaw |  Pitch | Render time (s) |
+| ------------- | ------------------- | ---: | -----: | --------------: |
+| Blue Hour     | −24.8, 2.16, −9     | 0.42 | −0.059 |               4 |
+| Late wash     | 131.5, 1.85, 32.875 |  π/2 |  0.032 |      162.392079 |
+| Repair shop   | 67, 2.1, 23         | 3.36 |   0.05 |               4 |
+| Roof pavilion | −69, 44, 45         | 0.42 |  −0.36 |               4 |
+| Fireworks     | −75, 56, 53         | −0.1 |   0.44 |          844.48 |
+
+Clips are seven seconds at 24 fps. For the shutter use render time 140.1 s onward. For the display start at 842.17 s. The Blue Hour clip moves from the listed pose toward the middle of the booth at (−26.75, 1.64, −12.41), yaw 1.07 and pitch 0.081. Check the drip rail, the reflected light as the shutter rises and the trails fading after each burst.
+
+Run `node --test tests/afterDark.test.mjs` for sitting, walking, event timing and configuration validation. Try both booths in the [walking guide](after-dark.md). Confirm that movement stands the player up, the HUD restores after H and the camera can be steadied with J. Test the F2 limits with all three new chances and roof terrace chance set to 1, facade range 220 m and aerial range 400 m. Cross signed chunk boundaries and check for exhausted instance capacity, loss of shelter or shader errors.
+
+### Skywalks
+
+Run `node --test tests/skywalks.test.mjs` for the approach from spawn, stairs, escalator, lift gates, rooftop site, chunk crossing and return after eviction. Follow the [Night Arcade route](skywalks.md) with V enabled. Check both directions through the landing gates, the arrival chime, rain over the bridge edges and the transition to the roof. Compare the view through the lift glass with the tour clip.

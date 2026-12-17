@@ -1,8 +1,8 @@
-uniform sampler2D flyers;
+uniform sampler2D flyers,broadsides,workshops;
 
 // Each row contains two 3:1 elevations. Mirror the coordinate frame on
 // X-facing walls so lettering always reads from outside the building.
-vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int service){
+vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int service,int area){
     float bays=max(1.,floor(width/shopBayWidth+.5));
     float x=(normal.x!=0.?width-u:u)*bays/width;
     vec2 st=vec2(x,(height-shopBase)/(shopTop-shopBase));
@@ -69,6 +69,37 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
         color=mix(color,art.rgb*vec3(.49,.48,.63)*(.85+dirt*.32),
                   mask*art.a*decalStrength*(1.-smoothstep(2.,5.,lod)));
     }
+    // Paste a second, ragged print across the exposed metal, leaving the flyers visible.
+    if((tile==3u||tile==7u)&&seed%25u!=0u&&lod<5.){
+        float id=float((code/5u+uint(floor(x)))%4u);
+        vec2 paper=vec2((fract(x)-.66)*width/bays,height-shopBase-1.61)/2.08;
+        paper.x+=paper.y*(.07-.05*id);
+        float rag=max(abs(paper.x),abs(paper.y))+.075*dirt;
+        float paste=(1.-smoothstep(.47,.49,rag))*(1.-smoothstep(3.,5.,lod))*decalStrength;
+        vec2 row=vec2(mod(id,2.),1.-floor(id*.5));
+        vec3 printColor=textureLod(broadsides,(row+clamp(paper+.5,.008,.992))*.5,min(lod+1.,5.)).rgb;
+        color=mix(color,printColor*vec3(.32,.29,.32)*(.84+.55*dirt),paste);
+    }
+    // A short late shift behind the shutter reveals a recessed workshop.
+    if((tile==3u||tile==7u)&&seed%25u!=0u&&width/bays>5.){
+        uint shop=code+uint(floor(x))*347u;
+        float shift=fract(time/eventCycle+float(shop%101u)/101.);
+        float openDoor=smoothstep(shiftEdges.x,shiftEdges.y,shift)*(1.-smoothstep(shiftEdges.z,shiftEdges.w,shift));
+        float bayWidth=width/bays;
+        vec2 aperture=vec2(min(4.55,bayWidth*.73),3.56);
+        vec2 paneUV=vec2((fract(x)-.5)*bayWidth,height-shopBase)/aperture+vec2(.5,0.);
+        if(abs(abs(paneUV.x-.5)-.5)<.018&&paneUV.y<1.&&paneUV.y>=0.)color=vec3(.017,.024,.043);
+        if(paneUV.x>0.&&paneUV.x<1.&&paneUV.y>=0.&&paneUV.y<openDoor){
+            float kind=shop%4u==0u?3.:float(area);
+            vec2 origin=vec2(mod(kind,2.),1.-floor(kind*.5));
+            vec3 hit=interiorHit(paneUV,aperture,aperture*1.13,sightline(normal),shopDepth*.26);
+            vec2 coords=clamp(hit.xy,.012,.988);
+            vec3 inside=textureLod(workshops,(origin+coords)*.5,min(4.,lod+1.)).rgb;
+            float reveal=smoothstep(.0,.05,openDoor-paneUV.y);
+            color=inside*(.56+1.9*inside)*(.34+.66*hit.z)*reveal;
+            if(paneUV.y>openDoor-.015)color=vec3(.12,.14,.17);
+        }
+    }
     // The two sheltered counters share a backlit frosted transom.
     if(face==2u&&width>=18.&&(seed%10u==5u||seed%10u==4u)&&abs(u-width*.5)<4.2){
         float panel=abs(fract((u-width*.5)/1.4+.5)-.5);
@@ -89,6 +120,10 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
         float bars=step(.46,panel)+step(.68,local.y)+step(local.y,.16);
         color=mix(glass,vec3(.045,.016,.012),min(1.,bars));
     }
+    // Light from the enamel fascia grazes the upper trim. Keep the painted
+    // lettering and the light inside the shop in their original colours.
+    float lip=smoothstep(.88,.97,st.y);
+    color+=areaTint[area]*districtStrength*lip*(.034+.05*dirt);
     return color;
 }
 

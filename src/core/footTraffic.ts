@@ -427,11 +427,30 @@ export class Walker {
     // standing on the kerb. At a shelter, look along the road for the bus.
     const scan = Math.sin(time * 2.3 + (this.id % 31))
     const idle = Math.sin(time * (0.53 + 0.21 * this.variant) + (this.id % 31))
-    const glance = check
+    let glance = check
       ? 0.76 * scan
       : waiting
         ? (this.from.visit === 'shelter' ? 0.68 : 0.23) * idle ** 3
         : 0
+    // Brief eye contact while passing. Crossing checks always take priority.
+    if (
+      player &&
+      !check &&
+      !edge?.cross &&
+      Math.abs(player.y - this.p.y) < 2 &&
+      this.variant > 0.38
+    ) {
+      const x = player.x - this.p.x,
+        z = player.z - this.p.z,
+        d2 = x * x + z * z
+      if (d2 < 10) {
+        const angle = angleDelta(Math.atan2(x, z) - heading)
+        glance +=
+          angle *
+          (1 - MathUtils.smoothstep(Math.abs(angle), 0.83, 1.62)) *
+          (1 - MathUtils.smoothstep(d2, 2, 10))
+      }
+    }
     const turn = angleDelta(heading + bend * 0.5 - this.yaw)
     const focus = MathUtils.clamp(angleDelta(heading + lead + glance - this.yaw), -0.74, 0.74)
     this.look = MathUtils.damp(this.look, focus, 8, dt)

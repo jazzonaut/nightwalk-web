@@ -3,7 +3,7 @@ import styles from './ui/style.css?inline'
 import { updateHud } from './ui/hud.ts'
 import type { createSceneryPanel } from './ui/scenery.ts'
 import { createMenus } from './ui/menus.ts'
-import { action, bindings } from './ui/controls.ts'
+import { action, bindings, restoreBindings } from './ui/controls.ts'
 import { Game } from './core/game.ts'
 import { defaults, normalizeSettings, applySettings } from './ui/preferences.ts'
 import { presets, beacons } from './core/config.ts'
@@ -26,9 +26,7 @@ try {
 } catch {}
 normalizeSettings(prefs)
 if (!Number.isInteger(prefs.preset) || !presets[prefs.preset]) prefs.preset = 0
-for (const code of Object.keys(bindings)) {
-  if (prefs.bindings?.[code]) bindings[code] = prefs.bindings[code]
-}
+restoreBindings(prefs.bindings)
 prefs.bindings = bindings
 function apply() {
   applySettings(prefs)
@@ -265,6 +263,7 @@ function frame(now: number) {
   }
   if (playing && !tour) {
     game.advance(dt)
+    hud.hidden = game.immersive
     updateHud(game, prefs.showFps, now)
   }
   if (playing || !session || tour) time += dt

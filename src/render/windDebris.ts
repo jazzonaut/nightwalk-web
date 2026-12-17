@@ -47,7 +47,7 @@ export function* debrisPaths(
   next = new Map<string, boolean>(),
 ) {
   const { wind_debris_range_m: range, wind_debris_travel_m: travel } = street
-  const reach = range + travel / 2 + margin + scenery.visibility.model_step
+  const reach = range + travel / 2 + margin + 0.32 + scenery.visibility.model_step
   if (!chance || !(spacing >= 4)) return
   for (const across of [true, false]) {
     const along = across ? x : z,
@@ -108,6 +108,7 @@ const vertexShader =
 attribute vec4 lane, gust;
 uniform float time,detailFadeStart;
 uniform vec3 detailEye;
+uniform vec4 footfall;
 uniform float debrisTravel,debrisLift,debrisRange;
 varying vec3 P;
 mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
@@ -146,6 +147,12 @@ void main(){
   float sway=.31*(r.y-.5)+.27*sin(angle+run*4.)+.23*air*sin(wave);
   vec2 axis=lane.zw;
   vec2 center=lane.xy+axis*(along*debrisTravel)+vec2(-axis.y,axis.x)*sway;
+  if(footfall.w>=0.&&footfall.w<.68&&abs(footfall.y-${floor.toFixed(5)})<.36){
+    vec2 delta=center-footfall.xz;
+    float kick=(1.-smoothstep(.16,.92,length(delta)))*sin(3.141593*footfall.w/.68);
+    center+=.32*kick*delta/max(.08,length(delta));
+    h+=.16*kick;
+  }
   float size=paper ? .29+.17*seed : .115+.135*seed;
   float yaw=angle+(r.z-.5)*run*(paper?4.:10.)+.48*blast*sin(wave);
   contact=position.z<0.?1.:0.;
@@ -272,7 +279,7 @@ export class WindDebris {
     if (
       !core.graphics.wind_debris_enabled ||
       !chance ||
-      Math.abs(eye.y - floor) > range + lift + margin
+      Math.abs(eye.y - floor) > range + lift + margin + 0.16
     ) {
       mesh.visible = false
       return

@@ -5,6 +5,7 @@ import { Game } from '../core/game.ts'
 type Group = keyof typeof scenery
 const groups: Record<Group, string> = {
   visibility: 'Range',
+  after_dark: 'After dark',
   facades: 'Facades',
   fleet: 'Fleet',
   motorway: 'Motorway',
@@ -111,6 +112,8 @@ function limits(group: Group, key: string) {
   }
   const max: Record<string, number> = {
     trim_end: v.facade_end,
+    phone_fraction: Number((1 - scenery.street.umbrella_fraction).toFixed(2)),
+    umbrella_fraction: Number((1 - scenery.street.phone_fraction).toFixed(2)),
     min_brightness: s.max_brightness,
     fade_start: h.fade_end - 1,
     fade_end: v.model_end,

@@ -20,6 +20,7 @@ import sacks from './models/sacks.glb?url'
 import { kerbProps } from '../core/obstacles.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
+import { refuges } from '../core/refuges.ts'
 import { footways, clear } from './footways.ts'
 import { shelterAt } from './places.ts'
 
@@ -381,9 +382,12 @@ export class Furnishings {
           // Sections are contiguous. Only the top one has an unobstructed roof.
           if (cell.blocks[i + 1]?.id === id || Math.min(w, d) < 9) continue
           const yaw = ((seed % 4) * Math.PI) / 2
-          put('cooling', max.x - 2, max.y, max.z - 2, yaw)
-          if (w > 15 && seed % 2 === 0) put('cooling', max.x - 5.25, max.y, max.z - 2, yaw)
-          if (seed % 3 === 1) put('dish', min.x + 2, max.y, max.z - 2, -0.5)
+          // Leave the pavilion's benches and front opening clear of plant.
+          const terrace = refuges(cell).some((r) => r.roof && r.seed === seed)
+          if (!terrace || w > 17) put('cooling', max.x - 2, max.y, max.z - 2, yaw)
+          if (w > (terrace ? 24 : 15) && seed % 2 === 0)
+            put('cooling', max.x - 5.25, max.y, max.z - 2, yaw)
+          if ((!terrace || w > 17) && seed % 3 === 1) put('dish', min.x + 2, max.y, max.z - 2, -0.5)
           if (seed % 5 >= 2) put('duct', max.x - 2, max.y, min.z + 2, Math.PI / 2)
         }
       }

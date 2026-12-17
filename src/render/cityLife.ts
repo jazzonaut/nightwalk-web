@@ -6,8 +6,10 @@ import type { World } from '../core/world.ts'
 import type { Craft } from '../core/traffic.ts'
 import { lampHead } from './lamp.ts'
 import { streetGardens } from './streetGardens.ts'
-import { footways } from './footways.ts'
-import { gathering } from './afterHours.ts'
+import { Celebrations } from './celebrations.ts'
+import { refuges, type Refuge } from '../core/refuges.ts'
+import { serviceDetails } from './quarter.ts'
+import { gathering, furnish } from './afterHours.ts'
 import { harbour, sailing, type Route } from './harbour.ts'
 import { RiverFleet } from './ferry.ts'
 import { pier } from './vessels.ts'
@@ -20,6 +22,8 @@ import { StreetAir, gutter } from './streetAir.ts'
 
 export class CityLife {
   readonly boats: T.Vector3[] = []
+  private rooftops: Refuge[] = []
+  private celebrations: Celebrations
   private routes: Route[] = []
   private wakes: T.Vector4[]
   private wakeCount: T.IUniform<number>
@@ -32,15 +36,17 @@ export class CityLife {
   private lights: T.Vector3[] = []
   cells?: World['cells']
   constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
+    this.celebrations = new Celebrations(scene)
     this.wakes = uniforms.wakes.value
     this.wakeCount = uniforms.wakeCount
-    this.fixed = new StreetKit(scene, shared, uniforms, 16384)
+    this.fixed = new StreetKit(scene, shared, uniforms, 32768)
     this.fleet = new RiverFleet(scene, shared, uniforms)
     this.air = new StreetAir(scene, uniforms)
     castCityShadow(this.fixed)
     this.fixed.name = 'Neighbourhood details'
   }
   private rebuild(world: World) {
+    this.rooftops.length = 0
     this.cells = world.cells
     this.lamps.length = this.lights.length = this.cups.length = this.stops.length = 0
     const k = this.fixed
@@ -55,6 +61,13 @@ export class CityLife {
           const { x, z } = lampHead(p.x, p.z)
           this.lamps.push(new V(x, worldgen.street_lights.light_height - 0.44, z))
         }
+      if (dist <= scenery.visibility.facade_end + chunkSize) {
+        k.range = scenery.visibility.facade_end
+        for (const site of refuges(cell)) {
+          furnish(k, site, this.cups, this.lights)
+          if (site.roof) this.rooftops.push(site)
+        }
+      }
       for (const [i, b] of cell.blocks.entries()) {
         const { min, max } = b.box
         if (dist <= scenery.visibility.aerial_end + chunkSize && renovating(b)) {
@@ -62,16 +75,10 @@ export class CityLife {
           renovation(k, b)
         }
         k.range = scenery.visibility.facade_end
-        if (dist <= k.range + chunkSize)
-          gathering(
-            k,
-            b,
-            cell.blocks,
-            cell.blocks[i + 1]?.id !== b.id,
-            this.cups,
-            this.lights,
-            footways(cell),
-          )
+        if (dist <= k.range + chunkSize) {
+          gathering(k, b, cell.blocks, this.lights)
+          serviceDetails(k, b, cell.blocks[i + 1]?.id !== b.id)
+        }
         if (dist <= k.range + chunkSize && collectionStop(b))
           this.stops.push(new V((min.x + max.x) / 2, (b.seed % 13) / 13, min.z))
         if (min.y === 0 && dist <= k.range + chunkSize && max.x - min.x > 9 && b.seed % 3 === 0) {
@@ -100,6 +107,7 @@ export class CityLife {
   }
   update(world: World, eye: T.Vector3, traffic: Craft[], t: number, view: CameraVolumes) {
     if (this.cells !== world.cells) this.rebuild(world)
+    this.celebrations.update(this.rooftops, eye, t)
     this.fixed.visibleRounds.filter(view, eye)
     this.fleet.begin()
     let count = 0

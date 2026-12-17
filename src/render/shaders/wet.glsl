@@ -10,6 +10,8 @@ uniform vec3 puddleSettings;
 uniform vec4 asphalt;
 uniform vec2 wetNoise;
 uniform vec2 rainContact;
+uniform vec4 footfall;
+uniform vec3 refuge;
 varying vec3 surfaceNormal;
 varying vec4 edgeDistance;
 
@@ -245,6 +247,15 @@ void main(){
         }
     }
     #endif
+    // Bitumen repair seams, fractured along the aggregate rather than a regular tile edge.
+    if(footprint<.065){
+        vec2 st=p*.19;
+        vec2 joint=abs(fract(st+.021*wear)-.5);
+        float cut=abs(max(joint.x,joint.y)-.32);
+        float repair=smoothstep(.48,.7,grain(floor(st)*.113))*(1.-smoothstep(.018,.065,footprint))*patina;
+        base*=1.-repair*(.28*step(max(joint.x,joint.y),.32)+.62*(1.-smoothstep(.002,.009,cut)));
+        paint*=1.-repair*step(max(joint.x,joint.y),.32);
+    }
     float dirt=curbGrime*grime*(.46+.44*variation-.38*wear);
     paint*=1.-surfaceWear*smoothstep(.08,.33,-wear);
     float moisture=clamp(baseWetness+(grain(p*wetNoise.x+.5)-.5)*2.*wetNoise.y,0.,1.);
@@ -272,6 +283,19 @@ void main(){
         vec4 drops=(impact(p*1.24,footprint*1.24)+impact(p*1.73+7.,footprint*1.73))*fade;
         waves=drops.xy*water*rainContact.x;
         sparkle=(drops.w*mix(.16,1.,water)*rainContact.y+.58*drops.z*water*rainContact.x)*moisture;
+    }
+    vec3 room=P-refuge;
+    float cover=(1.-smoothstep(3.95,4.28,abs(room.x)))*(1.-smoothstep(1.2,1.49,abs(room.z)))*(1.-smoothstep(.03,.18,abs(room.y)));
+    waves*=1.-cover;
+    sparkle*=1.-cover;
+    float stepAge=footfall.w;
+    if(stepAge>=0.&&stepAge<.58&&abs(P.y-footfall.y)<shopWalkHeight+.06&&rainContact.x>0.){
+        vec2 offset=P.xz-footfall.xz;
+        float radius=length(offset);
+        float ring=radius-stepAge*.91;
+        float splash=exp(-abs(ring)*46.)*(1.-smoothstep(.08,.58,stepAge))*rainContact.x*(1.-cover);
+        waves+=offset/max(radius,.01)*splash;
+        sparkle+=splash*.48;
     }
     float exposureSky=skyExposure(P,surfaceNormal);
     vec3 color=base*exposureSky*ambientScale*ambientScaleRoad*vec3(.135,.17,.36)+flashPower*flash*boltLight*.012;
@@ -358,5 +382,7 @@ void main(){
     color+=deckColor*(.06+.32*distant)*deckGlow*(1.-smoothstep(0.,channelLayout.w,shore.x));
     color+=quayColor*.13*distant*exp(-quayside*.7)*step(0.,shore.y);
     #endif
+    vec2 threshold=vec2(max(abs(room.x)-3.,0.),room.z-1.);
+    color+=(1.-smoothstep(5.,11.,distance(refuge,detailEye)))*vec3(.135,.046,.012)*exp(-dot(threshold,threshold)*.51-abs(room.y)*2.);
     gl_FragColor=vec4(groundFog(color),1.);
 }

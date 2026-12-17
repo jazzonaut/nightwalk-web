@@ -1,3 +1,6 @@
+import { nearestRefuge, seatAt } from './refuges.ts'
+import { audio } from './config.ts'
+import { VerticalTravel } from './skywalks.ts'
 import { Traffic } from './traffic.ts'
 import { StreetPlay } from './streetPlay.ts'
 import type { Cue } from '../audio/synth.ts'
@@ -26,6 +29,8 @@ const baseTools = ['', 'Spotlight', 'Prism', 'Zipline'] as const
 const resonanceTools = [...baseTools, 'Decoy'] as const
 type Tool = (typeof resonanceTools)[number]
 export class Game {
+  vertical = new VerticalTravel()
+  walkingOnly = false
   street = new StreetPlay()
   aircraft = new Traffic()
   railTime = 0
@@ -100,7 +105,85 @@ export class Game {
     if (resonance) this.mode = new Resonance()
     this.world.update(this.p)
   }
+  resting?: V
+  immersive = false
+  walkingMotion = true
+  lastStep = -Infinity
+  footprint = new V()
+  private footEase = 0
+  private landing = 0
+  private stride = 0
+  get seat() {
+    if (
+      !this.ground ||
+      this.flight ||
+      this.bird ||
+      this.pov ||
+      this.ride ||
+      this.street.aboard ||
+      this.street.waiting ||
+      this.flyby
+    )
+      return
+    return seatAt(nearestRefuge(this.world, this.p), this.p)
+  }
+  get walkOffset() {
+    if (
+      !this.walkingMotion ||
+      this.vertical.riding ||
+      this.resting ||
+      this.street.aboard ||
+      !this.ground
+    )
+      return 0
+    return (
+      cfg.on_foot.bob_m *
+        this.stride *
+        Math.sin((Math.PI * 2 * (this.time - this.lastStepOrStart)) / this.interval) -
+      this.landing +
+      this.footEase
+    )
+  }
+  private get lastStepOrStart() {
+    return Number.isFinite(this.lastStep) ? this.lastStep : 0
+  }
+  private get interval() {
+    const s = audio.sfx.player
+    return s.footstep_interval / (this.velocity.length() > 8 ? s.run_pitch_multiplier : 1)
+  }
+  private walk(dt: number) {
+    if (this.resting && !this.seat) this.resting = undefined
+    const grounded = this.ground,
+      fall = -this.velocity.y
+    const oldY = this.p.y
+    if (!this.resting) move(this, dt)
+    // Smooth only small grounded transitions. Keep actual collision contacts
+    // on the treads and clamp the visual lag to a single step.
+    const delta = oldY - this.p.y
+    const step = worldgen.skywalks.level_height_m / (2 * worldgen.skywalks.treads_per_flight)
+    this.footEase =
+      grounded && this.ground && Math.abs(delta) <= step + 0.001
+        ? clamp(
+            (this.footEase + delta) *
+              Math.exp((-dt * physics.movement.walk_speed) / physics.body.radius),
+            -step,
+            step,
+          )
+        : 0
+    const walking =
+      this.ground && !this.flight && !this.ride && !this.resting && this.velocity.length() > 1
+    const decay = Math.exp(-dt / cfg.on_foot.settle_seconds)
+    this.stride = walking ? 1 : this.stride * decay
+    this.landing *= decay
+    const landed = !grounded && this.ground && fall > 1
+    if (landed) this.landing = cfg.on_foot.landing_m * Math.min(1, fall / 10)
+    if (landed || (walking && this.time - this.lastStep >= this.interval)) {
+      this.lastStep = this.time
+      this.footprint.copy(this.p)
+    }
+  }
   get eye() {
+    if (this.resting) return this.resting.clone().add(new V(0, cfg.on_foot.seated_eye_m, 0))
     return this.pov?.p.clone() ?? this.p.clone().add(new V(0, this.eyeHeight, 0))
   }
   get dir() {
@@ -218,6 +301,7 @@ export class Game {
     this.pitch = clamp(this.pitch - dy, -pitchLimit, pitchLimit)
   }
   wheel(step: number) {
+    if (this.vertical.riding || (step && this.vertical.select(this, Math.sign(step)))) return
     if (this.street.aboard) return
     if (this.pov)
       this.zoom = clamp(
@@ -234,6 +318,52 @@ export class Game {
     }
   }
   key(key: string) {
+    if (key === 'KeyH') {
+      this.immersive = !this.immersive
+      return
+    }
+    if (this.vertical.riding) return
+    if (key === 'KeyK') {
+      this.vertical.select(this, 1)
+      return
+    }
+    if (key === 'KeyL') {
+      this.vertical.use(this)
+      return
+    }
+    if (key === 'KeyV' && !this.street.aboard && !this.bird && !this.pov && !this.flyby) {
+      if (this.flight || !this.ground) {
+        this.say('Land to change walking mode')
+        return
+      }
+      this.walkingOnly = !this.walkingOnly
+      this.say(
+        this.walkingOnly ? 'Walking only · Flight and jetpack off' : 'Flight and jetpack available',
+      )
+      return
+    }
+    if (key === 'KeyJ') {
+      this.walkingMotion = !this.walkingMotion
+      this.say(this.walkingMotion ? 'Walking motion on' : 'Walking motion off')
+      return
+    }
+    if (this.resting) {
+      if (!key) return
+      this.resting = undefined
+      if (key === 'KeyX') return
+    }
+    if (key === 'KeyX') {
+      const place = this.seat
+      if (place) {
+        this.release()
+        this.velocity.setScalar(0)
+        this.resting = place.seat
+        this.renderOffset.setScalar(0)
+        this.yaw = -place.side * Math.PI * 0.7
+        this.pitch = -0.13
+      }
+      return
+    }
     if (this.flyby) {
       this.flyby = undefined
       return
@@ -254,6 +384,10 @@ export class Game {
     }
     if (this.bird) return
     if (key === 'Tab') {
+      if (this.walkingOnly) {
+        this.say('Walking only')
+        return
+      }
       this.flight = !this.flight
       this.ride = undefined
     }
@@ -373,7 +507,8 @@ export class Game {
     this.charge = 0
   }
   click(right = false) {
-    if (this.street.aboard || this.bird || this.flyby) return
+    if (this.vertical.riding || this.resting || this.street.aboard || this.bird || this.flyby)
+      return
     if (this.pov) {
       if (right) this.pov = undefined
       return
@@ -487,16 +622,18 @@ export class Game {
     if (this.delay < 0) this.combo = Math.max(1, this.combo - s.combo_decay_rate * dt)
     if (this.flyby) return
     this.street.advance(this, dt)
+    this.vertical.tick(this, dt)
     this.aircraft.update(this.p, dt, this.world)
     this.camera.update(dt)
     if (this.pov) this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, 10 * dt))
     if (!this.bird && !this.pov) {
       this.world.update(this.p)
-      if (!this.street.aboard) move(this, dt)
+      if (!this.street.aboard && !this.vertical.riding) this.walk(dt)
       this.street.update(this)
       this.camera.updateFov(dt, this.flight ? this.velocity.length() : 0)
     }
     this.thrustTime =
+      !this.walkingOnly &&
       !this.bird &&
       !this.pov &&
       !this.flight &&

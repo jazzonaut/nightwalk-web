@@ -11,6 +11,9 @@ import { uploadInstances } from './batch.ts'
 import { fraction } from '../core/seed.ts'
 import { localTint } from './districts.ts'
 
+// Shared with the roller in architecture.glsl. The phase is local to each door.
+export const shiftEdges = [0, 0.025, 0.255, 0.28] as const
+type Workshop = { p: T.Vector3; phase: number; kind: number }
 const { facades, shops, visibility } = scenery
 function palette() {
   if (!(shops.bay_width > 0)) throw new RangeError('Shop bay width must be positive')
@@ -47,6 +50,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
   const vents: Vent[] = []
   const stalls: Stall[] = []
   const records: T.Vector3[] = []
+  const workshops: Workshop[] = []
   const box = (
     x: number,
     y: number,
@@ -91,7 +95,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
       }
       box(x, y + h, z, 0.38, 0.42, 0.38, new T.Color(6, 0.035, 0.012))
     }
-    return { boxes, vents, stalls, records }
+    return { boxes, vents, stalls, records, workshops }
   }
 
   const start = bounds.min.y + (bounds.min.y === 0 ? cfg.facades.ground_floor_height : 0)
@@ -130,6 +134,34 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
           )
         }
         const faceId = (side ? 0 : 2) + Number(sign < 0)
+        const code = ((seed >>> 6) ^ Math.imul(faceId, 2654435761)) >>> 0
+        if (seed % 25 !== 0 && width / bays > 5)
+          for (let k = 0; k < bays; k++) {
+            const tile = ((code >>> 8) + k * (3 + 2 * (code % 2))) % 8
+            if (
+              faceId !== plan.service &&
+              width >= shops.min_retail_width &&
+              seed % 5 !== 0 &&
+              tile !== 3 &&
+              tile !== 7
+            )
+              continue
+            const offset = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
+            if (
+              faceId === 2 &&
+              width >= 18 &&
+              (seed % 10 === 4 || seed % 10 === 5) &&
+              Math.abs(offset) < 4.2
+            )
+              continue
+            const out = sign * (face + 0.85)
+            const shop = (code + k * 347) >>> 0
+            workshops.push({
+              p: new T.Vector3(v.x + (side ? out : offset), 1.7, v.z + (side ? offset : out)),
+              phase: (shop % 101) / 101,
+              kind: shop % 4 === 0 ? 3 : area,
+            })
+          }
         if (faceId === plan.service) {
           trim(0, start + cfg.facades.floor_height - 0.08, 0.19, width, 0.22, 0.5, steel)
           continue
@@ -140,7 +172,6 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
           trim(width * (k / bays - 0.5), 2.65, 0.08, 0.24, 4.5, 0.34, steel)
         // Match the face numbering and left-to-right bay order in shopfront().
         if (width < shops.min_retail_width || seed % 5 === 0 || width / bays < 5) continue
-        const code = ((seed >>> 6) ^ Math.imul(faceId, 2654435761)) >>> 0
         // One enamel address board at the approach to a wide frontage.
         if (width > 13 && code % 3 === 0 && scenery.blocks.district_strength > 0) {
           trim(
@@ -271,7 +302,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
     }
   }
   relief(block, box, colors, vents, plan)
-  return { boxes, vents, stalls, records }
+  return { boxes, vents, stalls, records, workshops }
 }
 
 function nearby(eye: T.Vector3, b: Detail, range: number) {
@@ -293,6 +324,7 @@ export class Architecture {
   }
   vents: Vent[] = []
   stalls: Stall[] = []
+  workshops: Workshop[] = []
   records: T.Vector3[] = []
   private cache = new WeakMap<Block, ReturnType<typeof generate>>()
   private anchor = new T.Vector3(Infinity, 0, 0)
@@ -332,6 +364,7 @@ export class Architecture {
     this.vents = []
     this.stalls = []
     this.records = []
+    this.workshops = []
     const radius = Math.max(aerial + 18, silhouette + 3) + step
     const minX = Math.floor((eye.x - radius) / chunkSize),
       maxX = Math.floor((eye.x + radius) / chunkSize)
@@ -362,6 +395,7 @@ export class Architecture {
         this.vents.push(...details.vents)
         this.stalls.push(...details.stalls)
         this.records.push(...details.records)
+        this.workshops.push(...details.workshops)
         for (const b of details.boxes) {
           const end = visibility[b.tier]
           if (!nearby(eye, b, end + step)) continue

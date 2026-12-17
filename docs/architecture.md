@@ -268,3 +268,21 @@ The two adults in `pedestrians.glb` came from Scenario Rodin Gen-2.5. The walker
 ### Painted street characters
 
 The detailed character batches share `shaders/painted-people.glsl`. Brush strokes sample the existing aggregate texture in rest coordinates so the paint moves with clothing. The passenger, walker and cyclist have eye landmarks in local metres. Update these when replacing a mesh or changing its rest pose. Fine eye details fade with projected pixel size. The cleaner uses the eyelids in the original texture under the brim. The delivery rider wears a closed visor. Equipment retains its own surface finish through the rig IDs and rest-space masks on the combined rider and vehicle meshes. The distant batches use vertex colours.
+
+### After dark
+
+[The walking guide](after-dark.md) links the five new comparisons. The F2 **After dark** group reads `scenery.after_dark`. Patina and lamp variation are blend fractions from 0 to 1. Service fittings, tanks and celebrations use independent stable lookups without consuming building generator draws. The two scenery chances apply to eligible faces and roofs. `fireworks_chance` is the probability per roof pavilion per cycle. A value of zero disables the corresponding feature. The cycle lasts 60 to 600 seconds. The 2 to 30 second tower outage must finish within that cycle. Positions stay on the render clock used for rain and shop shutters, including during tours.
+
+`render/architecture.ts` and `shaders/architecture.glsl` use matching bay codes. Each service door has a phase offset on the cycle. The four ordered fractions in `shiftEdges` control the roller and its contribution to the existing counter lights. The workshop atlas is ordered by market, rail and court, with a fourth music shop shared across districts. Each print and room occupies one quadrant of its WebP texture. Tower switch-offs leave a few windows lit. Short faults affect projecting signs independently.
+
+`core/refuges.ts` inventories the existing booths per cell using the same sidewalk reservations as the furnishing pass. The camera, air and rain systems use the nearest canopy. X changes the eye while the player's feet remain at the starting point. Bob and landing offsets apply only to the first-person render camera before the mirror is computed. Walk offsets are metres, the decay time is positive seconds, and the seated eye is measured above the visible surface. Footfall timing comes from the audio player's existing step interval in seconds. The simulation records step time and position for wet rings, paper motion and sound. The ambient mix filters and attenuates rain at the shelter threshold. The walking camera and HUD toggles last for the current game.
+
+### District colours and materials
+
+Use `district(x, z)` and `localTint` from `src/render/districts.ts` for neighbourhood identity. The City settings in F2 control the three colours and their strength. The enamel boards have fixed artwork. Keep lift and stair instructions consistent across districts. The tower shader blends district colour into landmark crowns and accent windows. Ordinary window lamps keep their warm and cool variation. Shopfronts receive a little of the local colour along the top trim.
+
+The skywalk shares the street atlas with district signs and balcony foliage. The bridge lights and their floor shading use the same truss count. Changing the colour settings rebuilds station accents without changing the physical layout.
+
+### Skywalks
+
+[The Night Arcade route](skywalks.md) follows the first connected pair. When the loaded cells change, `src/core/skywalks.ts` matches pedestrian streets to existing building faces and links neighbouring stations. Their coordinates identify lift cars across cell eviction. Structural contacts supply both the local movement solver and the instanced renderer. Optical puzzle queries retain the original building geometry. Lift gates, car floors and escalator motion advance in the simulation. The renderer interpolates the cabin and uses the physical eye for shelter and visibility.

@@ -31,6 +31,9 @@ vec3 lampLight(vec3 N,vec3 V,vec3 diffuse,float rough,float spec){
         float fade=1.-smoothstep(fadeStart,fadeStart+fadeLength,distance(lamp,cameraPosition));
         float falloff=1.-pow(d/lampRange,4.);
         vec3 energy=lampPower*fade*falloff*falloff*pow(max(d,1.),-attenuation);
+        // Group adjacent fittings into pools of sodium and cooler light.
+        float circuit=fract(dot(floor(xz/tileSize),vec2(.381966,.61871)));
+        energy*=mix(vec3(1.),circuit<.24?vec3(.46,.64,.94):circuit<.58?vec3(1.24,.85,.56):vec3(.88),lampVariation);
         // Godot scales omni energy by PI, cancelling the Lambertian 1/PI.
         float highlight=nl*3.14159*D*vis*F;
         // Approximate local single scattering over the final stretch of fog.

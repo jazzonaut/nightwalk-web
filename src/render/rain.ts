@@ -1,3 +1,4 @@
+import { booth } from '../core/refuges.ts'
 import * as T from 'three'
 import { core, presets } from '../core/config.ts'
 import { random } from '../core/world.ts'
@@ -54,6 +55,9 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
         side: T.DoubleSide,
         forceSinglePass: true,
         uniforms: {
+          cover: { value: new T.Vector4() },
+          coverHeight: { value: -1000 },
+          refuge: { value: new T.Vector3(0, -1000, 0) },
           time: { value: 0 },
           flash: { value: 0 },
           wind: { value: wind },
@@ -69,7 +73,9 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
  attribute vec4 emit;
  attribute vec3 motion;
  uniform float time,radius,height,lifetime,pixelHeight;
- uniform vec3 wind;
+ uniform vec3 wind,refuge;
+ uniform vec4 cover;
+ uniform float coverHeight;
  uniform vec2 dropSize;
  varying float alpha;
  void main(){
@@ -85,6 +91,9 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
     center.xy+=position.y*direction*dropSize.y+position.x*side*max(pixel,2.*dropSize.x);
     float d=length(center.xyz);
     alpha=min(1.,2.*dropSize.x/pixel)*smoothstep(.35,1.4,d)*(1.-smoothstep(radius*.7,radius,d));
+    if(p.y<coverHeight&&all(lessThan(abs(p.xz-cover.xy),cover.zw)))alpha=0.;
+    vec3 local=p-refuge;
+    if(local.y>=0.&&local.y<${booth.height}&&abs(local.x)<${booth.halfWidth}&&abs(local.z)<${booth.halfDepth})alpha=0.;
     gl_Position=projectionMatrix*center;
  }`,
         fragmentShader: `

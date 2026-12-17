@@ -28,6 +28,9 @@
       "wind_threshold": 25,
       "wind_full_speed": 50,
       "wind_fade_out": 0.1,
+      "sheltered_rain_gain": 0.36,
+      "sheltered_cutoff_hz": 980,
+      "open_cutoff_hz": 2600,
       "footstep_interval": 0.35,
       "run_pitch_multiplier": 1.15
     },

@@ -6,6 +6,8 @@ import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 import { scenery } from '../core/config.ts'
 
+// One ceiling light per structural truss. The shader uses the same UV subdivisions.
+export const bridgeTrusses = 10
 export const V = T.Vector3
 export const iron = new T.Color('#34374a'),
   wood = new T.Color('#694334'),
@@ -69,7 +71,9 @@ export class StreetKit extends Batch {
           finish +
           fade +
           `
- uniform sampler2D lettering;
+ uniform sampler2D lettering,broadsides,wayfinding,boards;
+ uniform float districtStrength,signBrightness;
+ uniform vec3 refuge;
  uniform float waterFlow;
  varying vec3 tint,local;
  centroid in vec3 worldNormal;
@@ -97,9 +101,9 @@ export class StreetKit extends Batch {
  // Sample thin curved parts inside the covered triangle under MSAA.
  vec3 N=normalize(worldNormal);
  vec3 c=tint;
- if((tag.x==0.||tag.x==6.) && max(tint.r,max(tint.g,tint.b))<.5){
+ if((tag.x==0.||tag.x==6.||tag.x==24.) && max(tint.r,max(tint.g,tint.b))<.5){
    vec3 eye=normalize(cameraPosition-P);
-   bool timber=tag.x==6.;
+   bool timber=tag.x==6.||tag.x==24.;
    float key=max(0.,dot(N,normalize(vec3(-.45,.85,.3))));
    c*=vec3(.64,.76,.98)*(.43+.64*key)*ambientScale;
    if(timber){
@@ -113,7 +117,33 @@ export class StreetKit extends Batch {
    c*=.61+.39*smoothstep(-.5,-.24,local.y+abs(N.y));
    c+=tint*flashPower*flash*boltLight*.25;
  }
- if(tag.x>.5&&tag.x<3.5){
+ // Bridge lamp pools follow the same beam spacing as the fixtures.
+ if(tag.x==24. && N.y>.5){
+   float d=fract(signUV.y*${bridgeTrusses}.+.5)-.5;
+   vec2 offset=vec2((signUV.x-.5)*3.,d*3.);
+   c+=vec3(.06,.029,.012)*exp(-dot(offset,offset))*(.5+.5*noise(metres));
+ }
+ if(tag.x==25.){
+   vec4 plant=texture2D(boards,vec2(signUV.x,(1.+clamp(signUV.y,.02,.98))*.125));
+   if(plant.a<.48||abs(N.z)<.5)discard;
+   c=plant.rgb*.32*skyExposure(P,N);
+ }else if(tag.x>=21.&&tag.x<24.){
+   c=texture2D(boards,vec2(signUV.x,(28.-tag.x+clamp(signUV.y,.02,.98))*.125)).rgb*(.65+.65*districtStrength);
+ }else if(tag.x>=13.&&tag.x<21.){
+ vec2 uv=clamp(signUV,.01,.99);
+ c=texture2D(wayfinding,vec2(uv.x,(20.-tag.x+uv.y)/8.)).rgb*(.6+.28*signBrightness);
+ }else if(tag.x>=7.&&tag.x<11.){
+ float id=tag.x-7.;
+ vec2 offset=vec2(mod(id,2.),1.-floor(id*.5));
+ vec3 art=texture2D(broadsides,(offset+clamp(signUV,.006,.994))*.5).rgb;
+ c=art*vec3(.54,.41,.34)*(.64+.46*signUV.y);
+ }else if(tag.x==11.){
+ float fold=.65+.35*cos(signUV.x*16.);
+ c=tint*vec3(.64,.46,.42)*fold;
+ if(abs(signUV.y-.13)<.027)c+=vec3(.24,.14,.055);
+ }else if(tag.x==12.){
+ c*=.22+.78*step(.68,fract(time*.76+P.x));
+ }else if(tag.x>.5&&tag.x<3.5){
  // Box UVs read left-to-right on both broad faces. Never project the
  // stencil across the thin sides or sample the neighbouring atlas row.
  float ink=0.;
@@ -138,6 +168,11 @@ export class StreetKit extends Batch {
  float stream=.55+.3*sin(phase)+.15*sin(phase*2.7);
  if(waterFlow<.02||stream<.45-local.y*.51-waterFlow*.22)discard;
  c*=waterFlow*(.29+stream*stream);
+ }
+ vec3 room=P-refuge;
+ if(abs(room.x)<4.3&&abs(room.z)<1.5&&abs(room.y)<3.45&&tag.x<7.){
+ vec3 light=vec3(abs(room.x)-2.1,room.y-2.46,room.z);
+ c+=(1.-smoothstep(5.,11.,distance(refuge,detailEye)))*vec3(.24,.086,.026)*max(.0,.44+dot(N,-light))/(1.+dot(light,light));
  }
  fadeDetail(tag.y);
  gl_FragColor=vec4(fog(c),1.);
@@ -182,7 +217,7 @@ export class StreetKit extends Batch {
     m.scale(new V(diameter, length, diameter)).setPosition(x, y, z)
     if (this.rounds.count >= this.roundSpec.count)
       throw RangeError('Round fitting capacity exceeded')
-    this.roundSpec.setXY(this.rounds.count, 0, this.range)
+    this.roundSpec.setXY(this.rounds.count, c === wood ? 6 : 0, this.range)
     this.rounds.putMatrix(m, c)
   }
   override flush() {

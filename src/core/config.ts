@@ -64,8 +64,41 @@ import aliveness from '../../data/aliveness.json' with { type: 'json' }
 export { aliveness }
 import presets from '../../data/presets.json' with { type: 'json' }
 export { presets }
-// The light points towards the sky. Keep it steep enough to sample nearby
-// casters, with an integral number of texels in each eighth of the map.
+export function validateSkywalks(s = worldgen.skywalks, l = gameplay.lifts) {
+  if (
+    !Number.isInteger(s.treads_per_flight) ||
+    s.treads_per_flight < 12 ||
+    s.treads_per_flight > 32 ||
+    !(s.level_height_m >= 7 && s.level_height_m <= 9) ||
+    s.level_height_m / (2 * s.treads_per_flight) >= physics.body.radius ||
+    !(s.maximum_roof_m >= 3 * s.level_height_m && s.maximum_roof_m <= 160) ||
+    !(s.minimum_street_m >= 32 && s.minimum_street_m <= 42) ||
+    !(l.speed_mps > 0 && l.speed_mps < 20) ||
+    !(l.door_seconds >= 0.25 && l.door_seconds <= 5) ||
+    !(l.acceleration_seconds > 0 && l.acceleration_seconds <= 4) ||
+    !(l.escalator_mps > 0 && l.escalator_mps <= physics.movement.walk_speed / 2)
+  )
+    throw RangeError('Invalid skywalk layout or lift timing')
+}
+validateSkywalks()
+export function validateAfterDark(d = scenery.after_dark, walk = gameplay.on_foot) {
+  for (const key of Object.keys(scenery.after_dark) as (keyof typeof d)[]) {
+    const n = d[key]
+    const [lo, hi] = sceneryEditor.ranges[key]
+    if (!Number.isFinite(n) || n < lo || n > hi) throw RangeError('Invalid after-dark value ' + key)
+  }
+  if (
+    !Object.values(walk).every((n) => Number.isFinite(n) && n >= 0) ||
+    walk.settle_seconds === 0 ||
+    walk.seat_reach_m === 0 ||
+    walk.seated_eye_m <= 0.9 ||
+    walk.seated_eye_m >= 2 ||
+    walk.bob_m + walk.landing_m > 0.15
+  )
+    throw RangeError('Invalid walking camera')
+}
+validateAfterDark()
+// Keep the light steep enough to sample nearby casters.
 export function validateCityShadows(s = core.graphics.city_shadows) {
   const { resolution, span_m, strength, direction } = s
   if (

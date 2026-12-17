@@ -116,13 +116,14 @@ export function move(game: Game, dt: number) {
         if (game.flight) vel.y += clamp(wish.y - vel.y, -rate, rate)
         else if (game.ground) {
           if (game.jumpPressed) vel.y = physics.jump.force
-        } else if (key('Space') && game.energy > 0) {
+        } else if (!game.walkingOnly && key('Space') && game.energy > 0) {
           vel.y = Math.min(j.max_vertical_speed, vel.y + j.ascend_force * dt)
           game.energy = Math.max(
             0,
             game.energy - dt * j.energy_cost_per_second * game.difficulty.jet,
           )
-        } else vel.y -= m.gravity * dt * (key('Space') ? j.hover_gravity_scale : 1)
+        } else
+          vel.y -= m.gravity * dt * (!game.walkingOnly && key('Space') ? j.hover_gravity_scale : 1)
       }
     }
     collide(game, dt)
@@ -145,6 +146,7 @@ function collide(game: Game, dt: number) {
   const clearance = Math.max(height, game.eyeHeight + r / 4)
   const grounded = game.ground
   const close: Contact[] = [...game.world.near]
+  game.vertical.contacts(game, close, dt)
   for (const hit of game.world.obstacles) {
     const { min, max } = hit.box
     if (

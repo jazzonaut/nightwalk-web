@@ -10,14 +10,15 @@ float windowHash(vec2 p){
     return fract((v.x+v.y)*v.z);
 }
 
-vec3 windowLight(float seed,float variation){
+vec3 windowLight(float seed,float variation,vec3 district,float strength){
     float p=fract((seed*7.31+.5)*.1031);
     p*=p+33.33;
     float warmBias=fract(p*(p+p))<.45?.75:.25;
     float accent=windowHash(vec2(seed*13.7,variation*17.3));
     vec3 light;
     if(accent<windowChances.w)
-        light=1.3*(accent<.5*windowChances.w?accentPink:accentCyan);
+        // Accent rooms echo the district. Ordinary room lamps retain their own colour.
+        light=1.3*mix(accent<.5*windowChances.w?accentPink:accentCyan,district,.55*strength);
     else
         light=windowHash(vec2(seed*5.3,variation*11.7))<warmBias?windowWarm:1.1*windowCool;
     float roll=windowHash(vec2(variation*100.,seed*50.));

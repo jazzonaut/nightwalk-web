@@ -1,3 +1,4 @@
+import { hall, rise } from './skywalks.ts'
 import { bridgeSolids } from './viaduct.ts'
 import { lineAt } from './rail.ts'
 import { MathUtils, Vector3 as V } from 'three'
@@ -325,6 +326,27 @@ function flightClearance(world: World, c: Craft) {
   const size = worldgen.chunks.size
   const radius = (c.profile === 'express' ? 5 : 3.6) * c.scale
   let lift = 0
+  for (const s of world.skywalks ?? []) {
+    const dx = Math.abs(x - s.x)
+    if (dx > radius + margin + hall.half) continue
+    // Low traffic can pass under the roof link and the high bridge.
+    // Ease over the shaft on both axes, including the approach to it.
+    const clear = (gap: number, height: number) =>
+      (height + radius - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin))
+    const shaft =
+      Math.max(Math.abs(x - s.x - hall.lift), Math.abs(z - s.z - hall.front - hall.car)) - hall.car
+    const station = Math.max(dx - hall.half, s.z + hall.back - z, z - s.z - 6.6)
+    const roof = s.levels[3]
+    lift = Math.max(
+      lift,
+      clear(shaft, roof + hall.ceiling),
+      clear(station, y + radius >= roof - 0.36 ? roof : rise * 2 + hall.ceiling),
+    )
+    if (s.next && y + radius >= rise * 2 - 0.36) {
+      const span = Math.max(dx - hall.link, s.z + hall.front - z, z - s.next.z - hall.back)
+      lift = Math.max(lift, clear(span, rise * 2 + hall.ceiling))
+    }
+  }
   for (
     let i = Math.floor((x - radius - margin) / size);
     i <= Math.floor((x + radius + margin) / size);

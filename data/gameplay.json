@@ -1,4 +1,17 @@
 {
+  "lifts": {
+    "speed_mps": 7,
+    "door_seconds": 0.72,
+    "acceleration_seconds": 1.15,
+    "escalator_mps": 1.45
+  },
+  "on_foot": {
+    "seat_reach_m": 1.65,
+    "seated_eye_m": 1.24,
+    "bob_m": 0.024,
+    "landing_m": 0.065,
+    "settle_seconds": 0.28
+  },
   "energy": {
     "max_energy": 50.0,
     "regen_rate": 20.0

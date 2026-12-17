@@ -1,4 +1,13 @@
 {
+  "after_dark": {
+    "patina": 0.82,
+    "tank_chance": 0.32,
+    "service_chance": 0.42,
+    "lamp_variation": 0.64,
+    "event_cycle_seconds": 180,
+    "outage_seconds": 12,
+    "fireworks_chance": 0.12
+  },
   "motorway": {
     "visibility_m": 400,
     "market_visibility_m": 155,

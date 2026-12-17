@@ -1,5 +1,6 @@
 import type { Platform } from '../core/transit.ts'
 import { timestep, type Game } from '../core/game.ts'
+import { floorNames } from '../core/skywalks.ts'
 import { hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
 import { core, gameplay, roadTraffic, controlSettings, scenery } from '../core/config.ts'
 
@@ -290,29 +291,54 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
     transit = hintTemplate('airborne')
   }
   if (!core.ui.vehicle_hints) transit = ''
+  const lift = g.vertical.nearby(g)
+  const canSit = !!g.seat
+  if (lift) {
+    const { s, c, inside, floor } = lift
+    const target =
+      g.vertical.selected === floor ? (floor + 1) % s.levels.length : g.vertical.selected
+    transit = c.moving
+      ? 'Lift · ' + Math.round(c.y) + ' m → ' + floorNames[c.target]
+      : c.door < 1
+        ? 'Doors opening'
+        : inside
+          ? '{floor} / Wheel   ' +
+            floorNames[target] +
+            ' · ' +
+            Math.round(s.levels[target]) +
+            ' m     •     {lift}   Travel'
+          : floor === c.floor
+            ? 'Lift open · Walk inside'
+            : '{lift}   Call lift · ' + floorNames[c.floor]
+  } else if (g.resting) transit = '{rest}   Stand'
+  else if (canSit) transit = '{rest}   Sit'
+  else if (!transit && g.walkingOnly && !g.bird && !g.street.aboard)
+    transit = g.vertical.direction(g) + '    •    {grounded}   Walking only'
   el('reticle').hidden = g.bird || (!g.tool && !g.pov && !focus)
   text(el('notice'), g.time < g.until && !/^[+-]\d/.test(g.message) ? g.message : '')
   showHint(
-    g.bird
-      ? ''
-      : g.street.aboard || g.street.waiting
-        ? transit
-        : g.charge
-          ? 'Charging ' + g.charge.toFixed(1)
-          : g.pov
-            ? '{interact}   Exit view     •     Wheel   Zoom'
-            : g.hovered
-              ? '{interact}   Aim prism' +
-                (g.tool === 'Prism'
-                  ? '     •     Drag   Rotate     •     Right click   Remove'
-                  : '')
-              : g.nearby
-                ? '{interact}   ' +
-                  (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
-                : g.anchor
-                  ? 'Click   Set second anchor'
-                  : r?.vulnerable
-                    ? 'CORE OPEN   ' + r.contact.toFixed(1) + 's'
-                    : transit,
+    lift || g.resting || canSit
+      ? transit
+      : g.bird
+        ? ''
+        : g.street.aboard || g.street.waiting
+          ? transit
+          : g.charge
+            ? 'Charging ' + g.charge.toFixed(1)
+            : g.pov
+              ? '{interact}   Exit view     •     Wheel   Zoom'
+              : g.hovered
+                ? '{interact}   Aim prism' +
+                  (g.tool === 'Prism'
+                    ? '     •     Drag   Rotate     •     Right click   Remove'
+                    : '')
+                : g.nearby
+                  ? '{interact}   ' +
+                    (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
+                  : g.anchor
+                    ? 'Click   Set second anchor'
+                    : r?.vulnerable
+                      ? 'CORE OPEN   ' + r.contact.toFixed(1) + 's'
+                      : transit,
   )
 }

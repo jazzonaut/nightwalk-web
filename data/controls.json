@@ -57,6 +57,12 @@
       "key": "KeyC",
       "label": "Courier run"
     },
+    "rest": { "key": "KeyX", "label": "Sit / stand" },
+    "immersive": { "key": "KeyH", "label": "Hide / show HUD" },
+    "stride": { "key": "KeyJ", "label": "Toggle walking camera motion" },
+    "lift": { "key": "KeyL", "label": "Call / send lift" },
+    "floor": { "key": "KeyK", "label": "Select lift floor" },
+    "grounded": { "key": "KeyV", "label": "Toggle walking only" },
     "race": {
       "key": "KeyR",
       "label": "Street race"
@@ -64,6 +70,14 @@
   },
   "help_title": "Driving & public transport",
   "help": [
+    {
+      "title": "Skywalks",
+      "text": "Find the lifts west of the start on the pedestrian mall. Use {lift} to call, walk inside, pick a floor with {floor} or the mouse wheel and press {lift} to depart. {grounded} disables flight and jet thrust while exploring."
+    },
+    {
+      "title": "Walking",
+      "text": "Step inside a café booth or roof pavilion and press {rest} to sit. Press again or walk to stand. Use {immersive} for a clear view and {stride} to toggle camera motion."
+    },
     {
       "title": "Motorways",
       "text": "While driving, press {motorway} to take the next motorway entrance or branch. Press again to cancel. In guided motorway driving use {left} to pass and {right} to return to the outside lane. Follow CITY signs to leave."

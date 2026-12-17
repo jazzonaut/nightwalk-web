@@ -331,6 +331,38 @@
     if (location.pathname.includes('/docs/nightwalk/'))
       document.querySelector('#channel').href = '../../channel.html'
     const collections = {
+      'After dark': [
+        [
+          'nwcanopy',
+          'Blue Hour',
+          'A table out of the rain',
+          'Walk through the gap between the booths. Lanterns light the wood and the torn prints behind each table. In game, press X to sit and H to hide the HUD.',
+        ],
+        [
+          'nwbay1',
+          'Late wash',
+          'A laundrette behind Gate 07',
+          'Watch the shutter rise. The strip lights in the Northline laundrette cast a pool of blue light on the wet pavement.',
+        ],
+        [
+          'nwwalk',
+          'Repair shop',
+          'The last scooter in the workshop',
+          'A warm workbench glows behind the market shutters. Look beside the pipe for the switch box and its pasted ramen print.',
+        ],
+        [
+          'nwroof',
+          'Roof pavilion',
+          'Two tables above the tracks',
+          'The cooling units have moved away from the seats. Look beyond the lanterns for the banded water tank and its ladder.',
+        ],
+        [
+          'nwparty',
+          'Fireworks',
+          'A celebration between towers',
+          'Watch three bursts above the pavilion. The coloured trails bend as they fall, then disappear into the rain. Each roof has its own schedule.',
+        ],
+      ],
       Shopfronts: [
         [
           'kissaten',
@@ -499,6 +531,9 @@
       scenes.push(...rows)
     }
     const clips = new Set([
+      'nwcanopy',
+      'nwbay1',
+      'nwparty',
       'kissaten',
       'noodles',
       'vinyl',

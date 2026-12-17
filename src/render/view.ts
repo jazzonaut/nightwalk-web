@@ -1,3 +1,5 @@
+import { nearestRefuge, covered } from '../core/refuges.ts'
+import { SkywalkView } from './skywalks.ts'
 import { Viaduct } from './viaduct.ts'
 import { Pedestrians } from './pedestrians.ts'
 import { Motors } from './motors.ts'
@@ -53,6 +55,7 @@ export class View {
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   mist = new Mist(this.scene)
   city = new City(this.scene)
+  skywalks = new SkywalkView(this.scene, litSurface, this.city.uniforms)
   viaduct = new Viaduct(this.scene, this.city.atmosphere)
   motors = new Motors(this.scene, this.city.atmosphere)
   effects = new Effects(this.scene, this.city)
@@ -153,6 +156,7 @@ export class View {
       this.renderer.setRenderTarget(previous)
     }
   }
+  sheltered = false
   draw(g: Game, dt: number, t: number, screen: 'title' | 'tour' | 'game', wet: boolean) {
     const c = this.camera
     const player = screen === 'game' && !g.flyby
@@ -225,6 +229,7 @@ export class View {
       c.fov = g.prismFov
     } else {
       c.position.copy(g.eye).addScaledVector(g.renderOffset, g.interpolationLag)
+      c.position.y += g.walkOffset
       c.rotation.set(g.pitch, g.yaw, 0, 'YXZ')
       c.fov = g.camera.fov
       if (g.street.aboard) {
@@ -259,7 +264,7 @@ export class View {
     this.traffic.world = g.world
     if (screen === 'tour') this.traffic.tick(dt, c.position)
     else if (!this.traffic.cars.length) this.traffic.stream(g.p)
-    this.city.update(g, c.position)
+    this.city.update(g, c.position, t)
     this.viaduct.update(g.world)
     if (screen === 'game') g.railTime = t
     this.city.corridor.update(c.position, t)
@@ -267,6 +272,22 @@ export class View {
     this.mist.update(c.position, t, g.world, this.city.vents)
     this.city.sky.position.copy(c.position)
     this.city.ground.position.set(c.position.x, worldgen.roads.road_height, c.position.z)
+    const site = nearestRefuge(g.world, c.position)
+    const shelter = g.vertical.cover(c.position, g.world.skywalks)
+    this.sheltered = !!shelter || covered(site, c.position)
+    const weatherUniforms = this.effects.rain.material.uniforms
+    if (shelter) weatherUniforms.cover.value.fromArray(shelter)
+    weatherUniforms.coverHeight.value = shelter?.[4] ?? -1000
+    if (site) u.refuge.value.copy(site.center)
+    else u.refuge.value.set(0, -1000, 0)
+    this.effects.rain.material.uniforms.refuge.value.copy(u.refuge.value)
+    const stepAge = g.time - g.lastStep
+    u.footfall.value.set(
+      g.footprint.x,
+      g.footprint.y,
+      g.footprint.z,
+      player && stepAge < 1 ? stepAge : -1,
+    )
     u.time.value = t
     u.facing.value.copy(g.dir)
     u.lightOn.value = Number(g.light && player)
@@ -357,6 +378,7 @@ export class View {
     )
     this.city.nightlife.updateCrew(this.city.life.stops, c.position, t, this.pedestrians)
     this.motors.update(this.traffic, c.position, g, lag, volumes, this.pedestrians)
+    this.skywalks.update(g, c.position, volumes, this.pedestrians)
     this.pedestrians?.flush()
     this.city.craftLights.update(this.effects.flights, c.position, this.traffic.cars)
     return { showRain, reflect }

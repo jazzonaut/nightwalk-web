@@ -1,3 +1,4 @@
+import { planSkywalks, type Station } from './skywalks.ts'
 import { motorwayContacts, oldEnd } from './motorways.ts'
 import { fixtures, spans, type Contact } from './viaduct.ts'
 import { terrainHit } from './terrain.ts'
@@ -101,6 +102,7 @@ export class World {
     }
     return found
   }
+  skywalks: Station[] = []
   obstacles: Contact[] = []
   center = new V(Infinity, 0, Infinity)
   update(p: V) {
@@ -139,6 +141,7 @@ export class World {
           if (!this.cells.has(key)) this.beaconsIn(i, j, next.get(key)!.sites)
         }
     this.cells = next
+    this.skywalks = planSkywalks(next, (x + 0.5) * step, (z + 0.5) * step, this.skywalks)
     return true
   }
   hit(origin: V, dir: V, range: number, normal?: V) {

@@ -32,12 +32,16 @@ export class Sound {
   private wind?: AudioWorkletNode
   private level = -1
   private extraEnabled = false
+  private stepNoise?: AudioBuffer
+  private rainFilter?: BiquadFilterNode
+  private underCover = false
   private raining = 0
   private streets?: Soundscape
   private lastJet = 0
   private lastWind = 0
   private extras?: GainNode
   private rain?: GainNode
+  private liftArrivals = 0
   private lastStep = 0
   private grounded = false
   private session?: Game
@@ -102,11 +106,13 @@ export class Sound {
     for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() - 0.5) * 0.065
     const noise = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter()
+    this.stepNoise = buffer
     noise.buffer = buffer
     noise.loop = true
     this.rain = ctx.createGain()
     this.rain.gain.value = 0
-    filter.frequency.value = 2600
+    this.rainFilter = filter
+    filter.frequency.value = player.open_cutoff_hz
     noise.connect(filter).connect(this.rain).connect(extras)
     noise.start()
     for (const frequency of [55, 82.4]) {
@@ -117,6 +123,24 @@ export class Sound {
       osc.connect(hum).connect(extras)
       osc.start()
     }
+  }
+  // A short heel impact, then a longer filtered noise tail on wet ground.
+  private step(frequency: number, wet: number) {
+    const ctx = this.ctx!,
+      now = ctx.currentTime
+    this.tone(frequency, 0.12, 0.078)
+    const source = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain()
+    source.buffer = this.stepNoise!
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(frequency * 9 + wet * 2100, now)
+    const length = 0.085 + 0.135 * wet
+    filter.frequency.exponentialRampToValueAtTime(frequency * 4, now + length)
+    gain.gain.setValueAtTime(2.4 + wet * 2, now)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + length)
+    source.connect(filter).connect(gain).connect(this.extras!)
+    source.start(now, Math.random() * (source.buffer.duration - length), length)
   }
   private tone(freq: number, duration: number, volume: number) {
     const ctx = this.ctx!,
@@ -141,6 +165,7 @@ export class Sound {
       for (const source of this.active) source.stop()
       this.session = g
       this.pending.clear()
+      this.liftArrivals = g.vertical.arrivals
       this.lastStep = 0
       this.grounded = false
     }
@@ -171,6 +196,15 @@ export class Sound {
       this.extraEnabled = mix.ambience
       this.extras.gain.setTargetAtTime(Number(mix.ambience), now, 0.08)
     }
+    if (this.underCover !== !!view?.sheltered) {
+      this.underCover = !!view?.sheltered
+      this.rainFilter!.frequency.setTargetAtTime(
+        this.underCover ? player.sheltered_cutoff_hz : player.open_cutoff_hz,
+        now,
+        0.09,
+      )
+      this.raining = -1
+    }
     const raining =
       mix.rain && presets[mix.preset ?? 0].rain_intensity > 0
         ? Math.round((view?.weather.rain ?? 1) * 32) / 32
@@ -178,18 +212,26 @@ export class Sound {
     if (this.raining !== raining) {
       this.raining = raining
       this.rain!.gain.setTargetAtTime(
-        Number(raining),
+        raining * (this.underCover ? player.sheltered_rain_gain : 1),
         now,
         sfx.environment.rain_crossfade_duration / 4,
       )
+    }
+    if (this.liftArrivals !== g.vertical.arrivals) {
+      this.liftArrivals = g.vertical.arrivals
+      if (playing && mix.ambience) {
+        this.tone(659, 0.56, 0.055)
+        this.tone(988, 0.72, 0.027)
+      }
     }
     if (mix.ambience && moving) {
       if (this.grounded && !g.ground && g.velocity.y > 0) this.tone(210, 0.16, 0.07)
       const speed = g.velocity.length()
       const pitch = speed > 8 ? player.run_pitch_multiplier : 1
-      if (g.ground && speed > 1 && g.time - this.lastStep > player.footstep_interval / pitch) {
-        this.tone(82 * pitch, 0.13, 0.12)
-        this.lastStep = g.time
+      if (!g.street.aboard && g.lastStep > this.lastStep && g.time - g.lastStep < 0.1) {
+        const surface = this.underCover ? 89 : g.p.y < 1 ? 72 : 122
+        this.step(surface * pitch, this.underCover ? 0 : raining)
+        this.lastStep = g.lastStep
       }
     }
     this.grounded = g.ground

@@ -437,9 +437,10 @@ export class Pedestrians {
     variant: number,
     look = 0,
     time = 0,
+    sheltered = false,
   ) {
     const scale = this.size(variant)
-    const model = this[walkingModel(variant, this.rain)]
+    const model = this[walkingModel(variant, sheltered ? 0 : this.rain)]
     const role = regular(variant)
     const kit = role ? this.kits.get(role) : undefined
     if (

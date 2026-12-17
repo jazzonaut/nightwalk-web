@@ -3,6 +3,9 @@ import { controlSettings as settings, canBind } from '../core/config.ts'
 // Game input and older saves use these stable action IDs. The physical
 // keys are independent, including when two defaults exchange places.
 const actions: Record<keyof typeof settings.bindings, string> = {
+  rest: 'KeyX',
+  immersive: 'KeyH',
+  stride: 'KeyJ',
   forward: 'KeyW',
   back: 'KeyS',
   left: 'KeyA',
@@ -18,6 +21,9 @@ const actions: Record<keyof typeof settings.bindings, string> = {
   drive: 'KeyG',
   motorway: 'KeyM',
   courier: 'KeyC',
+  lift: 'KeyL',
+  floor: 'KeyK',
+  grounded: 'KeyV',
   race: 'KeyR',
 }
 type Action = keyof typeof actions
@@ -25,6 +31,16 @@ const entries = Object.entries(settings.bindings) as [Action, { key: string; lab
 export const bindings: Record<string, string> = Object.fromEntries(
   entries.map(([id, binding]) => [actions[id], binding.key]),
 )
+// Apply saved keys by swapping them, as the controls panel does. An older
+// save may already use a physical key now assigned to a new action.
+export function restoreBindings(saved: Record<string, string>) {
+  for (const [id, key] of Object.entries(saved ?? {})) {
+    if (!Object.hasOwn(bindings, id) || !canBind(key)) continue
+    const prior = action(key)
+    if (prior) bindings[prior] = bindings[id]
+    bindings[id] = key
+  }
+}
 export function action(code: string) {
   return Object.keys(bindings).find((k) => bindings[k] === code) ?? ''
 }

@@ -1,3 +1,4 @@
+import { wayfinding } from './skywalks.ts'
 import type { CameraVolumes } from './visibility.ts'
 import { WindDebris } from './windDebris.ts'
 import { castCityShadow, CityShadows, shadowShader } from './shadows.ts'
@@ -6,7 +7,7 @@ import { CityLife } from './cityLife.ts'
 import masonry from './masonry.webp'
 import { lettering } from './lettering.ts'
 import bridgeRoad from './shaders/bridge-road.glsl?raw'
-import { Architecture } from './architecture.ts'
+import { Architecture, shiftEdges } from './architecture.ts'
 import { Nightlife } from './nightlife.ts'
 import { Corridor } from './corridor.ts'
 import { frontage } from './frontage.ts'
@@ -32,6 +33,8 @@ import bladesUrl from './blades.webp'
 import interiors from './shaders/interiors.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import aggregateUrl from './aggregate.webp'
+import workshops from './workshops.webp'
+import broadsides from './broadsides.webp'
 import flyersUrl from './flyers.webp'
 import roadDecalsUrl from './road-decals.webp'
 import windowShader from './shaders/windows.glsl?raw'
@@ -53,6 +56,7 @@ import type { Game } from '../core/game.ts'
 const shared =
   `
 uniform float time,flash,lightOn;
+uniform float lampVariation,patina,eventCycle,outage;
 uniform vec3 facing,ambientScale,torchOrigin,torchPower;
 const float torchRange=${tools.spotlight.range.toFixed(2)},torchCutoff=${Math.cos(T.MathUtils.degToRad(tools.spotlight.spot_angle)).toFixed(6)},torchFalloff=${tools.spotlight.attenuation.toFixed(2)};
 varying vec3 P;
@@ -121,6 +125,7 @@ const float shopTop=${(cfg.facades.ground_floor_height + cfg.facades.floor_heigh
 ` +
   interiors +
   closingTime +
+  `const vec4 shiftEdges=vec4(${shiftEdges.map((n) => n.toFixed(4)).join(',')});` +
   architecture +
   `
 uniform sampler2D windowMasks;
@@ -183,7 +188,9 @@ vec3 skyGlass=vec3(${new T.Color(core.graphics.skyline_glass_tint).toArray().joi
 vec3 accent=mix(trimColor(fract(info.z)),localTint,districtStrength*.85);
 accent=mix(skyGlass,accent,.18+.68*landmark);
 float trim=mix((.16+.68*landmark)*(apartmentBlock?.2:1.),1.,hero);
-accent=mix(accent,area==1?vec3(.27,.78,1.):vec3(1.,.54,.18),hero);
+// Carry the enamel palette up to each landmark without recolouring the sky glass.
+vec3 crownLight=mix(vec3(1.,.83,.68),localTint,districtStrength);
+accent=mix(accent,crownLight,hero);
 // Let landmark crowns and the street-level signage carry the district colour.
 trim*=1.-mutedNeon*(1.-max(hero,landmark));
 vec2 pixel=a*vec2(spacingX,floorHeight);
@@ -220,7 +227,7 @@ if(detail.z<0.){
     c+=accent*trim*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 if(ground>0.&&L.y<shopTop){
-    c+=shopfront(u,w,L.y,towerSeed,N,flags>>2)*(apartmentBlock?.74:1.);
+    c+=shopfront(u,w,L.y,towerSeed,N,flags>>2,area)*(apartmentBlock?.74:1.);
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
     return;
 }
@@ -280,6 +287,12 @@ float horizon=smoothstep(12.,165.,P.y);
 float grazing=1.-abs(dot(N,normalize(cameraPosition-P)));
 vec3 sheen=skyGlass*(.04+.16*horizon)*(.28+.72*grazing*grazing)*(.34+.66*stain);
 c+=sheen;
+if(closeWall>0.){
+ float age=patina*closeWall*(.2+.8*float(towerSeed%17u)/16.);
+ float streak=smoothstep(.46,.77,stain+.19*weathering(vec2(u*2.,P.y*.22)));
+ float crust=streak*age*(.4+.6*smoothstep(.12,.48,abs(q.x)));
+ c=mix(c,c*vec3(.48,.34,.27)+vec3(.033,.011,.003),crust);
+}
 // Three-window bays and stone string courses give homes a smaller rhythm.
 if(apartmentBlock){
     float pier=strip(mod(uv.x-start+spacingX*1.5,spacingX*3.)-spacingX*1.5,.24,pixel.x);
@@ -314,7 +327,7 @@ float lit=floorRand<darkChance?float(r<.1):floorRand<fullChance?1.:
 floorRand<checkerChance?float((level+index)%2u==0u):float(r<detail.z);
 uint face=(abs(N.x)>.5?2u:0u)+(index&1u);
 float variation=unitFloat(combine(maskHash(level,index),face));
-vec3 col=windowLight(detail.x/65535.,variation);
+vec3 col=windowLight(detail.x/65535.,variation,localTint,districtStrength);
 if(apartmentBlock){
     // Shared curtains within a flat, independent brightness per room.
     float unit=windowHash(vec2(floor(cell.x/3.)+seed,float(level)));
@@ -338,6 +351,11 @@ if(!reflected&&lit>0.&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
     if(N.x>0.||N.z<0.)paneUV.x=1.-paneUV.x;
     col=mix(col,apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed))),smoothstep(.0,.5,lit));
 }
+// A building-wide rolling switch-off. Emergency windows stay on.
+float switchTime=mod(time+float(towerSeed%997u)/997.*eventCycle,eventCycle);
+float floorDelay=outage*.35*(1.-L.y/D.y);
+float dim=smoothstep(floorDelay,floorDelay+.06*outage,switchTime)*(1.-smoothstep(.8*outage,outage,switchTime));
+if(towerSeed%3u==0u&&variation>.08)lit*=1.-dim;
 col*=windowEmission;
 // Match SilhouetteState.Generate. Only cats can drift in the original atlas.
 if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.toFixed(1)}&&
@@ -429,6 +447,7 @@ uniform float quayStep;
 #endif
 ${bridgeRoad}
 ${waterShader}
+const float shopWalkHeight=${sidewalkTop.toFixed(4)};
 ${wetSurface}`
 const gfx = core.graphics,
   haze = gfx.street_haze_layer,
@@ -500,10 +519,15 @@ export class City {
   })
   private textures = new T.TextureLoader(this.textureManager)
   uniforms = {
+    wayfinding: { value: wayfinding() },
     ...this.shadows.uniforms,
     ...Object.fromEntries(
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
     ),
+    lampVariation: { value: scenery.after_dark.lamp_variation },
+    patina: { value: scenery.after_dark.patina },
+    eventCycle: { value: scenery.after_dark.event_cycle_seconds },
+    outage: { value: scenery.after_dark.outage_seconds },
     interiorStrength: { value: scenery.interiors.interior_strength },
     mutedNeon: { value: 0 },
     boatEnd: { value: core.graphics.waterways.detail_end },
@@ -538,6 +562,14 @@ export class City {
         anisotropy: 4,
       }),
     },
+    workshops: {
+      value: Object.assign(this.textures.load(workshops), { colorSpace: T.SRGBColorSpace }),
+    },
+    broadsides: {
+      value: Object.assign(this.textures.load(broadsides), { colorSpace: T.SRGBColorSpace }),
+    },
+    footfall: { value: new T.Vector4() },
+    refuge: { value: new T.Vector3(0, -1000, 0) },
     flyers: {
       value: Object.assign(this.textures.load(flyersUrl), { colorSpace: T.SRGBColorSpace }),
     },
@@ -851,6 +883,9 @@ export class City {
             float arrow=1.-smoothstep(.009,.022,abs(mod(y,.11)-.055));
             ink=vec3(.03,1.,.5)*arrow*(.5+.5*cos(st.y*15.+t*2.));
           }
+          // A tired ballast briefly dims, then makes two attempts to restart.
+          float fault=mod(time+eventCycle*fract(blade.y*.317),eventCycle);
+          if(fault<3.&&blade.x>0.)gain*=.09+.91*max(smoothstep(2.3,3.,fault),smoothstep(.78,.99,sin(fault*8.)));
           if(closure>=0.)gain*=1.-.96*smoothstep(.06,.4,shutter(closure));
           gl_FragColor=vec4(fog(ink*gain*signBrightness+vec3(.005,.007,.014)),1.);
           return;
@@ -975,6 +1010,10 @@ export class City {
       (section === 'blocks' && !key)
     )
       this.last = undefined
+    u.lampVariation.value = scenery.after_dark.lamp_variation
+    u.patina.value = scenery.after_dark.patina
+    u.eventCycle.value = scenery.after_dark.event_cycle_seconds
+    u.outage.value = scenery.after_dark.outage_seconds
     u.nightCycle.value = b.night_cycle_seconds
     u.masonryDetail.value = b.masonry_detail
     u.cladding.value = b.cladding_strength
@@ -1010,6 +1049,7 @@ export class City {
     if (
       !section ||
       section === 'model_scale' ||
+      (section === 'blocks' && (!key || key === 'terrace_chance')) ||
       (section === 'street' && (!key || key === 'clutter_chance')) ||
       section === 'hologram' ||
       (section === 'visibility' && (!key || key === 'model_end' || key === 'model_step'))
@@ -1020,7 +1060,7 @@ export class City {
     this.waterways.filter(view, eye)
     this.street.visibleLamps.filter(view, eye)
   }
-  update(game: Game, eye: T.Vector3) {
+  update(game: Game, eye: T.Vector3, time = game.time) {
     this.uniforms.detailEye.value.copy(eye)
     this.debris.update(eye)
     this.architecture.update(game.world, eye)
@@ -1038,6 +1078,21 @@ export class City {
           scenery.visibility.facade_end,
         )
       this.counters.add(pos, this.counterTint, counter_light * fade, counter_light_range)
+    }
+    const [start, open, closing, shut] = shiftEdges
+    for (const { p, phase, kind } of this.architecture.workshops) {
+      if (eye.distanceToSquared(p) > scenery.visibility.facade_end ** 2) continue
+      const local = (time / scenery.after_dark.event_cycle_seconds + phase) % 1
+      if (local >= shut) continue
+      const fraction =
+        T.MathUtils.smoothstep(local, start, open) *
+        (1 - T.MathUtils.smoothstep(local, closing, shut))
+      this.counterTint.set(district_colors[kind === 1 ? 1 : 0])
+      const end = scenery.visibility.facade_end
+      const fade =
+        1 -
+        T.MathUtils.smoothstep(eye.distanceTo(p), end * scenery.visibility.fade_start_fraction, end)
+      this.counters.add(p, this.counterTint, counter_light * fraction * fade, counter_light_range)
     }
     this.counters.finish()
     const { world, climbed } = game

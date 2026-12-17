@@ -2,10 +2,9 @@ import { Color, Vector3 as V } from 'three'
 import { sidewalkTop } from './pavement.ts'
 import { StreetKit, amber, wood, iron, signCafe, signJazz } from './streetKit.ts'
 import type { Block } from '../core/buildings.ts'
-import { fraction } from '../core/seed.ts'
-import { clear, type footways } from './footways.ts'
-import { scenery } from '../core/config.ts'
-const canopyY = 3.33,
+import { booth, type Refuge } from '../core/refuges.ts'
+import { pavilion } from './quarter.ts'
+const canopyY = booth.height,
   canopyThickness = 0.18,
   signHeight = 1.14
 const skylight = new Color('#344357')
@@ -39,7 +38,7 @@ function shelter(k: StreetKit, x: number, y: number, z: number, roof: boolean, c
         0.23,
         leaf,
       )
-    const table = x + s * 2.1
+    const table = x + s * booth.table
     k.box(table, y + 0.8, z, 1.08, 0.095, 1.14, wood)
     k.cylinder(table, y + 0.38, z, 0.125, 0.76, iron)
     k.cylinder(table, y + 0.04, z, 0.54, 0.078, iron)
@@ -50,56 +49,49 @@ function shelter(k: StreetKit, x: number, y: number, z: number, roof: boolean, c
       k.box(table + 0.29, y + 0.871, z - 0.23 + i * 0.057, 0.17, 0.009, 0.014, honey)
     for (const b of [-1, 1]) {
       for (const edge of [-1, 1]) {
-        k.box(table + b * 0.84, y + 0.26, z + edge * 0.48, 0.39, 0.52, 0.07, iron)
+        k.box(table + b * booth.seat, y + 0.26, z + edge * 0.48, 0.39, 0.52, 0.07, iron)
         k.cylinder(table + b * 1.05, y + 0.74, z + edge * 0.48, 0.05, 0.61, skylight)
       }
       for (let i = 0; i < 3; i++)
         k.box(table + b * 1.05, y + 0.72 + i * 0.13, z, 0.066, 0.105, 1.2, wood)
-      k.box(table + b * 0.84, y + 0.55, z, 0.46, 0.11, 1.21, wine)
+      k.box(table + b * booth.seat, y + 0.55, z, 0.46, 0.11, 1.21, wine)
     }
     k.cylinder(table, y + 0.973, z, 0.145, 0.17, amber)
     k.cylinder(table, y + 1.059, z, 0.118, 0.006, wood)
     if (!roof) cups.push(new V(table, y + 1.02, z))
   }
-  k.box(x, y + canopyY, z, 8.42, canopyThickness, 2.7, roof ? iron : wine)
+  k.box(
+    x,
+    y + canopyY,
+    z,
+    booth.halfWidth * 2,
+    canopyThickness,
+    booth.halfDepth * 2,
+    roof ? iron : wine,
+  )
   k.box(x, y + 3.2, z, 7.68, 0.065, 0.14, honey)
   if (roof)
     festoon(k, new V(x - 3.8, y + 3.18, z + 1.06), new V(x + 3.8, y + 3.18, z + 1.06), false)
 }
-export function gathering(
-  k: StreetKit,
-  b: Block,
-  blocks: Block[],
-  last: boolean,
-  cups: V[],
-  lights: V[],
-  areas: ReturnType<typeof footways>,
-) {
-  const { min, max } = b.box,
-    w = max.x - min.x,
-    x = (min.x + max.x) / 2
-  if (
-    last &&
-    !b.roof &&
-    w >= 15 &&
-    max.z - min.z >= 15 &&
-    fraction(b.seed, 6192) < scenery.blocks.terrace_chance
-  )
-    shelter(k, x, max.y, max.z - 2, true, cups)
+export function furnish(k: StreetKit, site: Refuge, cups: V[], lights: V[]) {
+  const {
+    center: { x, y: floor, z },
+    roof,
+    seed,
+  } = site
+  shelter(k, x, floor, z, roof, cups)
+  pavilion(k, site)
+  if (roof) return
+  // Seat the panel on the canopy. Overlap puts the two front faces at
+  // exactly the same depth and hides the lower border as the camera moves.
+  const y = sidewalkTop + canopyY + (canopyThickness + signHeight) / 2
+  k.box(x, y, z + 1.26, 4.2, signHeight, 0.18, amber, seed % 10 === 5 ? signJazz : signCafe)
+  lights.push(new V(x, y - 0.2, z + 1.43))
+}
+
+export function gathering(k: StreetKit, b: Block, blocks: Block[], lights: V[]) {
+  const { min, max } = b.box
   if (min.y !== 0) return
-  if (
-    w >= 18 &&
-    clear(areas, x, max.z + 1.42, 4.5, 1.5) &&
-    (b.seed % 10 === 5 || b.seed % 10 === 4)
-  ) {
-    const z = max.z + 1.42
-    shelter(k, x, sidewalkTop, z, false, cups)
-    // Seat the panel on the canopy. Overlap puts the two front faces at
-    // exactly the same depth and hides the lower border as the camera moves.
-    const y = sidewalkTop + canopyY + (canopyThickness + signHeight) / 2
-    k.box(x, y, z + 1.26, 4.2, signHeight, 0.18, amber, b.seed % 10 === 5 ? signJazz : signCafe)
-    lights.push(new V(x, y - 0.2, z + 1.43))
-  }
   if (b.seed % 2) return
   for (const other of blocks) {
     const a = other.box.min,

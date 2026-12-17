@@ -1,4 +1,10 @@
 {
+  "skywalks": {
+    "level_height_m": 8,
+    "maximum_roof_m": 116,
+    "treads_per_flight": 20,
+    "minimum_street_m": 32
+  },
   "seed": 12345,
   "motorway": {
     "height_m": 49,

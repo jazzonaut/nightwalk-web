@@ -27,6 +27,7 @@ try {
   await panel.locator('select').selectOption('Holographic kiosk')
   for (const [group, label] of Object.entries({
     visibility: 'Range',
+    after_dark: 'After dark',
     facades: 'Facades',
     fleet: 'Fleet',
     blocks: 'City',
