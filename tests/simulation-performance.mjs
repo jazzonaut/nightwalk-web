@@ -1,9 +1,11 @@
 import { Game, timestep } from '../src/core/game.ts'
 
+import { roadTraffic } from '../src/core/config.ts'
+import { performanceLevels } from '../src/ui/preferences.ts'
+
 // Hold the number of fixed ticks constant, independent of Chrome's frame
 // pacing. Include world updates so the tail covers chunk crossings.
-const game = new Game(0)
-function run(ticks, travel) {
+function run(game, ticks, travel) {
   const times = []
   for (let i = 0; i < ticks; i++) {
     const start = performance.now()
@@ -25,6 +27,23 @@ function run(ticks, travel) {
     max: ms(times.at(-1)),
   }
 }
-run(600, false)
-console.log('Simulation milliseconds per tick, 3600 ticks per route')
-console.table({ stationary: run(3600, false), traversal: run(3600, true) })
+const game = new Game(0)
+run(game, 600, false)
+if (process.env.LEVELS) {
+  // Warm the JIT before comparing fresh traffic populations in both orders.
+  run(game, 6000, false)
+  const densities = [...new Set(performanceLevels([0]).map((l) => l.values.roadDensity))]
+  const results = []
+  for (const density of [...densities, ...densities.toReversed()]) {
+    roadTraffic.density_scale = density
+    const district = new Game(0)
+    run(district, 600, false)
+    const timing = run(district, 2400, false)
+    results.push({ density, cars: district.street.traffic.cars.length, ...timing })
+  }
+  console.log('Simulation milliseconds per tick, 2400 ticks at the starting junction')
+  console.table(results)
+} else {
+  console.log('Simulation milliseconds per tick, 3600 ticks per route')
+  console.table({ stationary: run(game, 3600, false), traversal: run(game, 3600, true) })
+}

@@ -1,5 +1,23 @@
 {
   "slider_range": [0, 1, 0.01],
+  "performance": {
+    "title": "Performance preset",
+    "hint": "Adjust resolution, MSAA, reflections, shadows and road traffic. New traffic enters gradually.",
+    "levels": [
+      {
+        "name": "Very low",
+        "scale": 0.6,
+        "msaa": 0,
+        "wet": false,
+        "shadows": false,
+        "road_density": 0.25
+      },
+      { "name": "Low", "scale": 0.9, "msaa": 0, "road_density": 0.5 },
+      { "name": "Medium", "scale": 1 },
+      { "name": "High", "scale": 1.25 },
+      { "name": "Ultra (default)" }
+    ]
+  },
   "sections": [
     {
       "tab": "Audio",

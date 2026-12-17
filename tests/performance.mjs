@@ -8,16 +8,33 @@ try {
   await page.route('**/fixture.html', (r) =>
     r.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }),
   )
-  await page.goto('http://localhost:5181/fixture.html')
-  const metrics = await page.evaluate(async () => {
+  await page.goto(new URL('/fixture.html', process.env.GAME_URL ?? 'http://localhost:5181').href)
+  const levels = process.env.LEVELS
+    ? await page.evaluate(async () =>
+        (await import('/src/core/config.ts')).settingsMenu.performance.levels.map((l) => l.name),
+      )
+    : [undefined]
+  for (const level of levels) {
+    if (level !== levels[0]) await page.reload()
+    const metrics = await page.evaluate(measure, level)
+    console.log(JSON.stringify(metrics, null, 2))
+  }
+
+  async function measure(level) {
     const { Game } = await import('/src/core/game.ts')
     const { View } = await import('/src/render/view.ts')
-    const g = new Game(0),
-      view = new View()
-    const { core } = await import('/src/core/config.ts')
-    view.resize(core.graphics.render_scale)
+    const { defaults, applySettings, performanceLevels } = await import('/src/ui/preferences.ts')
+    const view = new View()
+    const prefs = {
+      ...defaults,
+      ...performanceLevels(view.aa.supported).find((l) => l.name === level)?.values,
+    }
+    applySettings(prefs)
+    const g = new Game(0)
+    const msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
+    view.resize(prefs.scale)
     g.world.update(g.p)
-    view.draw(g, 0, 0, 'game', true)
+    view.draw(g, 0, 0, 'game', prefs.wet)
     for (let i = 0; i < 600; i++) view.effects.traffic.update(g.p, 0.1, g.world)
     g.climbed.add('0/0/0')
     g.collected.add('0/0/0')
@@ -25,6 +42,8 @@ try {
       ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'),
       debug = gl.getExtension('WEBGL_debug_renderer_info')
     const result = {
+      level,
+      msaa,
       renderer: debug
         ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
         : gl.getParameter(gl.RENDERER),
@@ -50,7 +69,7 @@ try {
         g.yaw = -0.25 + 0.001 * i
         const q = ext && i >= 0 ? gl.createQuery() : null
         if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q)
-        view.draw(g, 1 / 60, t + i / 120, 'game', true)
+        view.draw(g, 1 / 60, t + i / 120, 'game', prefs.wet)
         if (q) {
           gl.endQuery(ext.TIME_ELAPSED_EXT)
           queries.push(q)
@@ -75,8 +94,7 @@ try {
       result[name] = { frameMs: stats(intervals), gpuMs: stats(gpu) }
     }
     return result
-  })
-  console.log(JSON.stringify(metrics, null, 2))
+  }
 } finally {
   await browser.close()
 }

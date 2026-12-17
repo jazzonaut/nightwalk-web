@@ -1,7 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { applySettings, defaults, normalizeSettings, sections } from '../src/ui/preferences.ts'
+import {
+  applySettings,
+  defaults,
+  normalizeSettings,
+  performanceLevels,
+  sections,
+} from '../src/ui/preferences.ts'
 import { core, physics, roadTraffic, scenery, settingsMenu } from '../src/core/config.ts'
 import { PlayerCamera } from '../src/core/player-camera.ts'
 import { MotorTraffic } from '../src/core/motor.ts'
@@ -92,5 +98,30 @@ test('density changes keep transit and current vehicles intact while new traffic
     assert.ok(quiet.cars.length <= roadTraffic.capacity)
   } finally {
     applySettings(defaults)
+  }
+})
+
+test('performance levels round-trip through settings on different GPUs', () => {
+  for (const samples of [[0], [0, 2], [0, 2, 4, 8]]) {
+    const levels = performanceLevels(samples)
+    assert.equal(new Set(levels.map((l) => l.name)).size, 5)
+    let last = 0
+    const initial = {
+      ...defaults,
+      msaa: samples.findLast((n) => n <= defaults.msaa),
+      music: 0.37,
+      preset: 3,
+      fxaa: false,
+    }
+    const prefs = { ...initial }
+    for (const { values } of levels) {
+      assert.ok(samples.includes(values.msaa))
+      assert.ok(values.scale > last)
+      last = values.scale
+      Object.assign(prefs, values)
+      normalizeSettings(prefs)
+      assert.deepEqual(prefs, { ...initial, ...values })
+    }
+    assert.deepEqual(prefs, initial)
   }
 })
