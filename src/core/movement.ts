@@ -2,7 +2,6 @@ import { sidewalkTop } from './crosswalks.ts'
 import { jamb } from './interior.ts'
 import { solid, type Contact } from './viaduct.ts'
 import { lineAt, linePhase, carriageCount, carriageLength } from './rail.ts'
-import { landing } from './flightHeight.ts'
 import { Vector3 as V, MathUtils, Euler } from 'three'
 import type { Game } from './game.ts'
 import { groundHeight, deckAt } from './terrain.ts'
@@ -184,18 +183,16 @@ function collide(game: Game, dt: number) {
   }
   for (const c of game.aircraft.pool) {
     if (Math.abs(c.p.x - p.x) > 8 || Math.abs(c.p.z - p.z) > 8) continue
-    const half = (c.profile === 'express' ? 4.5 : c.profile === 'commuter' ? 3 : 2.58) * c.scale
-    const side = (c.profile === 'commuter' ? 1.27 : 1.13) * c.scale
     const si = Math.abs(Math.sin(c.yaw)),
       co = Math.abs(Math.cos(c.yaw))
     moving(
       solid(
         c.p.x,
-        c.p.y - landing(c).drop,
+        c.roof - c.height / 2,
         c.p.z,
-        2 * (si * half + co * side),
-        2.1 * c.scale,
-        2 * (co * half + si * side),
+        si * c.length + co * c.width,
+        c.height,
+        co * c.length + si * c.width,
       ),
     )
   }

@@ -210,6 +210,38 @@ try {
         error: v.renderer.getContext().getError(),
       }
     }
+    window.pilot = async () => {
+      const { updateHud } = await import('/src/ui/hud.ts')
+      const game = new Game(1)
+      for (let i = 0; i < 12; i++) game.tick(1 / 60)
+      const c = game.aircraft.pool.find((c) => c.profile === 'drifter')
+      game.p.copy(c.p).setY(c.roof - c.height / 2 - game.eyeHeight)
+      game.p.x -= 4
+      game.yaw = -Math.PI / 2
+      game.pitch = 0
+      const hint = () => {
+        updateHud(game, false, performance.now())
+        return document.querySelector('#hint').textContent
+      }
+      const board = hint()
+      game.key('KeyF')
+      const ride = hint()
+      game.key('KeyG')
+      game.keys.add('KeyW')
+      game.keys.add('Space')
+      game.keys.add('ShiftLeft')
+      for (let i = 0; i < 360; i++) game.tick(1 / 60)
+      v.draw(game, 1 / 60, game.time, 'game', true)
+      return {
+        board,
+        ride,
+        pilot: hint(),
+        z: c.p.z,
+        y: c.p.y,
+        error: v.renderer.getContext().getError(),
+        image: v.renderer.domElement.toDataURL('image/jpeg', 0.93).split(',')[1],
+      }
+    }
     window.rideShuttle = () => {
       g.keys.clear()
       g.flight = false
@@ -329,6 +361,13 @@ try {
   assert.ok(boost.speedEffect > 0)
   assert.equal(boost.released, false)
   assert.equal(boost.error, 0)
+  const sky = await page.evaluate(() => pilot())
+  assert.match(sky.board, /Board drifter skycraft/)
+  assert.match(sky.ride, /Pilot/)
+  assert.match(sky.pilot, /Climb/)
+  assert.ok(sky.z > 64 && sky.y > 60)
+  assert.equal(sky.error, 0)
+  await writeFile('artifacts/road-skycraft.jpg', Buffer.from(sky.image, 'base64'))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

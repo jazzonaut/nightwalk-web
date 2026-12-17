@@ -1,5 +1,11 @@
 {
   "density": 50,
+  "pilot": {
+    "turn_radians_per_second": 1.65,
+    "acceleration_mps2": 16,
+    "vertical_speed_mps": 12,
+    "boost_multiplier": 2
+  },
   "pool": {
     "max_pool_size": 120,
     "spawn_radius": 500.0,

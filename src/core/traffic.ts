@@ -1,3 +1,4 @@
+import { landing as suspension } from './flightHeight.ts'
 import { arcade, hall, rise } from './skywalks.ts'
 import { bridgeSolids } from './viaduct.ts'
 import { lineAt } from './rail.ts'
@@ -10,7 +11,7 @@ import { Destinations, type Destination, type Profile } from './destinations.ts'
 
 const { pool, landing, turn } = cfg
 const profiles: Profile[] = ['express', 'commuter', 'drifter']
-type Phase = 'cruise' | 'approach' | 'land' | 'rest' | 'rise' | 'return'
+type Phase = 'cruise' | 'approach' | 'land' | 'rest' | 'rise' | 'return' | 'hover'
 type Axis = 'x' | 'z'
 const across = (axis: Axis) => (axis === 'x' ? 'z' : 'x')
 const sign = (n: number) => (n >= 0 ? 1 : -1)
@@ -64,6 +65,25 @@ export class Craft {
   p = new V()
   phase: Phase = 'cruise'
   speed = 0
+  lastYaw = 0
+  get length() {
+    return (this.profile === 'express' ? 9 : this.profile === 'commuter' ? 6 : 5.16) * this.scale
+  }
+  get width() {
+    return (this.profile === 'commuter' ? 2.54 : 2.26) * this.scale
+  }
+  get height() {
+    return 2.1 * this.scale
+  }
+  get roof() {
+    return this.p.y - suspension(this).drop + this.height / 2
+  }
+  hover() {
+    // Bake the rendered suspension and obstacle lift into the manual position once.
+    this.p.y -= suspension(this).drop
+    this.phase = 'hover'
+    this.pitch = this.lift = this.speed = 0
+  }
   yaw = 0
   pitch = 0
   scale = 1
@@ -119,6 +139,7 @@ export class Craft {
       center.z + pool.spawn_radius * Math.sin(angle),
     )
     this.speed = this.pitch = 0
+    this.lift = 0
     this.immunity = false
     this.pick(points, true)
     // Join at the street centreline rather than crossing a random building
@@ -200,7 +221,10 @@ export class Craft {
     return this.p.distanceToSquared(this.goal) < 0.001
   }
   get occupiedPad() {
-    return this.profile === 'drifter' && this.phase !== 'cruise' && this.phase !== 'return'
+    return this.profile === 'drifter' &&
+      this.phase !== 'hover' &&
+      this.phase !== 'cruise' &&
+      this.phase !== 'return'
       ? this.destination.point
       : undefined
   }
@@ -412,7 +436,7 @@ export class Traffic {
     const [craft] = this.pool.splice(index, 1)
     this.reserve[craft.profile].push(craft)
   }
-  update(center: V, dt: number, world: World) {
+  update(center: V, dt: number, world: World, occupied?: Craft) {
     this.elapsed += dt
     if (this.elapsed >= pool.spawn_check_interval) {
       this.elapsed %= pool.spawn_check_interval
@@ -420,9 +444,9 @@ export class Traffic {
       const count = Math.round(MathUtils.clamp(cfg.density / 100, 0, 1) * pool.max_pool_size)
       for (const profile of profiles) {
         const budget = Math.round(count * cfg.mix[profile])
-        let active = 0
+        let active = occupied?.profile === profile ? 1 : 0
         for (let k = 0; k < this.pool.length; k++) {
-          if (this.pool[k].profile !== profile) continue
+          if (this.pool[k] === occupied || this.pool[k].profile !== profile) continue
           if (active >= budget) this.recycle(k--)
           else active++
         }
@@ -437,9 +461,13 @@ export class Traffic {
     }
     for (let i = this.pool.length - 1; i >= 0; i--) {
       const craft = this.pool[i]
-      if (Math.hypot(craft.p.x - center.x, craft.p.z - center.z) > pool.despawn_radius)
+      craft.lastYaw = craft.yaw
+      if (
+        craft !== occupied &&
+        Math.hypot(craft.p.x - center.x, craft.p.z - center.z) > pool.despawn_radius
+      )
         this.recycle(i)
-      else {
+      else if (craft.phase !== 'hover') {
         craft.advance(dt, this.points, this.pool)
         craft.lift = flightClearance(world, craft)
       }

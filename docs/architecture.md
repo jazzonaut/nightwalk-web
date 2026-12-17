@@ -23,6 +23,12 @@ The original separates engine-free rules from Godot scenes. The port follows tha
 
 **data/controls.json** defines the default physical keyboard codes, labels, vehicle names, driving help and street prompts. Use browser KeyboardEvent.code values. Bindings must be unique. Escape, F2 and the number row are reserved. The action IDs in **ui/controls.ts** keep game input and older saves compatible. Saved bindings override defaults until Reset all. A placeholder such as `{board}` shows the current key. The HUD fills `{vehicle}`, `{line}` and `{status}` before turning action placeholders into keycaps. A bullet separates groups so each key wraps with its label. The board and drive colors follow their actions when keys are rebound. The board key exits to the roof of every road vehicle. N07 passengers use Interact to request or cancel a stop and to get off through open doors.
 
+### Skycraft controls
+
+StreetPlay shares vehicle targeting and the chase camera with SkySeat. Boarding keeps the automatic route active until takeover or roof exit. Hover stores the rendered chassis height in the simulation position, including any terrain lift. Traffic keeps occupied craft in the pool even when density falls. Unoccupied hovering craft are reclaimed at the usual despawn radius.
+
+In `data/skycraft.json`, each profile's speed in m/s sets its forward and reverse limit. The pilot boost multiplier must be at least 1 and applies only to horizontal speed. The turn rate in radians per second, vertical speed in m/s and acceleration in m/s² must be finite and positive. Acceleration applies independently to horizontal and vertical movement, including braking to a hover.
+
 ## City life
 
 Open **F2 → City life** to inspect the paused neighbourhood in order of distance from the camera. The snapshot includes the night clock, demand at the camera, a person's role and destination or a vehicle's passenger count, the current action and the remaining route. Preview cameras leave the snapshot unchanged.

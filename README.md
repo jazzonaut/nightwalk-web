@@ -101,6 +101,8 @@ The spotlight shines while equipped. Prism view is for aiming and zooming. Exit 
 
 Open **Settings → Controls → Driving & public transport** for the current key bindings. Aim at a vehicle or shelter to see what you can do there. When several vehicles are in reach, looking at one selects it for boarding.
 
+To pilot a **skycraft**, use **Tab** to fly up to a low drifter over an avenue, or approach a landed craft. Aim at a drifter, commuter or express and press **F** to ride, then **G** to take control. Use **W/S** for forward and reverse, **A/D** to turn, **Space** to climb, **Q** to descend and **Shift** to boost. **G** switches between piloting and hovering once you take over. **F** leaves the craft hovering under your feet. A02 remains a scheduled passenger service.
+
 Press **T** to find a nearby N07 bus stop, again for A02 and once more to hide the guide. At a stop, **T** points to a connecting line. Follow the arrow and the lit marker. Press **F** at the platform to board or join the queue. Walk away or press **F** again to cancel.
 
 - **N07** runs north and south. Amber stops show how far away the next bus is. Press **E** to request or cancel the next stop, or to step onto the pavement while the doors are open. **F** exits to the roof, just like in a car.

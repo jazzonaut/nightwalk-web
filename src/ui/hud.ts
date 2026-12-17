@@ -55,7 +55,7 @@ function publicTransport(g: Game, lookedAt?: Platform) {
   const guide = street.guide(g.p)
   const stop = guide ?? local ?? lookedAt
   const near = local && stop?.id === local.id
-  board.hidden = !!(g.bird || g.pov || (!air && !bus && (!stop || street.seat)))
+  board.hidden = !!(g.bird || g.pov || (!air && !bus && (!stop || street.seat || street.sky)))
   if (board.hidden) return ''
   const line = air ? 'A02' : bus ? 'N07' : stop!.line
   const accent = line === 'A02' ? scenery.fleet.shuttle_route_color : scenery.fleet.bus_route_color
@@ -228,21 +228,28 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
     alert(r.alert, r.alert >= 0.7)
     exposure(r.exposure, r.exposure > 0)
   }
-  const view = g.street.air
-    ? 'Air shuttle'
-    : g.street.seat
-      ? g.street.seat.drive
-        ? 'Driving'
+  const sky = g.street.sky
+  const view = sky
+    ? sky.piloting
+      ? 'Piloting'
+      : sky.craft.phase === 'hover'
+        ? 'Hovering'
         : 'Passenger'
-      : g.bird
-        ? "Bird's Eye"
-        : g.pov
-          ? 'Prism POV'
-          : g.ride
-            ? 'Riding'
-            : g.flight
-              ? 'Flight'
-              : 'Walk'
+    : g.street.air
+      ? 'Air shuttle'
+      : g.street.seat
+        ? g.street.seat.drive
+          ? 'Driving'
+          : 'Passenger'
+        : g.bird
+          ? "Bird's Eye"
+          : g.pov
+            ? 'Prism POV'
+            : g.ride
+              ? 'Riding'
+              : g.flight
+                ? 'Flight'
+                : 'Walk'
   if (previous !== view) {
     previous = view
     modeUntil = g.time + 4
@@ -265,16 +272,22 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
     : ''
   const raceHint = race.length && g.flight ? ' · ' + drivingHint('race_land') : ''
   text(el('objective'), objective + raceHint)
+  const speedLabel = (mps: number) =>
+    Math.round((Math.abs(mps) * 3.6) / (core.ui.speed_in_mph ? 1.609344 : 1)) +
+    (core.ui.speed_in_mph ? ' mph  ' : ' km/h  ')
   text(
     el('gear'),
-    seat
-      ? seat.car.kind.toUpperCase() +
+    sky
+      ? sky.craft.profile.toUpperCase() +
+          '   ' +
+          speedLabel(sky.craft.speed) +
+          Math.round(sky.craft.roof - sky.craft.height / 2) +
+          ' m'
+      : seat
+        ? seat.car.kind.toUpperCase() +
           '   ' +
           (seat.car.step < 0 ? 'R ' : '') +
-          Math.round(
-            (Math.abs(seat.car.step / timestep) * 3.6) / (core.ui.speed_in_mph ? 1.609344 : 1),
-          ) +
-          (core.ui.speed_in_mph ? ' mph  ' : ' km/h  ') +
+          speedLabel(seat.car.step / timestep) +
           (seat.car.free
             ? 'Condition ' + (100 - damage) + '%' + (damage ? ' · reduced power' : '')
             : turn === 3
@@ -282,12 +295,17 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
               : turn === 1
                 ? '→'
                 : '↑')
-      : g.tool,
+        : g.tool,
   )
   const focus = core.ui.vehicle_hints ? g.street.focus(g) : undefined
   const routeHint = publicTransport(g, focus && 'stop' in focus ? focus.stop : undefined)
   let transit = routeHint
-  if (seat && !g.street.publicBus) {
+  if (sky) transit = hintTemplate(sky.piloting ? 'pilot' : 'sky_ride')
+  else if (focus && 'craft' in focus && (focus.inRange || !g.street.nearbyStop(g.p)))
+    transit = hintTemplate(focus.inRange ? 'board' : 'approach', {
+      vehicle: focus.craft.profile + ' skycraft',
+    })
+  else if (seat && !g.street.publicBus) {
     transit = hintTemplate(
       !seat.drive
         ? 'ride'

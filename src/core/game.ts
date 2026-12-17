@@ -642,7 +642,8 @@ export class Game {
     if (this.flyby) return
     this.street.advance(this, dt)
     this.vertical.tick(this, dt)
-    this.aircraft.update(this.p, dt, this.world)
+    this.aircraft.update(this.p, dt, this.world, this.street.sky?.craft)
+    this.street.sky?.advance(this, dt)
     this.camera.update(dt)
     if (this.pov) this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, 10 * dt))
     if (!this.bird && !this.pov) {

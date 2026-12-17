@@ -1,0 +1,98 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Game } from '../src/core/game.ts'
+import { skycraft, validatePilot } from '../src/core/config.ts'
+import { solid } from '../src/core/viaduct.ts'
+
+test('reject unsafe flight controls', () => {
+  for (const [key, value] of [
+    ['acceleration_mps2', 0],
+    ['boost_multiplier', 0.5],
+    ['turn_radians_per_second', NaN],
+    ['vertical_speed_mps', Infinity],
+  ])
+    assert.throws(() => validatePilot({ ...skycraft.pilot, [key]: value }), RangeError)
+})
+
+function ticks(g, count, ...keys) {
+  g.keys.clear()
+  for (const key of keys) g.keys.add(key)
+  for (let i = 0; i < count; i++) g.tick(1 / 60)
+}
+function setup(profile = 'drifter') {
+  const g = new Game(1)
+  ticks(g, 12)
+  const c = g.aircraft.pool.find((c) => c.profile === profile)
+  if (profile !== 'drifter') {
+    c.p.set(0, 310, 0)
+    c.lift = 0
+    c.yaw = 0
+  }
+  g.flight = true
+  g.p.copy(c.p).setY(c.roof - c.height / 2 - g.eyeHeight)
+  g.yaw = -Math.PI / 2
+  g.pitch = 0
+  g.p.x -= 10
+  assert.equal(g.street.focus(g)?.inRange, false)
+  g.key('KeyF')
+  assert.equal(g.street.aboard, undefined)
+  g.p.x += 6
+  assert.equal(g.street.focus(g)?.craft, c)
+  g.key('KeyF')
+  assert.equal(g.street.aboard, c)
+  assert.equal(g.flight, false)
+  return { g, c }
+}
+
+test('ride a moving drifter, take over at rendered height, cross chunks and step onto the roof', () => {
+  const { g, c } = setup()
+  const start = c.p.z
+  ticks(g, 10)
+  assert.ok(c.p.z > start)
+  const roof = c.roof
+  g.key('KeyG')
+  assert.equal(c.roof, roof)
+  ticks(g, 360, 'KeyW', 'Space', 'ShiftLeft')
+  assert.ok(c.p.z > 64 && c.p.y > 60, c.p.toArray().join())
+  assert.equal(g.p.y, c.roof)
+  assert.equal(c.speed, skycraft.drifter.speed * skycraft.pilot.boost_multiplier)
+  g.key('KeyG')
+  const stop = c.p.clone()
+  ticks(g, 20, 'KeyW', 'Space')
+  assert.deepEqual(c.p, stop)
+  g.key('KeyG')
+  ticks(g, 30, 'KeyA', 'KeyQ')
+  assert.ok(c.yaw > 0 && c.p.y < stop.y)
+  assert.ok(!g.bird)
+  g.key('KeyF')
+  assert.equal(g.street.aboard, undefined)
+  ticks(g, 60)
+  assert.equal(g.p.y, c.roof)
+  assert.equal(g.ground, true)
+  g.key('KeyF')
+  assert.equal(g.street.aboard, c)
+})
+
+for (const profile of ['commuter', 'express'])
+  test(profile + ' brakes at walls and can reverse away', () => {
+    const { g, c } = setup(profile)
+    g.key('KeyG')
+    g.world.obstacles.push(solid(0, 310, 12, 20, 20, 1))
+    ticks(g, 120, 'KeyW')
+    assert.ok(c.p.z > 5 && c.p.z + c.length / 2 <= 11.5)
+    assert.equal(c.speed, 0)
+    ticks(g, 90, 'KeyS')
+    assert.ok(c.p.z < 0)
+  })
+
+test('density changes preserve the occupied aircraft', () => {
+  const { g, c } = setup()
+  const density = skycraft.density
+  try {
+    skycraft.density = 0
+    ticks(g, 30)
+    assert.deepEqual(g.aircraft.pool, [c])
+  } finally {
+    skycraft.density = density
+  }
+})

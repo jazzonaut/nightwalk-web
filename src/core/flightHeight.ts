@@ -45,6 +45,7 @@ function clearance(c: Craft) {
   return Math.max(span, grove, shuttle, rail)
 }
 export function landing(c: Craft) {
+  if (c.phase === 'hover') return { idle: 0, travel: 0, drop: 0 }
   const { render, landing } = skycraft
   const height = ['rest', 'land', 'rise'].includes(c.phase)
     ? c.p.y - c.landingHeight - landing.settle_altitude

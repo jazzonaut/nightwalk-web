@@ -15,6 +15,7 @@ export class Effects {
   objects: Objects
   traffic = new Traffic()
   flights: Flight[] = []
+  private riddenPoses = new WeakMap<Flight, Flight>()
   private shuttlePoses = new WeakMap<Shuttle, Flight & { occupied?: number }>()
   fleet: SkycraftRenderer
   activity: Aliveness
@@ -112,6 +113,19 @@ export class Effects {
     // between simulation ticks. Leave timetable and boarding positions intact.
     this.flights.length = 0
     this.flights.push(...this.traffic.pool)
+    const ridden = g.street.sky?.craft
+    if (ridden && !tour && lag) {
+      // Inherit live flight state, overriding only the interpolated transform.
+      let pose = this.riddenPoses.get(ridden)
+      if (!pose) {
+        pose = Object.assign(Object.create(ridden), { p: new V() }) as Flight
+        this.riddenPoses.set(ridden, pose)
+      }
+      pose.p.copy(ridden.p).addScaledVector(g.renderOffset, lag)
+      const delta = ridden.lastYaw - ridden.yaw
+      pose.yaw = ridden.yaw + Math.atan2(Math.sin(delta), Math.cos(delta)) * lag
+      this.flights[this.flights.indexOf(ridden)] = pose
+    }
     for (const s of shuttles) {
       let pose = this.shuttlePoses.get(s)
       if (!pose) {

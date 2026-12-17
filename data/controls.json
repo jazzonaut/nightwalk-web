@@ -50,7 +50,7 @@
     },
     "drive": {
       "key": "KeyG",
-      "label": "Drive / ride"
+      "label": "Drive / ride / pilot"
     },
     "motorway": { "key": "KeyM", "label": "Take next ramp" },
     "courier": {
@@ -85,6 +85,10 @@
     {
       "title": "Vehicles",
       "text": "Look at a nearby vehicle and press {board} to board. Use {drive} to switch between driving and riding. Press {board} to exit onto the roof."
+    },
+    {
+      "title": "Skycraft",
+      "text": "Use {flight} to reach a low drifter. Aim at a nearby drifter, commuter or express and press {board} to ride. Press {drive} to pilot or hold position. Use {forward}/{back} for forward and reverse, {left}/{right} to turn, {jump} to climb, {overhead} to descend and {run} to boost. Press {board} to hover and step onto the roof."
     },
     {
       "title": "Driving",
@@ -124,6 +128,8 @@
     "walking": "{grounded} Exit walking only",
     "board": "{board}  Board {vehicle}",
     "approach": "Move closer to board the {vehicle}",
+    "sky_ride": "{board}  Exit to roof   •   {drive}  Pilot",
+    "pilot": "{board}  Exit to roof   •   {drive}  Hover   •   {forward}/{back}  Speed   •   {left}/{right}  Turn   •   {jump}  Climb   •   {overhead}  Descend   •   {run}  Boost",
     "ride": "{board}  Exit to roof   •   {drive}  Drive",
     "express": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Lane   •   {motorway}  Next ramp",
     "queued": "{board}  Exit to roof   •   {drive}  Ride   •   {motorway}  Cancel ramp   •   {forward}/{back}  Speed",

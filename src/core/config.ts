@@ -72,6 +72,19 @@ export function validateDecoy(d = tools.decoy) {
 validateDecoy()
 import skycraft from '../../data/skycraft.json' with { type: 'json' }
 export { skycraft }
+export function validatePilot(p = skycraft.pilot) {
+  if (
+    ![
+      p.turn_radians_per_second,
+      p.acceleration_mps2,
+      p.vertical_speed_mps,
+      p.boost_multiplier,
+    ].every((v) => Number.isFinite(v) && v > 0) ||
+    p.boost_multiplier < 1
+  )
+    throw new RangeError('Invalid skycraft pilot settings')
+}
+validatePilot()
 import audio from '../../data/audio.json' with { type: 'json' }
 export { audio }
 import core from '../../data/core.json' with { type: 'json' }

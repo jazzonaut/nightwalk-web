@@ -1,3 +1,5 @@
+import { SkySeat } from './skySeat.ts'
+import type { Craft } from './traffic.ts'
 import { rejoin, nearestLane } from './driving.ts'
 import type { Platform, Shuttle } from './transit.ts'
 import { Box3, Ray, Vector3 as V } from 'three'
@@ -6,7 +8,11 @@ import { roadTraffic as cfg, physics } from './config.ts'
 import { roadHeight, type Lane } from './lanes.ts'
 import type { Game } from './game.ts'
 
-type Focus = { car: Motor; inRange: boolean } | { stop: Platform } | { air: Shuttle }
+type Focus =
+  | { craft: Craft; inRange: boolean }
+  | { car: Motor; inRange: boolean }
+  | { stop: Platform }
+  | { air: Shuttle }
 function distanceToBody(v: Motor, p: V) {
   const q = v.local(p)
   return Math.hypot(
@@ -30,13 +36,14 @@ export class StreetPlay {
   get goal() {
     return this.courier?.p ?? this.race[0]
   }
+  sky?: SkySeat
   air?: Shuttle
   private origin?: string
   private selected?: Platform['line']
   waiting?: Platform
   stopRequested = false
   get aboard() {
-    return this.air ?? this.seat?.car
+    return this.sky?.craft ?? this.air ?? this.seat?.car
   }
   get nitro() {
     return this.seat?.drive ? (this.seat.car.free?.nitro ?? 0) : 0
@@ -206,6 +213,24 @@ export class StreetPlay {
       for (const car of fleet)
         if (intersects(car.p, car.yaw, car.width, car.length, 0, car.height))
           target = { car, inRange: distanceToBody(car, g.p) < cfg.boarding_range }
+    for (const craft of g.aircraft.pool) {
+      if (eye.distanceToSquared(craft.p) > (range + craft.length + Math.abs(craft.lift)) ** 2)
+        continue
+      const center = craft.p.clone().setY(craft.roof - craft.height / 2)
+      if (
+        intersects(
+          center,
+          craft.yaw,
+          craft.width,
+          craft.length,
+          -craft.height / 2,
+          craft.height / 2,
+        )
+      ) {
+        const local = g.p.clone().sub(center).applyAxisAngle(up, -craft.yaw)
+        target = { craft, inRange: box.distanceToPoint(local) < cfg.boarding_range }
+      }
+    }
     for (const air of this.traffic.transit.shuttles)
       if (intersects(air.p, air.yaw, air.width, air.length, -air.width / 2, air.roof - air.p.y))
         target = air.at ? { stop: air.at } : { air }
@@ -253,6 +278,40 @@ export class StreetPlay {
   key(g: Game, key: string) {
     const focus = key === 'KeyF' || key === 'KeyR' ? this.focus(g) : undefined
     const aimed = focus && 'car' in focus && focus.inRange ? focus.car : undefined
+    if (this.sky) {
+      if (key === 'KeyG') this.sky.toggle()
+      if (key === 'KeyF') {
+        this.sky.craft.hover()
+        this.sky = undefined
+        g.say('On the roof')
+      }
+      return true
+    }
+    const craft =
+      key === 'KeyF' && !this.aboard && !this.waiting
+        ? focus
+          ? 'craft' in focus && focus.inRange
+            ? focus.craft
+            : undefined
+          : g.aircraft.pool.find(
+              (c) =>
+                c.phase === 'hover' &&
+                g.ground &&
+                Math.abs(g.p.y - c.roof) < 1e-5 &&
+                Math.hypot(g.p.x - c.p.x, g.p.z - c.p.z) <= c.length / 2,
+            )
+        : undefined
+    if (craft) {
+      this.sky = new SkySeat(craft)
+      g.renderOffset.setScalar(0)
+      this.surf = this.selected = undefined
+      g.flight = false
+      g.ride = undefined
+      g.release()
+      g.tool = ''
+      this.sky.advance(g, 0)
+      return true
+    }
     if (this.passengerKey(g, key, aimed)) return true
     if (key === 'KeyF') {
       if (this.seat) {
@@ -263,7 +322,11 @@ export class StreetPlay {
       } else {
         const car = focus ? aimed : this.nearest(g.p)
         if (!car) {
-          g.say(focus && !('car' in focus) ? 'Move to the platform' : 'Move closer to traffic')
+          g.say(
+            focus && ('air' in focus || 'stop' in focus)
+              ? 'Move to the platform'
+              : 'Move closer to traffic',
+          )
           return true
         }
         this.collect(g, car)
@@ -560,7 +623,12 @@ export class StreetPlay {
       g.say('Run expired')
       return
     }
-    if (this.race.length && !g.flight && this.race[0].distanceTo(g.p) < cfg.boarding_range) {
+    if (
+      this.race.length &&
+      !this.sky &&
+      !g.flight &&
+      this.race[0].distanceTo(g.p) < cfg.boarding_range
+    ) {
       this.race.shift()
       g.cues.push('Collectible')
       if (!this.race.length) {
