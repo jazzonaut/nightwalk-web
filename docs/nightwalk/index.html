@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Nightwalk · City studies</title>
+  <title>Nightwalk · City showcase</title>
   <style>
     * {
       box-sizing: border-box;
@@ -314,55 +314,7 @@
         <p></p>
       </div>
       <div class="controls">
-        <select id="jump" aria-label="Jump to collection">
-          <option value="0">Urban history</option>
-          <option value="3">Low cloud and rain</option>
-          <option value="6">Living waterfront</option>
-          <option value="9">Night cafés</option>
-          <option value="13">Nightly routines</option>
-          <option value="16">Architectural hierarchy</option>
-          <option value="22">Street planning</option>
-          <option value="27">River islands</option>
-          <option value="31">Bridge lighting</option>
-          <option value="32">Traffic in fog</option>
-          <option value="33">Street horizons</option>
-          <option value="35">Light &amp; weather</option>
-          <option value="40">Distance haze</option>
-          <option value="43">Riverwalk &amp; bridges</option>
-          <option value="48">Geography V2</option>
-          <option value="51">Street light</option>
-          <option value="55">Taxi motion</option>
-          <option value="57">Sky taxis</option>
-          <option value="60">Air transit</option>
-          <option value="62">Night shift</option>
-          <option value="67">City sounds</option>
-          <option value="70">Weather</option>
-          <option value="72">Ember Market</option>
-          <option value="78">Northline</option>
-          <option value="84">Iris Court</option>
-          <option value="88">After hours</option>
-          <option value="94">Street details</option>
-          <option value="99">Street models</option>
-          <option value="102">Rooftop models</option>
-          <option value="104">Facades</option>
-          <option value="109">First models</option>
-          <option value="113">Atmosphere</option>
-          <option value="123">Loading</option>
-          <option value="124">Roads and transit</option>
-          <option value="128">Brass and enamel</option>
-          <option value="139">Muted Neon</option>
-          <option value="141">Café lighting</option>
-          <option value="143">City details</option>
-          <option value="149">Street frontages</option>
-          <option value="153">City blocks</option>
-          <option value="157">Taller skyline</option>
-          <option value="159">80 m skyline</option>
-          <option value="161">100 m skyline</option>
-          <option value="163">Collection round and brickwork</option>
-          <option value="168">Local streets</option>
-          <option value="172">City shadows</option>
-          <option value="175">Street wind</option>
-          <option value="177">Gusts and skids</option></select
+        <select id="jump" aria-label="Jump to collection"></select
         ><button id="prev" aria-label="Previous scene">←</button
         ><button id="next" aria-label="Next scene">→</button>
       </div>
@@ -378,1596 +330,187 @@
   <script>
     if (location.pathname.includes('/docs/nightwalk/'))
       document.querySelector('#channel').href = '../../channel.html'
-    const neighbourhoods = [
-      [
-        'brick',
-        'Ghost sign',
-        'South Quay bonded stores',
-        'A faded warehouse sign follows the brick courses above the shops. Look for chipped mortar and rust under the sills.',
-      ],
-      [
-        'grain',
-        'Tower skin',
-        'Precast panels in the rain',
-        'Compare the aggregate and vertical stains beside the illuminated apartment with the smoother metal frames.',
-      ],
-      [
-        'worksite',
-        'Renovation',
-        'A tower under repair',
-        'The hoist rises above the scaffold. Open work decks interrupt the dark protective mesh.',
-      ],
-      [
-        'raincloud',
-        'Low cloud',
-        'In the cloud layer',
-        'Watch the gaps between towers as the cloud drifts across the upper floors.',
-      ],
-      [
-        'halo',
-        'Lamp mist',
-        'Light in the spray',
-        'A soft amber halo gathers below the lamp head. The shopfront keeps its own pool of pink light.',
-      ],
-      [
-        'rainchain',
-        'Runoff',
-        'Rain off the awning',
-        'Watch the corner of the pharmacy canopy. Water breaks into separate strands as it falls beside the covered lane.',
-      ],
-      [
-        'quaystop',
-        'Landing',
-        'Night Line landing',
-        'A double-ended ferry rests beside a timber pier. Look for the smaller fishing boat tied to the outer edge. Listen for the low horn across the channel.',
-        true,
-      ],
-      [
-        'crossriver',
-        'Ferry',
-        'The crossing',
-        'Follow the twin wakes as the ferry crosses open water between bridges.',
-      ],
-      [
-        'rivercargo',
-        'Freight',
-        'A working river',
-        'A low barge carries three containers under the lights of the opposite bank.',
-      ],
-      [
-        'lanternwalk',
-        'Passage',
-        'Lanterns over the lane',
-        'Look up between the vending machines for three lanterns on each sagging wire.',
-      ],
-      [
-        'bluehour',
-        'Jazz bar',
-        'Blue Hour',
-        'Two tables sit beneath the canopy. Warm light filters through the condensation behind the counter.',
-      ],
-      [
-        'kissaten',
-        'Night coffee',
-        'Coffee and toast at Kissa 24',
-        'Look through the steamed glass on the left for the shelves behind the counter. Steam curls above the two cups under the awning.',
-      ],
-      [
-        'rooflights',
-        'Roof terrace',
-        'A table above the street',
-        'The shelter faces out across the street, with a short string of lamps between the planters.',
-      ],
-      [
-        'lastorders',
-        'Last orders',
-        'The kitchen closes',
-        'Watch the grille come down and the projecting sign go dark beside the noodle counter.',
-      ],
-      [
-        'neighbour',
-        'Room lights',
-        'Someone is still up',
-        'Watch the two left windows on the middle floor. Light moves from the first room into the one beside it.',
-      ],
-      [
-        'nightcrew',
-        'Cleanup',
-        'The night shift',
-        'A cleaner sweeps the pavement behind a delivery van. The neighbouring vending machines stay lit.',
-      ],
-      [
-        'dial',
-        'Market clock',
-        'A clock above the market',
-        'Look above the amber ribs for the two hands. This tower stands above the neighbouring roofs and has a civic square nearby. Its clock follows game time.',
-      ],
-      [
-        'linehouse',
-        'Northline',
-        'The signal gallery',
-        'Tall open frames and a suspended row of blue lights mark the railway corridor. Look through the structure to the skyline beyond.',
-      ],
-      [
-        'terraced',
-        'Copper terraces',
-        'Stepped edges against the sky',
-        'The copper fins step down from the centre of the pediment. The space between the two ends stays open for rooftop landings.',
-      ],
-      [
-        'silk',
-        'Iris Court',
-        'Three windows to a flat',
-        'Look for groups of warm rooms between the masonry piers. The dimmer trim lets the interiors stand out.',
-      ],
-      [
-        'litcourt',
-        'Civic square',
-        'A compass in the paving',
-        'Two lantern arcades frame a brass compass. The open centre preserves the original pickup and a clear route through the square.',
-      ],
-      [
-        'arcades',
-        'Covered seats',
-        'Under the lanterns',
-        'Slatted benches sit under paired timber canopies. Lights hang from the beams and cast soft pools on the stone.',
-      ],
-      [
-        'return',
-        'Bridge landing',
-        'A crossing at the quay',
-        'Follow the riverwalk around the amber end posts. A raised zebra crossing joins the two footways, with ramps for vehicles on either side.',
-      ],
-      [
-        'marketway',
-        'Riverside plaza',
-        'A small square between the shops',
-        'The side street used to run out of room at the river. Stone paving now connects the shopfronts to the promenade. Look for the crossing at the top of the square.',
-      ],
-      [
-        'rampwalk',
-        'Footway',
-        'On foot over the river',
-        'The bronze line runs along a three-metre footway. Follow the paving uphill beside the arch and compare the corner where the railing used to block the turn.',
-      ],
-      [
-        'copper',
-        'Street lighting',
-        'Under the record shop lights',
-        'A curved arm carries a hooded amber light out from the pole. Its reflection follows the lens across the wet pavement.',
-      ],
-      [
-        'rise',
-        'River skyline',
-        'A quieter skyline across the water',
-        'The arch leads the eye to the far bank. A few towers keep bright trim while the glass on neighbouring buildings picks up the blue of the night sky.',
-      ],
-      [
-        'split',
-        'Confluence',
-        'Where the canal meets the river',
-        'Follow the two narrow arms past the bridges. The canal opens into the river here and splits away again, enclosing a district between junctions.',
-      ],
-      [
-        'lookout',
-        'Island lights',
-        'A quiet shore below the towers',
-        'Amber lamps trace the low side of a wooded island. The water splits around the ridge and rejoins beyond the trees.',
-      ],
-      [
-        'viaduct',
-        'High bridge',
-        'Room beneath the arch',
-        'Look under the blue handrails. The road climbs on two ramps and leaves an open passage above the water between the piers.',
-      ],
-      [
-        'stone',
-        'Headland',
-        'The bank bends into the channel',
-        'A low wooded slope reaches out from the promenade. The stone edge and amber lamps continue the riverwalk palette.',
-      ],
-      [
-        'rail-glow',
-        'Bridge lighting',
-        'Along the deck edge',
-        'Drag the divider past the right pier to see the cyan flash disappear. Play the clip to follow the camera as it rises through deck height.',
-      ],
-      [
-        'cab-haze',
-        'Traffic in fog',
-        'Three taxis on the avenue',
-        'Look above the taxi sign and just to the right of the rear lights. In this zoomed view, the two distant cabs fade into the same blue mist as the towers.',
-      ],
-      [
-        'south',
-        'Vanishing point',
-        'Past the pink shopfront',
-        'Drag the divider across the center of the avenue, just below the taxi. The distant road and towers now fade into the same haze.',
-      ],
-      [
-        'alleyway',
-        'Side street',
-        'Between the streetlights',
-        'Look straight down the narrow gap between the lamps. Play the clip to see the skyline stay soft as the camera crosses a chunk boundary.',
-      ],
-      [
-        'boulevard',
-        'Street mist',
-        'Looking down the boulevard',
-        'Watch the towers beyond the taxi recede a little farther into the haze. The road stays dark beneath the nearest windows.',
-      ],
-      [
-        'lowbank',
-        'River fog',
-        'Through the suspension cables',
-        'Look across the water at the skyline behind the bridge. More haze settles over the far bank while the near rail stays crisp.',
-      ],
-      [
-        'shoplight',
-        'Counter light',
-        'Warmth on the pavement',
-        'Look below the red Night Noodles sign. The light from the counter now reaches the paving stones, even with reflections switched off.',
-      ],
-      [
-        'neonrain',
-        'Downpour',
-        'Rain over the canal',
-        'Both views use the Downpour preset. Play the clip to see denser rain against the dark buildings and a softer silhouette beyond the bridge.',
-      ],
-      [
-        'streetlens',
-        'Vignette',
-        'At the edge of the frame',
-        'The optional vignette is on in both views. Follow the neon to the corners, where its colour used to disappear into black.',
-      ],
-      [
-        'railveil',
-        'Canal haze',
-        'Beyond the railway',
-        'Compare the blue cast on the walls along the left bank. The haze now builds gradually from the shops to the distant towers.',
-      ],
-      [
-        'avenues',
-        'Street depth',
-        'Down the avenue',
-        'Look past the taxi to the gap between the towers. The pink and blue glow stays low, and individual windows remain visible farther down the street.',
-      ],
-      [
-        'tide',
-        'Open water',
-        'Across the channel',
-        'Watch the towers on either side of the arch. The river keeps its clearer air, with a softer transition into the skyline and its reflection.',
-      ],
-      [
-        'pier',
-        'Riverwalk',
-        'A promenade along the bank',
-        'Follow the amber inlays along the raised stone pavement. Low dividers mark the road edge, with gaps to step through. Both views use Geography V2.',
-      ],
-      [
-        'span',
-        'Suspension',
-        'Twin towers across the river',
-        'Blue suspension cables dip between two pairs of towers. Look for the vertical hangers above the rail lights.',
-      ],
-      [
-        'bow',
-        'River arch',
-        'An amber curve',
-        'A warm line traces the steel arch. The ribs rise with the length of the crossing, leaving a lower profile on smaller channels.',
-      ],
-      [
-        'lace',
-        'Cable stays',
-        'A fan of lights',
-        'The next crossing upstream has a single group of central pylons. The stays spread out towards both banks.',
-      ],
-      [
-        'foot',
-        'Canal truss',
-        'Between the shops',
-        'A low zigzag of steel carries the line of lights across this narrow canal. The shopfronts remain visible above it.',
-      ],
-      [
-        'reach',
-        'Geography V2',
-        'Across the river',
-        'This crossing is one block from the starting district. Blue rails trace the crossing, and amber lamps pick out the far bank. Compare the original grid from the same spot.',
-      ],
-      [
-        'canal',
-        'Canal walk',
-        'Light along the quay',
-        'Follow the amber posts past the shopfronts. The narrow canal bends between lots, leaving room for buildings on the dry side.',
-      ],
-      [
-        'flyriver',
-        'River aerial',
-        'The city from above',
-        'Look down the river to see which roads continue across the channel. The banks follow the same seeded curve through every chunk.',
-      ],
-      [
-        'veil',
-        'Blue hour',
-        'Looking up from the avenue',
-        'Watch the lit windows on the middle towers recede into the haze. The near corners keep their contrast as the street opens to the sky.',
-      ],
-      [
-        'umbrella',
-        'Street scale',
-        'Across the intersection',
-        'The same crossing at the same moment. The walker and umbrella are twenty percent larger, with the stride and shadow scaled together.',
-      ],
-      [
-        'listening',
-        'Record shop',
-        'Under the paper shades',
-        'Amber pendants pick up the grain of the counter below the record bins. Watch the clerk step back from the glass and reach across the shop.',
-      ],
-      [
-        'duskroom',
-        'Upstairs',
-        'A quiet evening upstairs',
-        'Watch the warm window on the left. A resident moves between the glass and the back of the room, shifting their weight as they pause.',
-      ],
-      [
-        'touchdown',
-        'Downwash',
-        'Touchdown in the rain',
-        'Follow the curved shoulders of the bonnet. The blue lift jets stir the water, fade at rest and return as the taxi rises. The staged stop is shortened for the clip.',
-      ],
-      [
-        'slipstream',
-        'Slipstream',
-        'Leaving the market',
-        'A pair of light trails follow the rear drives. Their length changes with flight speed. This tracking shot holds a steady pace.',
-      ],
-      [
-        'crown',
-        'Crown taxi',
-        'Last fare at the junction',
-        'The gold saloon settles onto four short struts. Watch its headlights dip and the cabin warm up. These fleet previews use staged routes with a shorter stop for the clip.',
-      ],
-      [
-        'lantern',
-        'Lantern taxi',
-        'Night market pickup',
-        'The ivory high-roof cab has twin round lamps, a wide windscreen and rails above the passenger compartment. Follow the checker stripe to its fleet number.',
-      ],
-      [
-        'comet',
-        'Comet taxi',
-        'The fast route home',
-        'A low fastback in hot pink passes the shop signs. Look for the split spoiler, triple tail lamps and two rings of light around each rear drive.',
-      ],
-      [
-        'skybus',
-        'Northline shuttle',
-        'Above the commuter line',
-        'The longer shuttle carries an illuminated Northline board and a bank of cooling vents above the full-length passenger windows.',
-      ],
-      [
-        'needle',
-        'Needle express',
-        'At 241 metres',
-        'Twin engine housings and swept wings frame a narrow canopy. Follow the express between the tallest towers.',
-      ],
-      [
-        'terrace',
-        'Roof garden',
-        'A seat above Iris Court',
-        'At 223 metres, two planted troughs frame a sheltered bench. Look for the cyan grow lights, tiny flowers and leaves stirring above the deck.',
-      ],
-      [
-        'zebra',
-        'Crosswalk',
-        'A break in traffic',
-        'Follow the umbrella along the painted crossing. The walker steps up onto the curb and waits before returning.',
-      ],
-      [
-        'commuter',
-        'Shelter',
-        'Waiting out the rain',
-        'A commuter checks a phone beneath the transit map. Listen for rain tapping the canopy and music from the nearby record shop.',
-        true,
-      ],
-      [
-        'dispatch',
-        'Courier flight',
-        'Across the service lane',
-        'Watch the courier pick up its parcel, lift clear of the pad and cross the street. The rotor sound follows it between buildings.',
-        true,
-      ],
-      [
-        'handoff',
-        'Delivery pad',
-        'Parcel drop',
-        'The courier settles on the cyan ring, unloads and turns back for the next pickup. Watch the space between the landing skids.',
-        true,
-      ],
-      [
-        'passing',
-        'Night train',
-        'Northline in stereo',
-        'Listen as the train approaches, crosses the centre of the view and recedes down the boulevard. The pitch falls as it passes.',
-        true,
-      ],
-      [
-        'kitchen',
-        'Sizzle',
-        'Under the lanterns',
-        'The kitchen was already here. Listen for the hiss and crackle at the serving counter as the camera moves along the street.',
-        true,
-      ],
-      [
-        'vinyl',
-        'Shop radio',
-        'A song through glass',
-        'A muffled keyboard phrase drifts out of the record store. Listen for the rain hitting the nearby shelter on the other side of the stereo field.',
-        true,
-      ],
-      [
-        'front',
-        'Mist bank',
-        'Weather rolling in',
-        'At 12× speed, watch a rainstorm give way to a bank of fog, then look for the far towers as the mist lifts.',
-      ],
-      [
-        'break',
-        'Clearing',
-        'The skyline returns',
-        'The same view during a clear spell. The clip runs at 6× speed as the edges of distant buildings come back into focus.',
-      ],
-      [
-        'noodles',
-        'Noodle counter',
-        'Warm light at the last kitchen',
-        'A street counter shares its kitchen with the ramen bar. Look under the red curtain for the lanterns, bottles and illuminated menu.',
-      ],
-      [
-        'ember',
-        'Ember Market',
-        'Ember Market · 01',
-        'The bowl emblem above the record shop marks the market. Amber trim ties the storefronts together without drowning out the pink neon.',
-      ],
-      [
-        'wires',
-        'Market cables',
-        'Across the lane',
-        'Three cables sag between the poles. The market has narrow service lanes, while the wide boulevards stay clear.',
-      ],
-      [
-        'manhole',
-        'Street steam',
-        'A pause in the rain',
-        'Steam rolls out of the round street cover, catches the light and thins as it rises.',
-      ],
-      [
-        'rainfall',
-        'Rain rings',
-        'Record shop reflections',
-        'Follow the small impacts on the pavement. The rings spread through pink reflections and fade before the next drop lands.',
-      ],
-      [
-        'recess',
-        'Window reveals',
-        'Behind the frame',
-        'Watch the near edge of the window as the view shifts. A recessed pane hides part of the room at an angle.',
-      ],
-      [
-        'metro',
-        'Night express',
-        'Last train through Northline',
-        'Five carriages pass above the boulevard. Watch the silhouettes in the lit windows and the red tail lights as the train pulls away.',
-      ],
-      [
-        'northline',
-        'Northline',
-        'Northline · 02',
-        'A rail emblem and cyan lettering pick out the transit corridor. The viaduct runs along the avenue to the left.',
-      ],
-      [
-        'vapour',
-        'Wall vent',
-        'Pressure release',
-        'A short jet leaves the louvres, then curls upwards. The grille light tints the vapour before it disperses.',
-      ],
-      [
-        'rotor',
-        'Cooling fans',
-        'Above the service deck',
-        'Look inside the two fan housings for turning blades beneath the guards. Small amber lights mark the service side.',
-      ],
-      [
-        'shafts',
-        'Light beams',
-        'Above the tracks',
-        'A pair of lights on the rail supports sweeps gently through the haze between the towers.',
-      ],
-      [
-        'folds',
-        'Ribbed metal',
-        'Northline cladding',
-        'Vertical ribs catch the cold light beside a ventilation grille. Compare the joints and corner trim against the older panels.',
-      ],
-      [
-        'iris',
-        'Iris Court',
-        'Iris Court · 03',
-        'The violet flower sign marks a quieter residential block. Precast panels carry the colour up past the shops.',
-      ],
-      [
-        'clothes',
-        'Laundry',
-        'A balcony garden',
-        'Plants spill over a planter and a washing line crosses the balcony. Watch the fabric shift in front of the lit windows.',
-      ],
-      [
-        'closing',
-        'Late shift',
-        'Behind the counter',
-        'Watch the shadow of the night pharmacist pass between the shelves and the display counter.',
-      ],
-      [
-        'precast',
-        'Precast panels',
-        'Between the courtyards',
-        'Recessed windows and panel seams break up the broad wall. Look along the corner for a narrow strip of reflected colour.',
-      ],
-    ]
-    const lateStudies = [
-      [
-        'late-busker',
-        'Busker',
-        'The last set',
-        'A crescent, a ticket and a vinyl record decorate the hard case. Its neck sits beside the musician’s head.',
-      ],
-      [
-        'late-photographer',
-        'Photographer',
-        'Out for a night shoot',
-        'Round brass frames follow the photographer’s gaze. A camera hangs from a red strap over the jacket.',
-      ],
-      [
-        'late-backpacker',
-        'Backpacker',
-        'Between hostels',
-        'A rolled sleeping mat, side bottles and a rust-coloured outer pocket give the pack its silhouette.',
-      ],
-      [
-        'late-headphones',
-        'Headphones',
-        'One more track',
-        'A pair of over-ear headphones follows the commuter’s head as she looks down at her phone.',
-      ],
-      [
-        'late-classic',
-        'Classic',
-        'After-hours classic',
-        'Twin pairs of round lamps, steel wheels and a short upright cabin distinguish the classic coupé.',
-      ],
-      [
-        'late-brake',
-        'Shooting brake',
-        'Room in the back',
-        'The two-door body has a longer roof with rails, a rear quarter window and tall tail lights.',
-      ],
-      [
-        'late-rally',
-        'Rally',
-        'Four lamps across the bonnet',
-        'A bonnet scoop, rear wing, mudflaps and four auxiliary lamps turn the coupé into a rally car.',
-      ],
-      [
-        'late-market',
-        'Market truck',
-        'Before the market opens',
-        'The van gives way to a short cab and a timber bed with two rows of fruit crates strapped down behind it.',
-      ],
-    ]
-    const crowdStudies = [
-      [
-        'face-profile',
-        'Profile',
-        'A softer side profile',
-        'The bridge slopes down from the brow to a rounded tip. Look at the space between the nose and upper lip.',
-      ],
-      [
-        'face-front',
-        'Front',
-        'Facing the camera',
-        'The nose narrows between the eyes and meets the cheeks on either side.',
-      ],
-      [
-        'face-walk',
-        'In step',
-        'The walking commuter',
-        'The same face follows the head turn as the commuter walks past the shop.',
-      ],
-      [
-        'face-stop',
-        'At the stop',
-        'Under the shelter lights',
-        'Check how the light falls across the bridge and cheeks from the opposite side.',
-      ],
-
-      [
-        'crowd',
-        'Crowd',
-        'Passing the record shop',
-        'Compare the coat colours and silhouettes, then play the clip to see walkers moving at different speeds in both directions.',
-      ],
-      [
-        'outerwear',
-        'Outerwear',
-        'Jackets and long coats',
-        'Watch the two free sleeves, the phone and shoulder bag, and the raised umbrella hand. Each outfit stays with its wearer.',
-      ],
-    ]
-    const fleetStudies = [
-      [
-        'lamp-bike',
-        'Motorbike',
-        'A larger courier',
-        'The bike and rider are 10% larger. Compare the helmet and wheels against the road markings.',
-      ],
-      [
-        'lamp-head',
-        'Headlights',
-        'Twin projectors',
-        'Each projector has a bright core and a softer ring. The beams widen across the wet road.',
-      ],
-      ['lamp-tail', 'Tail lights', 'Red lenses', 'Look for the fine ribs across the rear lamps.'],
-      [
-        'lamp-brake',
-        'Brakes',
-        'Stopping in the rain',
-        'The red cells brighten when the driver brakes.',
-      ],
-      [
-        'lamp-scooter',
-        'Scooter',
-        'Single headlamp',
-        'The courier has one beam centred on the bike.',
-      ],
-      [
-        'lamp-beacon',
-        'Beacons',
-        'Emergency lighting',
-        'Compare the individual elements of the light bar.',
-      ],
-      [
-        'lamp-air',
-        'Air traffic',
-        'Flight lights',
-        'The aircraft use the same lens shading as the road fleet.',
-      ],
-      [
-        'glass-freight',
-        'Windscreen',
-        'Under the shop lights',
-        'The truck windscreen picks up a soft sky tint. The strong pink band across the cab is gone.',
-      ],
-      [
-        'glass-bus',
-        'Bus windows',
-        'A little light inside',
-        'Warm light falls from the ceiling strips towards the seat backs. Compare the tint across the length of the bus.',
-      ],
-      [
-        'glass-coupe',
-        'Side glass',
-        'Beside the record shop',
-        'The side glass stays cool and dark while the bodywork still catches the shop colours.',
-      ],
-      [
-        'glass-air',
-        'Air taxi',
-        'A quieter canopy',
-        'Look along the side windows above the fleet number. A soft highlight follows the curve of the canopy.',
-      ],
-      [
-        'rear-lights',
-        'Tail lights',
-        'Following a truck in the rain',
-        'Look below the rear bumper. At 12 m/s the red tail lights reflect on the road without the two white streaks from the old tyre spray.',
-      ],
-      [
-        'fleet-coupe',
-        'Coupé',
-        'Under the shop lights',
-        'Follow the bonnet up to the raked windscreen. Five-spoke wheels sit inside dark arches and the low sill catches light from passing signs.',
-      ],
-      [
-        'fleet-bus',
-        'Bus',
-        'The N07 night service',
-        'Warm ceiling strips run along the tinted windows. The front wheels sit behind the sliding doors, leaving room for the boarding step.',
-      ],
-      [
-        'fleet-taxi',
-        'Taxi',
-        'On the rank',
-        'Separate door handles, a narrow checker stripe and pressed steel wheels distinguish the taxi from the two-door coupé.',
-      ],
-      [
-        'fleet-van',
-        'Van',
-        'The last delivery',
-        'A framed cargo panel runs back from the cab. Look for the wipers at the foot of the windscreen and the grille between the lamps.',
-      ],
-      [
-        'fleet-rescue',
-        'Rescue',
-        'On call',
-        'A white pulse runs across the red side stripe. The rear doors have separate locking bars and catches.',
-      ],
-      [
-        'fleet-freight',
-        'Freight',
-        'Night haulage',
-        'The cab has a split pair of wipers and a wide grille. The twin rear axles carry the ribbed freight box.',
-      ],
-      [
-        'fleet-sweeper',
-        'Sweeper',
-        'Kerbside cleaning',
-        'Steel arms connect the front brushes to the chassis. The flared bristles reach out past the front wheels.',
-      ],
-      [
-        'fleet-robot',
-        'Robot',
-        'Pavement delivery',
-        'A pair of small lenses sits between the running lights. Six wheels support a tapered cargo bin with a recessed lid handle.',
-      ],
-      [
-        'fleet-works',
-        'Barrier',
-        'Lane closed',
-        'Weighted feet and diagonal braces support the striped board. Each warning lamp sits in a metal collar.',
-      ],
-    ]
-    const journeys = [
-      [
-        'errand',
-        'Shelter',
-        'Checking the route',
-        'Play the clip to see the walker turn off the pavement, slow down and stop in front of the route map.',
-      ],
-      [
-        'bend',
-        'Cornering',
-        'Around the block',
-        'Watch the approaching cyclist ease into the bend, lean and continue past the pedestrian on the next street.',
-      ],
-    ]
-    const materialStudies = [
-      [
-        'portrait',
-        'Portrait',
-        'Painted realism · close-up',
-        'Compare the lowered lids, the light on each iris and the soft colour across the cheeks under the same shelter light.',
-      ],
-      [
-        'at-night',
-        'Street view',
-        'Painted realism · at the stop',
-        'Look at the coat brushwork and scarf against the vending machine and shelter map.',
-      ],
-      [
-        'raincoat',
-        'Raincoat',
-        'Walking in the rain',
-        'Follow the brush marks down the sleeve to the hand on the umbrella handle.',
-      ],
-      [
-        'cyclewear',
-        'Cycle jacket',
-        'On the way home',
-        'Compare the eyes under the helmet and the woven colour of the jacket.',
-      ],
-      [
-        'workwear',
-        'Workwear',
-        'Under the hard hat',
-        'The cleaner keeps the bowed gaze and the bright bands on the orange coat.',
-      ],
-      [
-        'visor',
-        'Rider',
-        'Under the visor',
-        'Compare the painted jacket with the weathered scooter below it.',
-      ],
-    ]
-    const streetLife = [
-      [
-        'bikelane',
-        'Cyclists',
-        'Passing the night line',
-        'Watch the two riders pass in opposite lanes. The original view uses the old bicycle in a delivery robot slot to show the previous model.',
-      ],
-      [
-        'cleaner-shift',
-        'Street cleaner',
-        'The late shift',
-        'The cleaner used to stand inside the concrete support. Look beside the crates for the broom and reflective jacket.',
-      ],
-      [
-        'footways',
-        'Pavements',
-        'Along the avenue',
-        'Play the clip to follow a walker past the bus shelter as a cyclist approaches from the other direction.',
-      ],
-    ]
-    const pedestrians = [
-      [
-        'rainwalk',
-        'Rain walk',
-        'Passing the record shop',
-        'Follow the planted shoe as the other knee bends. The umbrella handle stays in the raised hand.',
-      ],
-      [
-        'passenger',
-        'Passenger',
-        'Waiting for the night line',
-        'Compare the passenger with the shelter bench, clock and vending machine. Her boots rest on the pavement.',
-      ],
-    ]
-    const courier = [
-      [
-        'courier',
-        'Courier',
-        'The late delivery',
-        'The headlight sits inside the fairing. Look for the wet jacket, mirrored visor and worn stripe on the delivery box.',
-      ],
-      [
-        'courier-profile',
-        'Side view',
-        'Outside the record shop',
-        'Compare the riding posture, spoked wheels and the rack supporting the insulated box.',
-      ],
-    ]
-    const streetScale = [
-      [
-        'scale-shelter',
-        'Street scale',
-        'Waiting for the bus',
-        'Compare the passenger with the clock, the shelter roof and the drink machines behind the bench.',
-      ],
-      [
-        'scale-vending',
-        'Drinks',
-        'Outside the record shop',
-        'The top row of drinks now sits just above eye level. Compare the machine with the shop window and the street sign.',
-      ],
-      [
-        'scale-kiosk',
-        'Kiosk',
-        'At the hotel entrance',
-        'The smaller kiosk carries its projection lower, keeping the globe clear of the hotel sign.',
-      ],
-      [
-        'scale-avenue',
-        'Lane markings',
-        'Room at the kerb',
-        'Narrow dashes separate moving traffic from the bus stop. The coupe and bus follow the same paths in both views.',
-      ],
-      [
-        'scale-curb',
-        'Kerb height',
-        'Beside the storm drain',
-        'The step from the asphalt to the pavement drops from 40 cm to 25 cm. Compare the kerb beside the drain with the wheel of the approaching coupe.',
-      ],
-    ]
-    const motorway = [
-      [
-        'network',
-        'Cloverleaf interchange',
-        'The north line crosses the city',
-        'Four loops carry turning traffic between two levels. The longer curves around them connect the outside lanes.',
-      ],
-      [
-        'sweep',
-        'Northbound bend',
-        'Between the towers',
-        'Follow the headlights along a sweeping curve as it leaves the interchange.',
-      ],
-      [
-        'understack',
-        'Upper deck',
-        'At the merge',
-        'The curved connector joins the outside lane above the roofs.',
-      ],
-      [
-        'gore',
-        'Joining the motorway',
-        'At the end of the climb',
-        'The two decks meet at the same height. The concrete divider ends where the lanes meet.',
-      ],
-      [
-        'lanes',
-        'Avenue lanes',
-        'Above the central crossing',
-        'Two lanes run each way. A separate strip along the kerb gives parked cars room.',
-      ],
-      [
-        'trafficflow',
-        'Parallel traffic',
-        'At the lights',
-        'Cars queue in both lanes. Vehicles going straight can cross together when the lights change.',
-      ],
-      [
-        'apron',
-        'Kerb opening',
-        'Leaving the avenue',
-        'The turn stays level until the ramp clears the kerb. Short dashes mark the opening.',
-      ],
-      [
-        'slip',
-        'Street entrance',
-        'East on the central avenue',
-        'Paired slip roads rise from the kerbs. The through lanes stay open between them.',
-      ],
-      [
-        'offramp',
-        'City exit',
-        'Back at street level',
-        'A descending lane joins the avenue ahead of the next crossing.',
-      ],
-
-      [
-        'stops',
-        'Shuttle stop',
-        'At the A02 platform',
-        'The column has moved clear of the shelter roof and the bench.',
-      ],
-      [
-        'footpath',
-        'Room to walk',
-        'Along the shopfronts',
-        'The narrower bases stand next to the kerb, leaving just over two metres clear beside the shops.',
-      ],
-      [
-        'underpass',
-        'Under the motorway',
-        'Looking up from the crossing',
-        'Fluted columns rise from the kerbs and curve into the crossbeams. Follow the lights along the underside of the road.',
-      ],
-      [
-        'overpass',
-        'Elevated traffic',
-        'Above the rooftops',
-        'The carriageway bends, rises and widens between towers. Amber reflectors mark its edges.',
-      ],
-      [
-        'courtmarket',
-        'Market court',
-        'Supper in the courtyard',
-        'Stalls stand on the paving around an open route through the court.',
-      ],
-      [
-        'marketlane',
-        'Night kitchens',
-        'Between the counters',
-        'Strings of bulbs cross the lane above warm counters and the star in the paving.',
-      ],
-      [
-        'lampbend',
-        'Street lamp',
-        'A smoother bend',
-        'The lamp arm curves into the fitting against a row of lit windows.',
-      ],
-    ]
-    const studies = [
-      [
-        'nitro',
-        'Nitro',
-        'Full boost',
-        'The coupe travels at 43 m/s on a clear avenue. Twin jets light the road behind the bumper as speed lines appear at the edges of the frame.',
-      ],
-      [
-        'hint-driver',
-        'Driving keys',
-        'Driving controls',
-        'The bottom strip pairs each key with its action. Cyan marks the roof exit, amber switches to passenger mode and Space applies the handbrake.',
-      ],
-      [
-        'hint-bus',
-        'Bus keys',
-        'Aboard the N07',
-        'F exits to the roof on every road vehicle. Use E for a stop request or to get off through open doors.',
-      ],
-      [
-        'front-flip',
-        'Front flip',
-        'Nose down',
-        'The coupe pitches forward during a high jump. Look at the gap between the front bumper and the road.',
-      ],
-      [
-        'inversion',
-        'Inversion',
-        'Halfway through a flip',
-        'Ten ticks later the coupe is upside down. Reverse the pitch input here to slow the rotation for a wheels-first landing.',
-      ],
-      [
-        'wheel-lift',
-        'Jump',
-        'Above the junction',
-        'The coupe rolls left at the top of a jump. The wheels extend and the shadow stays on the pavement.',
-      ],
-      [
-        'roof-landing',
-        'Rollover',
-        'On the roof',
-        'The same jump ends with the coupe resting on its roof. The axles and centre tunnel are now visible.',
-      ],
-      [
-        'rear-crush',
-        'Damage',
-        'Rear impact',
-        'Compare the rear lamps, boot lid and spoiler after a 35 m/s impact. Damage follows the struck end of the car.',
-      ],
-      [
-        'startup',
-        'Loading',
-        'Before the city arrives',
-        'Both views hold the game script at the same point in a cold load. The skyline and status appear directly from the opening page.',
-      ],
-      [
-        'airlink',
-        'Airlink',
-        'A02 at the eastbound platform',
-        'The cyan corners mark the landing bay. Look for the four extended shoes and the illuminated route number under the rear window.',
-      ],
-      [
-        'interchange',
-        'Interchange',
-        'Meet the N07',
-        'The bus pulls in beside the shelter. Across the intersection, a separate cyan bay keeps the air shuttle clear of passing traffic.',
-      ],
-      [
-        'fleet',
-        'Fleet',
-        'N07 at the curb',
-        'Look past the enamel bus to the coupe across the road. The rear wing, split lights and cyan sill identify it at a distance.',
-      ],
-      [
-        'artery',
-        'Avenue',
-        'Two-way traffic',
-        'Follow the opposing lanes through the junction. The taxi rank and bus bays sit outside the moving lanes.',
-      ],
-      [
-        'steam',
-        'Night Line 07',
-        'Brass and black enamel',
-        'Follow the nameplate along the passenger cabin. The two stacks, round door windows and life rings break up the old rectangular outline.',
-      ],
-      [
-        'gangway',
-        'Boarding',
-        'Last ferry from the quay',
-        'The narrow pier has a slatted bench, a ticket reader and a rope rail. The gaps by the doors stay clear for boarding.',
-      ],
-      [
-        'estuary',
-        'Wake',
-        'Between the banks',
-        'Watch the white water at the leading end and the broken trail behind the ferry. The line of shadow under the hull follows the waterline.',
-      ],
-      [
-        'piston',
-        'Freight',
-        'Night cargo',
-        'A caged lantern lights the landing. Behind it, a ribbed container hold sits on a tapered hull.',
-      ],
-      [
-        'timetable',
-        'Transit clock',
-        'Ten past ten',
-        'Look for the enamel route board below the brass clock, then the dropped ticket and coffee cup by the base.',
-      ],
-      [
-        'condenser',
-        'Exhaust',
-        'Air above the alley',
-        'Twin fans turn behind the louvres. The brass rings catch the light under the red strip.',
-      ],
-      [
-        'railcar',
-        'Night train',
-        'The last express',
-        'Look for the rooftop housings, the enamel panels below the glass and the illuminated destination board.',
-      ],
-      [
-        'lanterns',
-        'Terrace',
-        'Up on the roof',
-        'Tables stand on cast pedestals under the strings of lights. A menu rests beside each cup.',
-      ],
-      [
-        'casement',
-        'Sills',
-        'Light at the window',
-        'Compare the sill highlights and the dark seals around the recessed panes.',
-      ],
-      [
-        'patina',
-        'Street wear',
-        'Opposite the record shop',
-        'The recycling bin catches the wet street light. Scratches and rust interrupt the blue paint.',
-      ],
-      [
-        'impeller',
-        'Machinery',
-        'Service roof',
-        'Wet metal picks up blue highlights around the fan housings and the ductwork.',
-      ],
-      [
-        'colors',
-        'Muted Neon',
-        'Colour above the street',
-        'Only Muted Neon changes here. Compare the blue haze, the tower edges and the bright signs. Press 0 in the game to switch between the two looks.',
-      ],
-      [
-        'litshop',
-        'Shop lights',
-        'One bright corner',
-        'Muted Neon is off on the left and on at right. The shop signs stay vivid as the surrounding façades recede.',
-      ],
-      [
-        'signframe',
-        'Kissa',
-        'The Kissa sign',
-        'Follow the lower gold line beneath Coffee and Toast. The awning used to obscure it. The frame now clears the awning and stays visible as the camera moves.',
-      ],
-      [
-        'jazzframe',
-        'Blue Hour',
-        'A flash on the terrace',
-        'Look just to the right of the centre table. A highlight on a small fitting used to light up the terrace for a single frame. Both views use the same camera angle.',
-      ],
-      [
-        'supper',
-        'Ramen bar',
-        'Supper on the night shift',
-        'Two bowls of ramen sit under the lanterns. Follow the wooden counter from the copper tea urn to the tray of condiments and the chopstick pot.',
-      ],
-      [
-        'dockworks',
-        'Delivery pad',
-        'Clear to land',
-        'Amber lamps sit inside raised crash rails. Look for the copper rotor guards, the new landing marks and the cargo straps beneath the drone.',
-      ],
-      [
-        'railings',
-        'Laundry',
-        'Brass fanlights',
-        'The cyan handrail casts a cool stripe across the dark panels. Each brass fan sits between raised iron posts.',
-      ],
-      [
-        'foundry',
-        'Market clock',
-        'A clock above the market',
-        'A stepped copper cap shelters the enamel dial. Look for the brass bezel, the corner studs and the ribs beneath the hands.',
-      ],
-      [
-        'rig',
-        'Scaffold',
-        'The suspended hoist',
-        'Follow the two cables down from the travelling pulleys to the hook. The cab now has a steel frame and a canopy. The mesh below keeps a steadier tone as the camera moves.',
-      ],
-      [
-        'gardenlight',
-        'Roof garden',
-        'Planter lights',
-        'The cyan strip now projects past the planter rim so it stays visible during a turn. Brass end caps, irrigation pipes and armrests catch the light.',
-      ],
-      [
-        'plazafront',
-        'Civic square',
-        'Across the square',
-        'The twin fans that zigzagged across the street walls have moved to service lanes. The same towers still frame the square.',
-      ],
-      [
-        'courthomes',
-        'Apartments',
-        'Balconies above the shops',
-        'Follow the stack of balconies up the building. The slabs share a window bay while individual households add washing and plants.',
-      ],
-      [
-        'riserunit',
-        'Service lane',
-        'Behind the frontage',
-        'Shared cooling units now face the lane. Look for the smaller casing, brackets and louvres between storeys.',
-      ],
-      [
-        'slowboat',
-        'Night Line',
-        'Leaving the pier',
-        'Both views show 18 seconds on the same route. The ferry now pulls away more slowly, with a lighter wake at low speed.',
-      ],
-      [
-        'squaresky',
-        'Civic square',
-        'Room above the square',
-        'The shops still line the square. Shorter buildings on narrow plots open a view to the towers behind them.',
-      ],
-      [
-        'tiers',
-        'East blocks',
-        'Stepped rooflines',
-        'Upper floors pull back from the street wall, leaving terraces along the edge of the building.',
-      ],
-      [
-        'courtyardcut',
-        'West passage',
-        'Above the balconies',
-        'A narrower wing rises from the broad base. The lit parapet traces the edge of the walkable roof.',
-      ],
-      [
-        'baytown',
-        'South blocks',
-        'Inside the block',
-        'Look between the taller buildings for lower rooftops and wider passages where rear walls have moved back.',
-      ],
-      [
-        'tallersquaresky',
-        'Civic square',
-        'Higher above the shops',
-        'The median downtown roof rises from 42.5 to 60.1 metres. Look at the gap between the towers above the canopy.',
-      ],
-      [
-        'tallertiers',
-        'East blocks',
-        'More floors above the terrace',
-        'The extra storeys carry the roof beyond the top of the frame. The terrace and street frontage stay in place.',
-      ],
-      [
-        'eighty-square',
-        'Civic square',
-        'A taller edge to the square',
-        'The downtown median rises from 60.1 to 80 metres. Look above the canopy for the extra floors and the towers visible through the gap.',
-      ],
-      [
-        'eighty-avenue',
-        'Above the avenue',
-        'Along the avenue',
-        'The long building in the middle gains floors above its terrace. The smaller rooftop in the foreground stays low.',
-      ],
-      [
-        'hundred-square',
-        'Civic square',
-        'Above the canopy',
-        'Look between the blue and pink signs. More distant towers fill the gap as the downtown median rises from 80 to 98.5 metres.',
-      ],
-      [
-        'hundred-south',
-        'South blocks',
-        'A higher roofline',
-        'The tower beside the avenue gains upper floors above its setbacks. Follow the terraces down to the street.',
-      ],
-      [
-        'sanitation',
-        'Ember Market',
-        'The collection round',
-        'The three-axle truck fills more of the loading bay. Compare its length with the shopfront and the worker on the pavement.',
-      ],
-      [
-        'dustcart',
-        'Market road',
-        'At the kerb',
-        'A split windscreen, wipers, amber beacons and a step below the cab door give the truck its working scale.',
-      ],
-      [
-        'sweeper',
-        'Pavement crew',
-        'Sweeping up',
-        'Look for the headlamp, twin filters, jacket radio and reflective bands. Both gloved hands follow the broom through the sweep.',
-      ],
-      [
-        'brickcourt',
-        'Courtyard',
-        'Quieter brickwork',
-        'Finer courses and a smaller difference between light and dark bricks let the balcony rails and windows stand out.',
-      ],
-      [
-        'loft',
-        'Warehouse',
-        'Paint on brick',
-        'The weathered lettering remains visible against a more even clay surface.',
-      ],
-      [
-        'localturn',
-        'Local junction',
-        'Where the road turns',
-        'Two arms of the crossroads now form a pedestrian shopping street. The road turns past the corner shop.',
-      ],
-      [
-        'dogleg',
-        'Market bend',
-        'A bend between the shops',
-        'The kerbs sweep out on opposite sides of the road. Follow the dashed line around the amber bollards.',
-      ],
-      [
-        'walkfront',
-        'Shopping walk',
-        'Room for a bench',
-        'Umbrella walkers pass between staggered planters and wooden seats. Brass strips mark the route through the shops.',
-      ],
-      [
-        'anglelink',
-        'Looking down',
-        'Across the block',
-        'The street shifts sideways between two junctions while the buildings keep their original footprints.',
-      ],
-      [
-        'shadowlane',
-        'Shopping walk',
-        'Shadows on the pavement',
-        'Follow the diagonal edge of the building shadow across the brass strips. The shop windows and lamp reflections still shine through the shade.',
-      ],
-      [
-        'shadowflight',
-        'Above the street',
-        'Between towers',
-        'Look at the projecting balconies and the changing light across the two faces of the nearest tower. The pink sign and lit windows keep their glow.',
-      ],
-      [
-        'shadowgarden',
-        'Roof garden',
-        'Under the leaves',
-        'The bench and planting shade the timber deck beneath the string lights. Look along the boards by the right planter.',
-      ],
-      [
-        'windtrail',
-        'Windblown paper',
-        'A gust at the crossing',
-        'A scrap of printed paper turns above the wet asphalt with a curled leaf just behind it. Look over the pool of light on the left.',
-      ],
-      [
-        'windleaves',
-        'Market street',
-        'Leaves by the curb',
-        'A few ochre leaves tumble down the lane beside the shops, just to the right of the streetlamp reflection.',
-      ],
-      [
-        'driftgroup',
-        'Market street',
-        'A gust breaks up',
-        'Watch the leaves spread across the lamplight. A russet leaf catches the wind while the heavier ones skim the asphalt.',
-      ],
-      [
-        'driftdetail',
-        'Street crossing',
-        'Paper on wet asphalt',
-        'The printed sheet slides low over the road while the leaf lifts away. A soft shadow follows the paper as it settles.',
-      ],
-    ]
-    const scenes = [
-      ...neighbourhoods,
-      [
-        'homes',
-        'Apartments',
-        'One more message',
-        'Look through the upper windows for a figure with a phone. As the camera moves, the lamp and furniture shift behind the frames.',
-      ],
-      [
-        'television',
-        'Midnight TV',
-        'The last show',
-        'Watch the cool light change behind the lower window while the neighbours keep their own hours.',
-      ],
-      [
-        'records',
-        'Records',
-        'Late-night vinyl',
-        'Follow the tops of the record bins as they slide past the pink shelves behind them. The door handles stay on the glass.',
-      ],
-      [
-        'repair',
-        'Repairs',
-        'Robot repair',
-        'Look past the cyan sign to the workbench. Catch the robot blinking as the camera passes the shop.',
-      ],
-      [
-        'clinic',
-        'Pharmacy',
-        'Night pharmacy',
-        'Green arrows lead down to rows of medicine behind the glass. Watch the reflections move across the shelves.',
-      ],
-      [
-        'ramen',
-        'Ramen',
-        'The night counter',
-        'Warm lanterns pick out a recessed counter. Look for steam curling above the bowl on the projecting sign.',
-      ],
-      [
-        'grate',
-        'Gutter',
-        'After the rain',
-        'Compare the chipped amber curb paint, rain-soaked receipts and slotted drain against the previous street surface.',
-      ],
-      [
-        'bin',
-        'Recycling',
-        'Recycling point · 532 triangles',
-        'A battered teal bin outside the record shop. Look for the contact shadow and cracks running through the reflected light.',
-      ],
-      [
-        'parcels',
-        'Deliveries',
-        'Late delivery · 536 triangles',
-        'Three taped parcels sit beside the entrance, tucked against the shopfront to leave the pavement clear.',
-      ],
-      [
-        'sacks',
-        'Shutters',
-        'Closing time · 1,412 triangles',
-        'Tied refuse sacks under a torn gig poster. The lightweight mesh uses a local texture made from its Scenario reference.',
-      ],
-      [
-        'tarmac',
-        'Asphalt',
-        'Light on wet asphalt',
-        'The cracked aggregate breaks up lamp reflections. Compare the pavement around the shelter and the scuffed surface in the foreground.',
-      ],
-      [
-        'shelter',
-        'Transit',
-        'Night bus shelter',
-        'A broad canopy covers the orange bench and illuminated route map outside the record shop.',
-      ],
-      [
-        'holo',
-        'Hologram',
-        'Street directory',
-        'A rotating grid floats above the kiosk. The display sweeps and pulses in the running game.',
-      ],
-      [
-        'cabinet',
-        'Utilities',
-        'Power cabinet',
-        'Chipped yellow enamel, a recessed breaker panel and cable loops give this service corner a different texture.',
-      ],
-      [
-        'dish',
-        'Receiver',
-        'Satellite dish',
-        'The receiver sits on an outside corner of the roof. Turn the model to inspect the ribbed support behind the dish.',
-      ],
-      [
-        'duct',
-        'Airflow',
-        'Ventilation duct',
-        'A weathered steel duct follows the roof edge, with a grille at one end and a downturned elbow at the other.',
-      ],
-      [
-        'balcony',
-        'Balconies',
-        'Projecting balconies',
-        'Look across the corner to see a staggered balcony on the left and deep metal fins between the windows on the right.',
-      ],
-      [
-        'canopy',
-        'Sunshades',
-        'Layered sunshades',
-        'Wide horizontal shades and recessed light strips wrap the left face of the tower.',
-      ],
-      [
-        'facades',
-        'District',
-        'Street to skyline',
-        'Window bays and illuminated balcony edges break up the flat walls above the starting intersection.',
-      ],
-      [
-        'ribs',
-        'Fins',
-        'Looking along the avenue',
-        'Look along the left edge for the depth of the fins and across the street for projecting bands.',
-      ],
-      [
-        'spire',
-        'Towers',
-        'High-rise profiles',
-        'Different combinations of cladding, lighting and structural details distinguish towers in flight.',
-      ],
-      [
-        'soda',
-        'Cold drinks',
-        'Vending machine · 1,402 triangles',
-        'A freestanding Scenario model with a luminous drinks display, weathered enamel and a soft cyan pool on the pavement.',
-      ],
-      [
-        'cooling',
-        'Cooling unit',
-        'Rooftop cooling unit · 1,463 triangles',
-        'A second Scenario model adds twin fans, vent panels and copper pipework beside the rooftop pickup.',
-      ],
-      [
-        'kiosk',
-        'Street scale',
-        'The record shop corner',
-        'The cabinet faces the street at the end of the shopfront, leaving the middle of the pavement open.',
-      ],
-      [
-        'service',
-        'Roof layout',
-        'The service roof',
-        'The machinery occupies an outside corner, leaving the central landing area clear.',
-      ],
-      [
-        'spawn',
-        'First light',
-        'The starting intersection',
-        'Follow the pink pickup between the shops. Violet mist and cyan light separate the two streets.',
-      ],
-      [
-        'lane',
-        'Night trade',
-        'The late shift',
-        'Lanterns and the glow of the pharmacy spill across the wet paving.',
-      ],
-      [
-        'alley',
-        'Ramen bar',
-        'Under the rain hood',
-        'A projecting metal canopy spans a closed loading bay and a warm noodle counter.',
-      ],
-      [
-        'shop',
-        'Vinyl',
-        'Record shop',
-        'Look above the sign for window frames, transoms and partially drawn blinds.',
-      ],
-      [
-        'rain',
-        'Reflections',
-        'The corner after rain',
-        'Paving joints break up the reflected lights along the edge of the block.',
-      ],
-      [
-        'cross',
-        'Freight',
-        'Freight entrance',
-        'Numbered service doors and steel dividers give this corner an industrial finish.',
-      ],
-      [
-        'avenue',
-        'Boulevard',
-        'Down the boulevard',
-        'Amber light bands wrap the tower at left. Blue haze softens the distant facades.',
-      ],
-      [
-        'up',
-        'Vertical',
-        'Looking up',
-        'Trace the different window proportions and neon edges from the street to the crowns.',
-      ],
-      [
-        'flight',
-        'Midtown',
-        'Between towers',
-        'At 84 metres, bands of light and glass distinguish neighbouring towers.',
-      ],
-      [
-        'roof',
-        'Skyline',
-        'Above the clouds',
-        'At 245 metres, look for roof outlines and aerials against the distant skyline.',
-      ],
-      ...studies,
-      ...motorway,
-      ...streetScale,
-      ...courier,
-      ...pedestrians,
-      ...streetLife,
-      ...materialStudies,
-      ...journeys,
-      ...fleetStudies,
-      ...crowdStudies,
-      ...lateStudies,
-    ]
+    const collections = {
+      Shopfronts: [
+        [
+          'kissaten',
+          'Night coffee',
+          'Coffee and toast at Kissa 24',
+          'Look through the steamed glass on the left for the shelves behind the counter. Steam curls above the two cups under the awning.',
+        ],
+        [
+          'noodles',
+          'Noodle counter',
+          'Warm light at the last kitchen',
+          'A street counter shares its kitchen with the ramen bar. Look under the red curtain for the lanterns, bottles and illuminated menu.',
+        ],
+        [
+          'vinyl',
+          'Shop radio',
+          'A song through glass',
+          'A muffled keyboard phrase drifts out of the record store. Listen for the rain hitting the nearby shelter on the other side of the stereo field.',
+          true,
+        ],
+        [
+          'shelter',
+          'Transit',
+          'Night bus shelter',
+          'A broad canopy covers the orange bench and illuminated route map outside the record shop.',
+        ],
+        [
+          'soda',
+          'Cold drinks',
+          'Vending machine · 1,402 triangles',
+          'A freestanding Scenario model with a luminous drinks display, weathered enamel and a soft cyan pool on the pavement.',
+        ],
+      ],
+      'Street life': [
+        [
+          'portrait',
+          'Portrait',
+          'Painted realism · close-up',
+          'Compare the lowered lids, the light on each iris and the soft colour across the cheeks under the same shelter light.',
+        ],
+        [
+          'rainwalk',
+          'Rain walk',
+          'Passing the record shop',
+          'Follow the planted shoe as the other knee bends. The umbrella handle stays in the raised hand.',
+        ],
+        [
+          'bikelane',
+          'Cyclists',
+          'Passing the night line',
+          'Watch the two riders pass in opposite lanes. The original view uses the old bicycle in a delivery robot slot to show the previous model.',
+        ],
+        [
+          'errand',
+          'Shelter',
+          'Checking the route',
+          'Play the clip to see the walker turn off the pavement, slow down and stop in front of the route map.',
+        ],
+        [
+          'crowd',
+          'Crowd',
+          'A crowd in the rain',
+          'Compare the coat colours and silhouettes, then play the clip to see walkers moving at different speeds in both directions.',
+        ],
+      ],
+      Vehicles: [
+        [
+          'courier',
+          'Courier',
+          'The late delivery',
+          'The headlight sits inside the fairing. Look for the wet jacket, mirrored visor and worn stripe on the delivery box.',
+        ],
+        [
+          'lamp-head',
+          'Headlights',
+          'Twin projectors',
+          'Each projector has a bright core and a softer ring. The beams widen across the wet road.',
+        ],
+        [
+          'lamp-brake',
+          'Brakes',
+          'Stopping in the rain',
+          'The red cells brighten when the driver brakes.',
+        ],
+        [
+          'late-market',
+          'Market truck',
+          'Before the market opens',
+          'The van gives way to a short cab and a timber bed with two rows of fruit crates strapped down behind it.',
+        ],
+        [
+          'nitro',
+          'Nitro',
+          'Full boost',
+          'The coupe travels at 43 m/s on a clear avenue. Twin jets light the road behind the bumper as speed lines appear at the edges of the frame.',
+        ],
+      ],
+      'Roads and pavements': [
+        [
+          'scale-shelter',
+          'Street scale',
+          'Waiting for the bus',
+          'Compare the passenger with the clock, the shelter roof and the drink machines behind the bench.',
+        ],
+        [
+          'scale-curb',
+          'Kerb height',
+          'Beside the storm drain',
+          'The step from the asphalt to the pavement drops from 40 cm to 25 cm. Compare the kerb beside the drain with the wheel of the approaching coupe.',
+        ],
+        [
+          'trafficflow',
+          'Parallel traffic',
+          'At the lights',
+          'Cars queue in both lanes. Vehicles going straight can cross together when the lights change.',
+        ],
+        [
+          'understack',
+          'Upper deck',
+          'At the merge',
+          'The curved connector joins the outside lane above the roofs.',
+        ],
+        [
+          'network',
+          'Cloverleaf interchange',
+          'The north line crosses the city',
+          'Four loops carry turning traffic between two levels. The longer curves around them connect the outside lanes.',
+        ],
+      ],
+      'River and skyline': [
+        [
+          'flyriver',
+          'River aerial',
+          'The city from above',
+          'Look down the river to see which roads continue across the channel. The banks follow the same seeded curve through every chunk.',
+        ],
+        [
+          'span',
+          'Suspension',
+          'Twin towers across the river',
+          'Blue suspension cables dip between two pairs of towers. Look for the vertical hangers above the rail lights.',
+        ],
+        [
+          'steam',
+          'Night Line 07',
+          'Brass and black enamel',
+          'Follow the nameplate along the passenger cabin. The two stacks, round door windows and life rings break up the old rectangular outline.',
+        ],
+        [
+          'crown',
+          'Crown taxi',
+          'Last fare at the junction',
+          'The gold saloon settles onto four short struts. Watch its headlights dip and the cabin warm up. These fleet previews use staged routes with a shorter stop for the clip.',
+        ],
+        [
+          'skybus',
+          'Northline shuttle',
+          'Above the commuter line',
+          'The longer shuttle carries an illuminated Northline board and a bank of cooling vents above the full-length passenger windows.',
+        ],
+      ],
+    }
+    const scenes = []
+    for (const [name, rows] of Object.entries(collections)) {
+      document.querySelector('#jump').add(new Option(name, String(scenes.length)))
+      scenes.push(...rows)
+    }
+    const clips = new Set([
+      'kissaten',
+      'noodles',
+      'vinyl',
+      'rainwalk',
+      'bikelane',
+      'errand',
+      'crowd',
+      'flyriver',
+      'span',
+      'crown',
+      'skybus',
+    ])
     const $ = (s) => document.querySelector(s),
       range = $('input'),
       modes = [...document.querySelectorAll('[data-x]')]
@@ -1975,18 +518,7 @@
       scenes.map(([id]) => [id, ['old-' + id + '.jpg', 'new-' + id + '.jpg']]),
     )
     let current = 0
-    const models = {
-      bin: 'bin',
-      parcels: 'parcels',
-      sacks: 'sacks',
-      shelter: 'shelter',
-      holo: 'kiosk',
-      cabinet: 'cabinet',
-      dish: 'dish',
-      duct: 'duct',
-      soda: 'vending',
-      cooling: 'cooling',
-    }
+    const models = { shelter: 'shelter', soda: 'vending' }
     const sheets = Object.fromEntries(Object.values(models).map((name) => [name, name + '.webp']))
     const studio = $('#studio'),
       motion = $('#motion'),
@@ -2072,23 +604,7 @@
       const [id, , title, desc] = scenes[current]
       reveal(+range.value)
       rotate.hidden = !models[id]
-      motion.hidden =
-        current >= neighbourhoods.length &&
-        ![
-          'crowd',
-          'errand',
-          'bend',
-          'bikelane',
-          'cleaner-shift',
-          'footways',
-          'rainwalk',
-          'homes',
-          'television',
-          'records',
-          'repair',
-          'clinic',
-          'ramen',
-        ].includes(id)
+      motion.hidden = !clips.has(id)
       $('#jump').value = Array.from($('#jump').options).findLast((o) => current >= +o.value).value
       $('#first').src = files[id][0]
       $('#last').src = files[id][1]
@@ -2120,36 +636,12 @@
       if (key === 'a' || key === 'd') show(current + (key === 'a' ? -1 : 1))
       if (['1', '2', '3'].includes(key)) modes[+key - 1].click()
     }
-    const lateStart = scenes.length - lateStudies.length
-    const crowdStart = lateStart - crowdStudies.length
-    const fleetStart = crowdStart - fleetStudies.length
-    const journeyStart = fleetStart - journeys.length
-    const studyStart = journeyStart - materialStudies.length
-    const streetLifeStart = studyStart - streetLife.length
-    const pedestrianStart = streetLifeStart - pedestrians.length
-    const courierStart = pedestrianStart - courier.length
-    const scaleStart = courierStart - streetScale.length
-    const motorwayStart = scaleStart - motorway.length
-    $('#jump').add(new Option('Motorway network', String(motorwayStart)))
-    $('#jump').add(
-      new Option('Night motorway', String(scenes.findIndex(([id]) => id === 'underpass'))),
-    )
-    $('#jump').add(new Option('Street scale', String(scaleStart)))
-    $('#jump').add(new Option('Delivery scooter', String(courierStart)))
-    $('#jump').add(new Option('Pedestrians', String(pedestrianStart)))
-    $('#jump').add(new Option('Street life', String(streetLifeStart)))
-    $('#jump').add(new Option('Material studies', String(studyStart)))
-    $('#jump').add(new Option('Journeys', String(journeyStart)))
-    $('#jump').add(new Option('Fleet', String(fleetStart)))
-    $('#jump').add(new Option('Crowd', String(crowdStart)))
-    $('#jump').add(new Option('Night regulars', String(lateStart)))
-    const requested = scenes.findIndex(([id]) => location.hash === '#' + id)
+    const requested = location.hash === '#street-scale' ? 'scale-shelter' : location.hash.slice(1)
     show(
-      location.hash === '#street-scale'
-        ? scaleStart
-        : requested >= 0
-          ? requested
-          : motorwayStart - studies.length,
+      Math.max(
+        0,
+        scenes.findIndex(([id]) => id === requested),
+      ),
     )
     reveal(42)
   </script>

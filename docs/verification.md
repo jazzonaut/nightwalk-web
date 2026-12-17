@@ -40,6 +40,8 @@ Without GAME_URL the browser test uses the development server on port 5181.
 
 ## Visual and interaction checks
 
+Save routine comparisons in ignored `artifacts/` with the camera, time and preset held constant. The [public showcase](nightwalk/index.html) includes selected comparisons. The capture recipes below also cover historical studies. To recover the full catalog before curation, run `git archive --format=zip -o artifacts/nightwalk-catalog.zip b47e92c docs/nightwalk` from the repository root with `artifacts/` present.
+
 The driving and bus hint pairs use Observer, Default, seed 12345 and a 1280 × 720 viewport with the HUD visible. Start one tick in, take the first coupe in free driving mode, then switch to the first bus as passenger. Advance one tick for each seat change and use the chase camera with render time fixed at 4 seconds.
 
 The vehicle physics catalog uses seed 12345, Observer, Default, 1280 × 720 at 100% scale, 4 seconds and the first coupe at (0, 0.05, 0) facing positive Z. Hold the scene clock fixed while advancing the car at 60 Hz. Jump with left held. At ticks 24 and 96 use eye (4.6, 1.6, −3.5) looking at (0, 1.4, 0). For rear damage, right the car, apply a 35 m/s hit to the rear and use eye (2.3, 1.55, −4.8) looking at (0, 0.85, 0). The left images use the original free driving model without jump or damage.
@@ -48,7 +50,7 @@ The front flip and inversion pairs use the same stationary coupe, preset and sce
 
 The road traffic catalog uses seed 12345, Observer, Default, render scale 100%, clock 4 seconds and the initial traffic state. Fleet uses eye (8, 3, −16), yaw 1.05 and pitch −0.14. Avenue uses eye (−13, 24, 35), yaw −0.47 and pitch −0.60. Airlink uses eye (19, 2.8, 3), yaw −2.16 and pitch −0.08. Interchange uses eye (−15, 19, 51), yaw −0.55 and pitch −0.46. All four pairs are 1440 × 810.
 
-The Brass and enamel comparisons in the [catalog](nightwalk/index.html) use the Default preset at 1440 × 810, 100% render scale, level 0, world seed 12345 and time 4 seconds except for the moving ferry and freight at 18 seconds. The before views use revision `cbf7ee7`. The Muted Neon comparisons isolate the switch on the new renderer. Use F2 views Night Line pier, Waiting for transit, Wall vent, Night express, Roof terrace, Window reveals, Recycling point, Cooling fans, Street canyon and Shopfronts. Additional camera positions are in metres with yaw and pitch in radians.
+The Brass and enamel comparisons in the [showcase](nightwalk/index.html#steam) use the Default preset at 1440 × 810, 100% render scale, level 0, world seed 12345 and time 4 seconds except for the moving ferry and freight at 18 seconds. The before views use revision `cbf7ee7`. The Muted Neon comparisons isolate the switch on the new renderer. Use F2 views Night Line pier, Waiting for transit, Wall vent, Night express, Roof terrace, Window reveals, Recycling point, Cooling fans, Street canyon and Shopfronts. Additional camera positions are in metres with yaw and pitch in radians.
 
 | View          | Eye (x, y, z)   | Yaw   | Pitch  |
 | ------------- | --------------- | ----- | ------ |
@@ -201,7 +203,7 @@ With the development server running, use `pnpm test:performance`. The script war
 
 ### Delivery scooter
 
-The two [courier views](nightwalk/index.html#courier) use difficulty 1, seed 12345, Default, 1280 × 720 at 100% and render time 4 seconds. After one tick, keep the first active bike and clear parked traffic. Set its current and previous position to (6.3, 0.05, 16), with zero pitch and yaw. For angle a in radians, the eye is (6.3 − 1.88 cos a, 1.25, 16 + 1.88 sin a), yaw is a − π/2 and pitch is −0.15. Use 0.72 for the front view and 0 for the profile. The original images use 9fc8df2.
+The two [courier capture setups](nightwalk/index.html#courier) use difficulty 1, seed 12345, Default, 1280 × 720 at 100% and render time 4 seconds. After one tick, keep the first active bike and clear parked traffic. Set its current and previous position to (6.3, 0.05, 16), with zero pitch and yaw. For angle a in radians, the eye is (6.3 − 1.88 cos a, 1.25, 16 + 1.88 sin a), yaw is a − π/2 and pitch is −0.15. Use 0.72 for the front view and 0 for the profile. The original images use 9fc8df2.
 
 Run `pnpm test:motor` to check the bike fits its simulation envelope and both detail levels render through the transition. Check the wheel spokes in motion, the warm front light, the brake lamp and the parked state. The original mesh remains available during loading.
 
@@ -229,6 +231,6 @@ For the four clothing studies, isolate one instance at (10.35, 0.3, 17.5) facing
 
 ### Pavement journeys
 
-The [shelter and cornering clips](nightwalk/index.html#errand) compare e066938 with the revised street simulation. Use seed 12345, difficulty 1, Default, 1280 × 720 and 100% scale. Start after one 1/60 s tick. Advance motor traffic twice per frame at 30 fps with the camera fixed, starting the render clock at 4 seconds. Use eye (7, 1.79, 23.92), yaw −2.21 and pitch −0.22 for the shelter at frame 152. For cornering use eye (7.8, 2.35, −8.45), yaw −0.69 and pitch −0.19 at frame 175. Both clips show eight seconds of live simulation.
+The [shelter clip](nightwalk/index.html#errand) and historical cornering clip compare e066938 with the revised street simulation. Use seed 12345, difficulty 1, Default, 1280 × 720 and 100% scale. Start after one 1/60 s tick. Advance motor traffic twice per frame at 30 fps with the camera fixed, starting the render clock at 4 seconds. Use eye (7, 1.79, 23.92), yaw −2.21 and pitch −0.22 for the shelter at frame 152. For cornering use eye (7.8, 2.35, −8.45), yaw −0.69 and pitch −0.19 at frame 175. Both clips show eight seconds of live simulation.
 
 Run `node --test tests/footTraffic.test.mjs` for continuous strides, goal visits, cornering, braking, player avoidance, fixture clearance and streaming. On foot, stand in the path of a cyclist, let the bike come to a stop and then step aside. Check the rider starts again without a jump in wheel rotation.
