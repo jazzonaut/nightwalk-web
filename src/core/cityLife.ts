@@ -81,7 +81,12 @@ const tenants = [
   'hotel',
   undefined,
 ] as const
-export type Entrance = { x: number; z: number; tenant?: (typeof tenants)[number] }
+export type Entrance = {
+  x: number
+  z: number
+  tenant?: (typeof tenants)[number]
+  bay?: { left: number; right: number }
+}
 export type Venue = 'home' | 'shop' | 'work' | 'street'
 export function address(
   world: World | undefined,
@@ -125,12 +130,16 @@ export function address(
     const { tile, closure } = shopBay(shopCode(b.seed, index), k)
     const tenant =
       width >= scenery.shops.min_retail_width && b.seed % 5 !== 0 ? tenants[tile] : undefined
+    // Local room X runs opposite to the lettering on the outside glass.
+    const bay = tenant
+      ? { left: oriented - ((k + 1) * width) / bays, right: oriented - (k * width) / bays }
+      : undefined
     const door =
       width / bays < 3
         ? undefined
         : side
-          ? { x: sign < 0 ? min.x : max.x, z: along, tenant }
-          : { x: along, z: sign < 0 ? min.z : max.z, tenant }
+          ? { x: sign < 0 ? min.x : max.x, z: along, tenant, bay }
+          : { x: along, z: sign < 0 ? min.z : max.z, tenant, bay }
     const approachX = aisle ? center : undefined
     if (tenant)
       return { venue: 'shop', closure: tenant === 'hotel' ? -1 : closure, door, approachX }

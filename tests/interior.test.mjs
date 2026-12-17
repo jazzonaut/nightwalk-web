@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/core/game.ts'
-import { Room, validateInterior, jamb } from '../src/core/interior.ts'
+import { Room, validateInterior, jamb, taskPose, windowRoom } from '../src/core/interior.ts'
 import { physics, worldgen, scenery } from '../src/core/config.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { refuges, booth } from '../src/core/refuges.ts'
@@ -148,6 +148,30 @@ test('ground-floor shops take precedence over apartments and match their display
   assert.ok(!g.room.fittings.some((f) => f.kind === 'sofa'))
 })
 
+test('window previews reuse the same layout without opening a door or exposing a closed shop', () => {
+  const g = start()
+  const traffic = g.street.traffic
+  const p = traffic.foot.entrances.find(
+    (p) => p.door.tenant === 'pharmacy' && Math.hypot(p.x, p.z) < 32,
+  )
+  approach(g, p)
+  const direction = g.p.clone().set(Math.sin(p.face), 0, Math.cos(p.face))
+  g.p.addScaledVector(direction, -4)
+  const room = windowRoom(g, g.p, direction)
+  assert.ok(room.matches(p.door) && room.glass)
+  assert.equal(room.passable, false)
+  assert.equal(g.room, undefined)
+  assert.equal(windowRoom(g, g.p, direction, room), room)
+  assert.equal(windowRoom(g, g.p.clone().setY(50), direction), undefined)
+  approach(g, p)
+  tick(g, 1)
+  assert.deepEqual(g.room.fittings, room.fittings)
+  assert.deepEqual(g.room.tasks, room.tasks)
+  traffic.cityOffset = 0.7 * scenery.blocks.night_cycle_seconds
+  assert.ok(shopPower(p.closure, 0.7) < 0.1)
+  assert.ok(!windowRoom(g, g.p, direction, room)?.matches(p.door))
+})
+
 test('furnished rooms fit their parcels and leave a direct aisle for visitors', () => {
   const g = start()
   const venues = new Set()
@@ -161,6 +185,22 @@ test('furnished rooms fit their parcels and leave a direct aisle for visitors', 
     if (!block) continue
     const r = new Room(block, door, face, venue)
     venues.add(venue)
+    if (door.tenant) {
+      assert.ok(r.glass && r.glass.left >= door.bay.left && r.glass.right <= door.bay.right)
+      assert.ok(r.tasks.length)
+    }
+    const pos = g.p.clone()
+    for (const task of r.tasks) {
+      for (let i = 0; i < 36; i++) {
+        const pose = taskPose(task, i * 0.5, pos)
+        assert.ok(Object.values(pose).every(Number.isFinite))
+        assert.ok(pos.x > r.left && pos.x < r.right && pos.z > 0 && pos.z < r.depth)
+        for (const f of r.fittings)
+          assert.ok(
+            Math.abs(pos.x - f.x) >= f.w / 2 + 0.33 || Math.abs(pos.z - f.z) >= f.d / 2 + 0.33,
+          )
+      }
+    }
     count++
     assert.ok(
       r.fittings.some((f) => f.kind === { home: 'sofa', shop: 'counter', work: 'desk' }[venue]),
@@ -185,6 +225,7 @@ test('interior settings reject impossible layouts', () => {
     { depth_m: 2 },
     { height_m: 1 },
     { open_distance_m: Infinity },
+    { window_distance_m: worldgen.buildings.interior.open_distance_m },
   ]) {
     assert.throws(() => validateInterior({ ...worldgen.buildings.interior, ...change }), RangeError)
   }

@@ -2,7 +2,7 @@ import { nearestRefuge, covered } from '../core/refuges.ts'
 import { SkywalkView } from './skywalks.ts'
 import { Viaduct } from './viaduct.ts'
 import { InteriorView } from './interior.ts'
-import { jamb, lintel } from '../core/interior.ts'
+import { jamb, lintel, windowRoom, type Room } from '../core/interior.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { Pedestrians } from './pedestrians.ts'
 import { platformRoof } from './motorModels.ts'
@@ -49,6 +49,8 @@ export class View {
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   city = new City(this.scene)
   private interior = new InteriorView(this.scene)
+  private previewRoom?: Room
+  private shopSight = new V()
   mist = new Mist(this.scene, this.city.uniforms)
   skywalks = new SkywalkView(this.scene, litSurface, this.city.uniforms)
   viaduct = new Viaduct(this.scene, this.city.atmosphere)
@@ -301,11 +303,42 @@ export class View {
     this.city.ground.position.set(c.position.x, worldgen.roads.road_height, c.position.z)
     const site = nearestRefuge(g.world, c.position)
     const shelter = g.vertical.cover(c.position, g.world.skywalks)
-    const room = screen === 'tour' ? undefined : g.room
+    const active = player ? g.room : undefined
+    // The scenery editor positions an unticked game at each preset.
+    // Leave those display bays available for editing the facade shaders.
+    if (player && g.time > 0 && !active && !g.street.aboard && !g.ride)
+      this.previewRoom = windowRoom(
+        g,
+        c.position,
+        c.getWorldDirection(this.shopSight),
+        this.previewRoom,
+      )
+    else this.previewRoom = undefined
+    const room = active ?? this.previewRoom
     this.interior.update(room)
+    u.glassFade.value = 0
     if (room) {
       u.portal.value.set(room.door.x, room.door.z, room.X ? 0.018 : jamb, room.Z ? 0.018 : jamb)
       u.portalY.value.set(sidewalkTop, sidewalkTop + lintel)
+      if (room.glass) {
+        const { left, right, sill, head } = room.glass
+        const sign = room.Z - room.X
+        u.shopGlass.value.set(
+          sign > 0 ? left : -right,
+          sign > 0 ? right : -left,
+          sidewalkTop + sill,
+          sidewalkTop + head,
+        )
+        const cfg = worldgen.buildings.interior
+        u.glassFade.value = active
+          ? 1
+          : 1 -
+            T.MathUtils.smoothstep(
+              Math.hypot(room.across(c.position), room.inward(c.position)),
+              cfg.window_distance_m - cfg.open_distance_m,
+              cfg.window_distance_m,
+            )
+      }
     } else u.portal.value.setScalar(0)
     this.sheltered = !!room?.inside || !!shelter || covered(site, c.position)
     const weatherUniforms = this.effects.rain.material.uniforms

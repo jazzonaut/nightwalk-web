@@ -94,9 +94,17 @@ gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);`
 const doorway = `
 uniform vec4 portal;
 uniform vec2 portalY;
+uniform vec4 shopGlass;
+uniform float glassFade;
 void cutDoorway(vec3 p){
-  if(portal.z>0. && p.y>=portalY.x && p.y<portalY.y &&
-     all(lessThan(abs(p.xz-portal.xy),portal.zw)))discard;
+  if(portal.z<=0.) return;
+  vec2 delta=p.xz-portal.xy;
+  if(p.y>=portalY.x && p.y<portalY.y && all(lessThan(abs(delta),portal.zw)))discard;
+  if(glassFade<=0. || p.y<shopGlass.z || p.y>shopGlass.w)return;
+  vec2 wall=portal.z<portal.w?delta.yx:delta;
+  if(abs(wall.y)>.018 || wall.x<shopGlass.x || wall.x>shopGlass.y)return;
+  // Identical coverage in the prepass and colour pass during the transition.
+  if(glassFade>=1. || fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))<glassFade)discard;
 }`
 const wallVertex = `
 invariant gl_Position;
@@ -595,6 +603,8 @@ export class City {
   uniforms = {
     portal: { value: new T.Vector4() },
     portalY: { value: new T.Vector2() },
+    shopGlass: { value: new T.Vector4() },
+    glassFade: { value: 0 },
     wayfinding: { value: wayfinding() },
     ...this.shadows.uniforms,
     ...Object.fromEntries(
@@ -836,7 +846,12 @@ export class City {
     this.walls.geometry,
     new T.ShaderMaterial({
       colorWrite: false,
-      uniforms: { portal: this.uniforms.portal, portalY: this.uniforms.portalY },
+      uniforms: {
+        portal: this.uniforms.portal,
+        portalY: this.uniforms.portalY,
+        shopGlass: this.uniforms.shopGlass,
+        glassFade: this.uniforms.glassFade,
+      },
       vertexShader: `invariant gl_Position; varying vec3 P; void main(){${wallPosition}}`,
       fragmentShader: `varying vec3 P; ${doorway}
         void main(){cutDoorway(P);gl_FragColor=vec4(0.);}`,

@@ -39,6 +39,33 @@ try {
         if (view.renderer.getContext().getError()) throw Error('Interior WebGL error')
         return view.renderer.domElement.toDataURL('image/jpeg', 0.94).split(',')[1]
       }
+      const extra = {}
+      if (venue === 'pharmacy') {
+        // Observe the room from beyond the door sensor. The aperture must show
+        // the real geometry even when the sliding doors are still shut.
+        const start = g.p.clone()
+        g.p.set(door.x - 6 * Math.sin(face), 0, door.z - 6 * Math.cos(face))
+        extra.window = frame(1)
+        if (g.room || !view.previewRoom?.matches(door) || view.previewRoom.opening)
+          throw Error('Preview opened the door')
+        const room = view.scene.getObjectByName('Walk-in interior')
+        const sample = () => {
+          const canvas = view.renderer.domElement
+          const ctx = document.createElement('canvas').getContext('2d')
+          ctx.drawImage(canvas, canvas.width * 0.24, canvas.height * 0.4, 96, 90, 0, 0, 96, 90)
+          return ctx.getImageData(0, 0, 96, 90).data
+        }
+        const visible = sample()
+        room.visible = false
+        frame(0)
+        const hidden = sample()
+        room.visible = true
+        let delta = 0
+        for (let i = 0; i < visible.length; i += 4)
+          delta += Math.abs(visible[i + 1] - hidden[i + 1])
+        if (delta < 96 * 90 * 8) throw Error('Window obscures the real room')
+        g.p.copy(start)
+      }
       const street = frame(40)
       if ((g.room?.door.tenant ?? g.room?.venue) !== venue)
         throw Error('Wrong interior at ' + venue)
@@ -65,7 +92,7 @@ try {
       frame(96)
       if (g.room?.inside || Math.hypot(g.p.x - door.x, g.p.z - door.z) < 1)
         throw Error('Failed to leave ' + venue)
-      return { street, inside, outside }
+      return { ...extra, street, inside, outside }
     }
   })
   for (const venue of ['pharmacy', 'records', 'repair', 'ramen', 'hotel', 'work', 'home']) {

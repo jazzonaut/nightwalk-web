@@ -1,5 +1,4 @@
-import { fraction } from '../core/seed.ts'
-import type { Room } from '../core/interior.ts'
+import { taskPose, type Room } from '../core/interior.ts'
 import type { FootTraffic } from '../core/footTraffic.ts'
 import { cleanerX, workerX, workerZ } from '../core/obstacles.ts'
 import type { Pedestrians } from './pedestrians.ts'
@@ -386,33 +385,25 @@ export class Nightlife {
         )
       }
     b.entry.flush()
-    if (people && room?.venue === 'shop') {
-      const counter = room.fittings.find((f) => f.kind === 'counter')
-      if (counter) {
-        const phase = walkTime * scenery.interiors.staff_radians_per_second
-        const variant = fraction(room.block.seed, 509)
-        room.world(
-          counter.x + counter.w * scenery.interiors.staff_travel_fraction,
-          0,
-          counter.z + counter.d / 2 + 0.39,
-          this.p,
-        )
-        const glance = Math.atan2(eye.x - this.p.x, eye.z - this.p.z) - room.face - Math.PI
-        const look = T.MathUtils.clamp(Math.atan2(Math.sin(glance), Math.cos(glance)), -0.6, 0.6)
+    this.shadows.count = b.umbrella.count = b.courier.count = b.parcel.count = 0
+    if (people && room && scenery.street.pedestrian_chance > 0) {
+      for (const task of room.tasks) {
+        const pose = taskPose(task, walkTime, this.p)
+        room.world(this.p.x, 0, this.p.z, this.p)
         people.walk(
           this.p,
-          this.rotation.setFromAxisAngle(up, room.face + Math.PI),
-          0,
-          0,
-          variant,
-          look * 0.7 + 0.14 * Math.sin(phase),
+          this.rotation.setFromAxisAngle(up, room.face + pose.yaw),
+          pose.step,
+          pose.lift,
+          task.variant,
+          pose.look,
           walkTime,
           true,
-          Math.max(0, Math.sin(phase * 2)) * 0.82,
+          pose.gesture,
         )
+        this.put(this.shadows, this.p.x, this.p.y + 0.026, this.p.z, room.face + pose.yaw)
       }
     }
-    this.shadows.count = b.umbrella.count = b.courier.count = b.parcel.count = 0
     if (eye.y < end + 4)
       for (const p of this.sites.waiting) {
         people?.wait(
@@ -457,7 +448,8 @@ export class Nightlife {
             w.variant,
             w.look,
             walkTime,
-            !!w.threshold ||
+            !!indoor ||
+              !!w.threshold ||
               w.delivery ||
               w.shopping ||
               (!w.next &&
@@ -469,7 +461,7 @@ export class Nightlife {
                 ? 0.5 + 0.5 * Math.sin(walkTime * 6)
                 : !w.next && w.from.visit === 'kiosk'
                   ? Math.sin(Math.PI * Math.min(1, w.rest))
-                  : w.gesture,
+                  : (indoor?.gesture ?? w.gesture),
           )
         else this.put(b.umbrella, pose.x, pose.y, pose.z, yaw, reach / 0.36, w.variant)
         if (w.shopping || (w.delivery && !w.returning)) {

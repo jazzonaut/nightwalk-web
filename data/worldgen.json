@@ -90,7 +90,8 @@
       "width_m": 10,
       "depth_m": 11,
       "height_m": 3.65,
-      "open_distance_m": 3.6
+      "open_distance_m": 3.6,
+      "window_distance_m": 14
     },
     "landmark_min_height": 86,
     "landmark_min_span": 10,

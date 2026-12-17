@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Room, jamb, lintel } from '../core/interior.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
+import { scenery } from '../core/config.ts'
 import { fraction } from '../core/seed.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { InteriorArt } from './interiorArt.ts'
@@ -49,15 +50,22 @@ void main(){
      ao*=.28+.72*smoothstep(0.,.58,dist);
    }
  }else if(wall<.07)ao=.55+.45*smoothstep(.0,.8,pos.y);
- vec3 lamp=vec3(.54,.41,.37);
+ vec3 lamp=vec3(.39,.36,.35);
  for(int i=0;i<3;i++){
    vec3 l=vec3(bounds.x+w*.5,h-.25,d*(float(i)+.5)/3.)-pos;
-   lamp+=lightTint*(7.+6.*max(0.,dot(normalize(l),n)))/(2.+dot(l,l));
+   float falloff=1./(2.4+dot(l,l));
+   float cone=smoothstep(.22,.94,l.y*inversesqrt(max(.001,dot(l,l))));
+   lamp+=lightTint*(4.6+5.4*cone+4.*max(0.,dot(normalize(l),n)))*falloff;
  }
- lamp+=accent*2.1*exp(-abs(d-pos.z)*.78);
+ // A warm task light picks out the till. Street bounce falls off across the floor.
+ float rear=exp(-abs(d-pos.z)*.78);
+ lamp+=accent*1.04*rear;
+ vec3 task=vec3(bounds.x+w*.5,2.7,d-1.45)-pos;
+ lamp+=vec3(1.6,1.27,.94)/(1.+dot(task,task));
+ lamp+=vec3(.32,.51,.76)*exp(-pos.z*.64);
  lamp+=vec3(.28,.56,.95)*exp(-length(pos.xz)*.56);
  c*=lamp*ao*(.76+.24*n.y);
- c+=accent*.052*exp(-abs(h-pos.y-.19)*5.);
+ c+=accent*.03*exp(-abs(h-pos.y-.19)*5.);
  gl_FragColor=vec4(c,1.);
 }`
 
@@ -108,6 +116,29 @@ export class InteriorView {
   private round: Batch
   private drum: Batch
   private leaf: Batch
+  private glass: Batch
+  private glazing = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    uniforms: { reflection: { value: 0 } },
+    vertexShader: `varying vec3 eye,normalW; varying vec2 panel;
+    void main(){
+      vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);
+      eye=cameraPosition-p.xyz;normalW=mat3(modelMatrix)*normal;panel=uv;
+      gl_Position=projectionMatrix*viewMatrix*p;
+    }`,
+    fragmentShader: `uniform float reflection; varying vec3 eye,normalW; varying vec2 panel;
+    void main(){
+      vec3 ray=normalize(eye);
+      float edge=pow(1.-abs(dot(normalW,ray)),3.);
+      float sky=smoothstep(-.32,.16,-ray.y);
+      float streak=smoothstep(.94,1.,cos(panel.x*8.+panel.y*2.+ray.x*3.+ray.z*5.));
+      vec3 tint=mix(vec3(.05,.12,.15),vec3(.28,.51,.7),sky);
+      gl_FragColor=vec4(tint,reflection*(.13+.58*edge+.075*streak));
+    }`,
+  })
   private art: InteriorArt
   private label: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>
   private canvas = document.createElement('canvas')
@@ -132,7 +163,9 @@ export class InteriorView {
     this.drum = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 24), 1, 256, this.material)
     this.leaf = new Batch(scene, new T.SphereGeometry(0.5, 10, 8), 1, 160, this.material)
     this.art = new InteriorArt(scene)
-    this.batch.add(this.round, this.drum, this.leaf, this.art)
+    this.glass = new Batch(scene, new T.PlaneGeometry(), 1, 2, this.glazing)
+    this.glass.name = 'Storefront glass'
+    this.batch.add(this.round, this.drum, this.leaf, this.art, this.glass)
     this.canvas.width = 1024
     this.canvas.height = 256
     const map = new T.CanvasTexture(this.canvas)
@@ -146,7 +179,18 @@ export class InteriorView {
     this.batch.visible = false
   }
   update(r?: Room) {
+    this.glazing.uniforms.reflection.value = scenery.interiors.glass_reflection
     if (this.current === r) return
+    if (
+      r &&
+      this.current?.matches(r.door) &&
+      this.current.block === r.block &&
+      this.current.door.tenant === r.door.tenant
+    ) {
+      this.current = r
+      return
+    }
+    this.glass.count = 0
     this.current = r
     const batch = this.batch
     batch.count = this.art.count = this.round.count = this.drum.count = this.leaf.count = 0
@@ -159,7 +203,7 @@ export class InteriorView {
       m = (a + b) / 2
     const shop = r.venue === 'shop',
       home = r.venue === 'home'
-    const seed = r.block.seed
+    const seed = r.seed
     const tenant = r.door.tenant
     const style = tenant && shops[tenant]
     const records = tenant === 'records',
@@ -172,7 +216,7 @@ export class InteriorView {
     const wood = style?.wood ?? (home ? 0xa26340 : 0x82523c),
       dark = 0x201f2b,
       trim = 0xb8935a
-    const glow = new T.Color(accent).multiplyScalar(2.1)
+    const glow = new T.Color(accent).multiplyScalar(1.6)
     const ivory = pharmacy || repair ? new T.Color(1.38, 2.34, 2.18) : new T.Color(2.4, 1.7, 1.04)
     const print = style?.print
     const u = this.material.uniforms
@@ -180,7 +224,7 @@ export class InteriorView {
     u.accent.value.set(accent)
     u.lightTint.value.setRGB(1, 0.79, 0.6)
     if (style)
-      u.lightTint.value.setRGB(0.57, 0.58, 0.59).add(u.accent.value.clone().multiplyScalar(0.69))
+      u.lightTint.value.setRGB(0.75, 0.72, 0.71).add(u.accent.value.clone().multiplyScalar(0.34))
     if (pharmacy) u.lightTint.value.setRGB(0.39, 0.67, 0.62)
     u.count.value = r.fittings.length
     const p = new T.Vector3(),
@@ -286,7 +330,32 @@ export class InteriorView {
       const edge = side < 0 ? a : b
       const width = Math.abs(edge) - jamb
       shell(edge + side * 0.035, h / 2, d, 0.07, h, paint)
-      shell((edge + side * jamb) / 2, h / 2, 0.14, width, h, paint)
+      const pane = r.glass
+      const inner = jamb + 0.22
+      const outer = pane ? (side < 0 ? -pane.left : pane.right) : 0
+      if (!pane || outer - inner < 0.4)
+        shell((edge + side * jamb) / 2, h / 2, 0.14, width, h, paint)
+      else {
+        const { sill, head } = pane
+        const span = outer - inner,
+          height = head - sill
+        const cx = (side * (inner + outer)) / 2,
+          cy = (sill + head) / 2
+        // The full-width wall contact remains solid outside the door.
+        shell((side * (inner + jamb)) / 2, h / 2, 0.14, inner - jamb, h, dark)
+        shell((side * (outer + Math.abs(edge))) / 2, h / 2, 0.14, Math.abs(edge) - outer, h, paint)
+        shell(cx, sill / 2, 0.14, span, sill, wood)
+        shell(cx, (head + h) / 2, 0.14, span, h - head, paint)
+        for (const y of [sill, head]) box(cx, y, 0.076, span, 0.084, 0.22, dark)
+        const panes = Math.ceil(span / 2.45)
+        for (let i = 0; i <= panes; i++) {
+          const x = side * (inner + (i * span) / panes)
+          box(x, cy, 0.07, 0.067, height, 0.177, dark)
+          box(x, cy, -0.025, 0.018, height, 0.016, trim)
+        }
+        box(cx, sill + 0.048, 0.115, span, 0.021, 0.27, trim)
+        this.glass.put(p.set(cx, cy, 0.065), s.set(span, height, 1), c.set(0xffffff))
+      }
       shell(edge - side * 0.025, 0.105, d, 0.052, 0.21, dark)
       shell(edge - side * 0.055, h - 0.18, d, 0.11, 0.035, glow)
       box(side * (jamb + 0.033), lintel / 2, 0.145, 0.066, lintel, 0.036, trim)
@@ -298,7 +367,8 @@ export class InteriorView {
     box(0, lintel + 0.31, 0.16, 0.77, 0.3, 0.06, 0x155843)
     art.print(10, 0, lintel + 0.31, 0.196, 0.71, 0.235, 0, 0, 1.4)
     for (let x = a + 1, i = 0; x < b - 0.85; x += 1.65, i++) {
-      if (Math.abs(x) < 1.56) continue
+      if (Math.abs(x) < 1.56 || (r.glass && x + 0.6 > r.glass.left && x - 0.6 < r.glass.right))
+        continue
       box(x, 1.65, 0.18, 1.11, 1.48, 0.06, dark)
       box(x, 1.65, 0.22, 1.04, 1.41, 0.035, cream)
       art.print(12 + ((i + seed) % 4), x, 1.65, 0.242, 0.956, 1.32, 0)
@@ -382,7 +452,28 @@ export class InteriorView {
         box(m, h - 0.38, z, w * 0.55, 0.035, 0.18, records ? glow : ivory)
       }
     }
-    for (let i = a + 0.08; i < b; i += 0.18) box(i, h * 0.5, d - 0.024, 0.064, h, 0.05, wood)
+    // Timber battens behind the sign, ceramic courses in the kitchen,
+    // brushed panels at the clinic and repair bench.
+    const panel = pharmacy || repair || hotel
+    const pitch = panel ? 1.22 : ramen ? 0.48 : 0.18
+    const halfBay = home ? w * 0.5 : w * 0.29
+    for (let i = m - halfBay + 0.08; i < m + halfBay; i += pitch)
+      box(
+        i,
+        h * 0.5,
+        d - 0.024,
+        panel ? 0.024 : ramen ? 0.014 : 0.064,
+        h,
+        0.05,
+        panel ? trim : wood,
+      )
+    if (ramen || pharmacy)
+      for (let y = 0.4; y < h; y += ramen ? 0.23 : 0.8)
+        box(m, y, d - 0.019, halfBay * 2, 0.016, 0.041, wood)
+    if (shop) {
+      box(m, h - 0.17, d - 0.46, Math.min(4, w - 0.3), 0.15, 0.8, dark)
+      box(m, h - 0.254, d - 0.61, Math.min(3.7, w - 0.5), 0.019, 0.082, ivory)
+    }
     if (home) {
       const span = Math.min(1.51, (w - 0.8) / 3)
       for (let k = -1; k <= 1; k++) {
@@ -415,7 +506,15 @@ export class InteriorView {
           box(x - 0.092, 1.976, d - 0.25, 0.044, 0.255, 0.015, dark, 0.965)
         } else
           art.print(
-            shop ? (print ?? 4 + ((seed + side + 5) % 4)) : 11,
+            shop
+              ? print && side < 0
+                ? print
+                : repair
+                  ? 11
+                  : records
+                    ? 4 + ((seed + side + 5) % 4)
+                    : (seed + 1) % 4
+              : 11,
             x,
             1.91,
             d - 0.143,
@@ -446,9 +545,75 @@ export class InteriorView {
     for (const [index, f] of r.fittings.entries()) {
       const { x, z, w: width, h: height, d: depth, kind, side } = f
       u.footprints.value[index].set(x, z, width / 2, depth / 2)
-      if (kind === 'bar') {
+      if (kind === 'divider') {
+        box(x, 0.386, z, width, 0.77, depth, wood)
+        box(x, 0.78, z, width, 0.038, depth, trim)
+        box(x, height - 0.05, z, width, 0.1, depth, dark)
+        const n = Math.ceil(width / 0.17)
+        for (let i = 0; i < n; i++)
+          box(
+            x + ((i + 0.5) / n - 0.5) * width,
+            (height + 0.72) / 2,
+            z,
+            0.064,
+            height - 0.8,
+            depth * 0.84,
+            wood,
+          )
+        box(x, height - 0.118, z, width, 0.018, 0.045, ivory)
+      } else if (kind === 'bench') {
+        box(x, 0.23, z, width, 0.42, depth, dark)
+        shape(this.round, x + side * 0.36, 0.71, z, 0.17, 0.73, depth, wood)
+        for (const k of [-1, 0, 1]) {
+          const t = z + (k * depth) / 3
+          shape(
+            this.round,
+            x - side * 0.05,
+            0.48,
+            t,
+            width - 0.12,
+            0.16,
+            depth / 3 - 0.035,
+            0x735573,
+          )
+          shape(this.round, x + side * 0.22, 0.76, t, 0.16, 0.56, depth / 3 - 0.035, 0x594260)
+        }
+        shape(this.round, x, 0.66, z + 0.91, 0.32, 0.26, 0.42, 0xe29c64, side * 0.16)
+      } else if (kind === 'workbench') {
+        box(x, 0.44, z, width - 0.12, 0.86, depth - 0.1, dark)
+        box(x, height - 0.04, z, width, 0.08, depth, wood)
+        for (let j = -2; j <= 2; j++) {
+          const t = z + j * 0.584
+          for (let i = 0; i < 3; i++) {
+            box(x - side * 0.49, 0.2 + 0.24 * i, t, 0.095, 0.208, 0.55, 0x315574)
+            box(x - side * 0.552, 0.23 + 0.24 * i, t, 0.03, 0.035, 0.22, trim)
+          }
+          box(x + side * 0.36, 1.6, t, 0.06, 1.16, 0.571, dark)
+          for (let i = -1; i <= 1; i++) {
+            const drop = 0.23 + 0.35 * fraction(seed, 60 + 3 * j + i)
+            box(x + side * 0.31, 1.98 - drop / 2, t + i * 0.168, 0.042, drop, 0.046, trim)
+            box(
+              x + side * 0.31,
+              1.98 - drop,
+              t + i * 0.168,
+              0.076,
+              0.15,
+              0.074,
+              i ? 0xd97c40 : 0x7d9598,
+            )
+          }
+        }
+        box(x, 2.23, z, width, 0.093, depth, wood)
+        box(x, 2.17, z, 0.08, 0.025, depth, ivory)
+        for (const t of [z - 0.94, z + 0.71]) {
+          box(x, height + 0.12, t, 0.38, 0.24, 0.44, 0x87878c)
+          box(x - side * 0.197, height + 0.13, t, 0.032, 0.11, 0.318, dark)
+          for (const v of [-1, 1])
+            box(x - side * 0.221, height + 0.12, t + v * 0.1, 0.02, 0.054, 0.035, glow)
+        }
+      } else if (kind === 'bar') {
         const top = x + side * 0.21
-        box(top, height * 0.5, z, 0.51, height - 0.1, depth - 0.1, dark)
+        box(top, (height - 0.1) * 0.5, z, 0.51, height - 0.1, depth - 0.1, dark)
         box(top, height - 0.05, z, 0.72, 0.1, depth, wood)
         box(top - side * 0.34, height - 0.13, z, 0.022, 0.042, depth, glow)
         for (const t of [z - 0.54, z + 0.54]) {
@@ -557,10 +722,25 @@ export class InteriorView {
             box(x, y, z, width, 0.055, depth, wood)
             for (let k = 0; k < Math.floor(depth / 0.14) - 1; k++) {
               const n = fraction(seed, Math.imul(index * 8192 + j * 53 + k, 2654435761))
+              // Gaps, grouped stock and horizontal book stacks interrupt rows of spines.
               if (n < 0.09) continue
+              if (!pharmacy && k % 7 === 1 && n > 0.67 && k + 3 < Math.floor(depth / 0.14) - 1) {
+                for (let j = 0; j < 3; j++)
+                  box(
+                    face + sign * 0.116,
+                    y + 0.063 + j * 0.066,
+                    z - depth / 2 + 0.14 + (k + 1.5) * 0.14 + 0.012 * j,
+                    0.28,
+                    0.061,
+                    0.48 - 0.02 * j,
+                    covers[(seed + k + j) % 6],
+                  )
+                k += 3
+                continue
+              }
               const t = z - depth / 2 + 0.14 + k * 0.14
               if (pharmacy) {
-                const bh = 0.19 + 0.1 * n
+                const bh = 0.145 + 0.041 * ((j + Math.floor(k / 4)) % 4) + 0.023 * n
                 const band = [0x28bea7, 0x62a3ce, 0xee9570, 0x398378][(j + Math.floor(k / 5)) % 4]
                 box(face + sign * 0.098, y + 0.03 + bh / 2, t, 0.196, bh, 0.126, 0x9bacac)
                 box(face - sign * 0.004, y + 0.082, t, 0.01, 0.05, 0.123, band)
@@ -777,6 +957,6 @@ export class InteriorView {
         }
       }
     }
-    for (const pool of [batch, this.round, this.drum, this.leaf, this.art]) pool.flush()
+    for (const pool of [batch, this.round, this.drum, this.leaf, this.art, this.glass]) pool.flush()
   }
 }
