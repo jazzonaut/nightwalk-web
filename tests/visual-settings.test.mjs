@@ -131,3 +131,20 @@ test('beam dimensions must be positive finite distances', () => {
     }
   }
 })
+
+test('halation stays within the finite unit range', () => {
+  for (const value of [-0.01, 1.01, Infinity, NaN])
+    assert.throws(
+      () =>
+        validateVisualSettings(
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          value,
+        ),
+      RangeError,
+    )
+})

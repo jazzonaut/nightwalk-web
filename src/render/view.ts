@@ -94,6 +94,12 @@ export class View {
     filter.uniforms.crop = { value: this.crop }
     filter.uniforms.peakLimit = { value: core.graphics.bloom_peak_limit }
     filter.fragmentShader = bloomFragment
+    // Red light scatters further into the emulsion. Keep the sharp neon core
+    // neutral and tint the intermediate blur radii before tone mapping.
+    this.bloom.bloomTintColors.forEach((tint, i) => {
+      const spread = core.graphics.halation_strength * [0, 0.62, 1, 0.57, 0.14][i]
+      tint.set(1 + spread, 1 - 0.14 * spread, 1 - 0.29 * spread)
+    })
     // All composer passes are fullscreen. Scene depth stays in the AA target.
     this.composer.renderTarget1.depthBuffer = this.composer.renderTarget2.depthBuffer = false
     this.composer.addPass(this.aa.input)

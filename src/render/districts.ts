@@ -144,3 +144,85 @@ export function streetAtlas() {
   map.anisotropy = 4
   return map
 }
+
+// Six locally printed bills. Keep a paper margin around each print for mip filtering.
+export function noticeAtlas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 3 * 320
+  canvas.height = 2 * 480
+  const c = canvas.getContext('2d')!
+  const prints = [
+    ['SIDE B', 'VINYL SWAP', '23:00   /   STALL 08', '#bc402b'],
+    ['LAST TRAIN', 'PLATFORM 04', '02:16   /   EAST LOOP', '#126280'],
+    ['IRIS COURT', 'PLANT EXCHANGE', 'SUN   /   COURTYARD', '#684479'],
+    ['NIGHT SET', 'ROOFTOP JAZZ', '00:30   /   DOOR 03', '#92304b'],
+    ['TRACK 2', 'LINE REPAIRS', '01:10   /   BUS 06', '#b45326'],
+    ['BLOOM', 'FLOWER MARKET', '05:00   /   GATE 02', '#28655a'],
+  ]
+  for (const [i, [title, event, when, ink]] of prints.entries()) {
+    c.save()
+    c.translate((i % 3) * 320, Math.floor(i / 3) * 480)
+    c.fillStyle = '#e5d7b3'
+    c.fillRect(0, 0, 320, 480)
+    c.fillStyle = ink
+    c.fillRect(12, 12, 296, 330)
+    c.fillStyle = '#fff0c9'
+    c.font = '900 49px Arial'
+    c.fillText(title, 25, 78, 270)
+    c.fillRect(25, 94, 270, 3)
+    c.save()
+    c.translate(160, 218)
+    if (i % 3 === 0) {
+      c.fillStyle = '#181530'
+      c.beginPath()
+      c.arc(0, 0, 104, 0, 2 * Math.PI)
+      c.fill()
+      c.strokeStyle = '#65506a'
+      for (let r = 38; r < 103; r += 7) {
+        c.beginPath()
+        c.arc(0, 0, r, 0, 2 * Math.PI)
+        c.stroke()
+      }
+      c.fillStyle = '#ffce70'
+      c.beginPath()
+      c.arc(0, 0, 33, 0, 2 * Math.PI)
+      c.fill()
+      c.fillStyle = ink
+      c.fillRect(-5, -5, 10, 10)
+    } else if (i % 3 === 1) {
+      c.rotate(-0.42)
+      for (let j = -1; j <= 1; j++) {
+        c.fillRect(-92, j * 52 - 6, 184, 12)
+        for (const x of [-75, 4, 75]) {
+          c.beginPath()
+          c.arc(x, j * 52, 14, 0, 2 * Math.PI)
+          c.fill()
+        }
+      }
+    } else {
+      for (let j = 0; j < 8; j++) {
+        c.rotate(Math.PI / 4)
+        c.beginPath()
+        c.ellipse(0, 65, 17, 41, 0, 0, Math.PI * 2)
+        c.fill()
+      }
+    }
+    c.restore()
+    c.fillStyle = '#232037'
+    c.font = 'bold 32px Arial'
+    c.fillText(event, 19, 390, 280)
+    c.font = 'bold 22px monospace'
+    c.fillText(when, 20, 427, 280)
+    for (let j = 0; j < 26; j++) c.fillRect(17 + 11 * j, 444, j % 3 ? 4 : 8, 21)
+    // Tape catches the light over the rain-stained corners.
+    c.fillStyle = '#e2d3a9ac'
+    c.rotate(-0.09)
+    c.fillRect(24, 9, 86, 24)
+    c.fillRect(144, 464, 101, 24)
+    c.restore()
+  }
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  return map
+}

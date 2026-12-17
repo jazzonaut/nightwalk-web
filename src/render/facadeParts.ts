@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Block } from '../core/buildings.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import { balconySlabHeight } from './relief.ts'
+import { sidewalkTop } from '../core/crosswalks.ts'
 import { hash } from '../core/seed.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import type { Frontage } from './frontage.ts'
@@ -10,6 +11,9 @@ import {
   frameRange,
   frameModel,
   shopBracket,
+  streetNotices,
+  shopEave,
+  eaveWidth,
   cornerModel,
   fanGuard,
   fanProfiles,
@@ -59,7 +63,7 @@ class Casting {
     this.page = 0
     for (const { batch } of this.pages) batch.count = 0
   }
-  put(x: number, y: number, z: number, angle: number, scale = 1, height = scale) {
+  put(x: number, y: number, z: number, angle: number, scale = 1, height = scale, width = scale) {
     if (!this.pages[this.page]) {
       const batch = new T.InstancedMesh(this.geometry, this.material, 1024)
       batch.frustumCulled = false
@@ -71,7 +75,7 @@ class Casting {
     const { batch } = this.pages[this.page]
     this.matrix
       .makeRotationY(angle)
-      .scale(this.scale.set(scale, height, scale))
+      .scale(this.scale.set(width, height, scale))
       .setPosition(x, y, z)
     batch.setMatrixAt(batch.count++, this.matrix)
     if (batch.count === batch.instanceMatrix.count) this.page++
@@ -167,7 +171,9 @@ export function windows(
 
 export class FacadeParts {
   private frames: Casting[]
-  private brackets: Casting
+  private brackets: Casting[]
+  private notices: Casting[]
+  private eaves: Casting[]
   private corners: Casting
   private guards: Casting
   private braces: Casting
@@ -178,14 +184,18 @@ export class FacadeParts {
   constructor(parent: T.Object3D, material: T.ShaderMaterial) {
     const model = (g: T.BufferGeometry, name: string) => new Casting(parent, material, g, name)
     this.frames = windowSizes.map((_, i) => model(frameModel(i), 'Window surrounds ' + i))
-    this.brackets = model(shopBracket(), 'Shop brackets')
+    this.brackets = [0, 1, 2].map((area) => model(shopBracket(area), 'Shop brackets ' + area))
+    this.eaves = [0, 1, 2].map((area) => model(shopEave(area), 'Shop eaves ' + area))
+    this.notices = [0, 1, 2].map((area) => model(streetNotices(area), 'Street notices ' + area))
     this.corners = model(cornerModel(), 'Corner columns')
     this.guards = model(fanGuard(), 'Fan guards')
     this.braces = model(balconyBrace(), 'Balcony brackets')
     this.planters = [0, 1].map((i) => model(windowBox(i), 'Window boxes'))
     this.all = [
       ...this.frames,
-      this.brackets,
+      ...this.brackets,
+      ...this.notices,
+      ...this.eaves,
       this.corners,
       this.guards,
       this.braces,
@@ -223,15 +233,41 @@ export class FacadeParts {
         const width = max[along] - min[along],
           bays = Math.max(1, Math.round(width / scenery.shops.bay_width))
         const face = (id % 2 ? min : max)[normal]
+        const eave = this.eaves[plan.area]
+        const sections = Math.ceil(width / eaveWidth),
+          span = width / sections
+        for (let i = 0; i < sections; i++) {
+          const u = min[along] + (i + 0.5) * span
+          if (
+            (eye[along] - u) ** 2 + (eye[normal] - face) ** 2 + (eye.y - ground - floor) ** 2 <=
+            (this.range + eave.radius) ** 2
+          )
+            eave.put(
+              side ? face : u,
+              ground + floor,
+              side ? u : face,
+              angle,
+              1,
+              1,
+              span / eaveWidth,
+            )
+        }
+        const bracket = this.brackets[plan.area],
+          notice = this.notices[plan.area]
         for (let i = 0; i <= bays; i++) {
           const u = min[along] + (width * i) / bays
           const y = ground + floor
+          const x = side ? face : u,
+            z = side ? u : face
+          const horizontal = (eye.x - x) ** 2 + (eye.z - z) ** 2
+          if (horizontal + (eye.y - y) ** 2 <= (this.range + bracket.radius) ** 2)
+            bracket.put(x, y, z, angle)
           if (
-            (eye[along] - u) ** 2 + (eye[normal] - face) ** 2 + (eye.y - y) ** 2 >
-            (this.range + this.brackets.radius) ** 2
+            plan.streetMask & (1 << id) &&
+            horizontal + (eye.y - sidewalkTop) ** 2 <= (this.range + notice.radius) ** 2 &&
+            hash(block.seed, id, i, 0x8ac1) / 4294967296 < scenery.street.clutter_chance
           )
-            continue
-          this.brackets.put(side ? face : u, y, side ? u : face, angle)
+            notice.put(x, sidewalkTop, z, angle)
         }
       }
     }

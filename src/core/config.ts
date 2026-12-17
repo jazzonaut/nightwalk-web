@@ -157,6 +157,7 @@ export function validateVisualSettings(
   blocks = scenery.blocks,
   clouds = core.graphics.cloud_layer_m,
   bloomPeak = core.graphics.bloom_peak_limit,
+  halation = core.graphics.halation_strength,
 ) {
   if (!(
     Number.isFinite(scenery.fleet.nitro_length_m) &&
@@ -184,6 +185,8 @@ export function validateVisualSettings(
   // Linear RGB. Leave room above every preset's threshold and stay
   // within the finite range of the half-float bloom buffer.
   if (
+    !finite(halation) ||
+    halation > 1 ||
     !finite(bloomPeak) ||
     bloomPeak > 65504 ||
     presets.some(

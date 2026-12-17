@@ -93,7 +93,7 @@ export function frameModel(style: number) {
   return m.finish()
 }
 
-export function shopBracket() {
+export function shopBracket(area = 0) {
   const m = new Model()
   // A curved knee runs from the pilaster to the canopy's outer lip.
   const path = new T.QuadraticBezierCurve3(
@@ -106,12 +106,78 @@ export function shopBracket() {
   m.drum(0, -1.95, 0.25, 0.101, 3.42, metal, 0.071, 12)
   for (const y of [-3.58, -2.01, -1.18, -0.89, -0.32])
     m.drum(0, y, 0.25, 0.127, 0.075, copper, 0.119, 16)
-  // Opal sleeve with a pair of protective brass ribs.
-  m.joint = 1
-  m.drum(0, -1.59, 0.296, 0.11, 0.73, stone, 0.11, 16)
-  m.joint = 0
-  for (const sign of [-1, 1]) m.drum(sign * 0.078, -1.59, 0.38, 0.012, 0.77, copper)
-  for (const y of [-1.98, -1.2]) m.drum(0, y, 0.29, 0.151, 0.088, recess, 0.133, 16)
+
+  // The three wards reuse the downpipe and the canopy mounting points.
+  const lamp = (paint: T.Color, shape: T.BufferGeometry, y: number, z: number) => {
+    m.joint = 3
+    m.part(shape, paint, 0, y, z)
+    m.joint = 0
+  }
+  if (area === 0) {
+    // Ribbed paper shade, lacquer end caps and a short silk tassel.
+    m.rod(new V(0, -0.93, 0.26), new V(0, -0.93, 0.68), 0.034, copper)
+    m.drum(0, -1.04, 0.63, 0.018, 0.24, recess)
+    lamp(
+      new T.Color(3.1, 0.61, 0.105),
+      new T.SphereGeometry(1, 18, 12).scale(0.272, 0.405, 0.272),
+      -1.59,
+      0.63,
+    )
+    for (let i = -4; i <= 4; i++) {
+      const r = 0.272 * Math.sqrt(1 - (i * 0.19) ** 2)
+      m.part(
+        new T.TorusGeometry(r, 0.009, 4, 18).rotateX(Math.PI / 2),
+        0x682617,
+        0,
+        -1.59 + i * 0.077,
+        0.63,
+      )
+    }
+    for (const y of [-1.21, -1.97]) m.drum(0, y, 0.63, 0.145, 0.084, recess, 0.145, 16)
+    m.drum(0, -2.13, 0.63, 0.054, 0.25, 0xb72a22, 0.012)
+    m.ball(0, -2.046, 0.63, 0.042, 0.047, 0.042, copper)
+  } else if (area === 1) {
+    // Swept stainless fins over a double strip of blue-white opal.
+    for (let i = 0; i < 3; i++) {
+      const d = 0.97 - i * 0.14
+      m.part(
+        new T.BoxGeometry(0.23, 0.068, d).rotateX(-0.21),
+        metal,
+        0,
+        -0.27 - i * 0.135,
+        0.27 + d / 2,
+      )
+    }
+    m.box(0, -1.56, 0.395, 0.33, 1.56, 0.18, recess)
+    m.joint = 3
+    for (const s of [-1, 1])
+      m.box(s * 0.083, -1.56, 0.495, 0.092, 1.35, 0.072, new T.Color(0.17, 1.43, 2.25))
+    m.joint = 0
+    for (const y of [-1.12, -2]) m.box(0, y, 0.536, 0.34, 0.034, 0.042, stone)
+  } else {
+    // Bellflower pendant with a folded copper hood and curved cage.
+    m.rod(new V(0, -0.9, 0.29), new V(0, -0.9, 0.72), 0.032, copper)
+    m.drum(0, -1.07, 0.69, 0.024, 0.34, metal)
+    m.drum(0, -1.32, 0.69, 0.342, 0.234, 0x48827f, 0.081, 12)
+    m.drum(0, -1.447, 0.69, 0.354, 0.035, copper, 0.35, 12)
+    lamp(
+      new T.Color(1.75, 1.08, 2.28),
+      new T.SphereGeometry(1, 16, 10).scale(0.238, 0.313, 0.238),
+      -1.591,
+      0.69,
+    )
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3
+      const point = (r: number, y: number) => new V(r * Math.cos(a), y, 0.69 + r * Math.sin(a))
+      const path = new T.QuadraticBezierCurve3(
+        point(0.24, -1.45),
+        point(0.32, -1.77),
+        point(0.04, -1.92),
+      )
+      m.part(new T.TubeGeometry(path, 6, 0.014, 5), copper, 0, 0, 0)
+    }
+    m.ball(0, -1.932, 0.69, 0.076, 0.084, 0.076, copper)
+  }
   return m.finish()
 }
 
@@ -271,5 +337,117 @@ export function balconyBrace() {
   m.box(0, -0.178, 0.063, 0.154, 0.416, 0.13, metal)
   m.box(0, -0.029, 1.13, 0.159, 0.076, 0.68, metal)
   m.part(new T.TorusGeometry(0.094, 0.017, 6, 14).rotateY(Math.PI / 2), copper, 0, -0.11, 0.244)
+  return m.finish()
+}
+
+// A cast notice case bolts to a pilaster. The colour channels of the printed
+// face carry its UV and district, leaving the common trim mesh layout intact.
+export function streetNotices(area: number) {
+  const m = new Model()
+  m.box(0, 1.56, 0.395, 0.63, 0.92, 0.112, recess)
+  for (const x of [-0.295, 0.295]) m.box(x, 1.56, 0.46, 0.036, 0.91, 0.047, copper)
+  for (const y of [1.12, 2]) m.box(0, y, 0.46, 0.612, 0.034, 0.049, metal)
+  m.box(0, 2.036, 0.48, 0.69, 0.058, 0.23, metal)
+  m.joint = 1
+  m.box(0, 2, 0.538, 0.5, 0.018, 0.026, stone)
+  const paper = new T.PlaneGeometry(0.55, 0.84)
+  const uv = paper.attributes.uv
+  m.joint = 4
+  m.part(paper, stone, 0, 1.56, 0.457)
+  for (let i = 0; i < uv.count; i++) paper.attributes.color.setXYZ(i, uv.getX(i), uv.getY(i), area)
+  m.joint = 0
+  if (area === 0) {
+    // Returnable bottles in an open slatted delivery crate.
+    m.box(0, 0.064, 0.416, 0.61, 0.1, 0.37, 0x572820)
+    for (const x of [-0.28, 0.28]) m.box(x, 0.207, 0.416, 0.05, 0.31, 0.38, 0xb84e2c)
+    for (const y of [0.152, 0.256, 0.355]) m.box(0, y, 0.609, 0.62, 0.064, 0.037, 0xb84e2c)
+    for (let i = -2; i <= 2; i++) {
+      const x = i * 0.106
+      m.drum(x, 0.276, 0.48, 0.048, 0.32, 0x1e5043)
+      m.drum(x, 0.461, 0.48, 0.047, 0.061, 0x286654, 0.023)
+      m.drum(x, 0.536, 0.48, 0.023, 0.095, 0x27594a)
+      m.drum(x, 0.585, 0.48, 0.026, 0.017, stone)
+      m.drum(x, 0.311, 0.48, 0.049, 0.125, 0xd7b676)
+    }
+  } else if (area === 1) {
+    // Umbrellas left at the last train.
+    m.drum(0, 0.24, 0.438, 0.163, 0.46, metal, 0.198, 16)
+    for (const y of [0.04, 0.458]) m.drum(0, y, 0.438, 0.205, 0.032, stone, 0.205, 16)
+    for (const i of [-1, 0, 1]) {
+      const x = 0.118 * i,
+        y = 0.87 - 0.062 * i,
+        z = i ? 0.471 : 0.375
+      m.drum(x, (y + 0.273) / 2, z, 0.033, y - 0.327, [0xac493a, 0x366383, 0xb8b3a6][i + 1], 0.065)
+      m.drum(x, y + 0.124, z, 0.012, 0.12, stone)
+      m.part(new T.TorusGeometry(0.046, 0.015, 6, 10, Math.PI), copper, x + 0.046, y + 0.18, z)
+    }
+  } else {
+    m.drum(0, 0.172, 0.41, 0.155, 0.33, 0x9a4935, 0.219, 16)
+    m.drum(0, 0.324, 0.41, 0.235, 0.073, 0xb96941, 0.235, 16)
+    m.drum(0, 0.364, 0.41, 0.21, 0.016, recess)
+    for (let i = 0; i < 17; i++) {
+      const a = i * 2.4,
+        h = 0.19 + 0.104 * Math.sin(i * 4)
+      const x = Math.cos(a),
+        z = Math.sin(a)
+      m.part(
+        new T.SphereGeometry(1, 6, 4).scale(0.055, h, 0.033).rotateZ(-0.69).rotateY(-a),
+        i % 2 ? 0x51865e : 0x80aa56,
+        0.137 * x,
+        0.358 + h * 0.67,
+        0.41 + 0.137 * z,
+      )
+      if (i % 3 === 0)
+        m.ball(0.18 * x, 0.39 + h * 1.42, 0.41 + 0.18 * z, 0.05, 0.048, 0.05, 0xe89ac7)
+    }
+  }
+  return m.finish()
+}
+
+// Four-metre sections stretch only along the frontage. The drip rail and
+// the exposed rafter ends sit beyond the existing illuminated fascia.
+export const eaveWidth = 4
+export function shopEave(area: number) {
+  const m = new Model()
+  const span = eaveWidth
+  if (area === 0) {
+    m.box(0, 0.095, 1.097, span, 0.102, 0.282, 0x773427)
+    m.box(0, -0.177, 1.113, span, 0.076, 0.146, 0x9c5033)
+    for (let j = 0; j < 10; j++) {
+      const x = span * ((j + 0.5) / 10 - 0.5)
+      m.part(new T.BoxGeometry(0.127, 0.141, 0.76).rotateX(0.14), 0x9f4d2a, x, -0.201, 1.012)
+      m.box(x, -0.25, 1.394, 0.119, 0.113, 0.026, copper)
+      m.part(
+        new T.CylinderGeometry(0.073, 0.073, 0.69, 10).rotateX(Math.PI / 2 + 0.19),
+        metal,
+        x,
+        0.155,
+        0.974,
+      )
+    }
+  } else if (area === 1) {
+    for (let i = 0; i < 3; i++) {
+      const z = 1.23 + i * 0.135
+      m.part(new T.BoxGeometry(span, 0.061, 0.34).rotateX(-0.32), stone, 0, 0.026 + i * 0.056, z)
+      m.box(0, 0.068 + i * 0.056, z + 0.159, span, 0.04, 0.032, metal)
+    }
+    m.joint = 3
+    m.box(0, -0.022, 1.143, span, 0.027, 0.035, new T.Color(0.072, 0.69, 1.2))
+  } else {
+    m.part(new T.BoxGeometry(span, 0.065, 0.74).rotateX(0.42), 0x407779, 0, 0.045, 1.165)
+    for (let j = 0; j < 8; j++) {
+      const x = span * ((j + 0.5) / 8 - 0.5)
+      const drop = new T.CylinderGeometry(0.25, 0.25, 0.052, 16, 1, false, -Math.PI / 2, Math.PI)
+      m.part(drop.rotateX(Math.PI / 2), j % 2 ? 0x547e77 : 0x375c64, x, -0.093, 1.49)
+      m.part(
+        new T.TorusGeometry(0.215, 0.011, 4, 12, Math.PI).rotateZ(Math.PI),
+        copper,
+        x,
+        -0.093,
+        1.522,
+      )
+    }
+    m.box(0, -0.096, 1.505, span, 0.047, 0.051, copper)
+  }
   return m.finish()
 }

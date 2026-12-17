@@ -124,6 +124,24 @@ vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float
     return mix(light,color,amount*(1.-smoothstep(.005,.05,resolution)));
 }
 
+// Reflect nearby display lights as soft area sources. The ray's closest
+// approach is in metres, so the image slides across panes as the eye moves.
+// Exclude the window's own spill point (offset from the facade for lighting).
+vec3 reflectedDisplays(vec3 ray){
+    vec3 result=vec3(0.);
+    for(int i=0;i<displayCount;i++){
+        vec3 delta=displayCenters[i].xyz-P;
+        float t=dot(delta,ray);
+        float width=displayCenters[i].w;
+        float weight=smoothstep(.15,.35,t/width)*(1.-smoothstep(1.,2.5,t/width));
+        vec3 gap=delta-t*ray;
+        vec2 edge=vec2(length(gap.xz)/width,abs(gap.y));
+        vec2 mask=1.-smoothstep(vec2(.18,.55),vec2(.4,1.7),edge);
+        result+=displayPower[i]*weight*mask.x*mask.y*.054;
+    }
+    return result;
+}
+
 vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3 normal,float power,float seed){
     float fade=nearGlass()*smoothstep(.0,.24,shopDepth);
     if(fade<=0.)return original;
@@ -178,9 +196,11 @@ vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3
         shop=mix(shop,bar,lamplight);
     }
     // Reflection travels opposite to the recessed display. Mullions stay on the pane.
-    vec2 reflected=uv-ray*.34;
-    float sheen=pow(.5+.5*cos(reflected.x*16.+reflected.y*1.4),12.);
-    shop+=glassReflection*(.045*original+vec3(.07,.16,.29)*(.22+sheen));
+    vec3 eye=normalize(cameraPosition-P);
+    vec3 reflected=reflect(-eye,normal);
+    float rim=1.-clamp(dot(normal,eye),0.,1.);
+    vec3 street=streetReflection(reflected,1.65+.32*lod)+reflectedDisplays(reflected);
+    shop+=glassReflection*(.045*original+street*(.46+1.65*rim*rim));
     float frame=abs(fract(uv.x*4.+.5)-.5)*aperture.x*.25;
     float aa=.012*exp2(lod);
     float metal=1.-smoothstep(.028,.028+aa,frame);

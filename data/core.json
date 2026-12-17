@@ -90,6 +90,7 @@
     "bloom_strength": 0.28,
     "bloom_radius": 0.62,
     "bloom_peak_limit": 32,
+    "halation_strength": 0.32,
     "tonemap_exposure": 0.8,
     "fog_color": "#1A2545",
     "fog_aerial_perspective": 0.8,

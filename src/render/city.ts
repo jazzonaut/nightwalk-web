@@ -14,7 +14,7 @@ import { Architecture, shiftEdges } from './architecture.ts'
 import { Nightlife } from './nightlife.ts'
 import { Corridor } from './corridor.ts'
 import { frontage } from './frontage.ts'
-import { localTint, streetAtlas } from './districts.ts'
+import { localTint, streetAtlas, noticeAtlas } from './districts.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import { Furnishings } from './furnishings.ts'
 import {
@@ -233,14 +233,15 @@ if(detail.z<0.){
 if(ground>0.&&L.y<shopTop){
     int service=flags>>2;
     c+=shopfront(u,w,L.y,towerSeed,N,service,area)*(apartmentBlock?.74:1.);
-    // Warm reflected light around the opal sleeves at the bay divisions.
+    // Diffuse spill from the district lamps at the bay divisions.
     int faceId=abs(N.x)>.5?(N.x>0.?1:2):(N.z>0.?3:4);
     if(faceId!=service){
       float bays=max(1.,floor(w/shopBayWidth+.5));
       float dx=abs(fract(u*bays/w+.5)-.5)*w/bays;
       vec2 d=vec2(dx,max(0.,abs(L.y-ground-floorHeight+1.59)-.36));
       float reach=1.-smoothstep(frameEnd*detailFadeStart,frameEnd,distance(P,detailEye));
-      c+=vec3(.29,.118,.032)*reach*exp(-dot(d,d)*2.65);
+      vec3 glow=area==0?vec3(.39,.078,.014):area==1?vec3(.021,.165,.32):vec3(.21,.125,.27);
+      c+=glow*reach*exp(-dot(d,d)*2.65);
     }
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
     return;
@@ -318,6 +319,25 @@ if(closeWall>0.){
  float streak=smoothstep(.46,.77,stain+.19*weathering(vec2(u*2.,P.y*.22)));
  float crust=streak*age*(.4+.6*smoothstep(.12,.48,abs(q.x)));
  c=mix(c,c*vec3(.48,.34,.27)+vec3(.033,.011,.003),crust);
+}
+// Ward-specific spandrels sit between the windows. Keep the surface
+// relief broad so the pattern dies away before it turns into stripes.
+if(closeWall>0.&&!painted){
+ float weight=closeWall*districtStrength;
+ float course=(.5-abs(q.y))*floorHeight;
+ if(area==0){
+   float lintel=strip(course-.29,.145,pixel.y);
+   c=mix(c,c*vec3(1.38,.86,.65)+vec3(.025,.006,.002),weight*lintel);
+   c+=weight*strip(course-.41,.024,pixel.y)*vec3(.061,.026,.007);
+ }else if(area==1){
+   float stile=strip((.5-abs(q.x))*spacingX,.115,pixel.x);
+   c+=weight*stile*(vec3(.009,.042,.066)+sheen*1.8);
+   c+=weight*band*localTint*.071;
+ }else if(cell.x>=0.&&cell.x<columns){
+   float arch=length(vec2(q.x*spacingX,max(0.,q.y*floorHeight-.58)));
+   float archStone=strip(arch-.84,.093,max(pixel.x,pixel.y))*smoothstep(-.44,-.3,q.y);
+   c+=weight*archStone*vec3(.039,.031,.056)*(.54+stain);
+ }
 }
 // Three-window bays and stone string courses give homes a smaller rhythm.
 if(apartmentBlock){
@@ -428,7 +448,7 @@ if(!reflected&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
     reflectedRay.y+=.014*(stain-.5)+.006*(variation-.5);
     float rim=1.-clamp(dot(N,viewDir),0.,1.);
     vec3 city=streetReflection(reflectedRay,1.8+variation+2.*(1.-closeTrim));
-    glass+=city*glassReflection*(.48+1.2*rim*rim)*nearGlass()*(1.-reveal);
+    glass+=(city+reflectedDisplays(reflectedRay))*glassReflection*(.48+1.2*rim*rim)*nearGlass()*(1.-reveal);
     glass=mix(glass,vec3(.006,.01,.019)*(.5+stain),reveal);
     glass*=.44+.56*smoothstep(.01,.16,-surround);
     glass=wetGlass(glass,vec2(P.x+P.z,P.y),max(pixel.x,pixel.y));
@@ -629,6 +649,7 @@ export class City {
     rainFilm: { value: 0 },
     rainContact: { value: new T.Vector2() },
     boards: { value: streetAtlas() },
+    notices: { value: noticeAtlas() },
     areaTint: { value: [0, 1, 2].map(localTint) },
     residentialWarmth: { value: scenery.blocks.residential_warmth },
     squareLight: { value: scenery.blocks.square_lighting },
@@ -1065,6 +1086,7 @@ export class City {
           // The condenser bezels scale independently along their two axes.
           trimNormal=basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
           albedo=color;
+          if(joint==4.)albedo.b+=3.*step(.5,fract(dot(instanceMatrix[3].xz,vec2(.361,.713))));
           coating=joint;
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
         }`,
@@ -1078,6 +1100,7 @@ export class City {
         centroid in vec3 trimNormal;
         flat in float coating;
         uniform float frameEnd;
+        uniform sampler2D notices;
         void main(){
           fadeDetail(frameEnd);
           vec3 n=normalize(trimNormal),v=normalize(cameraPosition-P);
@@ -1088,6 +1111,13 @@ export class City {
           c+=displayLight(n)+lampLight(n,v,albedo,.38,.42);
           c+=flashPower*flash*boltLight*.14*sky;
           if(coating==1.)c=vec3(2.35,1.08,.42)*(.54+.46*max(0.,dot(n,v)));
+          if(coating==3.)c=albedo*(.46+.54*max(0.,dot(n,v)));
+          if(coating==4.){
+            vec2 uv=(vec2(mod(round(albedo.b),3.),floor(round(albedo.b)/3.))+clamp(albedo.rg,.012,.988))/vec2(3.,2.);
+            vec3 printColor=texture2D(notices,uv).rgb;
+            float worn=texture2D(aggregate,faceMetres(P,n)*vec2(1.7,.58)).r;
+            c=printColor*vec3(.75,.64,.54)*(.35+.65*albedo.g)*(1.-patina*.58*worn);
+          }
           if(coating==2.)c=albedo*vec3(.34,.46,.49)+c*.3;
           gl_FragColor=vec4(fog(c),1.);
         }`,
@@ -1150,6 +1180,7 @@ export class City {
     if (
       !section ||
       section === 'facades' ||
+      (section === 'street' && (!key || key === 'clutter_chance')) ||
       (section === 'blocks' &&
         (!key ||
           [

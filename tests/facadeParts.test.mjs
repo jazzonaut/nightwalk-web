@@ -85,3 +85,32 @@ test('paged detail retains the full fade band after an upload and clears stale i
   parts.filter(view, eye)
   assert.equal(total(), 0)
 })
+
+test('district trim covers the frontage and never places notices on service walls', () => {
+  const scene = new Scene(),
+    parts = new FacadeParts(scene, new ShaderMaterial())
+  const old = scenery.street.clutter_chance
+  try {
+    for (const area of [0, 1, 2]) {
+      for (const chance of [1, 0]) {
+        scenery.street.clutter_chance = chance
+        parts.reset(eye)
+        parts.add(block, { ...plan, area, streetMask: 15 }, [])
+        parts.capture()
+        parts.filter({ intersects: () => true }, eye)
+        const count = (name) =>
+          scene.children
+            .filter((m) => m.name === name + ' ' + area)
+            .reduce((n, m) => n + m.count, 0)
+        assert.equal(count('Street notices'), chance * 6)
+        assert.equal(count('Shop brackets'), 6)
+        assert.equal(count('Shop eaves'), 7)
+      }
+    }
+    for (const m of scene.children)
+      for (const a of Object.values(m.geometry.attributes))
+        assert.ok(a.array.every(Number.isFinite))
+  } finally {
+    scenery.street.clutter_chance = old
+  }
+})
