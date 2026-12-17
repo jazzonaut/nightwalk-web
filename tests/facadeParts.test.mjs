@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Vector3, Scene, ShaderMaterial } from 'three'
+import { Box3, Matrix4, Vector3, Scene, ShaderMaterial } from 'three'
 import { scenery, worldgen } from '../src/core/config.ts'
 import {
   profileSizes,
@@ -110,6 +110,33 @@ test('district trim covers the frontage and never places notices on service wall
     for (const m of scene.children)
       for (const a of Object.values(m.geometry.attributes))
         assert.ok(a.array.every(Number.isFinite))
+  } finally {
+    scenery.street.clutter_chance = old
+  }
+})
+
+test('the middle of a cafe frontage stays clear of notices and delivery crates', () => {
+  const scene = new Scene()
+  const parts = new FacadeParts(scene, new ShaderMaterial())
+  const old = scenery.street.clutter_chance
+  try {
+    scenery.street.clutter_chance = 1
+    parts.reset(eye)
+    const w = scenery.shops.bay_width
+    parts.add(
+      { seed: 5, box: new Box3(new Vector3(-w, 0, -4), new Vector3(w, 28, 4)) },
+      { ...plan, streetMask: 1 << 2 },
+      [],
+    )
+    parts.capture()
+    parts.filter({ intersects: () => true }, eye)
+    const notices = scene.getObjectByName('Street notices 0')
+    assert.equal(notices.count, 2)
+    const transform = new Matrix4()
+    for (let i = 0; i < notices.count; i++) {
+      notices.getMatrixAt(i, transform)
+      assert.equal(Math.abs(new Vector3().setFromMatrixPosition(transform).x), w)
+    }
   } finally {
     scenery.street.clutter_chance = old
   }

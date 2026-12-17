@@ -1,4 +1,4 @@
-import { FacadeParts } from './facadeParts.ts'
+import { FacadeParts, hasDivider } from './facadeParts.ts'
 import { frameRange } from './facadeModels.ts'
 import { markets } from '../core/viaduct.ts'
 import { castCityShadow } from './shadows.ts'
@@ -169,7 +169,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
         trim(0, start + cfg.facades.floor_height - 0.01, 0.48, width + 0.36, 0.24, 1.04, steel)
         trim(0, start + cfg.facades.floor_height - 0.05, 1.01, width - 0.38, 0.075, 0.045, neon)
         for (let k = 0; k <= bays; k++) {
-          if (faceId === 2 && k * 2 === bays && boothFront(width, seed)) continue
+          if (!hasDivider(faceId, k, bays, width, seed)) continue
           trim(width * (k / bays - 0.5), 2.65, 0.08, 0.24, 4.5, 0.34, steel)
         }
         // Match the face numbering and left-to-right bay order in shopfront().

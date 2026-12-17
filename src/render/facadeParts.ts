@@ -3,6 +3,7 @@ import type { Block } from '../core/buildings.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import { balconySlabHeight } from './relief.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
+import { boothFront } from '../core/refuges.ts'
 import { hash } from '../core/seed.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import type { Frontage } from './frontage.ts'
@@ -27,6 +28,11 @@ const {
   window_spacing: spacing,
   ground_floor_height: ground,
 } = worldgen.facades
+// A street café reserves the middle divider for the door and its aisle.
+// Wall-mounted notices and their crates need the same clearance as the column.
+export function hasDivider(face: number, index: number, bays: number, width: number, seed: number) {
+  return !(face === 2 && index * 2 === bays && boothFront(width, seed))
+}
 const angles = [Math.PI / 2, -Math.PI / 2, 0, Math.PI]
 type Fitting = { x: number; y: number; z: number; w: number; h: number; d: number; blade: number }
 type Place = (x: number, y: number, z: number, angle: number, variation: number) => void
@@ -264,6 +270,7 @@ export class FacadeParts {
             bracket.put(x, y, z, angle)
           if (
             plan.streetMask & (1 << id) &&
+            hasDivider(id, i, bays, width, block.seed) &&
             horizontal + (eye.y - sidewalkTop) ** 2 <= (this.range + notice.radius) ** 2 &&
             hash(block.seed, id, i, 0x8ac1) / 4294967296 < scenery.street.clutter_chance
           )

@@ -90,6 +90,14 @@ const variants = cfg.materials.building_variants
 const wallPosition = `
 P=(instanceMatrix*vec4(position,1.)).xyz;
 gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);`
+// Depth and colour must leave exactly the same opening for the room behind the facade.
+const doorway = `
+uniform vec4 portal;
+uniform vec2 portalY;
+void cutDoorway(vec3 p){
+  if(portal.z>0. && p.y>=portalY.x && p.y<portalY.y &&
+     all(lessThan(abs(p.xz-portal.xy),portal.zw)))discard;
+}`
 const wallVertex = `
 invariant gl_Position;
 attribute vec4 facade;
@@ -154,11 +162,9 @@ const float darkChance=${cfg.windows.variation.dark_floor_chance.toFixed(4)};
 const float fullChance=darkChance+${cfg.windows.variation.fully_lit_floor_chance.toFixed(4)};
 const float checkerChance=fullChance+${cfg.windows.variation.checkerboard_floor_chance.toFixed(4)};
 varying vec3 N,D,L,info;
-uniform vec4 portal;
-uniform vec2 portalY;
+${doorway}
 void main(){
-if(portal.z>0. && P.y>=portalY.x && P.y<portalY.y &&
-   all(lessThan(abs(P.xz-portal.xy),portal.zw)))discard;
+cutDoorway(P);
 float seed=info.x;
 float w=abs(N.x)>.5?D.z:D.x;
 float u=abs(N.x)>.5?L.z:L.x;
@@ -830,8 +836,10 @@ export class City {
     this.walls.geometry,
     new T.ShaderMaterial({
       colorWrite: false,
-      vertexShader: `invariant gl_Position; void main(){vec3 P;${wallPosition}}`,
-      fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+      uniforms: { portal: this.uniforms.portal, portalY: this.uniforms.portalY },
+      vertexShader: `invariant gl_Position; varying vec3 P; void main(){${wallPosition}}`,
+      fragmentShader: `varying vec3 P; ${doorway}
+        void main(){cutDoorway(P);gl_FragColor=vec4(0.);}`,
     }),
     0,
   )

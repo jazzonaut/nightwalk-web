@@ -38,6 +38,18 @@ try {
         return view.renderer.domElement.toDataURL('image/jpeg', 0.94).split(',')[1]
       }
       const street = frame(40)
+      // Walking through a doorway can succeed even when the depth pass
+      // occludes everything behind it. Sample well inside the open frame.
+      const canvas = view.renderer.domElement
+      const sample = document.createElement('canvas')
+      sample.width = sample.height = 48
+      const ctx = sample.getContext('2d')
+      ctx.drawImage(canvas, canvas.width / 2 - 24, canvas.height / 2 - 24, 48, 48, 0, 0, 48, 48)
+      const pixels = ctx.getImageData(0, 0, 48, 48).data
+      let lit = 0
+      for (let i = 0; i < pixels.length; i += 4)
+        if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 25) lit++
+      if (lit < (sample.width * sample.height) / 4) throw Error('Black doorway at ' + venue)
       g.keys.add('KeyW')
       const inside = frame(55)
       if (!g.room?.inside || !g.room.matches(door) || g.room.inward(g.p) < 1)

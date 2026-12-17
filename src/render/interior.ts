@@ -209,20 +209,33 @@ export class InteriorView {
       disc(x, y + 0.145, z, 0.055, 0.005, 0x462820)
       box(x + 0.073, y + 0.075, z, 0.04, 0.061, 0.015, cream)
     }
-    box(m, -0.038, d / 2, w, 0.1, d, home ? 0x955a37 : 0x5a4852)
-    box(m, h + 0.05, d / 2, w, 0.1, d, dark)
+    // Recess every front cap behind the facade at local z=0. Keep the
+    // inner wall faces aligned with the exit trim and the rear wall.
+    const shell = (
+      x: number,
+      y: number,
+      end: number,
+      width: number,
+      height: number,
+      color: number | T.Color,
+    ) => {
+      const inset = 0.02
+      box(x, y, (end + inset) / 2, width, height, end - inset, color)
+    }
+    shell(m, -0.038, d, w, 0.1, home ? 0x955a37 : 0x5a4852)
+    shell(m, h + 0.05, d, w, 0.1, dark)
     box(m, h / 2, d + 0.04, w, h, 0.08, paint)
     for (const side of [-1, 1]) {
       const edge = side < 0 ? a : b
       const width = Math.abs(edge) - jamb
-      box(edge + side * 0.035, h / 2, d / 2, 0.07, h, d, paint)
-      box((edge + side * jamb) / 2, h / 2, 0.07, width, h, 0.14, paint)
-      box(edge - side * 0.025, 0.105, d / 2, 0.052, 0.21, d, dark)
-      box(edge - side * 0.055, h - 0.18, d / 2, 0.11, 0.035, d, glow)
+      shell(edge + side * 0.035, h / 2, d, 0.07, h, paint)
+      shell((edge + side * jamb) / 2, h / 2, 0.14, width, h, paint)
+      shell(edge - side * 0.025, 0.105, d, 0.052, 0.21, dark)
+      shell(edge - side * 0.055, h - 0.18, d, 0.11, 0.035, glow)
       box(side * (jamb + 0.033), lintel / 2, 0.145, 0.066, lintel, 0.036, trim)
       for (let i = 1; i < d; i += 1.2) box(edge - side * 0.015, h / 2, i, 0.04, h, 0.034, dark)
     }
-    box(0, (h + lintel) / 2, 0.07, jamb * 2, h - lintel, 0.14, paint)
+    shell(0, (h + lintel) / 2, 0.14, jamb * 2, h - lintel, paint)
     box(0, lintel + 0.05, 0.158, 1.48, 0.055, 0.08, ivory)
     // Backlit exit panel and small enamel plaques on the street-facing wall.
     box(0, lintel + 0.31, 0.16, 0.77, 0.3, 0.06, 0x155843)
