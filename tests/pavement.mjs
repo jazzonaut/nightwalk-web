@@ -36,6 +36,12 @@ try {
       g.world.update(g.p)
       v.draw(g, 0, 4, 'game', wet)
     }
+    // Look along the slats at the end of the riverwalk bench.
+    window.pose([42, 1.12, -69.8, -2.04, -0.29])
+    const { checkBoxEnds } = await import('/tests/boxEnds.mjs')
+    const quays = v.scene.getObjectByName('Quays and crossings')
+    if (!quays.count) throw Error('Missing quay furniture')
+    checkBoxEnds(quays, 0)
     window.pose([1, 3.4, 8, -0.25, -0.21])
   })
   await page.waitForFunction(

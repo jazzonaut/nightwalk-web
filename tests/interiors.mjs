@@ -18,6 +18,7 @@ try {
   await page.evaluate(async () => {
     const { Game } = await import('/src/core/game.ts')
     const { View } = await import('/src/render/view.ts')
+    const { checkBoxEnds } = await import('/tests/boxEnds.mjs')
     const view = new View()
     view.resize(1)
     await view.pedestriansReady
@@ -83,6 +84,8 @@ try {
       if (lit < (sample.width * sample.height) / 4) throw Error('Black doorway at ' + venue)
       g.keys.add('KeyW')
       const inside = frame(55)
+      // Only faces between the front and rear walls can be seen from inside.
+      checkBoxEnds(view.scene.getObjectByName('Walk-in interior'), 2, 0.14, g.room.depth)
       if (!g.room?.inside || !g.room.matches(door) || g.room.inward(g.p) < 1)
         throw Error('Failed to enter ' + venue)
       g.keys.clear()

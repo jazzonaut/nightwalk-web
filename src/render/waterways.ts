@@ -254,9 +254,16 @@ export class Waterways {
               k % look.quay_open_interval !== 0
             ) {
               const h = look.quay_divider_height
-              const block = (height: number, thickness: number, depth: number, c: T.Color) => {
-                m.makeScale(right - left - look.quay_divider_gap, thickness, depth)
-                m.elements[2] = slope * (right - left - look.quay_divider_gap)
+              const dividerLength = right - left - look.quay_divider_gap
+              const block = (
+                height: number,
+                thickness: number,
+                depth: number,
+                c: T.Color,
+                length = dividerLength,
+              ) => {
+                m.makeScale(length, thickness, depth)
+                m.elements[2] = slope * length
                 m.setPosition(
                   (left + right) / 2,
                   sidewalkTop + height,
@@ -266,7 +273,8 @@ export class Waterways {
               }
               block(h / 2, h, 0.58, rail)
               block(h + 0.035, 0.07, 0.62, stone)
-              block(h * 0.72, 0.052, 0.6, quay)
+              // Stop the inset light short of the exposed stone ends.
+              block(h * 0.72, 0.052, 0.6, quay, dividerLength - 0.08)
               // Short slatted seats are cantilevered from the stone divider.
               // Leave openings and the turns into the bridge clear.
               if (
@@ -274,14 +282,15 @@ export class Waterways {
                 right - left >= w.sample_step &&
                 width >= 3
               ) {
+                const seatLength = Math.min(3, dividerLength)
                 const seat = (
                   y: number,
                   offset: number,
                   depth: number,
                   height: number,
                   c: T.Color,
+                  length = seatLength,
                 ) => {
-                  const length = Math.min(3, right - left - look.quay_divider_gap)
                   m.makeScale(length, height, depth)
                   m.elements[2] = slope * length
                   m.setPosition(
@@ -291,7 +300,8 @@ export class Waterways {
                   )
                   b.putMatrix(m, c)
                 }
-                seat(h - 0.09, 0.86, 0.52, 0.12, rail)
+                // Let the slats overhang the support at both ends.
+                seat(h - 0.095, 0.86, 0.52, 0.12, rail, seatLength - 0.12)
                 for (let slat = 0; slat < 3; slat++) seat(h, 0.74 + slat * 0.19, 0.16, 0.07, timber)
                 seat(h + 0.19, 0.55, 0.12, 0.3, timber)
               }

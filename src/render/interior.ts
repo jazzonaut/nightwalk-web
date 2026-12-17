@@ -351,14 +351,14 @@ export class InteriorView {
         for (let i = 0; i <= panes; i++) {
           const x = side * (inner + (i * span) / panes)
           box(x, cy, 0.07, 0.067, height, 0.177, dark)
-          box(x, cy, -0.025, 0.018, height, 0.016, trim)
+          box(x, cy, -0.025, 0.018, height - 0.084, 0.016, trim)
         }
-        box(cx, sill + 0.048, 0.115, span, 0.021, 0.27, trim)
+        box(cx, sill + 0.048, 0.115, span - 0.067, 0.021, 0.27, trim)
         this.glass.put(p.set(cx, cy, 0.065), s.set(span, height, 1), c.set(0xffffff))
       }
       shell(edge - side * 0.025, 0.105, d, 0.052, 0.21, dark)
       shell(edge - side * 0.055, h - 0.18, d, 0.11, 0.035, glow)
-      box(side * (jamb + 0.033), lintel / 2, 0.145, 0.066, lintel, 0.036, trim)
+      box(side * (jamb + 0.033), lintel / 2, 0.158, 0.066, lintel, 0.036, trim)
       for (let i = 1; i < d; i += 1.2) box(edge - side * 0.015, h / 2, i, 0.04, h, 0.034, dark)
     }
     shell(0, (h + lintel) / 2, 0.14, jamb * 2, h - lintel, paint)
@@ -527,7 +527,7 @@ export class InteriorView {
     this.label.visible = !home
     const signWidth = Math.min(3.65, w * 0.59)
     if (!home) box(m, 2.19, d - 0.086, signWidth + 0.1, 0.99, 0.078, dark)
-    if (!home) box(m, 1.69, d - 0.127, signWidth + 0.1, 0.025, 0.026, glow)
+    if (!home) box(m, 1.69, d - 0.127, signWidth, 0.025, 0.026, glow)
     const ctx = this.canvas.getContext('2d')!
     ctx.fillStyle = '#151521'
     ctx.fillRect(0, 0, 1024, 256)
@@ -547,7 +547,7 @@ export class InteriorView {
       u.footprints.value[index].set(x, z, width / 2, depth / 2)
       if (kind === 'divider') {
         box(x, 0.386, z, width, 0.77, depth, wood)
-        box(x, 0.78, z, width, 0.038, depth, trim)
+        box(x, 0.79, z, width, 0.038, depth, trim)
         box(x, height - 0.05, z, width, 0.1, depth, dark)
         const n = Math.ceil(width / 0.17)
         for (let i = 0; i < n; i++)
@@ -632,7 +632,7 @@ export class InteriorView {
           // Each unit faces the aisle. Hotel lockers and stacked sleeping
           // pods share their outside dimensions with the shelving.
           const front = x - (side * width) / 2
-          box(x, height / 2, z, width * 0.92, height, depth, dark)
+          box(x, height / 2, z, width * 0.92, height, depth - 0.04, dark)
           const columns = width > 1 ? 3 : 4,
             rows = width > 1 ? 2 : 3
           const pitch = depth / columns,
@@ -709,17 +709,20 @@ export class InteriorView {
               )
           }
           for (const side of [-1, 1])
-            box(x + side * (width / 2 - 0.021), 1.05, z, 0.045, 0.35, depth, wood)
-          box(x, 1.02, z - depth / 2 - 0.01, width, 0.034, 0.05, glow)
+            box(x + side * (width / 2 - 0.021), 1.05, z, 0.045, 0.35, depth - 0.04, wood)
+          box(x, 1.02, z - depth / 2 - 0.01, width - 0.09, 0.034, 0.05, glow)
           continue
         }
-        box(x, height / 2, z, width * 0.88, height, depth, dark)
+        // Recess the carcass behind the exposed board ends. Both aisles
+        // share one set of boards, with separate stock on each side.
+        box(x, height / 2, z, width * 0.88, height, depth - 0.04, dark)
         const tiers = height > 2 ? 5 : 3
-        for (const sign of width > 1 ? [-1, 1] : [side]) {
-          const face = x - (sign * width) / 2
-          for (let j = 0; j < tiers; j++) {
-            const y = 0.12 + (j * (height - 0.16)) / tiers
-            box(x, y, z, width, 0.055, depth, wood)
+        const sides = width > 1 ? [-1, 1] : [side]
+        for (let j = 0; j < tiers; j++) {
+          const y = 0.12 + (j * (height - 0.16)) / tiers
+          box(x, y, z, width, 0.055, depth, wood)
+          for (const sign of sides) {
+            const face = x - (sign * width) / 2
             for (let k = 0; k < Math.floor(depth / 0.14) - 1; k++) {
               const n = fraction(seed, Math.imul(index * 8192 + j * 53 + k, 2654435761))
               // Gaps, grouped stock and horizontal book stacks interrupt rows of spines.
@@ -765,7 +768,7 @@ export class InteriorView {
         box(x, height - 0.053, z, width + 0.018, 0.023, depth, glow)
         if (pharmacy) {
           const front = z - depth / 2
-          box(x, height * 0.5, front, width, height, 0.043, wood)
+          box(x, height * 0.5, front, width - 0.02, height, 0.043, wood)
           box(x, height * 0.55, front - 0.031, width * 0.59, 0.12, 0.024, glow)
           box(x, height * 0.55, front - 0.032, 0.12, width * 0.59, 0.024, glow)
           if (width > 1) continue
@@ -883,7 +886,7 @@ export class InteriorView {
         }
         box(x, height - 0.045, z, width, 0.09, depth, wood)
         const screenZ = z + (depth > 1 ? -0.318 : 0.036)
-        box(x, height + 0.189, screenZ, 0.068, 0.37, 0.072, trim)
+        box(x, height + 0.189, screenZ, 0.068, 0.37, 0.048, trim)
         box(x, height + 0.018, screenZ, 0.335, 0.027, 0.191, dark)
         box(x, height + 0.441, screenZ, 0.795, 0.478, 0.072, dark)
         art.print(
