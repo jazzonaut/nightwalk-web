@@ -1,3 +1,4 @@
+import { TyreSpray } from './tyreSpray.ts'
 import lampShader from './shaders/vehicle-lamps.glsl?raw'
 import type { Pedestrians } from './pedestrians.ts'
 import { loadCourier } from './courier.ts'
@@ -159,6 +160,7 @@ void main(){
    color=vec3(.008,.028,.044)+streetReflection(ray,1.55+frost*3.)*vec3(.46,.65,.78);
    color+=vec3(.06,.12,.15)*frost+vec3(.19,.068,.024)*exp(-line*13.);
    color+=vec3(.085,.044,.017)*smoothstep(2.,2.53,local.y);
+   color=wetGlass(color,pane,max(fwidth(pane.x),fwidth(pane.y)));
  }else if(part==19.){
    vec2 grain=vec2(local.z,local.y+local.x);
    float fibre=noise(grain*vec2(2.,83.))+.4*noise(grain*vec2(6.,251.));
@@ -169,6 +171,7 @@ void main(){
    // cast a little warm light into the top of the side windows.
    float cabin=smoothstep(0.,.68,height)*(1.-smoothstep(.76,1.,height));
    color=vehicleGlass(color*(.55+.66*cabin),n,v);
+   color=wetGlass(color,vec2(local.x+local.z,local.y),length(fwidth(local)));
    if(uvSign.x>.5){
      // Soft seat backs interrupt the light behind the tinted bus windows.
      float row=abs(fract(local.z/.73)-.5);
@@ -191,6 +194,7 @@ void main(){
      color+=neon*(band*(.29+.71*panes)+.048+edge*.68)*.117;
    }else color=worn;
  }
+ color+=displayLight(n)*(.24+.55*tint);
  if(max(tint.r,max(tint.g,tint.b))>1.)color=tint;
  float facing=clamp(dot(n,v),0.,1.);
  // Domed signal glass keeps its sky reflection even when the lamp is off.
@@ -218,6 +222,7 @@ export class Motors {
   private shine: Batch
   private shade: Batch
   private jets: Batch
+  private spray: TyreSpray
   private links: Parameters<typeof robotAt>[0][] = []
   private center = new V(Infinity, 0, Infinity)
   constructor(
@@ -311,6 +316,7 @@ export class Motors {
         }),
       )
     this.beams = patch(false, true)
+    this.spray = new TyreSpray(scene, air.uniforms)
     this.shine = patch(false)
     this.shade = patch(true)
     // Two camera-facing ribbons share the player's interpolated chassis transform.
@@ -397,7 +403,7 @@ export class Motors {
     this.crush.value = scenery.fleet.crush_fraction
     const time = (this.clock.value = t.time)
     for (const b of this.pools.values()) b.count = 0
-    this.jets.count = this.beams.count = this.shine.count = this.shade.count = 0
+    this.spray.count = this.jets.count = this.beams.count = this.shine.count = this.shade.count = 0
     const { headlight_throw_m: throwLength, headlight_width_m: beamWidth } = scenery.fleet
     const rot = new T.Quaternion(),
       angles = new T.Euler(),
@@ -552,6 +558,38 @@ export class Motors {
                 paint.set(0x030312),
                 rot,
               )
+          }
+          const sprayEnd = scenery.visibility.model_end
+          if (
+            !v.parked &&
+            v.speed > 0 &&
+            t.rain > 0 &&
+            dist < sprayEnd &&
+            (!suspension || suspension.grounded > 0)
+          ) {
+            const wet =
+              t.rain *
+              (1 -
+                T.MathUtils.smoothstep(
+                  dist,
+                  sprayEnd * scenery.visibility.fade_start_fraction,
+                  sprayEnd,
+                ))
+            for (const side of bike ? [0] : [-1, 1]) {
+              const axle =
+                (v.step < 0 ? 1 : -1) *
+                (bike ? 0.78 * bikeScale : v.length * 0.5 * c.wheelbase_fraction)
+              this.spray.wheel(
+                point(side * (v.width * 0.5 - 0.125), 0, axle),
+                rot,
+                side,
+                v.id,
+                v.speed,
+                wet,
+                v.brake,
+                v.step < 0,
+              )
+            }
           }
           if (!v.parked && (!suspension || suspension.grounded > 0))
             for (const side of bike ? [0] : [-1, 1]) {
@@ -735,5 +773,6 @@ export class Motors {
     this.shine.flush()
     this.shade.flush()
     this.jets.flush()
+    this.spray.flush()
   }
 }

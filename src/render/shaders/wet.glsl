@@ -12,6 +12,7 @@ uniform vec2 wetNoise;
 uniform vec2 rainContact;
 uniform vec4 footfall;
 uniform vec3 refuge;
+uniform vec4 stopRoof;
 varying vec3 surfaceNormal;
 varying vec4 edgeDistance;
 
@@ -259,7 +260,40 @@ void main(){
     float dirt=curbGrime*grime*(.46+.44*variation-.38*wear);
     paint*=1.-surfaceWear*smoothstep(.08,.33,-wear);
     float moisture=clamp(baseWetness+(grain(p*wetNoise.x+.5)-.5)*2.*wetNoise.y,0.,1.);
-    float water=puddleMask(p);
+    vec3 room=P-refuge;
+    float cover=(1.-smoothstep(3.95,4.28,abs(room.x)))*(1.-smoothstep(1.2,1.49,abs(room.z)))*(1.-smoothstep(.03,.18,abs(room.y)));
+    #ifdef SIDEWALK
+    vec2 stopOffset=p-stopRoof.xy;
+    vec2 overhang=abs(vec2(dot(stopOffset,stopRoof.zw),dot(stopOffset,vec2(-stopRoof.w,stopRoof.z))));
+    vec2 margin=1.-smoothstep(canopyHalf-.28,canopyHalf+.06,overhang);
+    float canopy=margin.x*margin.y*dot(stopRoof.zw,stopRoof.zw);
+    cover=max(cover,canopy*(1.-smoothstep(6.,10.,distance(detailEye,vec3(stopRoof.x,shopWalkHeight,stopRoof.y))))*(1.-smoothstep(.4,1.,P.y)));
+    #endif
+    // Windblown mist reaches the edges of a shelter. The centre dries first.
+    moisture*=1.-cover*(1.-.31*baseWetness);
+    float basin=puddleMask(p);
+    float water=smoothstep(.13,.88,basin+.24*wear-.1*(1.-moisture))*smoothstep(.0,.51,baseWetness)*(1.-cover);
+    vec2 current=vec2(0.);
+    float foam=0.;
+    #ifndef SIDEWALK
+    // Follow the bent curb. The channel runs towards the same grate as the decal.
+    if(edge>0.&&edge<1.05&&max(border.x,border.y)>1.&&footprint<.095&&rainContact.x>0.){
+        float pitch=streetSpacing.y;
+        float toDrain=mod(along+1.+pitch*.5,pitch)-pitch*.5;
+        float nearDrain=exp(-abs(toDrain)*1.6);
+        float across=edge-mix(.18,.61,nearDrain)+.12*wear;
+        float flow=(1.-smoothstep(.045,.28+nearDrain*.13,abs(across)));
+        flow*=min(1.,rainContact.x*2.)*(1.-smoothstep(.032,.095,footprint))*smoothstep(1.,1.6,max(border.x,border.y));
+        float rate=abs(toDrain)+time*.83;
+        float riffle=grain(vec2(rate*.94,across*6.4)+.22*wear);
+        float crest=sin(rate*18.+riffle*8.+across*9.);
+        foam=flow*(.35+.65*nearDrain)*smoothstep(.6,.97,riffle+.24*crest);
+        float side=vertical?sign(p.x-ns.x):sign(p.y-ew.x);
+        current=vec2(side*(riffle-.5),sign(toDrain)*crest)*flow*.36;
+        if(!vertical)current=current.yx;
+        water=max(water,flow*(1.-.85*decal.a));
+    }
+    #endif
     float rough=mix(mix(dryRoughness,asphalt.w,moisture),asphalt.w*.7,water);
     // Wet paint shares the same film of water as the road beneath it.
     base=mix(base,paintColor,paint)*mix(1.-asphalt.z*moisture*.7,.5,water);
@@ -281,12 +315,11 @@ void main(){
     if(N.y>.5&&footprint<.075&&rainContact.x+rainContact.y>0.){
         float fade=(1.-smoothstep(.018,.075,footprint))*(1.-smoothstep(6.,18.,distance(cameraPosition,P)));
         vec4 drops=(impact(p*1.24,footprint*1.24)+impact(p*1.73+7.,footprint*1.73))*fade;
-        waves=drops.xy*water*rainContact.x;
+        waves=drops.xy*mix(.12*moisture,1.32,water)*rainContact.x;
         sparkle=(drops.w*mix(.16,1.,water)*rainContact.y+.58*drops.z*water*rainContact.x)*moisture;
     }
-    vec3 room=P-refuge;
-    float cover=(1.-smoothstep(3.95,4.28,abs(room.x)))*(1.-smoothstep(1.2,1.49,abs(room.z)))*(1.-smoothstep(.03,.18,abs(room.y)));
-    waves*=1.-cover;
+    waves=(waves+current)*(1.-cover);
+    sparkle+=foam;
     sparkle*=1.-cover;
     float stepAge=footfall.w;
     if(stepAge>=0.&&stepAge<.58&&abs(P.y-footfall.y)<shopWalkHeight+.06&&rainContact.x>0.){
@@ -331,7 +364,7 @@ void main(){
     }
     #endif
     #endif
-    color+=sparkle*vec3(.13,.19,.31);
+    color+=sparkle*vec3(.13,.19,.31)+displayLight(N)*(.74+.54*moisture);
     if(wet>0.&&N.y>.5){
         vec4 clip=mirrorVP*vec4(P,1.);
         vec2 uv=clip.xy/clip.w*.5+.5;
@@ -339,7 +372,10 @@ void main(){
         #ifdef SIDEWALK
         slope*=.34+seam;
         #endif
-        uv+=slope*rough*vec2(.013,.052);
+        // Smooth deep pools, broken menisci on the shallow perimeter.
+        float lip=4.*water*(1.-water);
+        uv+=slope*rough*vec2(.013,.052)*(1.-.72*water+.83*lip);
+        color*=1.+.19*lip*moisture;
         uv+=vec2(dot(waves,vec2(V.z,-V.x)),dot(waves,V.xz))*vec2(.009,.017);
         // Cover a narrow vertical ellipse with a centre and four symmetric taps.
         // Cover the gaps between the four taps so narrow bright windows stay
@@ -358,7 +394,7 @@ void main(){
         ref*=1.-.8*seam;
         #endif
         float fresnel=pow(1.-abs(V.y),4.);
-        color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.66+.34*water)
+        color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.57+.48*water)*(1.-.88*cover)
             *clamp(1.+wear-.6*decal.a,.2,1.5);
     }
     #ifdef QUAY

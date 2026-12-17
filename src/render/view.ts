@@ -2,6 +2,7 @@ import { nearestRefuge, covered } from '../core/refuges.ts'
 import { SkywalkView } from './skywalks.ts'
 import { Viaduct } from './viaduct.ts'
 import { Pedestrians } from './pedestrians.ts'
+import { platformRoof } from './motorModels.ts'
 import { Motors } from './motors.ts'
 import { MotorTraffic } from '../core/motor.ts'
 import { gradingPass, setPreset } from './presets.ts'
@@ -53,8 +54,8 @@ export class View {
   renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
   scene = new T.Scene()
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
-  mist = new Mist(this.scene)
   city = new City(this.scene)
+  mist = new Mist(this.scene, this.city.uniforms)
   skywalks = new SkywalkView(this.scene, litSurface, this.city.uniforms)
   viaduct = new Viaduct(this.scene, this.city.atmosphere)
   motors = new Motors(this.scene, this.city.atmosphere)
@@ -273,6 +274,22 @@ export class View {
     if (screen === 'tour') this.traffic.tick(dt, c.position)
     else if (!this.traffic.cars.length) this.traffic.stream(g.p)
     this.city.update(g, c.position, t)
+    // Align the dry patch with the local -X offset of the closest platform canopy.
+    const roof = this.city.uniforms.stopRoof.value
+    roof.set(0, 0, 0, 0)
+    let nearest = Infinity
+    for (const { kerb, lane } of this.traffic.transit.platforms) {
+      const d = kerb.distanceToSquared(c.position)
+      if (d < nearest) {
+        nearest = d
+        roof.set(
+          kerb.x + platformRoof.x * lane.Z,
+          kerb.z - platformRoof.x * lane.X,
+          lane.Z,
+          -lane.X,
+        )
+      }
+    }
     this.viaduct.update(g.world)
     if (screen === 'game') g.railTime = t
     this.city.corridor.update(c.position, t)
@@ -337,6 +354,7 @@ export class View {
       weather.rain > 0 &&
       rain.geometry.instanceCount > 0
     this.traffic.rain = showRain ? weather.rain : 0
+    u.rainFilm.value = this.traffic.rain
     u.stratus.value.w = scenery.blocks.cloud_cover * weather.fog
     u.waterFlow.value = showRain ? scenery.blocks.runoff_strength * weather.rain : 0
     rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain

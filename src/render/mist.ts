@@ -1,5 +1,6 @@
 import { core, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
+import { displayLightShader } from './objectLights.ts'
 import { uploadInstances } from './batch.ts'
 import noise from './shaders/noise.glsl?raw'
 import type { Vent } from './relief.ts'
@@ -32,6 +33,8 @@ export class Mist {
       transparent: true,
       depthWrite: false,
       vertexShader: `
+vec3 P;
+${displayLightShader}
 uniform float time,strength,range,roofEnd;
 uniform vec2 wind;
 uniform vec3 eye;
@@ -64,6 +67,8 @@ void main(){
     fade=strength*smoothstep(.46,2.3,distance(p,eye))*(1.-smoothstep(.48*end,end,distance(source,eye)));
     fade*=smoothstep(.0,.088,age)*(1.-smoothstep(.18,1.,age))*(.48+.64*burst);
     tint=vec3(.23,.28,.37)+instanceMatrix[1].rgb*(.42-.31*age);
+    P=p;
+    tint+=displayLight(vec3(0.,1.,0.))*1.8;
     phase+=sampleOffset*27.;
     tex=uv;
     vec4 view=viewMatrix*vec4(p,1.);
@@ -91,7 +96,9 @@ void main(){
     }),
     512 * layers,
   )
-  constructor(scene: T.Scene) {
+  constructor(scene: T.Scene, lights: Record<string, T.IUniform>) {
+    for (const key of ['displayCount', 'displayPower', 'displayCenters'])
+      this.mesh.material.uniforms[key] = lights[key]
     this.mesh.frustumCulled = false
     scene.add(this.mesh)
   }

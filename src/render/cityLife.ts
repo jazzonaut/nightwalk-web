@@ -18,6 +18,7 @@ import { scenery, core, worldgen } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
 import { V, StreetKit } from './streetKit.ts'
 import { renovation, renovating } from './renovation.ts'
+import { LampShafts } from './lampShafts.ts'
 import { StreetAir, gutter } from './streetAir.ts'
 
 export class CityLife {
@@ -28,6 +29,7 @@ export class CityLife {
   private wakes: T.Vector4[]
   private wakeCount: T.IUniform<number>
   private fixed: StreetKit
+  private shafts: LampShafts
   private air: StreetAir
   private fleet: RiverFleet
   readonly stops: T.Vector3[] = []
@@ -41,6 +43,7 @@ export class CityLife {
     this.wakeCount = uniforms.wakeCount
     this.fixed = new StreetKit(scene, shared, uniforms, 32768)
     this.fleet = new RiverFleet(scene, shared, uniforms)
+    this.shafts = new LampShafts(scene, uniforms)
     this.air = new StreetAir(scene, uniforms)
     castCityShadow(this.fixed)
     this.fixed.name = 'Neighbourhood details'
@@ -124,6 +127,7 @@ export class CityLife {
     })
     this.fleet.flush()
     this.wakeCount.value = count
+    this.shafts.update(eye, this.lamps, view)
     this.air.update(eye, traffic, this.lamps, this.lights, this.cups, this.fleet.exhaust, t)
   }
 }

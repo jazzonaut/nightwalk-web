@@ -39,7 +39,7 @@ export class ObjectLights {
   }
 }
 
-function lightShader(prefix: 'object' | 'counter') {
+function lightShader(prefix: 'object' | 'counter' | 'display') {
   return `
 uniform int ${prefix}Count;
 uniform vec4 ${prefix}Centers[${limit}];
@@ -61,4 +61,5 @@ vec3 ${prefix}Light(vec3 normal){
 }
 
 export const objectLightShader = lightShader('object')
+export const displayLightShader = lightShader('display')
 export const counterLightShader = lightShader('counter')

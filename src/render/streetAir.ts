@@ -71,12 +71,9 @@ export class StreetAir extends Batch {
       if (p.distanceToSquared(eye) < range * range) this.put(p, new V(w, h, 1), color)
     }
     const warm = new T.Color(0.14, 0.082, 0.039),
-      cool = new T.Color(0.056, 0.115, 0.16),
-      drizzle = new T.Color(0.061, 0.041, 0.028)
+      cool = new T.Color(0.056, 0.115, 0.16)
     for (const p of lamps) {
       fog(p, 5, 6, warm)
-      // A wider, dimmer layer of illuminated drizzle beneath the lamp.
-      fog(new V(p.x, p.y * 0.58, p.z), 6, p.y, drizzle)
     }
     // Spray hugs the underside of raised river spans.
     const step = worldgen.roads.major_spacing

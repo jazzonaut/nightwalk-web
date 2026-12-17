@@ -50,7 +50,10 @@ class Casting {
     this.geometry = geometry
     this.name = name
     geometry.computeBoundingSphere()
-    this.radius = geometry.boundingSphere!.radius + geometry.boundingSphere!.center.length()
+    this.radius =
+      geometry.boundingSphere!.radius +
+      geometry.boundingSphere!.center.length() +
+      (geometry.userData.windReach ?? 0)
   }
   reset() {
     this.page = 0

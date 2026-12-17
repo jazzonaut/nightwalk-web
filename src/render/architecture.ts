@@ -25,6 +25,7 @@ function palette() {
     ...reliefPalette(),
   }
 }
+type Display = { p: T.Vector3; tile: number; closure: number; power: number }
 export type Stall = T.Vector3 & { yaw: number }
 export const counterTop = 1.525
 type Detail = {
@@ -51,6 +52,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
   const boxes: Detail[] = []
   const vents: Vent[] = []
   const stalls: Stall[] = []
+  const displays: Display[] = []
   const records: T.Vector3[] = []
   const workshops: Workshop[] = []
   const box = (
@@ -97,7 +99,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
       }
       box(x, y + h, z, 0.38, 0.42, 0.38, new T.Color(6, 0.035, 0.012))
     }
-    return { boxes, vents, stalls, records, workshops, fixtures: [] }
+    return { boxes, vents, stalls, displays, records, workshops, fixtures: [] }
   }
 
   const start = bounds.min.y + (bounds.min.y === 0 ? cfg.facades.ground_floor_height : 0)
@@ -189,6 +191,17 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
         }
         for (let k = 0; k < bays; k++) {
           const tile = ((code >>> 8) + k * (3 + 2 * (code % 2))) % 8
+          // Register only openable retail bays, using the same seed and face as shopfront().
+          if (tile <= 2 || tile === 4) {
+            const a = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
+            const depth = sign * (face + 1.22)
+            displays.push({
+              p: new T.Vector3(v.x + (side ? depth : a), 2.38, v.z + (side ? a : depth)),
+              tile,
+              closure: tile === 1 ? -1 : (code % 97) + 97 * k,
+              power: ((code >>> 16) % 11) * 0.1,
+            })
+          }
           if (tile === 2) {
             const along = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
             records.push(
@@ -306,6 +319,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
   relief(block, box, colors, vents, plan)
   return {
     boxes,
+    displays,
     vents,
     stalls,
     records,
@@ -332,6 +346,7 @@ export class Architecture {
     }
   }
   vents: Vent[] = []
+  displays: Display[] = []
   stalls: Stall[] = []
   workshops: Workshop[] = []
   records: T.Vector3[] = []
@@ -378,6 +393,7 @@ export class Architecture {
     this.parts.reset(eye)
     this.vents = []
     this.stalls = []
+    this.displays = []
     this.records = []
     this.workshops = []
     const radius = Math.max(aerial + 18, silhouette + 3) + step
@@ -411,6 +427,7 @@ export class Architecture {
           this.parts.add(block, frontage(ground), details.fixtures)
         this.vents.push(...details.vents)
         this.stalls.push(...details.stalls)
+        this.displays.push(...details.displays)
         this.records.push(...details.records)
         this.workshops.push(...details.workshops)
         for (const b of details.boxes) {

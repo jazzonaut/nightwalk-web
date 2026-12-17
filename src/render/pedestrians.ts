@@ -287,7 +287,7 @@ void main(){
  float key=max(dot(n,normalize(vec3(-.37,.89,.47))),0.);
  vec3 light=(vec3(.32,.34,.46)+key*vec3(.72,.68,.6))*ambientScale;
  vec3 col=base*light*skyExposure(P,n)+base*flash*flashPower*.2;
- col+=lampLight(n,eye,base,max(.3,rough),.24);
+ col+=displayLight(n)*(.27+base)+lampLight(n,eye,base,max(.3,rough),.24);
  vec3 painted=mix(col,base*vec3(.74,.61,.62)*ambientScale,.32*face);
  painted+=paintedRim(n,eye,stroke*cloth);
  #if defined(WALKER)||defined(CYCLIST)

@@ -81,7 +81,7 @@ void main(){
   vec3 col=base*light*vec3(.67,.76,1.)*ambientScale;
   col+=gloss*mix(vec3(.06),base,metal.y)*.48;
   col*=skyExposure(P,normalize(N));
-  col+=lampLight(normal,eye,base,metal.x,.5);
+  col+=displayLight(normal)*(.34+base)+lampLight(normal,eye,base,metal.x,.5);
   col+=flashPower*flash*boltLight*base*.16;
   float exposure=smoothstep(.0,.28,height);
   #ifdef SHELTER

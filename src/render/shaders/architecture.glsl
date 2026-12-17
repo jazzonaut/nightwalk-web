@@ -46,7 +46,7 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
         float edge=.77*(1.-shut);
         float rib=.5+.5*cos((local.y-edge)*192.);
         vec3 steel=vec3(.021,.029,.048)*(.7+.6*rib+.21*weathering(vec2(u,height)));
-        color*=1.-.96*smoothstep(.06,.4,shut);
+        color*=shopPower(shut);
         if(local.y>edge&&local.y<.77&&shut>0.)color=steel+vec3(.054)*step(local.y,edge+.013);
     }
     // Runoff collects at the base of shop windows and under the shutters.

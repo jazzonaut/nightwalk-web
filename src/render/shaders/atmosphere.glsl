@@ -2,6 +2,7 @@
 // district bounce strength and the reduction on steep rays.
 // Cloud base and ceiling in metres, drift speed and optical depth.
 uniform vec4 stratus;
+uniform vec2 cityWind;
 uniform vec4 hazeRange,hazeOptics;
 uniform vec2 horizonRange;
 uniform vec3 hazeScatter;
@@ -79,7 +80,10 @@ float groundOpticalDepth(vec3 ray,float distanceToSurface){
     float stride=(end-start)/float(steps);
     vec3 direction=ray/vec3(2.*mistRadius,mistHeight,2.*mistRadius);
     vec3 uv=vec3(.5,cameraPosition.y/mistHeight,.5)+direction*(start+.5*stride);
-    uv.xz+=(cameraPosition.xz+time*stratus.z*vec2(.24,-.11))/(2.*mistRadius);
+    // Advect the low layer independently of the upper cloud deck.
+    uv.xz+=(cameraPosition.xz-time*cityWind*.24)/(2.*mistRadius);
+    vec2 drift=uv.xz*2.7+time*cityWind*.003;
+    float bank=textureLod(mistVolume,vec3(drift.x,.17,drift.y),1.).r;
     // Equal steps in height give a geometric progression of density weights.
     float weight=exp(-mistFalloff*uv.y);
     float ratio=exp(-mistFalloff*direction.y*stride);
@@ -91,7 +95,7 @@ float groundOpticalDepth(vec3 ray,float distanceToSurface){
         float top=1.-smoothstep(.9,1.,uv.y);
         float envelope=1.-smoothstep(.35,1.18,radius);
         float noise=textureLod(mistVolume,uv,lod).r;
-        density+=noise*weight*top*envelope;
+        density+=noise*weight*top*envelope*(.67+.49*smoothstep(.17,.72,bank));
         radius+=radialRate*stride;
         weight*=ratio;
         uv+=direction*stride;

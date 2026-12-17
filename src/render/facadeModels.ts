@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { worldgen, scenery } from '../core/config.ts'
+import { core, worldgen, scenery } from '../core/config.ts'
 import { Rng } from '../core/seed.ts'
 import { Model } from './nightModels.ts'
 
@@ -152,6 +152,7 @@ export function fanGuard() {
 }
 // A trough with a rolled rim, trailing stems and folded leaves. Bake the
 // foliage once, with its own seed so it cannot affect city generation.
+export const leafWind = [0.009, 0.005]
 export function windowBox(variant = 0) {
   const m = new Model(),
     rng = new Rng(0x3fc62 + variant * 1163)
@@ -248,7 +249,15 @@ export function windowBox(variant = 0) {
   leaves.setIndex(indices)
   m.joint = 2
   m.part(leaves, 0xffffff, 0, 0, 0).setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  return m.finish()
+  const model = m.finish()
+  // Both sine waves can peak together. Include that displacement in the
+  // streamed set and the per-pass visibility bounds.
+  const reach =
+    leafWind.reduce((a, b) => a + b) * Math.hypot(core.weather.wind_x, core.weather.wind_z)
+  model.computeBoundingBox()
+  model.boundingBox!.expandByScalar(reach)
+  model.userData.windReach = reach
+  return model
 }
 
 export function balconyBrace() {

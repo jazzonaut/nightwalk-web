@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Rain } from '../src/render/rain.ts'
 import {
+  validateAmbience,
   validateCityShadows,
   core,
   presets,
@@ -9,7 +10,22 @@ import {
   skycraft,
   validateVisualSettings,
 } from '../src/core/config.ts'
+import { shopPower } from '../src/render/shopHours.ts'
 import { DriveEffects } from '../src/render/driveEffects.ts'
+test('night effects allow zero but reject invalid gain', () => {
+  for (const key of ['tyre_spray', 'shop_spill', 'lamp_shafts']) {
+    for (const value of [0, 1, 2]) validateAmbience({ ...scenery.street, [key]: value })
+    for (const value of [-1, 2.01, Infinity, NaN])
+      assert.throws(() => validateAmbience({ ...scenery.street, [key]: value }), RangeError)
+  }
+})
+test('display light follows the staggered shutters except at all-night shops', () => {
+  assert.equal(shopPower(-1, 0.7), 1)
+  assert.equal(shopPower(0, 0.2), 1)
+  assert.ok(shopPower(0, 0.37) < 0.05)
+  assert.equal(shopPower(97, 0.37), 1)
+  assert.equal(shopPower(0, 0.95), 1)
+})
 test('shadow maps require a supported size, finite light slope and bounded strength', () => {
   for (const patch of [
     { resolution: 0 },

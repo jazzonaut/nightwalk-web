@@ -824,6 +824,7 @@ export function signalModel() {
 }
 // The kerb is to the right of travel (local -X). Keep the centre
 // of the boarding area clear and the roof behind the road edge.
+export const platformRoof = { x: -0.62, width: 1.85, length: 5.15 }
 export function platformModel(air: boolean) {
   const m = new Model(),
     light = air ? ice : amber
@@ -837,14 +838,20 @@ export function platformModel(air: boolean) {
     m.drum(-1, 0.24, z, 0.14, 0.48, ink)
     m.box(-0.66, 3.09, z, 1.42, 0.12, 0.105, brass)
   }
-  m.part(casting(1.85, 0.15, 5.15, 0.073), ink, -0.62, 3.21, 0)
+  m.part(
+    casting(platformRoof.width, 0.15, platformRoof.length, 0.073),
+    ink,
+    platformRoof.x,
+    3.21,
+    0,
+  )
   // Shallow barrel vault with standing seams and rolled gutters.
   const crown = (r: number, length: number, z: number, paint: number) => {
     const a = 0.52
     const arch = new T.CylinderGeometry(r, r, length, 20, 1, true, Math.PI - a, a * 2).rotateX(
       Math.PI / 2,
     )
-    m.part(arch, paint, -0.62, 1.68, z)
+    m.part(arch, paint, platformRoof.x, 1.68, z)
   }
   crown(1.81, 5.08, 0, air ? 0x315565 : 0x404359)
   for (let i = -3; i <= 3; i++) crown(1.83, 0.044, i * 0.835, brass)
@@ -855,7 +862,7 @@ export function platformModel(air: boolean) {
     edge.closePath()
     const g = new T.ShapeGeometry(edge, 20)
     if (z < 0) g.rotateY(Math.PI)
-    m.part(g, steel, -0.62, 3.26, z)
+    m.part(g, steel, platformRoof.x, 3.26, z)
   }
   for (const x of [-1.53, 0.31])
     m.part(new T.CylinderGeometry(0.059, 0.059, 5.15, 12).rotateX(Math.PI / 2), brass, x, 3.254, 0)

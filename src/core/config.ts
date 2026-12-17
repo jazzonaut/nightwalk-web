@@ -139,6 +139,14 @@ export function validateWindDebris(s = scenery.street, wind = core.weather) {
     throw new RangeError('Invalid wind debris settings')
 }
 validateWindDebris()
+export function validateAmbience(s = scenery.street) {
+  for (const key of ['shop_spill', 'lamp_shafts', 'tyre_spray'] as const) {
+    const [min, max] = sceneryEditor.ranges[key]
+    if (!Number.isFinite(s[key]) || s[key] < min || s[key] > max)
+      throw new RangeError('Invalid scenery.street.' + key)
+  }
+}
+validateAmbience()
 // Validate the shader inputs before constructing the scene. The live Life
 // controls use these same limits in the scenery panel.
 export function validateVisualSettings(

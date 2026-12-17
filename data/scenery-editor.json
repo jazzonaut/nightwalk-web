@@ -117,6 +117,9 @@
 
     "pedestrian_scale": [0.85, 1.25, 0.01],
     "street_haze": [0, 2, 0.05],
+    "lamp_shafts": [0, 2, 0.05],
+    "shop_spill": [0, 2, 0.05],
+    "tyre_spray": [0, 2, 0.05],
     "lamplight": [0, 1, 0.01],
     "crush_fraction": [0, 0.4, 0.01],
     "drive_glow": [0, 2, 0.01],

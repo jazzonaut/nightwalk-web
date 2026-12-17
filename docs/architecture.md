@@ -89,6 +89,10 @@ In F2 → Street, `wind_debris_chance` (0–1) sets the probability of a group p
 
 ### Scenery settings
 
+**Street atmosphere.** In F2 → Street, lamp shafts, shop light spill and tyre spray each range from 0 (off) to 2, with 1 as the default. The lamp shafts integrate ten samples through a local volume. Both cameras use the same lamp list and physical eye for distance fading. The shader samples the same moving density texture as ground mist. The nearest four retail bays have a separate light pool. **render/shopHours.ts** keeps sign, shop and pavement lighting on the same closing cycle.
+
+**Wet streets.** Surface moisture changes with the weather. The nearest platform canopy and the current refuge reduce rain contact, reflections and standing water underneath. Curb flow follows the road bends and converges on the grate positions from the pavement shader. The tyre spray batch draws a short ballistic fan and diffuse wake at each moving vehicle's trailing axle, with a single source on bikes. Rain, speed, wetness and distance control visibility. Disabling rain also removes moving droplets on glazing.
+
 **Street details.** The platform, signal and lamp castings share the existing instanced models. In **render/refineProp.ts**, the loader splits curved edges of imported street props before generating tangents. It preserves UV islands, hard edges and the original bounds used by placement checks.
 
 **render/runoff.ts** draws one instance per outlet on a shop, pavilion or skywalk. Each instance stores the source position, fall height and fade distance in metres. The vertex shader advances the drops through free fall and a short rebound. Rain and the City runoff slider control the flow. **render/mist.ts** uses the weather wind for rising steam. Street steam strength (0–1.5) and speed (0–2) scale all plumes. The vent chance (0–1) selects wall fans and rooftop coolers independently of street covers and food counters.

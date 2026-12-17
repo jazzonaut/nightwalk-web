@@ -1,3 +1,5 @@
+import { closingTime, shopPower } from './shopHours.ts'
+import { platformRoof } from './motorModels.ts'
 import { wayfinding } from './skywalks.ts'
 import type { CameraVolumes } from './visibility.ts'
 import { WindDebris } from './windDebris.ts'
@@ -7,7 +9,7 @@ import { CityLife } from './cityLife.ts'
 import masonry from './masonry.webp'
 import { lettering } from './lettering.ts'
 import bridgeRoad from './shaders/bridge-road.glsl?raw'
-import { windowSizes, frameRange, fanProfiles, hoopRadius } from './facadeModels.ts'
+import { windowSizes, frameRange, fanProfiles, hoopRadius, leafWind } from './facadeModels.ts'
 import { Architecture, shiftEdges } from './architecture.ts'
 import { Nightlife } from './nightlife.ts'
 import { Corridor } from './corridor.ts'
@@ -23,7 +25,12 @@ import {
   lampConstants,
 } from './pavement.ts'
 import { uploadInstances } from './batch.ts'
-import { ObjectLights, objectLightShader, counterLightShader } from './objectLights.ts'
+import {
+  ObjectLights,
+  objectLightShader,
+  counterLightShader,
+  displayLightShader,
+} from './objectLights.ts'
 import { CraftLights, craftLightShader } from './craftLights.ts'
 import { SkyMap, distantCity } from './sky.ts'
 import architecture from './shaders/architecture.glsl?raw'
@@ -48,6 +55,7 @@ import { hash } from '../core/seed.ts'
 import streetLight from './shaders/street-light.glsl?raw'
 import { Waterways, groundSpan } from './waterways.ts'
 import waterShader from './shaders/waterways.glsl?raw'
+import wetGlass from './shaders/wet-glass.glsl?raw'
 import wetSurface from './shaders/wet.glsl?raw'
 import { Street } from './street.ts'
 import { Signage } from './signage.ts'
@@ -58,22 +66,16 @@ import type { Game } from '../core/game.ts'
 
 const shared =
   `
-uniform float time,flash,lightOn;
+uniform float time,flash,lightOn,rainFilm;
 uniform float lampVariation,patina,eventCycle,outage;
 uniform vec3 facing,ambientScale,torchOrigin,torchPower;
 const float torchRange=${tools.spotlight.range.toFixed(2)},torchCutoff=${Math.cos(T.MathUtils.degToRad(tools.spotlight.spot_angle)).toFixed(6)},torchFalloff=${tools.spotlight.attenuation.toFixed(2)};
 varying vec3 P;
 ${noise}
-` + atmosphere
-const closingTime = `
-uniform float nightCycle;
-// One code per face, plus the bay number in multiples of 97.
-float shutter(float id){
- float clock=fract(time/nightCycle);
- float start=.32+.003*mod(id,97.)+.048*mod(floor(id/97.),5.);
- return smoothstep(start,start+.026,clock)*(1.-smoothstep(.89,.93,clock));
-}
-`
+` +
+  atmosphere +
+  displayLightShader +
+  wetGlass
 export const litSurface = shared + lampConstants + streetLight
 // Both walls and pavement sample the same world-scale wear map.
 const surfaceShader = `
@@ -200,7 +202,7 @@ float crown=D.y-L.y;
 vec2 mask=clamp((hi-lo)/a,0.,1.);
 vec4 material=wallMaterials[int(detail.w)%${variants.length}];
 vec3 rolled=rolledNormal(N,L-.5*D,.5*D);
-vec3 direct=edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
+vec3 direct=displayLight(rolled)+edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
 if(abs(N.y)>.5){
 // Roofs share the tower's material. Ground grime fades over the first 60 m.
 float grime=(1.-smoothstep(0.,60.,P.y))*noise(P.xz*.1)*.4;
@@ -429,6 +431,7 @@ if(!reflected&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
     glass+=city*glassReflection*(.48+1.2*rim*rim)*nearGlass()*(1.-reveal);
     glass=mix(glass,vec3(.006,.01,.019)*(.5+stain),reveal);
     glass*=.44+.56*smoothstep(.01,.16,-surround);
+    glass=wetGlass(glass,vec2(P.x+P.z,P.y),max(pixel.x,pixel.y));
 }
 col*=mix(vec3(1.),accent,style==3.?.32:.1);
 c=mix(c,(col*lit*blinds*(.75+.38*q.y)+glass)*(1.-.82*max(frame,transom)),mask.x*mask.y);
@@ -469,6 +472,7 @@ uniform mat4 mirrorVP;
 uniform sampler2D reflection;
 uniform vec2 resolution;
 uniform float wet;
+const vec2 canopyHalf=vec2(${platformRoof.width / 2},${platformRoof.length / 2});
 ${pavementConstants}
 float grain(vec2 uv);
 #ifdef SIDEWALK
@@ -543,6 +547,8 @@ export class City {
   skyMap = new SkyMap()
   craftLights = new CraftLights()
   objectLights = new ObjectLights()
+  private displays = new ObjectLights()
+  private displayColors = [0xff8038, 0x50caff, 0xff3288, 0, 0x46ffd0].map((c) => new T.Color(c))
   private counters = new ObjectLights()
   private counterTint = new T.Color()
   private debris: WindDebris
@@ -619,6 +625,8 @@ export class City {
     frameEnd: { value: frameRange() },
     bevelRadius: { value: scenery.street.bevel_radius_m },
     surfaceWear: { value: scenery.street.surface_wear },
+    stopRoof: { value: new T.Vector4(0, 0, 1, 0) },
+    rainFilm: { value: 0 },
     rainContact: { value: new T.Vector2() },
     boards: { value: streetAtlas() },
     areaTint: { value: [0, 1, 2].map(localTint) },
@@ -647,6 +655,11 @@ export class City {
     detailEye: { value: new T.Vector3() },
     ...this.craftLights.uniforms,
     ...this.objectLights.uniforms,
+    displayCount: this.displays.uniforms.objectCount,
+    displayCenters: this.displays.uniforms.objectCenters,
+    displayPower: this.displays.uniforms.objectPower,
+    cityWind: { value: new T.Vector2(core.weather.wind_x, core.weather.wind_z) },
+    lampShafts: { value: scenery.street.lamp_shafts },
     counterCount: this.counters.uniforms.objectCount,
     counterCenters: this.counters.uniforms.objectCenters,
     counterPower: this.counters.uniforms.objectPower,
@@ -800,6 +813,8 @@ export class City {
     uniforms: this.uniforms,
     vertexShader: `
       attribute float fadeEnd;
+      uniform float time;
+      uniform vec2 cityWind;
       attribute vec2 bladeId;
       flat out float closure;
       flat out vec2 blade;
@@ -817,6 +832,13 @@ export class City {
         bool side=instanceMatrix[0].x<instanceMatrix[2].z;
         blade=vec2((side?abs(normal.x):abs(normal.z))*bladeId.x,dot(instanceMatrix[3].xz,vec2(.37,.61)));
         endDistance=fadeEnd;closure=bladeId.y;
+        // Projecting enamel signs pivot from their top clevis. Move both faces together.
+        if(bladeId.x>=1.&&bladeId.x<=4.){
+          float phase=time*1.72+blade.y;
+          float gust=sin(phase)+.36*sin(phase*1.67);
+          float deflection=(.5-position.y)*.065*gust;
+          P.xz+=side?vec2(deflection*cityWind.x,0.):vec2(0.,deflection*cityWind.y);
+        }
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
     fragmentShader:
@@ -931,12 +953,12 @@ export class City {
           // A tired ballast briefly dims, then makes two attempts to restart.
           float fault=mod(time+eventCycle*fract(blade.y*.317),eventCycle);
           if(fault<3.&&blade.x>0.)gain*=.09+.91*max(smoothstep(2.3,3.,fault),smoothstep(.78,.99,sin(fault*8.)));
-          if(closure>=0.)gain*=1.-.96*smoothstep(.06,.4,shutter(closure));
+          if(closure>=0.)gain*=shopPower(shutter(closure));
           gl_FragColor=vec4(fog(ink*gain*signBrightness+vec3(.005,.007,.014)),1.);
           return;
         }
         vec3 albedo=vec3(${new T.Color(cfg.materials.ledge.color).toArray().join(',')});
-        vec3 direct=lampLight(rolled,normalize(cameraPosition-P),albedo,${cfg.materials.ledge.roughness.toFixed(3)},.5);
+        vec3 direct=displayLight(rolled)+lampLight(rolled,normalize(cameraPosition-P),albedo,${cfg.materials.ledge.roughness.toFixed(3)},.5);
         vec3 color=tint*ambientScale;
         if(max(max(tint.r,tint.g),tint.b)<.2){
           float key=max(0.,dot(rolled,normalize(vec3(-.65,1.,.46))));
@@ -1027,11 +1049,18 @@ export class City {
       vertexColors: true,
       vertexShader: `
         attribute float joint;
+        uniform float time;
+        uniform vec2 cityWind;
         varying vec3 P,albedo;
         centroid out vec3 trimNormal;
         flat out float coating;
         void main(){
           P=(instanceMatrix*vec4(position,1.)).xyz;
+          if(joint==2.){
+            float phase=dot(P.xz,vec2(.8,.42))+time*2.3;
+            float flex=smoothstep(.0,.56,abs(position.y-.18));
+            P.xz+=cityWind*flex*(${leafWind[0]}*sin(phase)+${leafWind[1]}*sin(phase*2.63));
+          }
           mat3 basis=mat3(instanceMatrix);
           // The condenser bezels scale independently along their two axes.
           trimNormal=basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
@@ -1056,7 +1085,7 @@ export class City {
           float sky=.27+.66*max(0.,dot(n,key));
           vec3 base=albedo*ambientScale*vec3(.66,.78,1.)*sky;
           vec3 c=finishSurface(base,n,v,faceMetres(P,n),.54,1.)*skyExposure(P,n);
-          c+=lampLight(n,v,albedo,.38,.42);
+          c+=displayLight(n)+lampLight(n,v,albedo,.38,.42);
           c+=flashPower*flash*boltLight*.14*sky;
           if(coating==1.)c=vec3(2.35,1.08,.42)*(.54+.46*max(0.,dot(n,v)));
           if(coating==2.)c=albedo*vec3(.34,.46,.49)+c*.3;
@@ -1076,6 +1105,7 @@ export class City {
     if (!section || section === 'interiors')
       for (const [name, value] of Object.entries(interiorUniforms())) uniforms[name].value = value
     u.streetHaze.value = scenery.street.street_haze
+    u.lampShafts.value = scenery.street.lamp_shafts
     const { shops, visibility } = scenery
     const b = scenery.blocks
     if (!section || section === 'blocks' || section === 'visibility') this.corridor.invalidate()
@@ -1156,8 +1186,33 @@ export class City {
     this.debris.update(eye)
     this.architecture.update(game.world, eye)
     this.nightlife.setCounters(this.stalls, eye)
-    // Ramen counters share their market colour and never displace puzzle lights.
+    // Keep the display windows, ramen counters and puzzle lights in independent pools.
     const { counter_light, counter_light_range, district_colors } = scenery.blocks
+    this.displays.reset(eye)
+    const clock = (time / scenery.blocks.night_cycle_seconds) % 1
+    const end = scenery.visibility.facade_end
+    for (const { p, tile, closure, power } of this.architecture.displays) {
+      const d = p.distanceTo(eye)
+      if (d >= end) continue
+      const fade = 1 - T.MathUtils.smoothstep(d, end * scenery.visibility.fade_start_fraction, end)
+      const brightness = T.MathUtils.lerp(
+        scenery.shops.min_brightness,
+        scenery.shops.max_brightness,
+        power,
+      )
+      this.displays.add(
+        p,
+        this.displayColors[tile],
+        3.2 *
+          scenery.street.shop_spill *
+          brightness *
+          shopPower(closure, clock) *
+          fade *
+          scenery.interiors.sign_brightness,
+        scenery.shops.bay_width,
+      )
+    }
+    this.displays.finish()
     this.counters.reset(eye)
     this.counterTint.set(district_colors[0])
     for (const pos of this.stalls) {

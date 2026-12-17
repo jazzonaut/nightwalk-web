@@ -75,6 +75,8 @@ export class Corridor {
         limits: { value: new T.Vector2() },
       },
       vertexShader: `
+      uniform float time;
+      uniform vec2 cityWind;
       attribute float kind;
       uniform vec2 service; uniform vec3 detailEye;
       varying vec3 P,tint,N,metres;
@@ -82,6 +84,11 @@ export class Corridor {
       flat out float part;
       void main(){
         P=(instanceMatrix*vec4(position,1.)).xyz;
+        // Adjacent segments evaluate the same motion at their shared ends.
+        if(kind==-2.){
+          float sag=max(0.,9.98-P.y);
+          P.z+=sag*.035*cityWind.y*sin(1.62*time+P.z*.37);
+        }
         if(kind>=1.){
           float phase=service.x+instanceMatrix[3].x*${linePhase};
           float repeatLength=service.y;
@@ -289,7 +296,7 @@ export class Corridor {
                 0.05,
                 0.05,
                 rubber,
-                -1,
+                -2,
               )
               mat.elements[1] = dy
               mesh.setMatrixAt(mesh.count - 1, mat)

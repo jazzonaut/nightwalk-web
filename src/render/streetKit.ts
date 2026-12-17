@@ -47,6 +47,8 @@ export class StreetKit extends Batch {
         uniforms,
         vertexShader: `
  uniform vec3 detailEye;
+ uniform float time;
+ uniform vec2 cityWind;
  attribute vec2 spec;
  varying vec3 P,tint,local;
  centroid out vec3 worldNormal;
@@ -57,6 +59,12 @@ export class StreetKit extends Batch {
  void main(){
  P=(instanceMatrix*vec4(position,1.)).xyz;
  tag=spec;local=position;
+ // Keep curtain rods and planter roots fixed.
+ if(spec.x==11.||spec.x==25.){
+    float phase=time*2.1+dot(P.xz,vec2(1.36,.68));
+    float flex=spec.x==11.?.5-position.y:.5+position.y;
+    P.xz+=cityWind*flex*(.019*sin(phase)+.011*sin(phase*2.73));
+ }
  signUV=uv;
  worldNormal=normalize(mat3(instanceMatrix)*normal);
  vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
@@ -66,7 +74,7 @@ export class StreetKit extends Batch {
  tint=instanceColor;
  // Cull whole parts beyond their bounding sphere before rasterisation.
  vec3 delta=instanceMatrix[3].xyz-detailEye;
- float radius=.5*length(mat3(instanceMatrix)*vec3(1.));
+ float radius=.5*length(mat3(instanceMatrix)*vec3(1.))+((spec.x==11.||spec.x==25.)?.03*length(cityWind):0.);
  gl_Position=dot(delta,delta)>(spec.y+radius)*(spec.y+radius)?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
         fragmentShader:

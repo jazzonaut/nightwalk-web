@@ -140,6 +140,9 @@
   "street": {
     "pedestrian_scale": 1,
     "street_haze": 1.15,
+    "lamp_shafts": 1,
+    "shop_spill": 1,
+    "tyre_spray": 1,
     "pedestrian_chance": 0.62,
     "cyclist_density": 1.4,
     "cycle_spacing_m": 16,

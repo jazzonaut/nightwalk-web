@@ -381,6 +381,8 @@ try {
       ['blocks', 'delivery_chance', 0, 'Courier flight', 24.65],
       ['street', 'pedestrian_chance', 0, 'Crosswalk'],
       ['street', 'pedestrian_chance', 0, 'Waiting for transit'],
+      ['street', 'shop_spill', 0, 'Record shop'],
+      ['street', 'lamp_shafts', 0, 'Street canyon'],
       ['street', 'steam_strength', 0, 'Street steam'],
       ['street', 'vent_chance', 0, 'Wall vent', 8],
       ['street', 'splash_strength', 0, 'Rain rings'],

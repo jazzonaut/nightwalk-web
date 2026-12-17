@@ -99,9 +99,24 @@ vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float
         color*=1.-.86*resident((local-vec2(x,0.))*vec2(aperture.x/aperture.y,1.)/residentHeightFraction,clock,key,retreat,lod,walk);
     }
     float curtain=windowHash(vec2(seed,7.1));
-    float hem=min(paneUV.x,1.-paneUV.x)+.035*sin(paneUV.y*4.+offset);
+    // The upper rail stays fixed. Light and air catch the loose lower folds.
+    float breeze=sin(clock*1.37+offset)+.46*sin(clock*2.1+offset+paneUV.y*4.);
+    float gather=.041*(1.-paneUV.y)*breeze;
+    float hem=min(paneUV.x,1.-paneUV.x)+.035*sin(paneUV.y*4.+offset)+gather;
+    float folds=.5+.5*cos((paneUV.x+gather)*94.+1.6*sin(hem*44.));
     float drape=(1.-smoothstep(.04,.15,hem))*step(.4,curtain);
-    color=mix(color,light*(.12+.08*sin(paneUV.x*97.)),drape);
+    color=mix(color,light*(.085+.215*folds)+.09*color,drape);
+    // A nearby reading lamp with a tapered shade and a pool on the wall.
+    if(who>.47 && screen<.5){
+        vec2 lamp=paneUV+ray*.37/aperture-vec2(curtain>.5?.69:.29,.39);
+        lamp.x*=aperture.x/aperture.y;
+        float d=max(abs(lamp.y)-.054,abs(lamp.x)-.075+.35*lamp.y);
+        float shade=1.-smoothstep(-resolution,resolution+.001,d);
+        float stem=(1.-smoothstep(.004,.008+resolution,abs(lamp.x)))*step(lamp.y,0.);
+        color*=1.-.75*stem;
+        color+=vec3(1.,.48,.14)*(.26*exp(-length(lamp)*7.)+.54*shade)*(1.-drape);
+    }
+    color+=vec3(.017,.046,.092)*tv*(1.-drape)*smoothstep(.1,.8,hit.z);
     // Slow independent light changes avoid synchronized floors.
     float dim=smoothstep(.82,.99,sin(clock*(.062+.051*seed)+offset));
     color*=1.-.86*dim;
@@ -148,6 +163,8 @@ vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3
         vec2 q=uv+ray*min(.46,shopDepth*.26)/aperture;
         vec2 p=vec2((fract(q.x*pendantsPerBay)-.5)*aperture.x/pendantsPerBay,(q.y-pendantHeightFraction)*aperture.y);
         float aa=.005*exp2(min(lod,4.));
+        float sway=sin(time*activitySpeed*1.8+seed*24.+floor(q.x*pendantsPerBay))*.043;
+        p.x+=sway*clamp(1.-p.y/.64,0.,1.);
         float shade=length(p*vec2(1.,1.28));
         float cord=(1.-smoothstep(.009,.012+aa,abs(p.x)))*step(0.,p.y);
         vec3 warm=vec3(1.,.39,.11);
@@ -171,5 +188,6 @@ vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3
     vec2 handle=abs(uv-.5)*aperture;
     float grip=(1.-smoothstep(.014,.014+aa,abs(handle.x-.145)))*(1.-smoothstep(.26,.26+aa,handle.y));
     shop=mix(shop,hue*.33+.067,grip);
+    shop=wetGlass(shop,uv*aperture,.003*exp2(lod));
     return mix(original,shop,opening*fade);
 }
