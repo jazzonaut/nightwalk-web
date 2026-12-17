@@ -29,10 +29,15 @@ function festoon(k: StreetKit, start: V, end: V, lantern: boolean) {
 function shelter(k: StreetKit, x: number, y: number, z: number, roof: boolean, cups: V[]) {
   for (const s of [-1, 1]) {
     const a = x + s * 3.8
-    for (const b of [-1, 1]) k.box(a, y + 1.65, z + b * 1.06, 0.105, 3.3, 0.105, iron)
+    for (const b of [-1, 1]) {
+      const post = z + b * 1.06
+      k.cylinder(a, y + 1.65, post, 0.123, 3.3, iron)
+      for (const h of [0.19, 2.62, 3.14]) k.cylinder(a, y + h, post, 0.161, 0.062, honey)
+      k.tube(new V(a, y + 2.65, post), new V(a - s * 0.68, y + 3.28, post), 0.074, iron)
+    }
     k.box(a, y + 0.28, z, 0.68, 0.56, 1.47, wood)
     for (let i = -2; i <= 2; i++)
-      k.bar(
+      k.tube(
         new V(a, y + 0.52, z),
         new V(a + i * 0.14, y + 1.1 + 0.32 * Math.cos(i), z + i * 0.26),
         0.23,

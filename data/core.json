@@ -24,6 +24,8 @@
     "taa": false,
     "color_grading_enabled": true,
     "city_shadows": {
+      "contact_radius_m": 0.64,
+      "contact_strength": 0.76,
       "enabled": true,
       "strength": 0.72,
       "resolution": 2048,

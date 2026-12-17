@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Model } from './nightModels.ts'
 import { roadTraffic as cfg } from '../core/config.ts'
 import type { Kind } from '../core/motor.ts'
@@ -666,7 +668,7 @@ export function motorModel(body: Kind | BodyStyle) {
 function labelled(m: Model) {
   for (const g of m.parts) {
     const part = g.attributes.joint.getX(0)
-    if ([3, 4, 5, 6, 9, 16, 17].includes(part)) {
+    if (part >= 20 || [3, 4, 5, 6, 9, 16, 17].includes(part)) {
       // Project onto the emitter face, including cylinders without UVs.
       g.computeBoundingBox()
       const { min, max } = g.boundingBox!
@@ -732,24 +734,93 @@ export function stopSign() {
   plate(m, 0, 2.42, 0.101, 0.71, 0.23, 13)
   return labelled(m)
 }
+// Keep curved castings indexed like the other parts in the merged model.
+function casting(w: number, h: number, d: number, r: number) {
+  return mergeVertices(new RoundedBoxGeometry(w, h, d, 1, r))
+}
 export function signalModel() {
   const m = new Model()
-  m.drum(0, 1.9, 0, 0.075, 3.8, steel)
+  m.drum(0, 1.9, 0, 0.089, 3.8, steel, 0.068, 16)
+  // Flanged foot, access hatch and a conduit looping into the rear casting.
+  m.drum(0, 0.29, 0, 0.199, 0.08, steel, 0.174, 16)
+  for (const y of [0.4, 0.71, 1.97, 2.42])
+    m.drum(0, y, 0, y < 1 ? 0.155 : 0.095, 0.044, brass, undefined, 16)
+  m.part(casting(0.174, 0.39, 0.108, 0.044), ink, 0, 1.41, 0.081)
+  for (const y of [1.28, 1.54]) m.box(0, y, 0.138, 0.115, 0.025, 0.013, brass)
+  m.part(
+    new T.TubeGeometry(
+      new T.CatmullRomCurve3([
+        new V(0, 2.16, -0.052),
+        new V(0, 2.34, -0.168),
+        new V(0, 2.77, -0.223),
+        new V(0, 2.84, -0.105),
+      ]),
+      12,
+      0.026,
+      7,
+    ),
+    rubber,
+    0,
+    0,
+    0,
+  )
+  m.part(casting(0.39, 1.27, 0.098, 0.045), steel, 0, 3.32, -0.132)
+  for (let i = 0; i < 6; i++) m.box(0, 3.15 + i * 0.088, -0.19, 0.275, 0.03, 0.036, ink)
+  for (const side of [-1, 1]) {
+    m.part(casting(0.046, 1.29, 0.056, 0.019), brass, 0.264 * side, 3.32, 0.13)
+    for (const y of [2.85, 3.32, 3.78]) {
+      m.drum(0.27 * side, y, 0.182, 0.037, 0.154, steel)
+      m.drum(0.27 * side, y, 0.182, 0.04, 0.034, brass)
+      m.part(
+        new T.CylinderGeometry(0.016, 0.016, 0.021, 6).rotateX(Math.PI / 2),
+        brass,
+        0.212 * side,
+        y + 0.173,
+        0.261,
+      )
+    }
+  }
   m.drum(0, 0.4, 0, 0.16, 0.8, ink, 0.118)
-  m.box(0, 3.32, 0.06, 0.53, 1.47, 0.34, ink)
+  m.drum(0, 0.81, 0, 0.123, 0.065, steel, 0.092, 16)
+  m.drum(0, 2.55, 0, 0.125, 0.12, ink, 0.15, 16)
+  m.part(casting(0.53, 1.47, 0.34, 0.076), ink, 0, 3.32, 0.06)
+  m.part(casting(0.48, 1.42, 0.056, 0.027), 0x293044, 0, 3.32, 0.229)
   for (let i = 0; i < 3; i++) {
+    const y = 3.78 - 0.455 * i
+    // Revolve a rolled lip and the upper half of a hollow rain hood about +Z.
+    m.part(new T.TorusGeometry(0.178, 0.019, 6, 24), ink, 0, y, 0.266)
+    const hood = new T.LatheGeometry(
+      [
+        [0.207, 0],
+        [0.207, 0.19],
+        [0.2, 0.197],
+        [0.193, 0.19],
+        [0.193, 0],
+      ].map(([r, z]) => new T.Vector2(r, z)),
+      16,
+      Math.PI / 2,
+      Math.PI,
+    ).rotateX(Math.PI / 2)
+    // Extended crown sheds water while the cutaway sides preserve cross visibility.
+    const lip = hood.attributes.position
+    for (let j = 0; j < lip.count; j++)
+      lip.setZ(j, lip.getZ(j) * (0.56 + (1.04 * lip.getY(j)) / 0.207))
+    hood.computeVertexNormals()
+    m.part(hood, 0x465467, 0, y, 0.257)
+    m.part(new T.TorusGeometry(0.173, 0.006, 4, 24), brass, 0, y, 0.284)
     m.joint = 20 + i
     m.part(
-      new T.CylinderGeometry(0.172, 0.172, 0.046, 12).rotateX(Math.PI / 2),
+      new T.SphereGeometry(0.166, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2)
+        .scale(1, 0.27, 1)
+        .rotateX(Math.PI / 2),
       [new T.Color(4, 0.048, 0.029), amber, new T.Color(0.035, 3, 0.99)][i],
       0,
-      3.78 - 0.455 * i,
-      0.246,
+      y,
+      0.263,
     )
     m.joint = 0
-    m.box(0, 4 - 0.455 * i, 0.31, 0.5, 0.043, 0.28, brass)
   }
-  return m.finish()
+  return labelled(m)
 }
 // The kerb is to the right of travel (local -X). Keep the centre
 // of the boarding area clear and the roof behind the road edge.
@@ -757,28 +828,147 @@ export function platformModel(air: boolean) {
   const m = new Model(),
     light = air ? ice : amber
   for (const z of [-2.2, 2.2]) {
-    m.drum(-1, 1.57, z, 0.075, 3.14, brass)
+    m.drum(-1, 1.57, z, 0.084, 3.14, brass, 0.069, 16)
+    m.drum(-1, 0.053, z, 0.197, 0.106, steel, 0.166, 16)
+    for (const y of [0.44, 0.51, 2.47, 2.59])
+      m.drum(-1, y, z, y < 1 ? 0.147 : 0.104, 0.045, steel, undefined, 16)
+    m.drum(-1, 0.55, z, 0.139, 0.11, brass, 0.084, 16)
+    for (const x of [-1.26, -0.22]) m.drum(x, 2.99, z, 0.026, 0.29, steel)
     m.drum(-1, 0.24, z, 0.14, 0.48, ink)
     m.box(-0.66, 3.09, z, 1.42, 0.12, 0.105, brass)
   }
-  m.box(-0.62, 3.21, 0, 1.85, 0.15, 5.15, ink)
+  m.part(casting(1.85, 0.15, 5.15, 0.073), ink, -0.62, 3.21, 0)
+  // Shallow barrel vault with standing seams and rolled gutters.
+  const crown = (r: number, length: number, z: number, paint: number) => {
+    const a = 0.52
+    const arch = new T.CylinderGeometry(r, r, length, 20, 1, true, Math.PI - a, a * 2).rotateX(
+      Math.PI / 2,
+    )
+    m.part(arch, paint, -0.62, 1.68, z)
+  }
+  crown(1.81, 5.08, 0, air ? 0x315565 : 0x404359)
+  for (let i = -3; i <= 3; i++) crown(1.83, 0.044, i * 0.835, brass)
+  for (const z of [-2.54, 2.54]) {
+    const edge = new T.Shape()
+    edge.moveTo(-0.88, 0)
+    edge.quadraticCurveTo(0, 0.46, 0.88, 0)
+    edge.closePath()
+    const g = new T.ShapeGeometry(edge, 20)
+    if (z < 0) g.rotateY(Math.PI)
+    m.part(g, steel, -0.62, 3.26, z)
+  }
+  for (const x of [-1.53, 0.31])
+    m.part(new T.CylinderGeometry(0.059, 0.059, 5.15, 12).rotateX(Math.PI / 2), brass, x, 3.254, 0)
+  for (let i = -6; i <= 6; i++) m.box(-0.71, 3.118, i * 0.37, 1.49, 0.039, 0.044, steel)
+  // Swept braces join the posts to the underside of the canopy.
+  for (const z of [-2.2, 2.2]) {
+    const brace = new T.QuadraticBezierCurve3(
+      new V(-1, 2.56, z),
+      new V(-0.94, 3.04, z),
+      new V(-0.16, 3.09, z),
+    )
+    m.part(new T.TubeGeometry(brace, 8, 0.043, 8), brass, 0, 0, 0)
+  }
   for (const x of [-1.53, 0.31]) m.box(x, 3.19, 0, 0.042, 0.052, 5.12, light)
-  m.box(-1.055, 1.53, 0, 0.084, 1.96, 4.42, 0x1b3541)
-  for (const z of [-1.85, -0.63, 0.63, 1.85]) m.box(-0.99, 1.52, z, 0.07, 1.94, 0.06, brass)
-  for (let j = 0; j < 5; j++) m.box(-0.88 + j * 0.099, 0.56, -0.83, 0.083, 0.095, 1.83, 0xb06844)
-  for (const z of [-1.53, -0.15]) m.box(-0.68, 0.27, z, 0.36, 0.54, 0.09, steel)
+  // Joint 18 is smoked safety glass, 19 is varnished timber.
+  m.joint = 18
+  m.part(casting(0.084, 1.96, 4.42, 0.04), 0x1b3541, -1.055, 1.53, 0)
+  m.joint = 0
+  for (const y of [0.55, 2.51]) m.part(casting(0.125, 0.067, 4.43, 0.032), steel, -1.05, y, 0)
+  // An inset route blade and a recessed downlight beneath the canopy.
+  m.part(casting(0.13, 0.34, 1.24, 0.06), ink, -0.98, 2.23, -1.24)
+  const blade = new T.PlaneGeometry(1.13, 0.26).rotateY(Math.PI / 2)
+  const uv = blade.attributes.uv
+  m.joint = air ? 14 : 10
+  m.part(blade, ink, -0.91, 2.23, -1.24).setAttribute('label', uv)
+  m.joint = 0
+  m.part(casting(0.23, 0.062, 3.96, 0.03), steel, -0.35, 3.12, 0)
+  m.part(casting(0.116, 0.035, 3.86, 0.016), light, -0.35, 3.08, 0)
+  for (const z of [-1.85, -0.63, 0.63, 1.85]) m.drum(-0.99, 1.52, z, 0.035, 1.94, brass)
+  m.joint = 19
+  // Dished timber seat, tilted back and two continuous bent steel supports.
+  for (let j = 0; j < 5; j++)
+    m.part(
+      casting(0.085, 0.07, 1.83, 0.021),
+      j % 2 ? 0x975135 : 0xb06844,
+      -0.88 + j * 0.099,
+      0.55 + 0.006 * (j - 2) ** 2,
+      -0.83,
+    )
+  for (let j = 0; j < 3; j++)
+    m.part(
+      casting(0.06, 0.108, 1.83, 0.02).rotateZ(0.13),
+      0xa55c38,
+      -0.889 - j * 0.017,
+      0.77 + j * 0.126,
+      -0.83,
+    )
+  m.joint = 0
+  for (const z of [-1.53, -0.15]) {
+    const path = new T.CatmullRomCurve3(
+      [
+        [-0.85, 0.037],
+        [-0.61, 0.044],
+        [-0.53, 0.11],
+        [-0.53, 0.43],
+        [-0.61, 0.49],
+        [-0.87, 0.49],
+        [-0.94, 0.56],
+        [-0.952, 0.77],
+        [-0.986, 1.06],
+      ].map(([x, y]) => new V(x, y, z)),
+    )
+    m.part(new T.TubeGeometry(path, 20, 0.037, 8), steel, 0, 0, 0)
+  }
+  // Grab rails curve back to the seat frame.
+  for (const z of [-1.628, -0.042])
+    m.part(
+      new T.TubeGeometry(
+        new T.CatmullRomCurve3([
+          new V(-0.93, 0.815, z),
+          new V(-0.55, 0.81, z),
+          new V(-0.496, 0.74, z),
+          new V(-0.5, 0.55, z),
+        ]),
+        12,
+        0.026,
+        8,
+      ),
+      brass,
+      0,
+      0,
+      0,
+    )
+  // Enamel timetable on the waiting side. Keep the centre of the bay open.
+  m.part(casting(0.089, 1.11, 0.84, 0.041), brass, -0.917, 1.38, 1.43)
+  m.part(casting(0.052, 1.067, 0.795, 0.024), ink, -0.863, 1.38, 1.43)
+  const panel = new T.PlaneGeometry(0.72, 0.98).rotateY(Math.PI / 2)
+  const mapUV = panel.attributes.uv
+  m.joint = 15
+  m.part(panel, light, -0.832, 1.38, 1.43).setAttribute('label', mapUV)
+  m.joint = 0
+  for (const z of [-1.85, -0.63, 0.63, 1.85])
+    for (const h of [0.624, 2.44]) m.drum(-0.99, h, z, 0.057, 0.086, steel)
   // Route diagram and backlit poles at both ends.
   m.box(-1, 1.68, 0, 0.15, 0.025, 3.8, light)
-  for (let i = -2; i <= 2; i++)
+  for (let i = -2; i <= 2; i++) {
     m.part(
-      new T.CylinderGeometry(0.078, 0.078, 0.04, 10).rotateZ(Math.PI / 2),
+      new T.TorusGeometry(0.081, 0.016, 6, 24).rotateY(Math.PI / 2),
+      brass,
+      -0.91,
+      1.68,
+      i * 0.76,
+    )
+    m.part(
+      new T.CylinderGeometry(0.066, 0.066, 0.04, 24).rotateZ(Math.PI / 2),
       i ? ivory : light,
       -0.91,
       1.68,
       i * 0.76,
     )
+  }
   for (const side of [-1, 1]) {
-    m.box(-0.6, 2.78, side * 2.32, 1.6, 0.54, 0.14, ink)
+    m.part(casting(1.6, 0.54, 0.14, 0.069), ink, -0.6, 2.78, side * 2.32)
     plate(m, -0.6, 2.78, side * 2.4, 1.45, 0.42, air ? 14 : 10)
   }
   for (const s of [-1, 1])

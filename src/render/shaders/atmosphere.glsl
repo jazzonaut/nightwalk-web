@@ -7,7 +7,14 @@ uniform vec2 horizonRange;
 uniform vec3 hazeScatter;
 uniform float streetHaze,fogDensity, aerial, volumeDensity, volumeRange, mistHeight, flashPower;
 uniform vec3 fogTint, volumeLight, mistLight, boltLight;
-uniform sampler2D skyMap;
+uniform sampler2D skyMap,streetProbe;
+// Nightwalk street panorama in square-root HDR, with the seam behind +Z.
+// Rough surfaces sample a wider cone through the mip chain.
+vec3 streetReflection(vec3 ray,float lod){
+    vec2 st=vec2(atan(ray.x,-ray.z+.000001)/6.2831853,asin(clamp(ray.y,-1.,1.))/3.14159265)+.5;
+    vec3 light=textureLod(streetProbe,st,lod).rgb;
+    return 4.*light*light;
+}
 uniform vec3 stormDirection,skyTop,skyHorizon,groundHorizon,groundBottom;
 uniform float skyCurve,mistRadius,mistDensity,mistFalloff,mistEmission,mistAmbient;
 uniform highp sampler3D mistVolume;

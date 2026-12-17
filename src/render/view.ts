@@ -277,7 +277,14 @@ export class View {
     if (screen === 'game') g.railTime = t
     this.city.corridor.update(c.position, t)
     this.city.furnishings.update(g.world, c.position)
-    this.mist.update(c.position, t, g.world, this.city.vents)
+    this.mist.update(
+      c.position,
+      t,
+      g.world,
+      this.city.vents,
+      this.city.furnishings.coolingOutlets,
+      this.city.stalls,
+    )
     this.city.sky.position.copy(c.position)
     this.city.ground.position.set(c.position.x, worldgen.roads.road_height, c.position.z)
     const site = nearestRefuge(g.world, c.position)

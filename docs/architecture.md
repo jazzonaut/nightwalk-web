@@ -77,6 +77,8 @@ City rebuilds wall buffers on cell transitions, sorting cells by distance from t
 
 `CityShadows` in `src/render/shadows.ts` renders one orthographic depth map for a directional sky light. Register opaque stationary instanced meshes with `castCityShadow` on layer 2. The depth pass uses the same instance transform and model scale as the main pass. Animated vehicles and walkers stay out of this cache. Apply `skyExposure` to the surface's sky lighting before adding windows, signs, lamp spill and wet reflections.
 
+The first composer pass samples the resolved main depth buffer for contact shadows. Opposing depth samples cancel on slopes. The effect fades once the radius spans fewer than ten pixels and rejects large depth jumps. In `graphics.city_shadows`, `contact_radius_m` must be positive and at most 2 m. `contact_strength` ranges from 0 to 1. Zero or switching shadows off skips the effect and lets MSAA omit depth resolve unless temporal antialiasing also needs depth.
+
 `graphics.city_shadows` in `data/core.json` controls the default switch, strength (0–1), resolution (512 to 4096 in powers of two), width in metres (64–512) and direction towards the light (unit vertical component and horizontal length at most one). The default 192 m map has 9.375 cm texels. Four bilinear depth comparisons soften edges. The main and reflected views use the same physical eye and fade out by 37% of the map width, leaving room for an eighth of a width of camera travel. Moving the cache by whole texels keeps the sampling grid aligned. Streaming new walls, finishing model loads or changing scenery also invalidates the cache.
 
 ### Windblown leaves and paper
@@ -86,6 +88,10 @@ City rebuilds wall buffers on cell transitions, sorting cells by distance from t
 In F2 → Street, `wind_debris_chance` (0–1) sets the probability of a group per side at each litter interval. Zero disables the batch. The Street settings also control visibility (4–64 m), travel (1–12 m) and lift (0–3 m). The litter spacing slider also affects stationary litter and has a 4 m minimum.
 
 ### Scenery settings
+
+**Street details.** The platform, signal and lamp castings share the existing instanced models. In **render/refineProp.ts**, the loader splits curved edges of imported street props before generating tangents. It preserves UV islands, hard edges and the original bounds used by placement checks.
+
+**render/runoff.ts** draws one instance per outlet on a shop, pavilion or skywalk. Each instance stores the source position, fall height and fade distance in metres. The vertex shader advances the drops through free fall and a short rebound. Rain and the City runoff slider control the flow. **render/mist.ts** uses the weather wind for rising steam. Street steam strength (0–1.5) and speed (0–2) scale all plumes. The vent chance (0–1) selects wall fans and rooftop coolers independently of street covers and food counters.
 
 The after-midnight details in `src/render/cityLife.ts` use separate instanced batches for boxes and round hardware. Scaffolds, piers, terraces and sheltered counters rebuild when the streamed cell map changes. Service crews update with the clock. The river fleet shares two meshes per vessel type, a hull and a set of fittings. Both fade at the waterway detail limit, with the fittings also limited by the façade range. The renderer includes their full bounding sphere before dropping them. The cabin uses parallax silhouettes and a canvas texture supplies the route lettering. They are visual scenery. The player cannot board a ferry or stand on the pier. Bridge decks, streets, roofs, beacons and climbing geometry still come from the simulation.
 
@@ -121,9 +127,17 @@ The game imports [data/scenery.json](../data/scenery.json) through `src/core/con
 
 The fixed conversions in `data/model-effects.json` align display graphics and contact shadows with the original meshes. Keep them unchanged when resizing scenery. Recalibrate them if a replacement GLB uses different local coordinates.
 
+**street-probe.webp** stores an equirectangular reference for glass and coated surfaces. It comes from six 90° views of the default crossroads at (0, 4.6, 0) and 4 seconds, before bloom and grading. Each colour channel stores `sqrt(clamp(radiance / 4, 0, 1))` in linear space. The reflection direction selects the view and roughness selects the mip level. This is a static approximation of nearby lights. The wet pavement continues to render its own live view.
+
+The Street control `bevel_radius_m` in **data/scenery.json** sets the width of the rounded lighting transition on building corners, facade fittings, street boxes and market stalls. The editor accepts 0 to 0.12 m. Zero disables the transition. **shaders/bevel.glsl** limits the width to 85% of the shortest half extent and attenuates it below a pixel. Texture projections still use the planar normal. The shading leaves silhouettes and collisions unchanged. Traffic signals, shelter castings, skywalk rails and market awnings use curved geometry for their silhouettes.
+
 The street pass uses three local textures. `aggregate.webp` is a mirrored grayscale map for cracks, roughness and runoff. Its mean is subtracted in the shader to keep distant surfaces stable. `road-decals.webp` packs two 384 px Scenario ironwork tiles above eight 192 px locally drawn paper scraps. The sidewalk shader varies their position, rotation and size per curb segment. They use the pavement lighting and darken with moisture. `flyers.webp` has two rows of four designs for closed shop bays. Preserve the transparent gutters when replacing either atlas.
 
 The bin and parcel stack are textured Rodin meshes. The Hunyuan refuse sacks were simplified locally and textured from the original Scenario reference. Each prop uses a separate deterministic building hash so changing the density preserves existing placements. These objects are visual only and share the furniture streaming, shading and fade rules.
+
+**render/facadeModels.ts** builds indexed window surrounds, pilasters, fan guards, balcony brackets and planted troughs. The first opening uses `window_width` and `window_height` in metres. The three `facades.window_size_fractions` pairs in **data/worldgen.json** multiply column spacing and floor height. Each fraction is in (0, 1) and the resulting opening must exceed 0.2 m on each axis. The wall shader and frame meshes read the same four sizes.
+
+**render/facadeParts.ts** selects the visible floors and columns around the physical eye, skipping openings behind signs, murals and balcony doors. **data/scenery.json** sets `facades.frame_range_m` to 46 m. F2 accepts 10–75 m, capped at the fine trim and facade ranges. The same fade covers the warm light around the shop brackets. `window_box_chance` is the fraction of eligible non-service windows with plants, from 0 to 1. The placement hash and leaf mesh seeds are independent of the world layout. Each model uses reusable pages of 1,024 instances. The buffered set includes the upload step and complete mesh bounds, then both camera frusta select from it each frame.
 
 `render/architecture.ts` caches detail geometry by building section and refreshes nearby instances after the camera moves by `architecture_step`. Selection uses the closest point on each box. The upload range extends by one step beyond the fade end. `render/furnishings.ts` also allows for the size of the loaded models. The shaders use the main camera position in both color and reflection passes to keep visibility consistent.
 

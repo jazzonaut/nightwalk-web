@@ -1,10 +1,11 @@
 import * as T from 'three'
+import { sidewalkTop } from '../core/crosswalks.ts'
 import { district, localTint } from './districts.ts'
 import { shopfronts, marketCrowd } from './bridgeMarket.ts'
 import { arcade, hall, rise, type Station, Lift } from '../core/skywalks.ts'
 import { scenery, gameplay, worldgen } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
-import { bridgeTrusses, StreetKit, wood, amber, iron, teal, V, runoff } from './streetKit.ts'
+import { bridgeTrusses, StreetKit, wood, amber, iron, teal, V } from './streetKit.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import { furnish } from './afterHours.ts'
 import { marketBooth } from '../core/refuges.ts'
@@ -120,18 +121,19 @@ function structure(k: StreetKit, s: Station, glass: Batch) {
       // Consecutive stair balusters share a sloping handrail below.
       if (l <= 0.5 && w < 0.11) continue
       k.box(a, b - 0.43, d, w, 0.25, l, enamel)
-      k.box(a, b + 0.54, d, w, 0.086, l, copper)
-      k.box(a, b + 0.4, d, w, 0.032, l, tint)
       const along = w > l
+      k.cylinder(a, b + 0.54, d, 0.096, Math.max(w, l), copper, along ? 'x' : 'z')
+      k.box(a, b + 0.4, d, w, 0.032, l, tint)
+      for (const h of [-0.12, 0.14])
+        k.cylinder(a, b + h, d, 0.022, Math.max(w, l), steel, along ? 'x' : 'z')
       const n = Math.ceil(Math.max(w, l) / 1.55)
       for (let i = 0; i <= n; i++)
-        k.box(
+        k.cylinder(
           a + (along ? w * (i / n - 0.5) : 0),
           b,
           d + (along ? 0 : l * (i / n - 0.5)),
           0.073,
           1.1,
-          0.073,
           steel,
         )
       continue
@@ -149,7 +151,7 @@ function structure(k: StreetKit, s: Station, glass: Batch) {
       h,
       l,
       role === 'deck' ? wood : role === 'canopy' ? enamel : iron,
-      role === 'deck' && l > hall.flight ? 24 : 0,
+      role === 'canopy' ? 28 : role === 'deck' && l > hall.flight ? 24 : 0,
     )
     if (role === 'step') {
       k.box(a, b + 0.122, d, w * 0.98, 0.008, l * 0.92, steel)
@@ -211,10 +213,15 @@ function structure(k: StreetKit, s: Station, glass: Batch) {
         [0.94, tint],
         [1.05, copper],
       ] as const)
-        k.bar(new V(a, y + off, z + start), new V(a, y + dy + off, z + end), 0.073, col)
+        k.tube(
+          new V(a, y + off, z + start),
+          new V(a, y + dy + off, z + end),
+          col === copper ? 0.096 : 0.073,
+          col,
+        )
       for (let j = 0; j <= 8; j++) {
         const f = j / 8
-        k.box(a, y + dy * f + 0.54, z + T.MathUtils.lerp(start, end, f), 0.06, 1.08, 0.06, steel)
+        k.cylinder(a, y + dy * f + 0.54, z + T.MathUtils.lerp(start, end, f), 0.06, 1.08, steel)
       }
     }
   }
@@ -270,11 +277,24 @@ function structure(k: StreetKit, s: Station, glass: Batch) {
     const d = T.MathUtils.lerp(z + front, end, j / bridgeTrusses)
     for (const side of [-1, 1]) {
       if (s.marketZ !== undefined && Math.abs(d - s.marketZ) < arcade.half) continue
-      k.box(x + side * link, rise * 2 + 1.65, d, 0.14, 3.3, 0.14, enamel)
-      k.box(x + side * (link - 0.09), rise * 2 + 2.46, d, 0.047, 0.78, 0.086, tint)
+      const post = x + side * link,
+        floor = rise * 2
+      k.cylinder(post, floor + 1.65, d, 0.164, 3.3, enamel)
+      for (const h of [0.23, 2.19, 3.14]) k.cylinder(post, floor + h, d, 0.207, 0.094, copper)
+      // A rolled steel knee rises from the collar and meets the crossbeam.
+      const point = (i: number) => {
+        const angle = (i * Math.PI) / 12
+        return new V(
+          post - side * 0.95 * (1 - Math.cos(angle)),
+          floor + 2.19 + 0.99 * Math.sin(angle),
+          d,
+        )
+      }
+      for (let i = 0; i < 6; i++) k.tube(point(i), point(i + 1), 0.105, copper)
+      k.cylinder(post - side * 0.088, floor + 1.68, d, 0.041, 0.78, tint)
     }
     k.box(x, rise * 2 + 3.24, d, 3.56, 0.1, 0.18, copper)
-    k.box(x, rise * 2 + 3.16, d, 1.82, 0.04, 0.11, opal)
+    k.cylinder(x, rise * 2 + 3.145, d, 0.091, 1.82, opal, 'x')
   }
   for (const side of [-1, 1]) {
     const len = end - z - front
@@ -286,7 +306,10 @@ function structure(k: StreetKit, s: Station, glass: Batch) {
         0.15,
         steel,
       )
-    k.box(x + side * 1.96, rise + 1, z + 12, 0.03, 2 * rise + 0.9, 0.03, cool, runoff)
+    const outlet = x + side * (link + 0.16)
+    k.cylinder(outlet, 2 * rise - 0.92, z + 12, 0.166, 0.67, copper)
+    k.cylinder(outlet, 2 * rise - 0.75, z + 12, 0.198, 0.07, steel)
+    k.spout(outlet, 2 * rise - 1.25, z + 12, sidewalkTop)
   }
 }
 
@@ -306,6 +329,7 @@ export class SkywalkView {
     this.fixed.name = 'Skywalk structures'
     this.moving.name = 'Lift cabins and escalators'
     castCityShadow(this.fixed)
+    castCityShadow(this.fixed.rounds)
     this.visible = new StaticInstances(this.fixed, this.fixed.details)
     this.glass = new Batch(
       scene,

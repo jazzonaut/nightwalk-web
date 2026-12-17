@@ -17,6 +17,7 @@ type Box = (
 ) => void
 const { floor_height: floor, window_spacing: spacing } = worldgen.facades
 const { facades } = scenery
+export const balconySlabHeight = 0.28
 export type Vent = { x: number; y: number; z: number; dx: number; dz: number; light: Color }
 export function reliefPalette() {
   return {
@@ -172,7 +173,7 @@ export function relief(
           if (blocked(u, w, 0.2, 3.05)) continue
           // All four pieces share the same outer width. Butt their ends together
           // so no two materials compete for depth on the exposed side faces.
-          const slabHeight = 0.28
+          const slabHeight = balconySlabHeight
           const slabDepth = 1.62
           const slabCenter = 0.78
           const railHeight = 0.09

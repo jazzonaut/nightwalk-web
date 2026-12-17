@@ -18,6 +18,7 @@ import {
 import type { World } from '../core/world.ts'
 import { Batch } from './batch.ts'
 import fade from './shaders/detail-fade.glsl?raw'
+import bevelShader from './shaders/bevel.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 const V = T.Vector3,
   C = T.Color,
@@ -81,11 +82,31 @@ function menu() {
   map.colorSpace = T.SRGBColorSpace
   return map
 }
+// A quarter ellipse over each service hatch, with eight scallops in the hem.
+function awningGeometry() {
+  const g = new T.PlaneGeometry(1, 1, 48, 8)
+  const { position, uv } = g.attributes
+  for (let i = 0; i < position.count; i++) {
+    const u = uv.getX(i),
+      t = 1 - uv.getY(i),
+      angle = (t * Math.PI) / 2
+    const fold = 1 - Math.cos(u * 16 * Math.PI)
+    position.setXYZ(
+      i,
+      0.69 * Math.sin(angle),
+      0.31 * (Math.cos(angle) - 1) - 0.042 * fold * t ** 4,
+      4.12 * (u - 0.5),
+    )
+  }
+  g.computeVertexNormals()
+  return g
+}
 export class Viaduct {
   private roads: Roads
   private previous?: World['cells']
   private decks: Batch[]
   private columns: Batch
+  private awnings: Batch
   private stalls: Batch
   private globes: Batch
   private signs: Batch
@@ -104,7 +125,7 @@ export class Viaduct {
           atlas: { value: atlas },
           routeAtlas: { value: routeAtlas },
         },
-        vertexShader: `varying vec3 P,N,tint;varying vec2 card; varying float approach;
+        vertexShader: `varying vec3 P,N,tint,offset;flat out vec3 halfSize;varying vec2 card; varying float approach;
  void main(){
  vec3 local=position;
  // Unused affine row stores the change in deck width over this chord.
@@ -112,6 +133,8 @@ export class Viaduct {
  P=(instanceMatrix*vec4(local,1.)).xyz;
  if(instanceMatrix[2].w!=0.)P.xz+=vec2(instanceMatrix[0].w,instanceMatrix[1].w)*local.x*local.z;
  N=normalize(mat3(instanceMatrix)*normal);
+ halfSize=dot(position,position)>.74 ? .5*vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z):vec3(0.);
+ offset=position*2.*halfSize;
  tint=instanceColor;
  approach=instanceMatrix[2].w>1.?1.:0.;
  card=instanceColor.r<0.?vec2(uv.x,(uv.y+3.-instanceColor.g)/4.):vec2(uv.x,(uv.y+instanceColor.x)/3.);
@@ -120,25 +143,69 @@ export class Viaduct {
         fragmentShader:
           air.shader +
           finish +
+          bevelShader +
           fade +
           `
- varying vec3 N,tint;varying vec2 card; varying float approach;
- uniform sampler2D atlas,routeAtlas;
+ varying vec3 N,tint,offset;flat in vec3 halfSize;varying vec2 card; varying float approach;
+ uniform sampler2D atlas,routeAtlas,retail;
+ uniform float glassReflection,interiorStrength;
  uniform float endRange;
  void main(){
+ vec3 face=normalize(N),n=face;
+ ${market && !sign ? 'if(halfSize.x>0.)n=rolledNormal(face,offset,halfSize);' : ''}
  fadeDetail(endRange);
  // Fade the apron into the wet avenue while the two surfaces coincide.
  if(approach>.5 && P.y<.5){
    float coverage=smoothstep(.05,.28,P.y);
    if(coverage<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;
  }
- vec3 n=normalize(N),v=normalize(cameraPosition-P);
+ vec3 v=normalize(cameraPosition-P);
  vec3 col=tint*ambientScale*(vec3(.29,.31,.45)+.4*max(n.y,0.));
- col=finishSurface(col,n,v,faceMetres(P,n),.35,1.);
+ vec2 panel=faceMetres(P,face);
+ ${
+   market && !sign
+     ? `
+ // The negative blue channel marks a glazed hatch. The other channels
+ // hold the pane index and atlas row so neighbouring panes share a room.
+ if(tint.b<0.){
+   if(abs(face.x)<.5){
+      gl_FragColor=vec4(fog(vec3(.014,.022,.036)),1.);
+      return;
+   }
+   vec2 aperture=offset.zy/(2.*halfSize.zy);
+   vec2 st=vec2((tint.r+aperture.x)*.2,aperture.y)+.5;
+   vec2 back=st-.22*v.zy/max(.4,abs(v.x))*vec2(.31,1.);
+   vec2 limit=abs(back-.5);
+   float inside=1.-smoothstep(.45,.5,max(limit.x,limit.y));
+   vec2 coord=vec2(clamp(back.x,.02,.98),(tint.g+clamp(back.y,.04,.96))*.25);
+   vec3 interior=textureLod(retail,coord,1.2).rgb;
+   float bevel=1.-smoothstep(.43,.5,max(abs(aperture.x),abs(aperture.y)));
+   vec3 city=streetReflection(reflect(-v,n),1.75);
+   col=vec3(.012,.019,.026)+glassReflection*city*1.32;
+   col+=interiorStrength*inside*(vec3(.74,.38,.16)*interior+.032*vec3(1.,.46,.14));
+   col*=.35+.65*bevel;
+   col+=vec3(.18,.071,.022)*pow(clamp(st.y,0.,1.),3.);
+   gl_FragColor=vec4(fog(col),1.);
+   return;
+ }
+ // Stretch the weathering along the timber grain. Stagger the boards
+ // with a low-frequency variation and filter the joints at a distance.
+ bool timber=distance(tint,vec3(${wood.toArray().join(',')}))<.0001;
+ if(timber){
+   float board=panel.x*4.;
+   float pixel=max(.001,fwidth(board));
+   float seam=1.-smoothstep(.01,.04+pixel,abs(fract(board)-.5));
+   float fibre=noise(panel*vec2(28.,1.6));
+   col*=.76+.46*fibre-.38*seam*(1.-smoothstep(.08,.55,pixel));
+ }
+ col=finishSurface(col,n,v,panel*(timber?vec2(5.,.57):vec2(2.4)),.35,1.)+edgeLight(face,n);
+ `
+     : 'col=finishSurface(col,n,v,panel,.35,1.);'
+ }
  if(max(max(tint.r,tint.g),tint.b)>1.)col=tint;
  ${sign ? 'col=texture2D(atlas,card).rgb*1.5;' : ''}
  if(approach>.5)col*=mix(.12,1.,smoothstep(.08,1.5,P.y));
- if(tint.r<0.)col=texture2D(routeAtlas,card).rgb*1.75;
+ if(tint.r<0. && tint.b>=0.)col=texture2D(routeAtlas,card).rgb*1.75;
  gl_FragColor=vec4(fog(col),1.);
  }`,
       })
@@ -161,7 +228,37 @@ export class Viaduct {
     this.stalls = new Batch(scene, cube, 1, 12288, timber)
     this.globes = new Batch(scene, new T.SphereGeometry(0.5, 16, 10), 1, 1536, timber)
     this.signs = new Batch(scene, cube, 1, 256, material(true, true))
-    this.visible = [this.columns, this.globes, this.stalls, this.signs].map(
+    const fabric = new T.ShaderMaterial({
+      side: T.DoubleSide,
+      uniforms: timber.uniforms,
+      vertexShader: `varying vec3 P,N,tint;varying vec2 cloth;
+      void main(){
+        P=(instanceMatrix*vec4(position,1.)).xyz;
+        N=mat3(instanceMatrix)*normal;
+        tint=instanceColor;
+        cloth=uv;
+        gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      }`,
+      fragmentShader:
+        air.shader +
+        fade +
+        `
+      varying vec3 N,tint; varying vec2 cloth;
+      uniform float endRange;
+      void main(){
+        float aa=max(.001,fwidth(cloth.y));
+        float hem=1.-smoothstep(.014,.022+aa,abs(cloth.y-.092));
+        fadeDetail(endRange);
+        vec3 n=normalize(N);
+        vec3 dyed=mix(tint,vec3(.78,.41,.16),hem*.8);
+        float weave=.85+.3*noise(cloth*vec2(66.,9.));
+        vec3 c=dyed*weave*(vec3(.28,.32,.51)+.49*abs(n.y))*ambientScale;
+        c+=vec3(.18,.067,.019)*(1.-cloth.y)*(.7+.3*cos(cloth.x*16.*3.141593));
+        gl_FragColor=vec4(fog(c),1.);
+      }`,
+    })
+    this.awnings = new Batch(scene, awningGeometry(), 1, this.signs.instanceMatrix.count, fabric)
+    this.visible = [this.columns, this.globes, this.stalls, this.signs, this.awnings].map(
       (b) => new StaticInstances(b),
     )
   }
@@ -173,7 +270,7 @@ export class Viaduct {
     this.cache = key
     this.guide.set(look.guide_light).multiplyScalar(2.3)
     this.lantern.set(look.lantern).multiplyScalar(3.4)
-    const all = [...this.decks, this.columns, this.stalls, this.globes, this.signs]
+    const all = [...this.decks, this.columns, this.stalls, this.globes, this.signs, this.awnings]
     for (const b of all) {
       b.count = 0
       const mat = b.material as T.ShaderMaterial
@@ -348,14 +445,22 @@ export class Viaduct {
     for (let j = -1; j <= 1; j++) {
       const v = j * 4.6
       const cloth = [new C(0x9d3929), new C(0x146467), new C(0x543158)][j + 1]
+      matrix.makeRotationY(s > 0 ? 0 : Math.PI).setPosition(x + s * 1.66, 3.42, z + v)
+      this.awnings.putMatrix(matrix, cloth)
       // Service-side hatches and louvres face the pavement.
       part(-1.72, 2.01, v, 0.12, 1.84, 3.95, ink)
       for (let pane = -2; pane <= 2; pane++) {
-        part(-1.79, 2.18, v + pane * 0.71, 0.055, 1.09, 0.62, pane === j ? brass : steel)
+        part(-1.79, 2.18, v + pane * 0.71, 0.055, 1.09, 0.62, new C(pane, j + 2, -1))
         for (let slat = 0; slat < 4; slat++)
           part(-1.84, 2.71 - slat * 0.12, v + pane * 0.71, 0.08, 0.06, 0.68, wood)
       }
       part(-1.86, 1.43, v, 0.28, 0.09, 4.22, brass)
+      // Raised drip edge and angled brackets supporting the serving ledge.
+      part(-1.995, 1.45, v, 0.035, 0.076, 4.21, wood)
+      for (const side of [-1, 1]) {
+        const p = z + v + side * 1.46
+        b.link(new V(x + s * 1.71, 1.08, p), new V(x + s * 1.96, 1.4, p), 0.068, brass)
+      }
       part(-1.81, 2.93, v, 0.08, 0.047, 2.78, lantern)
       part(-1.73, 1.8, v + 2.12, 0.18, 3.44, 0.18, ink)
       part(1.7, 2.3, v, 0.1, 1.56, 4.51, ink)

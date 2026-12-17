@@ -1,3 +1,5 @@
+import { FacadeParts } from './facadeParts.ts'
+import { frameRange } from './facadeModels.ts'
 import { markets } from '../core/viaduct.ts'
 import { castCityShadow } from './shadows.ts'
 import * as T from 'three'
@@ -95,7 +97,7 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
       }
       box(x, y + h, z, 0.38, 0.42, 0.38, new T.Color(6, 0.035, 0.012))
     }
-    return { boxes, vents, stalls, records, workshops }
+    return { boxes, vents, stalls, records, workshops, fixtures: [] }
   }
 
   const start = bounds.min.y + (bounds.min.y === 0 ? cfg.facades.ground_floor_height : 0)
@@ -302,7 +304,14 @@ function generate(block: Block, colors: ReturnType<typeof palette>, plan: Fronta
     }
   }
   relief(block, box, colors, vents, plan)
-  return { boxes, vents, stalls, records, workshops }
+  return {
+    boxes,
+    vents,
+    stalls,
+    records,
+    workshops,
+    fixtures: boxes.filter((b) => b.blade >= 5 && b.blade <= 7),
+  }
 }
 
 function nearby(eye: T.Vector3, b: Detail, range: number) {
@@ -330,11 +339,15 @@ export class Architecture {
   private anchor = new T.Vector3(Infinity, 0, 0)
   private world?: World
   private pages: T.InstancedMesh[] = []
+  readonly parts: FacadeParts
   constructor(
     private scene: T.Scene,
     private material: T.ShaderMaterial,
+    trim: T.ShaderMaterial,
   ) {
     this.addPage()
+    // The primary page owns visibility for all facade decorations.
+    this.parts = new FacadeParts(this.mesh, trim)
   }
   get mesh() {
     return this.pages[0]
@@ -351,8 +364,9 @@ export class Architecture {
     mesh.count = 0
     mesh.frustumCulled = false
     castCityShadow(mesh)
+    const parent = this.pages[0] ?? this.scene
+    parent.add(mesh)
     this.pages.push(mesh)
-    this.scene.add(mesh)
     return mesh
   }
   update(world: World, eye: T.Vector3) {
@@ -361,6 +375,7 @@ export class Architecture {
     if (this.world === world && this.anchor.distanceToSquared(eye) < step * step) return
     this.world = world
     this.anchor.copy(eye)
+    this.parts.reset(eye)
     this.vents = []
     this.stalls = []
     this.records = []
@@ -392,6 +407,8 @@ export class Architecture {
           details = generate(block, this.colors, frontage(ground), cell.blocks[index + 1])
           this.cache.set(block, details)
         }
+        if (!block.roof && block.box.distanceToPoint(eye) <= frameRange() + step + 3)
+          this.parts.add(block, frontage(ground), details.fixtures)
         this.vents.push(...details.vents)
         this.stalls.push(...details.stalls)
         this.records.push(...details.records)
@@ -416,6 +433,7 @@ export class Architecture {
         }
       }
     }
+    this.parts.capture()
     for (const m of this.pages) {
       if (!m.count) continue
       uploadInstances(m.instanceMatrix, m.count)

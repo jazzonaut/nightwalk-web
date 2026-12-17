@@ -1,4 +1,4 @@
-import { scenery } from '../core/config.ts'
+import { core, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { uploadInstances } from './batch.ts'
 import noise from './shaders/noise.glsl?raw'
@@ -8,10 +8,13 @@ import type { World } from '../core/world.ts'
 
 const layers = 8
 const ventRange = 42
+const uploadStep = 8
 export class Mist {
   readonly outlets: T.Vector3[] = []
   private cells?: World['cells']
   private vents?: Vent[]
+  private roofs?: T.Vector3[]
+  private stalls?: T.Vector3[]
   private chance = -1
   private center = new T.Vector3()
   time = { value: 0 }
@@ -21,13 +24,16 @@ export class Mist {
       uniforms: {
         time: this.time,
         strength: { value: 0 },
+        wind: { value: new T.Vector2(core.weather.wind_x, core.weather.wind_z) },
+        roofEnd: { value: 0 },
         range: { value: ventRange },
         eye: { value: new T.Vector3() },
       },
       transparent: true,
       depthWrite: false,
       vertexShader: `
-uniform float time,strength,range;
+uniform float time,strength,range,roofEnd;
+uniform vec2 wind;
 uniform vec3 eye;
 varying vec2 tex;
 varying float fade,phase;
@@ -36,20 +42,29 @@ void main(){
     vec3 source=instanceMatrix[3].xyz;
     vec2 jet=instanceMatrix[0].xz;
     bool vent=length(jet)>.5;
+    bool roof=instanceMatrix[2].x==1.;
+    bool kitchen=instanceMatrix[2].x==2.;
     phase=source.x*.13+source.z*.17+source.y*.21;
     float sampleOffset=float(gl_InstanceID%${layers})/${layers}.;
-    float age=fract(time*(vent?.43:.29)+sampleOffset+phase);
-    // Pressure at emission time keeps each puff coherent as it travels.
-    float burst=smoothstep(-.6,.86,sin(phase*8.+time*.64-age*(vent?1.49:2.21)));
+    float rate=kitchen?.58:vent?.43:(roof?.21:.29);
+    float age=fract(time*rate+sampleOffset+phase);
+    float launch=time-age/rate;
+    float burst=smoothstep(-.78,.9,sin(phase*8.+launch*.71)+.32*sin(launch*2.8+phase));
     vec3 p=source;
-    p.y+=age*(vent?.55+age*1.75:4.4);
-    p.xz+=jet*sqrt(age)*2.8+age*vec2(.74,.18);
-    p.xz+=vec2(sin(age*6.+phase+time*.62),cos(age*4.+phase+time*.41))*age*.52;
-    float size=vent?1.2+age*2.4:.68+age*4.8;
-    float end=vent?range:92.;
-    fade=strength*smoothstep(.65,2.6,distance(p,eye))*(1.-smoothstep(.48*end,end,distance(source,eye)));
-    fade*=smoothstep(.0,.12,age)*(1.-smoothstep(.22,1.,age))*(.12+.88*burst);
-    tint=vec3(.16,.2,.28)+instanceMatrix[1].rgb*(.26-.18*age);
+    p.y+=age*(vent?.46+age*1.98:roof?5.85:4.12);
+    // Pressure drives the initial jet, then wind and eddies take over.
+    p.xz+=jet*(1.-exp(-age*4.))*2.15+wind*age*age*(roof?1.31:.56);
+    p.xz+=vec2(sin(age*6.+phase+time*.62),cos(age*4.+phase+time*.41))*age*.72;
+    float size=vent?.68+age*2.84:roof?1.44+age*5.1:.58+age*4.6;
+    if(kitchen){
+      p=mix(source,p,.34);
+      size*=.31;
+    }
+    float end=vent||kitchen?range:roof?roofEnd:92.;
+    fade=strength*smoothstep(.46,2.3,distance(p,eye))*(1.-smoothstep(.48*end,end,distance(source,eye)));
+    fade*=smoothstep(.0,.088,age)*(1.-smoothstep(.18,1.,age))*(.48+.64*burst);
+    tint=vec3(.23,.28,.37)+instanceMatrix[1].rgb*(.42-.31*age);
+    phase+=sampleOffset*27.;
     tex=uv;
     vec4 view=viewMatrix*vec4(p,1.);
     view.xy+=position.xy*size;
@@ -62,43 +77,69 @@ varying vec2 tex;
 varying float fade,phase;
 varying vec3 tint;
 void main(){
-    vec2 q=tex*3.4+vec2(.13,-.32)*time+phase;
-    float billow=.6*noise(q)+.29*noise(q*2.4)+.11*noise(q*5.1);
-    float density=1.-smoothstep(.04,.49,length(tex-.5)+.13*(.5-billow));
-    gl_FragColor=vec4(tint,density*fade*.38*smoothstep(.15,.84,billow));
+    // Curl the translucent edges and advect detail inside each rising puff.
+    vec2 p=tex-.5;
+    vec2 q=p*3.4+vec2(.12,-.29)*time+phase;
+    vec2 curl=vec2(noise(q),noise(q.yx+3.7))-.5;
+    q+=.94*curl;
+    float billow=.58*noise(q)+.29*noise(q*2.31)+.13*noise(q*4.73);
+    float r=length(p+.22*curl);
+    float density=(1.-smoothstep(.035,.485,r))*(1.-smoothstep(.39,.5,length(p)));
+    float wisps=smoothstep(.19,.79,billow);
+    gl_FragColor=vec4(tint*(.68+.68*billow),density*fade*(.11+.72*wisps));
 }`,
     }),
-    2048,
+    512 * layers,
   )
   constructor(scene: T.Scene) {
     this.mesh.frustumCulled = false
     scene.add(this.mesh)
   }
-  update(p: T.Vector3, t: number, world: World, vents: Vent[]) {
+  update(
+    p: T.Vector3,
+    t: number,
+    world: World,
+    vents: Vent[],
+    roofs: T.Vector3[],
+    stalls: T.Vector3[],
+  ) {
     const s = scenery.street
     const u = this.mesh.material.uniforms
     this.time.value = t * s.steam_speed
     u.eye.value.copy(p)
+    u.roofEnd.value = Math.min(scenery.visibility.model_end, scenery.visibility.trim_end)
     u.strength.value = s.steam_strength
     u.range.value = Math.min(ventRange, scenery.visibility.trim_end)
     this.mesh.visible = s.steam_strength > 0
     if (
       this.cells === world.cells &&
       this.vents === vents &&
+      this.roofs === roofs &&
+      this.stalls === stalls &&
       this.chance === s.vent_chance &&
-      this.center.distanceToSquared(p) < 8 ** 2
+      this.center.distanceToSquared(p) < uploadStep ** 2
     )
       return
     this.cells = world.cells
     this.vents = vents
+    this.roofs = roofs
+    this.stalls = stalls
     this.chance = s.vent_chance
     this.center.copy(p)
     const m = new T.Matrix4()
     let count = 0
     this.outlets.length = 0
     // The shader uses the first two columns for the exhaust direction and local colour.
-    const emit = (x: number, y: number, z: number, dx: number, dz: number, c: T.Color) => {
-      m.set(dx, c.r, 0, x, 0, c.g, 0, y, dz, c.b, 1, z, 0, 0, 0, 1)
+    const emit = (
+      x: number,
+      y: number,
+      z: number,
+      dx: number,
+      dz: number,
+      c: T.Color,
+      kind = 0,
+    ) => {
+      m.set(dx, c.r, kind, x, 0, c.g, 0, y, dz, c.b, 1, z, 0, 0, 0, 1)
       for (let k = 0; k < layers && count < this.mesh.instanceMatrix.count; k++)
         this.mesh.setMatrixAt(count++, m)
     }
@@ -111,11 +152,23 @@ void main(){
             emit(x, y, z, 0, 0, Math.sin(x + z) > 0 ? cool : warm)
         }
     for (const { x, y, z, dx, dz, light } of vents) {
-      if ((x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2 > (ventRange + 8) ** 2) continue
+      if ((x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2 > (ventRange + uploadStep) ** 2) continue
       if (fraction(hash(Math.round(x), Math.round(y), Math.round(z)), 831) < this.chance) {
         emit(x, y, z, dx, dz, light)
         this.outlets.push(new T.Vector3(x, y, z))
       }
+    }
+    for (const pos of stalls) {
+      if (pos.distanceToSquared(p) < (ventRange + uploadStep) ** 2)
+        emit(pos.x, pos.y, pos.z, 0, 0, warm, 2)
+    }
+    // Cooler placements already account for terraces, model scale and streamed roofs.
+    for (const pos of roofs) {
+      if (pos.distanceToSquared(p) > (scenery.visibility.model_end + uploadStep) ** 2) continue
+      if (
+        fraction(hash(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z)), 832) < this.chance
+      )
+        emit(pos.x, pos.y, pos.z, 0, 0, cool, 1)
     }
     this.mesh.count = count
     uploadInstances(this.mesh.instanceMatrix, count)

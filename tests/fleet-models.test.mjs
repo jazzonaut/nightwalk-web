@@ -1,7 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { roadTraffic } from '../src/core/config.ts'
-import { motorModel, robot, vehicleBody, bodyStyles } from '../src/render/motorModels.ts'
+import {
+  motorModel,
+  signalModel,
+  platformModel,
+  robot,
+  vehicleBody,
+  bodyStyles,
+} from '../src/render/motorModels.ts'
 
 test('fleet wheels turn about their own axles and touch road level', () => {
   for (const kind of [...Object.keys(roadTraffic.fleet), ...bodyStyles]) {
@@ -73,5 +80,36 @@ test('vehicle glass spans the sill and roof with cabin lighting confined to bus 
     }
     assert.deepEqual(heights, new Set([0, 1]), kind)
     assert.equal(busSides, kind === 'bus')
+  }
+})
+
+test('signal joints cover three distinct domed lenses with radial coordinates', () => {
+  const { joint, position, label } = signalModel().attributes
+  let above = Infinity
+  for (const id of [20, 21, 22]) {
+    let top = -Infinity,
+      bottom = Infinity,
+      centre = -Infinity,
+      rim = Infinity
+    for (let i = 0; i < joint.count; i++) {
+      if (joint.getX(i) !== id) continue
+      const radius = Math.hypot(label.getX(i), label.getY(i))
+      assert.ok(radius <= 1.00001)
+      if (radius < 0.001) centre = Math.max(centre, position.getZ(i))
+      if (radius > 0.999) rim = Math.min(rim, position.getZ(i))
+      top = Math.max(top, position.getY(i))
+      bottom = Math.min(bottom, position.getY(i))
+    }
+    assert.ok(centre > rim && top < above && top > bottom)
+    above = bottom
+  }
+})
+test('shelter seats and supports stay behind the boarding lane', () => {
+  for (const air of [false, true]) {
+    const { position } = platformModel(air).attributes
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i)
+      if (y > 0.05 && y < 2.05) assert.ok(position.getX(i) < 0)
+    }
   }
 })

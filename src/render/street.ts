@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { StaticInstances } from './visibility.ts'
 import { castCityShadow } from './shadows.ts'
 import finish from './shaders/finish.glsl?raw'
@@ -14,11 +15,30 @@ varying vec2 originXZ;
 void main(){
  originXZ=instanceMatrix[3].xz;
  P=(instanceMatrix*vec4(position,1.)).xyz;
+ N=normalize(mat3(instanceMatrix)*normal);
  #ifdef USE_COLOR
- tint=color;N=normalize(mat3(instanceMatrix)*normal);
+ tint=color;
  #endif
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
+function drainCover() {
+  const r = cover.cover_diameter / 2,
+    lip = cover.rim_width
+  const parts: T.BufferGeometry[] = [new T.CircleGeometry(r, 40).rotateX(-Math.PI / 2)]
+  for (const radius of [r - lip, r - lip * 0.1])
+    parts.push(new T.TorusGeometry(radius, lip * 0.081, 5, 40).rotateX(-Math.PI / 2))
+  for (let j = 0; j < 8; j++) {
+    const angle = (j * Math.PI) / 4
+    parts.push(
+      new T.CylinderGeometry(0.21 * lip, 0.24 * lip, 0.011, 6).translate(
+        (r - lip * 0.56) * Math.sin(angle),
+        0.004,
+        (r - lip * 0.56) * Math.cos(angle),
+      ),
+    )
+  }
+  return mergeGeometries(parts)
+}
 export class Street {
   readonly visibleLamps: StaticInstances
   private lampShadows: T.InstancedMesh
@@ -60,7 +80,7 @@ export class Street {
     this.lampShadows.frustumCulled = false
     scene.add(this.lampShadows)
     this.covers = new T.InstancedMesh(
-      new T.CircleGeometry(cover.cover_diameter / 2, 20).rotateX(-Math.PI / 2),
+      drainCover(),
       new T.ShaderMaterial({
         uniforms,
         vertexShader,
@@ -68,13 +88,18 @@ export class Street {
           shared +
           `
  varying vec2 originXZ;
+ varying vec3 N;
  void main(){
  vec2 p=P.xz-originXZ;
  vec2 cell=abs(fract(p/${((cover.grid_spacing * cover.cover_diameter) / 2).toFixed(4)})-.5);
  float width=${(cover.grid_bar_width / (cover.grid_spacing * cover.cover_diameter)).toFixed(4)};
- float bars=1.-smoothstep(width*.7,width*1.5,min(cell.x,cell.y));
+ float aa=min(.3,fwidth(cell.x)+fwidth(cell.y));
+ float bars=1.-smoothstep(width*.7-aa*.27,width*1.5+aa*.27,min(cell.x,cell.y));
  float rim=step(${(cover.cover_diameter / 2 - cover.rim_width).toFixed(3)},length(p));
- gl_FragColor=vec4(fog(vec3(${new T.Color(cover.material_color).toArray().join(',')})*(.12+.88*max(bars,rim))),1.);
+ vec3 c=vec3(${new T.Color(cover.material_color).toArray().join(',')})*(.12+.88*max(bars,rim));
+ vec3 v=normalize(cameraPosition-P);
+ c+=streetReflection(reflect(-v,normalize(N)),3.)*(.05+.22*rim+.25*(1.-N.y));
+ gl_FragColor=vec4(fog(c),1.);
  }`,
       }),
       1024,

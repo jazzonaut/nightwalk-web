@@ -2,6 +2,7 @@ import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
 import { TexturePass } from 'three/addons/postprocessing/TexturePass.js'
+import contact from './shaders/contact.glsl?raw'
 import { core } from '../core/config.ts'
 
 // Subpixel offsets from the first eight samples of the Halton (2,3) sequence.
@@ -27,6 +28,8 @@ export class AntiAlias {
   readonly supported: number[]
   private previous = history()
   private next = history()
+  private temporal = false
+  private contactProjection = new T.Vector3()
   private index = 0
   private last = new T.Matrix4()
   private current = new T.Matrix4()
@@ -72,10 +75,14 @@ export class AntiAlias {
   )
   constructor(renderer: T.WebGLRenderer) {
     // The scene is opaque. Inverse depth belongs to history alone.
-    this.input.material.fragmentShader = `
-      uniform sampler2D tDiffuse;
-      varying vec2 vUv;
-      void main(){gl_FragColor=vec4(texture2D(tDiffuse,vUv).rgb,1.);}`
+    const shadows = core.graphics.city_shadows
+    Object.assign(this.input.material.uniforms, {
+      sceneDepth: this.uniforms.sceneDepth,
+      projectionInfo: { value: this.contactProjection },
+      contactRadius: { value: shadows.contact_radius_m },
+      contactStrength: { value: 0 },
+    })
+    this.input.material.fragmentShader = contact
     const gl = renderer.getContext() as WebGL2RenderingContext
     gl.getExtension('EXT_color_buffer_float')
     const samples = (format: number): Int32Array =>
@@ -89,18 +96,24 @@ export class AntiAlias {
     this.fxaa.enabled = fxaa
     const samples = this.supported.findLast((n) => n <= request) ?? 0
     const { width, height } = this.target
-    if (samples !== this.target.samples || !!this.target.depthTexture !== taa) {
+    const shadows = core.graphics.city_shadows
+    this.input.material.uniforms.contactStrength.value = shadows.enabled
+      ? shadows.contact_strength
+      : 0
+    const depth = taa || (shadows.enabled && shadows.contact_strength > 0)
+    this.temporal = taa
+    if (samples !== this.target.samples || !!this.target.depthTexture !== depth) {
       this.target.dispose()
       this.target = new T.WebGLRenderTarget(width, height, {
         ...hdr,
         samples,
-        resolveDepthBuffer: taa,
-        depthTexture: taa ? new T.DepthTexture(width, height, T.UnsignedIntType) : null,
+        resolveDepthBuffer: depth,
+        depthTexture: depth ? new T.DepthTexture(width, height, T.UnsignedIntType) : null,
       })
       this.uniforms.sceneColor.value = this.target.texture
       this.uniforms.sceneDepth.value = this.target.depthTexture
-      this.resize(width, height)
     }
+    this.resize(width, height)
     return samples
   }
   reset() {
@@ -110,11 +123,11 @@ export class AntiAlias {
   resize(w: number, h: number) {
     this.target.setSize(w, h)
     for (const rt of [this.previous, this.next])
-      rt.setSize(this.target.depthTexture ? w : 1, this.target.depthTexture ? h : 1)
+      rt.setSize(this.temporal ? w : 1, this.temporal ? h : 1)
     this.reset()
   }
   jitter(camera: T.PerspectiveCamera) {
-    if (!this.target.depthTexture) return
+    if (!this.temporal) return
     const [x, y] = offsets[this.index++ % offsets.length]
     camera.projectionMatrix.elements[8] += ((x - 0.5) * 2) / this.target.width
     camera.projectionMatrix.elements[9] += ((y - 0.5) * 2) / this.target.height
@@ -125,7 +138,9 @@ export class AntiAlias {
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
     this.input.map = this.target.texture
-    if (!this.target.depthTexture) return
+    const p = camera.projectionMatrix.elements
+    this.contactProjection.set(p[14], p[10], p[5] * this.target.height * 0.5)
+    if (!this.temporal) return
     this.current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     const u = this.uniforms
     u.reproject.value.copy(this.current).invert().premultiply(this.last)

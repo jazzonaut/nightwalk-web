@@ -1,7 +1,9 @@
+import { Runoff } from './runoff.ts'
 import { StaticInstances } from './visibility.ts'
 import { shadowShader } from './shadows.ts'
 import * as T from 'three'
 import { Batch, uploadInstances } from './batch.ts'
+import bevelShader from './shaders/bevel.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 import { scenery } from '../core/config.ts'
@@ -17,19 +19,18 @@ export const iron = new T.Color('#34374a'),
 export const signJazz = 1,
   signCafe = 2,
   signPier = 3,
-  net = 4,
-  runoff = 5
+  net = 4
 // A single shared material handles all opaque parts. Per-instance data
-// selects a stencil, a perforated mesh or a rain stream.
+// selects a stencil or a perforated mesh.
 export class StreetKit extends Batch {
   readonly details: T.InstancedBufferAttribute
   range = scenery.visibility.facade_end
-  private rounds: Batch
+  readonly rounds: Batch
   readonly visibleRounds: StaticInstances
   private roundSpec: T.InstancedBufferAttribute
   private transformPart = new T.Matrix4()
   constructor(
-    scene: T.Scene,
+    private readonly scene: T.Scene,
     shared: string,
     uniforms: Record<string, T.IUniform>,
     capacity: number,
@@ -52,12 +53,15 @@ export class StreetKit extends Batch {
  varying vec2 metres;
  varying vec2 signUV;
  flat out vec2 tag;
+ flat out vec3 halfSize;
  void main(){
  P=(instanceMatrix*vec4(position,1.)).xyz;
  tag=spec;local=position;
  signUV=uv;
  worldNormal=normalize(mat3(instanceMatrix)*normal);
  vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+ // Cylinders and rotated bars already have their own world-space normals.
+ halfSize=dot(position,position)>.74 && instanceMatrix[0].x==size.x && instanceMatrix[1].y==size.y ? .5*size : vec3(0.);
  metres=uv*(abs(normal.x)>.5?size.zy:abs(normal.y)>.5?size.xz:size.xy);
  tint=instanceColor;
  // Cull whole parts beyond their bounding sphere before rasterisation.
@@ -69,17 +73,19 @@ export class StreetKit extends Batch {
           shared +
           shadowShader +
           finish +
+          bevelShader +
           fade +
           `
  uniform sampler2D lettering,broadsides,wayfinding,boards;
  uniform float districtStrength,signBrightness;
  uniform vec3 refuge;
- uniform float waterFlow;
+
  varying vec3 tint,local;
  centroid in vec3 worldNormal;
  varying vec2 signUV;
  varying vec2 metres;
  flat in vec2 tag;
+ flat in vec3 halfSize;
  // The original stencil has a five-texel stroke inset by 28 and 18 texels.
  // Integrate the box edge over a pixel, sharing energy between neighbouring
  // pixels even when the physical stroke is narrower than a pixel.
@@ -99,7 +105,8 @@ export class StreetKit extends Batch {
  }
  void main(){
  // Sample thin curved parts inside the covered triangle under MSAA.
- vec3 N=normalize(worldNormal);
+ vec3 face=normalize(worldNormal);
+ vec3 N=halfSize.x>0.?rolledNormal(face,local*2.*halfSize,halfSize):face;
  vec3 c=tint;
  if((tag.x==0.||tag.x==6.||tag.x==24.) && max(tint.r,max(tint.g,tint.b))<.5){
    vec3 eye=normalize(cameraPosition-P);
@@ -110,18 +117,44 @@ export class StreetKit extends Batch {
      float knot=noise(metres*vec2(.82,6.));
      c*=.66+.56*knot+.14*sin(metres.y*96.+knot*12.)*(1.-smoothstep(.01,.055,fwidth(metres.y)));
    }
-   c=finishSurface(c,N,eye,metres,timber?.13:.48,1.);
-   if(timber)c+=vec3(.029,.012,.005)*max(0.,N.y);
+   c=finishSurface(c,N,eye,metres,timber?.13:.48,1.)+edgeLight(face,N);
+   if(timber && face.y>.5){
+     // Stagger the board ends and keep a narrow dark joint at each edge.
+     vec2 plank=metres*vec2(.46,5.2);
+     plank.x+=hash(vec2(floor(plank.y),2.));
+     vec2 gap=abs(fract(plank)-.5);
+     vec2 aa=max(fwidth(metres)*vec2(.46,5.2),vec2(.0001));
+     vec2 seam=smoothstep(vec2(.5)-aa-vec2(.002,.018),vec2(.5)+aa,gap)
+       *(1.-smoothstep(vec2(.12),vec2(.49),aa));
+     float shade=hash(floor(plank));
+     c+=vec3(.052,.022,.008)*(.48+shade)*max(0.,N.y);
+     c*=1.-.7*max(seam.x,seam.y);
+   }
    c*=skyExposure(P,N);
    c+=lampLight(N,eye,tint,timber?.62:.39,.4);
    c*=.61+.39*smoothstep(-.5,-.24,local.y+abs(N.y));
    c+=tint*flashPower*flash*boltLight*.25;
  }
+ // The covered walks have a ribbed soffit and warm spill from the tubes.
+ if(tag.x==28.){
+   vec3 eye=normalize(cameraPosition-P);
+   c=finishSurface(tint*vec3(.29,.32,.48),N,eye,metres,.32,.2);
+   if(face.y<-.5){
+     float pitch=metres.x*6.;
+     float aa=max(.001,fwidth(pitch));
+     float seam=1.-smoothstep(.014,.043+aa,abs(fract(pitch)-.5));
+     c*=1.-.68*seam*(1.-smoothstep(.15,.58,aa));
+     float d=fract(signUV.y*${bridgeTrusses}.+.5)-.5;
+     vec2 offset=vec2(max(0.,abs(local.x)-.22)*8.,d*7.);
+     c+=vec3(.36,.174,.061)*exp(-dot(offset,offset));
+   }
+ }
  // Bridge lamp pools follow the same beam spacing as the fixtures.
- if(tag.x==24. && N.y>.5){
+ if(tag.x==24. && face.y>.5){
    float d=fract(signUV.y*${bridgeTrusses}.+.5)-.5;
    vec2 offset=vec2((signUV.x-.5)*3.,d*3.);
-   c+=vec3(.06,.029,.012)*exp(-dot(offset,offset))*(.5+.5*noise(metres));
+   c+=vec3(.13,.061,.024)*exp(-dot(offset,offset))*(.5+.5*noise(metres));
+   c+=vec3(.095,.033,.014)*exp(-abs(.5-abs(local.x))*18.);
  }
  if(tag.x==25.){
    vec4 plant=texture2D(boards,vec2(signUV.x,(1.+clamp(signUV.y,.02,.98))*.125));
@@ -163,12 +196,7 @@ export class StreetKit extends Batch {
  if(fract(dot(floor(gl_FragCoord.xy),vec2(.75488,.56984)))>opacity)discard;
  float seam=smoothstep(.451,.49,max(abs(local.x),abs(local.y)));
  c*=.48+.37*abs(cos(local.x*45.+local.y*3.))+.41*seam;
- }else if(tag.x==5.){
- // Each filament breaks up at a different height as the water accelerates.
- float phase=P.x*83.+time*14.+P.y*(4.6+.46*P.y);
- float stream=.55+.3*sin(phase)+.15*sin(phase*2.7);
- if(waterFlow<.02||stream<.45-local.y*.51-waterFlow*.22)discard;
- c*=waterFlow*(.29+stream*stream);
+
  }
  vec3 room=P-refuge;
  if(abs(room.x)<4.3&&abs(room.z)<1.5&&abs(room.y)<3.45&&tag.x<7.){
@@ -194,12 +222,33 @@ export class StreetKit extends Batch {
     this.transformPart.makeScale(w, h, d).setPosition(x, y, z)
     this.putMatrix(this.transformPart, c)
   }
+  tube(a: T.Vector3, b: T.Vector3, diameter: number, c: T.Color) {
+    if (this.rounds.count >= this.roundSpec.count)
+      throw RangeError('Round fitting capacity exceeded')
+    this.roundSpec.setXY(this.rounds.count, c === wood ? 6 : 0, this.range)
+    this.rounds.link(a, b, diameter, c)
+  }
   bar(a: T.Vector3, b: T.Vector3, r: number, c: T.Color) {
     if (this.count >= this.details.count) throw RangeError('Street scenery capacity exceeded')
     this.details.setXY(this.count, c === wood ? 6 : 0, this.range)
     this.link(a, b, r, c)
   }
+  private drops?: Runoff
+  spout(x: number, top: number, z: number, base: number) {
+    if (top <= base) return
+    const drops = (this.drops ??= new Runoff(
+      this.scene,
+      (this.material as T.ShaderMaterial).uniforms,
+      this.instanceMatrix.count,
+    ))
+    if (drops.count >= drops.instanceMatrix.count) throw RangeError('Gutter capacity exceeded')
+    drops.setMatrixAt(
+      drops.count++,
+      this.transformPart.makeScale(top - base, this.range, 1).setPosition(x, top, z),
+    )
+  }
   reset() {
+    if (this.drops) this.drops.count = 0
     this.count = this.rounds.count = 0
   }
   cylinder(
@@ -222,6 +271,7 @@ export class StreetKit extends Batch {
     this.rounds.putMatrix(m, c)
   }
   override flush() {
+    this.drops?.flush()
     this.visibleRounds.capture()
     super.flush()
     if (this.count) uploadInstances(this.details, this.count)

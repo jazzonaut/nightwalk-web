@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { worldgen } from '../core/config.ts'
 export { lampHead } from '../core/street.ts'
 
@@ -49,7 +50,24 @@ export function lampGeometry() {
   )
   piece(new T.TubeGeometry(arm, 20, 0.083, 10))
   const hood = (w: number, d: number, y: number, height: number, color = metal, power = 0.65) =>
-    piece(new T.BoxGeometry(w, height, d).translate(reach, h + y, 0), color, power)
+    piece(
+      mergeVertices(
+        new RoundedBoxGeometry(w, height, d, 1, Math.min(0.1, height * 0.48)),
+      ).translate(reach, h + y, 0),
+      color,
+      power,
+    )
+  // Vented cover, support cable and cast finial.
+  post(0.103, 0.065, h + 0.36, h + 0.53, brass)
+  piece(new T.SphereGeometry(0.078, 12, 6).translate(0, h + 0.53, 0), brass)
+  const stay = new T.QuadraticBezierCurve3(
+    new T.Vector3(0, h - 0.73, 0),
+    new T.Vector3(reach * 0.25, h + 0.16, 0),
+    new T.Vector3(reach * 0.87, h + 0.19, 0),
+  )
+  piece(new T.TubeGeometry(stay, 10, 0.032, 6), brass)
+  for (let i = -3; i <= 3; i++)
+    piece(new T.BoxGeometry(0.045, 0.083, 0.54).translate(reach + i * 0.165, h + 0.342, 0))
   hood(1.46, 0.72, 0.22, 0.21)
   hood(1.54, 0.77, 0.12, 0.055, brass)
   hood(1.26, 0.53, 0.015, 0.16, light, 4)

@@ -104,6 +104,8 @@ export function validateCityShadows(s = core.graphics.city_shadows) {
   if (
     ![512, 1024, 2048, 4096].includes(resolution) ||
     !(span_m >= 64 && span_m <= 512) ||
+    !(s.contact_radius_m > 0 && s.contact_radius_m <= 2) ||
+    !(s.contact_strength >= 0 && s.contact_strength <= 1) ||
     !(strength >= 0 && strength <= 1) ||
     direction.length !== 3 ||
     !direction.every(Number.isFinite) ||

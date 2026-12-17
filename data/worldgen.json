@@ -157,6 +157,11 @@
     "window_width": 1.2,
     "window_height": 1.8,
     "window_spacing": 2.0,
+    "window_size_fractions": [
+      [0.932, 0.38],
+      [0.38, 0.74],
+      [0.88, 0.72]
+    ],
     "ledge_depth": 0.3,
     "ledge_height": 0.15,
     "facade_inset": 0.15,

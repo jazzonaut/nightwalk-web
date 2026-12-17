@@ -1,4 +1,5 @@
 import * as T from 'three'
+import noise from './shaders/noise.glsl?raw'
 import { stackZ, stackHeight } from './ferryModel.ts'
 import { Batch } from './batch.ts'
 import { scenery, worldgen } from '../core/config.ts'
@@ -6,7 +7,8 @@ import { banksAt, pairAt } from '../core/waterways.ts'
 
 import type { Craft } from '../core/traffic.ts'
 
-import { V, StreetKit, runoff } from './streetKit.ts'
+import { sidewalkTop } from '../core/crosswalks.ts'
+import { V, StreetKit, iron } from './streetKit.ts'
 
 // Soft, depth-tested light in the spray. A single billboard per source
 // follows the view in each pass, with attenuation from the physical eye.
@@ -36,12 +38,18 @@ export class StreetAir extends Batch {
  p.xy+=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
  gl_Position=projectionMatrix*p;
  }`,
-        fragmentShader: `
+        fragmentShader:
+          noise +
+          `
+ uniform float time;
  uniform float waterFlow;
  varying vec2 disc;
  varying vec3 power;
  void main(){
  float falloff=max(0.,1.-length(disc));
+ // Uneven suspended spray through pools of street light.
+ float veil=noise(disc*2.9-vec2(.22,.14)*time);
+ falloff*=.93+.25*veil;
  gl_FragColor=vec4(power*(.35+.65*waterFlow)*falloff*falloff*falloff,1.);
  }`,
       }),
@@ -63,8 +71,13 @@ export class StreetAir extends Batch {
       if (p.distanceToSquared(eye) < range * range) this.put(p, new V(w, h, 1), color)
     }
     const warm = new T.Color(0.14, 0.082, 0.039),
-      cool = new T.Color(0.056, 0.115, 0.16)
-    for (const p of lamps) fog(p, 5, 6, warm)
+      cool = new T.Color(0.056, 0.115, 0.16),
+      drizzle = new T.Color(0.061, 0.041, 0.028)
+    for (const p of lamps) {
+      fog(p, 5, 6, warm)
+      // A wider, dimmer layer of illuminated drizzle beneath the lamp.
+      fog(new V(p.x, p.y * 0.58, p.z), 6, p.y, drizzle)
+    }
     // Spray hugs the underside of raised river spans.
     const step = worldgen.roads.major_spacing
     const id = pairAt(eye.z)
@@ -110,9 +123,11 @@ export class StreetAir extends Batch {
   }
 }
 
-const rain = new T.Color(0.19, 0.25, 0.38)
+const copper = new T.Color('#98644b')
 export function gutter(k: StreetKit, x: number, z: number) {
   const height = worldgen.facades.ground_floor_height + worldgen.facades.floor_height
-  for (const offset of [0, 0.041, 0.084, 0.144])
-    k.box(x + offset, height / 2, z, 0.018, height - 0.12, 0.022, rain, runoff)
+  k.cylinder(x, height, z + 0.5, 0.127, 1.15, iron, 'z')
+  k.cylinder(x, height - 0.088, z, 0.104, 0.21, copper)
+  k.cylinder(x, height - 0.185, z, 0.127, 0.039, iron)
+  k.spout(x, height - 0.2, z, sidewalkTop)
 }

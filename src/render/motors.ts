@@ -46,7 +46,7 @@ function servicePaint(kind: Kind) {
 function atlas() {
   const canvas = document.createElement('canvas')
   canvas.width = 512
-  canvas.height = 640
+  canvas.height = 1152
   const ctx = canvas.getContext('2d')!
   ctx.textAlign = 'center'
   ctx.font = 'bold 89px monospace'
@@ -55,6 +55,37 @@ function atlas() {
     ctx.fillRect(0, i * 128, 512, 128)
     ctx.fillStyle = i === 4 ? '#65fff6' : i === 3 ? '#ffffff' : i === 2 ? '#1b1a26' : '#ffbc60'
     ctx.fillText(label, 256, 96 + i * 128)
+  }
+  // The lower square holds a backlit route guide for each night service.
+  for (const i of [0, 1]) {
+    ctx.save()
+    ctx.translate(i * 256, 640)
+    ctx.fillStyle = '#132133'
+    ctx.fillRect(0, 0, 256, 512)
+    const accent = i ? '#70f8fe' : '#ffbd63'
+    ctx.fillStyle = accent
+    ctx.font = 'bold 41px monospace'
+    ctx.fillText(i ? 'A02 AIR' : 'N07 LINE', 128, 60)
+    ctx.font = 'bold 19px monospace'
+    ctx.fillText('NIGHT SERVICE', 128, 92)
+    ctx.fillRect(36, 129, 6, 252)
+    ctx.textAlign = 'left'
+    ctx.font = 'bold 20px monospace'
+    for (const [j, text] of (i
+      ? ['TERMINAL', 'BOARDING', 'ASCENT', 'CRUISE', 'ARRIVALS']
+      : ['NORTH', 'AVENUE', 'CENTRAL', 'AVENUE', 'SOUTH']
+    ).entries()) {
+      const y = 130 + j * 62
+      ctx.fillStyle = j === 2 ? accent : '#dae9ed'
+      ctx.beginPath()
+      ctx.arc(39, y, j === 2 ? 14 : 10, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillText(text, 73, y + 7)
+    }
+    ctx.fillStyle = accent
+    ctx.fillRect(20, 424, 216, 2)
+    ctx.fillText('NIGHTWALK', 28, 472)
+    ctx.restore()
   }
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
@@ -117,7 +148,22 @@ void main(){
  fadeDetail(${c.fade_end.toFixed(2)});
  vec3 n=normalize(N),v=normalize(cameraPosition-P);
  vec3 color=tint*ambientScale*(vec3(.33,.33,.48)+max(dot(n,normalize(vec3(.4,.89,-.32))),0.)*.86)*skyExposure(P,n);
- if(part==2.){
+ if(part==18.){
+   vec2 pane=local.zy;
+   float wet=texture2D(aggregate,pane*vec2(3.1,.32)).r-.56;
+   vec3 ray=reflect(-v,n);
+   ray.y+=wet*.033;
+   float dots=length(fract(pane*32.)-.5);
+   float frost=(1.-smoothstep(.66,1.46,local.y))*(1.-smoothstep(.18,.31,dots))*(1.-smoothstep(.006,.027,fwidth(pane.y)));
+   float line=abs(local.y-1.68);
+   color=vec3(.008,.028,.044)+streetReflection(ray,1.55+frost*3.)*vec3(.46,.65,.78);
+   color+=vec3(.06,.12,.15)*frost+vec3(.19,.068,.024)*exp(-line*13.);
+   color+=vec3(.085,.044,.017)*smoothstep(2.,2.53,local.y);
+ }else if(part==19.){
+   vec2 grain=vec2(local.z,local.y+local.x);
+   float fibre=noise(grain*vec2(2.,83.))+.4*noise(grain*vec2(6.,251.));
+   color=finishSurface(tint*vec3(.69,.49,.31)*(.67+.47*fibre)*(.76+.42*n.y),n,v,grain,.24,.15);
+ }else if(part==2.){
    float height=uvSign.y;
    // Shade the sill and roof seal in pane space. The bus ceiling strips
    // cast a little warm light into the top of the side windows.
@@ -147,9 +193,21 @@ void main(){
  }
  if(max(tint.r,max(tint.g,tint.b))>1.)color=tint;
  float facing=clamp(dot(n,v),0.,1.);
+ // Domed signal glass keeps its sky reflection even when the lamp is off.
+ if(part>=20.){
+   float r=length(uvSign);
+   vec2 dots=uvSign*8.;
+   dots.x+=.5*mod(floor(dots.y),2.);
+   float facet=1.-smoothstep(.27,.49,length(fract(dots)-.5));
+   float resolved=1.-smoothstep(.18,.5,fwidth(uvSign.y)*8.);
+   vec3 ray=reflect(-v,n);
+   color=tint*(1.16-.66*smoothstep(.48,1.,r))*mix(1.,.48+facet,resolved)
+     +streetReflection(ray,3.3)*.38+vec3(.14,.21,.33)*pow(max(0.,ray.y),6.);
+ }
+ if(part==15.)color=texture2D(plates,vec2((step(1.,tint.b)+uvSign.x)*.5,uvSign.y*4./9.)).rgb*1.32;
  if(part==3.)color=projector(tint,uvSign,facing);
  if(part==4.||part==5.||part==6.||part==9.||part==16.)color=ribbedLens(tint,uvSign,facing);
- if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(14.-part+uvSign.y)/5.)).rgb*(part>=12.&&part<14.?.9:2.7);
+ if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(18.-part+uvSign.y)/9.)).rgb*(part>=12.&&part<14.?.9:2.7);
  gl_FragColor=vec4(fog(color),1.);
 }`
 export class Motors {

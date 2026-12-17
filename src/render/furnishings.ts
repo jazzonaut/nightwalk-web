@@ -1,3 +1,4 @@
+import { refineProp } from './refineProp.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { castCityShadow, shadowShader } from './shadows.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
@@ -240,6 +241,7 @@ function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
 
 // Each GLB contains a single indexed primitive with its front along +Z.
 export class Furnishings {
+  coolingOutlets: T.Vector3[] = []
   private placements = new Map(names.map((name) => [name, [] as T.Matrix4[]]))
   private batches = new Map<Model, T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>>()
   // Include the furthest model vertex even when its base is outside the fade.
@@ -304,6 +306,7 @@ export class Furnishings {
       geometry.scale(scale, scale, scale)
       const size = geometry.boundingBox!.getSize(new T.Vector3())
       this.sizes.set(name, size.length())
+      refineProp(geometry)
       geometry.computeTangents()
       const shader = new T.ShaderMaterial({
         defines: { [name.toUpperCase()]: 1 },
@@ -336,6 +339,7 @@ export class Furnishings {
     const { model_end: modelEnd, model_step: modelStep } = visibility
     if (this.cells !== world.cells) {
       this.cells = world.cells
+      this.coolingOutlets = []
       for (const list of this.placements.values()) list.length = 0
       let occupied: ReturnType<typeof footways>
       const put = (name: Model, x: number, y: number, z: number, angle: number) => {
@@ -353,6 +357,12 @@ export class Furnishings {
           occupied.push({ x, z, w, d })
         }
         this.placements.get(name)!.push(matrix)
+        if (name === 'cooling' && box) {
+          const scale = scenery.model_scale.cooling / effectSpace.cooling
+          this.coolingOutlets.push(
+            new T.Vector3(0.1, box.max.y, -0.07).multiplyScalar(scale).applyMatrix4(matrix),
+          )
+        }
       }
       const cells = Math.ceil((modelEnd + modelStep + this.modelRadius) / chunkSize) + 1
       for (const cell of world.cells.values()) {

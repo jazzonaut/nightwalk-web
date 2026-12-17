@@ -25,6 +25,8 @@ export function streetGardens(k: StreetKit, x: number, z: number) {
       k.cylinder(p.x, p.y + 0.41, p.z, 0.164, 0.82, iron)
       k.cylinder(p.x, p.y + 0.07, p.z, 0.235, 0.14, concrete)
       k.cylinder(p.x, p.y + 0.7, p.z, 0.178, 0.072, amber)
+      for (const height of [0.16, 0.633, 0.765])
+        k.cylinder(p.x, p.y + height, p.z, 0.19, 0.029, brass)
       k.cylinder(p.x, p.y + 0.836, p.z, 0.19, 0.048, brass)
     }
     for (const sign of [-1, 1]) {
@@ -44,20 +46,33 @@ export function streetGardens(k: StreetKit, x: number, z: number) {
       box(u, v, 0.31, 3.64, 1.03, 0.62, iron)
       box(u, v, 0.62, 3.73, 1.12, 0.115, brass)
       box(u, v, 0.683, 3.55, 0.97, 0.039, jade)
-      for (const off of [-1.32, 1.32])
-        box(u + off, v - sign * 0.78, 0.19, 0.19, 0.53, 0.38, concrete)
+      for (const off of [-1.32, 1.32]) {
+        const edge = point(u + off, v - sign * 1.024, 0.36),
+          rear = point(u + off, v - sign * 0.529, 0.36)
+        k.tube(edge, rear, 0.066, iron)
+        k.tube(edge, point(u + off, v - sign * 0.558, 0.043), 0.068, brass)
+        k.tube(
+          point(u + off, v - sign * 0.612, 0.028),
+          point(u + off, v - sign * 0.612, 0.39),
+          0.081,
+          iron,
+        )
+        const arm = point(u + off, v - sign * 0.973, 0.654)
+        k.tube(edge, arm, 0.043, iron)
+        k.tube(arm, point(u + off, v - sign * 0.494, 0.654), 0.058, wood)
+      }
       for (let i = 0; i < 4; i++)
         box(u, v - sign * (0.55 + 0.15 * i), 0.42, 3.19, 0.13, 0.086, wood)
       for (let i = -5; i <= 5; i++) {
         const stem = u + i * 0.3
         const s = Math.sin(stem * 9.2 + axis)
-        k.bar(
+        k.tube(
           point(stem, v, 0.69),
           point(stem + 0.17 * s, v + 0.24 * s, 1.03 + 0.19 * s),
           0.15,
           leaf,
         )
-        k.bar(
+        k.tube(
           point(stem, v, 0.69),
           point(stem - 0.11 * s, v - 0.23 * s, 1.16 - 0.21 * s),
           0.13,

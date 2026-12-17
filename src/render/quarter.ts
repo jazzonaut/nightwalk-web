@@ -4,7 +4,7 @@ import { fraction } from '../core/seed.ts'
 import { booth, type Refuge } from '../core/refuges.ts'
 import type { Block } from '../core/buildings.ts'
 import { district } from './districts.ts'
-import { type StreetKit, iron, wood, amber, runoff } from './streetKit.ts'
+import { type StreetKit, iron, wood, amber } from './streetKit.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 
 const brass = new Color(0.63, 0.27, 0.075)
@@ -12,7 +12,6 @@ const copper = new Color('#99573b'),
   zinc = new Color('#64747e'),
   cable = new Color('#191928')
 const fabrics = [new Color('#9c3e39'), new Color('#326774'), new Color('#64517f')]
-const water = new Color(0.26, 0.34, 0.48)
 const paper = new Color(1.45, 0.51, 0.14)
 export const poster = 7,
   curtain = 11,
@@ -62,9 +61,9 @@ export function pavilion(k: StreetKit, site: Refuge) {
       for (const h of [2.29, 2.65]) k.cylinder(lx, y + h, z, 0.39, 0.023, copper)
       for (const h of [2.19, 2.75]) k.cylinder(lx, y + h, z, 0.31, 0.065, iron)
     }
-    // Fine streams just beyond the drip rail.
-    for (const offset of [0.12, 0.19, 0.26])
-      k.box(x + s * (3.7 + offset), y + 1.57, front + 0.07, 0.018, 3.14, 0.02, water, runoff)
+    const drain = x + s * 3.82
+    k.cylinder(drain, y + 3.11, front + 0.122, 0.104, 0.17, copper)
+    k.spout(drain, y + 3.03, front + 0.122, y)
   }
   k.box(x, y + 3.16, front, 8.42, 0.15, 0.19, iron)
   if (roof) k.box(x, y + 1.54, back, 1.12, 3.08, 0.09, wood)
