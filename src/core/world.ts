@@ -1,7 +1,8 @@
 import { planSkywalks, type Station } from './skywalks.ts'
 import { motorwayContacts, oldEnd } from './motorways.ts'
 import { fixtures, spans, type Contact } from './viaduct.ts'
-import { terrainHit } from './terrain.ts'
+import { shoreDistance, bridgeDistance } from './waterways.ts'
+import { deckAt, terrainHit } from './terrain.ts'
 import { Vector3 as V, Ray } from 'three'
 import { worldgen as cfg, beacons, gameplay, scenery } from './config.ts'
 import { chunkSize as step } from './roads.ts'
@@ -147,7 +148,16 @@ export class World {
   hit(origin: V, dir: V, range: number, normal?: V) {
     const ray = new Ray(origin, dir),
       point = new V()
-    let distance = dir.y < 0 ? Math.min(range, -origin.y / dir.y) : range
+    let distance = range
+    if (dir.y < 0) {
+      const street = -origin.y / dir.y
+      const water = (-cfg.waterways.water_drop_m - origin.y) / dir.y
+      if (street >= 0 && street < range) {
+        const { x, z } = ray.at(street, point)
+        if (shoreDistance(x, z) >= 0 || (bridgeDistance(x) <= 0 && !deckAt(x, z))) distance = street
+      }
+      if (water >= 0) distance = Math.min(distance, water)
+    }
     normal?.set(0, distance < range ? 1 : 0, 0)
     // A 150 m beam crosses only a few cells. Reconstruct distant geometry
     // for older links when a prism camera moves beyond the streaming window.

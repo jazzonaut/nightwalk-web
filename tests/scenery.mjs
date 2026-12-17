@@ -40,6 +40,7 @@ try {
   for (const [group, label] of Object.entries({
     visibility: 'Range',
     after_dark: 'After dark',
+    islands: 'Islands',
     facades: 'Facades',
     fleet: 'Fleet',
     motorway: 'Motorway',
@@ -67,6 +68,11 @@ try {
     await panel.locator('#sc-fade_start').inputValue(),
     String(scenery.hologram.fade_start),
   )
+  await click('Islands')
+  await panel.locator('select').selectOption('Island lights')
+  await fill('grass_patches_per_m2', 0.5)
+  await fill('trail_width_m', 2)
+  await fill('shore_rock_spacing_m', 1.5)
   await click('Facades')
   await fill('steel', '#cc2233')
   await fill('accent_colors-1', '#00ff00')
@@ -94,6 +100,11 @@ try {
   await click('Models')
   await fill('kiosk', 2.25)
   const edited = await exported()
+  assert.deepEqual(edited.islands, {
+    grass_patches_per_m2: 0.5,
+    trail_width_m: 2,
+    shore_rock_spacing_m: 1.5,
+  })
   assert.equal(edited.model_scale.kiosk, 2.25)
   assert.equal(edited.facades.steel, '#cc2233')
   assert.equal(edited.facades.accent_colors[1], '#00ff00')

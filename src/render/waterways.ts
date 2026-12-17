@@ -4,7 +4,7 @@ import * as T from 'three'
 import { core, worldgen } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
 import { bankSample, banksAt, bridgeDistance, pairAt, crossingHalf } from '../core/waterways.ts'
-import { landform } from '../core/terrain.ts'
+import { landform, retainingWalls } from '../core/terrain.ts'
 import { RiverTerrain } from './riverTerrain.ts'
 import { Batch, uploadInstances } from './batch.ts'
 import { pavementVertex, sidewalkTop } from './pavement.ts'
@@ -45,8 +45,10 @@ export class Waterways {
   private furniture: Batch
   private hardware: Batch
   private structures: Batch
+  private walls: T.InstancedMesh
   private walk: T.InstancedMesh
   readonly uniforms = {
+    waterDrop: { value: w.water_drop_m },
     bankTable: { value: this.table },
     structureEnd: { value: look.bridge_structure_end },
     bankOrigin: { value: this.origin },
@@ -93,6 +95,55 @@ export class Waterways {
     this.walk.frustumCulled = false
     this.walk.count = 0
     plots.add(this.walk)
+    // Four shore segments per pair and up to four faces per road crossing.
+    const crossings = Math.ceil((cols * w.sample_step) / worldgen.roads.major_spacing) + 2
+    this.walls = new T.InstancedMesh(
+      new T.PlaneGeometry(),
+      new T.ShaderMaterial({
+        side: T.DoubleSide,
+        uniforms: { ...uniforms, stone: { value: stone }, quayGlow: { value: quay } },
+        vertexShader: `
+      varying vec3 P;
+      varying vec2 metres;
+      void main(){
+        P=(instanceMatrix*vec4(position,1.)).xyz;
+        metres=vec2(instanceMatrix[0].x==0.?P.z:P.x,P.y);
+        gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      }`,
+        fragmentShader:
+          shared +
+          `
+      uniform vec3 stone,quayGlow;
+      varying vec2 metres;
+      void main(){
+        vec2 uv=metres;
+        float grit=noise(uv*26.);
+        float streak=noise(uv*vec2(5.,.65));
+        float wetLine=.12+.09*streak+.04*grit;
+        float above=uv.y-(${(worldgen.roads.road_height - w.water_drop_m).toFixed(5)});
+        float dry=smoothstep(wetLine-.035,wetLine+.035,above);
+        float joint=abs(mod(uv.x+1.5,3.)-1.5);
+        float seam=1.-smoothstep(.012,.026+fwidth(uv.x),joint);
+        seam*=1.-smoothstep(.04,.3,fwidth(uv.x));
+        vec3 c=stone*(.56+.27*grit+.38*streak)*(1.-.72*seam);
+        c*=mix(vec3(.18,.34,.33),vec3(1.),dry);
+        c*=.65+.35*smoothstep(0.,.5,above);
+        // Shadow below the coping and warm spill below the quay lanterns.
+        // MSAA may extrapolate outside a subpixel face. Light falloff
+        // only applies below the coping, never at negative depths.
+        float depth=max(0.,${worldgen.roads.road_height.toFixed(5)}-P.y);
+        float stepSize=${w.sample_step.toFixed(2)};
+        float post=abs(mod(P.x+stepSize*.5,stepSize)-stepSize*.5);
+        c+=quayGlow*.075*exp(-1.7*post-2.5*depth)*dry;
+        c*=.52+.48*smoothstep(0.,.12,depth);
+        gl_FragColor=vec4(fog(c),1.);
+      }`,
+      }),
+      2 * rows * (cols + crossings),
+    )
+    this.walls.name = 'Retaining walls'
+    this.walls.frustumCulled = false
+    plots.add(this.walls)
     const mat = new T.ShaderMaterial({
       uniforms: { ...uniforms, bankEnd: { value: look.detail_end } },
       vertexShader: `
@@ -158,12 +209,17 @@ export class Waterways {
     this.visibleHardware = new StaticInstances(this.hardware)
     this.visibleStructures = new StaticInstances(this.structures)
   }
+  refreshIslands() {
+    this.chunkX = NaN
+    this.terrain.refresh()
+  }
   private chunkX = NaN
   private chunkZ = NaN
   private visibleQuays: StaticInstances
   private visibleHardware: StaticInstances
   private visibleStructures: StaticInstances
   filter(view: CameraVolumes, eye: T.Vector3) {
+    this.terrain.filter(view, eye)
     this.visibleQuays.filter(view, eye, look.detail_end)
     this.visibleHardware.filter(view, eye, look.detail_end)
     this.visibleStructures.filter(view, eye, look.bridge_structure_end)
@@ -175,7 +231,7 @@ export class Waterways {
     this.chunkX = i
     this.chunkZ = j
     const b = this.furniture
-    this.walk.count = 0
+    this.walk.count = this.walls.count = 0
     this.structures.count = 0
     b.count = this.hardware.count = 0
     const x = (i + 0.5) * chunkSize,
@@ -203,6 +259,15 @@ export class Waterways {
       m.makeScale(d, height, d).setPosition(x, y + h, z)
       this.hardware.putMatrix(m, c)
     }
+    const wall = (x: number, z: number, X: number, Z: number) => {
+      m.makeScale(X - x, w.water_drop_m, 1)
+      m.elements[2] = Z - z
+      m.setPosition((x + X) / 2, y - w.water_drop_m / 2, (z + Z) / 2)
+      this.walls.setMatrixAt(this.walls.count++, m)
+    }
+    for (let row = 0; row < rows; row += 2)
+      retainingWalls(first + row, start * w.sample_step, (start + cols - 2) * w.sample_step, wall)
+    uploadInstances(this.walls.instanceMatrix, this.walls.count)
     for (let row = 0; row < rows; row++) {
       const id = first + row
       for (let i = 0; i < cols; i++) {
@@ -243,9 +308,9 @@ export class Waterways {
               continue
             // A shear keeps end faces aligned at knots, unlike a rotated box.
             const width = (side === inner ? Math.min(w.quay_width, throat) : w.quay_width) - 0.03
-            m.makeScale(right - left, sidewalkTop, width)
+            m.makeScale(right - left, lift, width)
             m.elements[2] = d - a
-            m.setPosition((left + right) / 2, sidewalkTop / 2, (a + d + side * width) / 2)
+            m.setPosition((left + right) / 2, y + lift / 2, (a + d + side * width) / 2)
             this.walk.setMatrixAt(this.walk.count++, m)
             // Low stone separators with breaks for pedestrians and curb access.
             if (

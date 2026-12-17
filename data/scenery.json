@@ -1,4 +1,9 @@
 {
+  "islands": {
+    "grass_patches_per_m2": 0.32,
+    "shore_rock_spacing_m": 1.15,
+    "trail_width_m": 1.65
+  },
   "after_dark": {
     "patina": 0.82,
     "tank_chance": 0.32,

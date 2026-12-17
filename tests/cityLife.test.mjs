@@ -12,7 +12,16 @@ import {
   validateLife,
   trainPulse,
 } from '../src/core/cityLife.ts'
-import { jetty, sailing } from '../src/render/harbour.ts'
+import {
+  harbour,
+  jetty,
+  sailing,
+  doorOffset,
+  landing,
+  passengerDeck,
+  pierHalfWidth,
+  pierOffset,
+} from '../src/render/harbour.ts'
 import { Walker } from '../src/core/footTraffic.ts'
 
 test('the night wraps smoothly and station demand tracks passing trains', () => {
@@ -250,14 +259,22 @@ test('a real neighbourhood feeds multiple services without duplicating people or
 })
 
 test('jetty transfers only step onto a stationary passenger ferry', () => {
-  const r = { low: 10, high: 90, x: 50, cargo: false, phase: 0.7 }
+  const r = { ...harbour(0, 0), phase: 0.7 }
   let count = 0
   for (let t = 0; t < 2 * scenery.blocks.ferry_seconds; t += 0.2)
     for (const low of [false, true]) {
       const p = jetty(r, t, low)
-      if (!p?.deck) continue
+      if (!p) continue
+      const dock = landing(r, low)
+      const x = p.x - r.x
+      if (x >= pierOffset - pierHalfWidth) {
+        const along = (p.z - dock.shore) * dock.sign
+        assert.ok(Math.abs(p.y - dock.top(along)) < 1e-8)
+      }
+      if (!p.deck) continue
       const boat = sailing(r, t)
-      assert.equal(boat.z, p.z)
+      assert.ok(Math.abs(boat.z + (low ? -1 : 1) * doorOffset - p.z) < 1e-8)
+      if (x <= 2.12) assert.equal(p.y, boat.y + passengerDeck)
       assert.equal(Math.abs(boat.speed), 0)
       count++
     }

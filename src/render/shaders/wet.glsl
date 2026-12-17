@@ -141,11 +141,12 @@ void main(){
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
     #ifndef SIDEWALK
     vec2 shore=shoreDistances(p);
-    if(shore.x<0.&&shore.y>0.){
-        vec3 surface=river(p,shore,footprint);
-        gl_FragColor=vec4(groundFog(surface),1.);
-        return;
-    }
+    #ifdef WATER
+    gl_FragColor=vec4(groundFog(river(p,shore,footprint)),1.);
+    return;
+    #else
+    if(shore.x<0.&&shore.y>0.)discard;
+    #endif
     #endif
     #ifdef QUAY
     fadeDetail(bankEnd);

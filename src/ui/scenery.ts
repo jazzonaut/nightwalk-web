@@ -11,6 +11,7 @@ type Group = keyof typeof scenery
 const groups: Record<Group, string> = {
   visibility: 'Range',
   after_dark: 'After dark',
+  islands: 'Islands',
   facades: 'Facades',
   fleet: 'Fleet',
   motorway: 'Motorway',
@@ -22,6 +23,9 @@ const groups: Record<Group, string> = {
   hologram: 'Globe',
 }
 const labels: Record<string, string> = {
+  grass_patches_per_m2: 'Grass patches per m²',
+  shore_rock_spacing_m: 'Shore rock spacing · m',
+  trail_width_m: 'Trail width · m',
   night_cycle_seconds: 'Night cycle · s',
   ferry_seconds: 'Boat round trip · s',
   crown_height: 'Crown height · m',

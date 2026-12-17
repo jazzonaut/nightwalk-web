@@ -2,6 +2,13 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
+import {
+  passengerHalfLength,
+  freightHalfLength,
+  passengerDeck,
+  freightDeck,
+  doorOffset,
+} from './harbour.ts'
 const V = T.Vector3
 const navy = '#11232c',
   teal = '#125051',
@@ -27,7 +34,18 @@ export const finishId = {
 // Cross sections run along Z. Narrow the keel as well as both bows.
 // Keep separate vertices across the chines for hard specular breaks.
 function hull(y: number, h: number, width: number, keel: number) {
-  const stations = [-6.34, -6.15, -5.73, -5.16, -4.46, 4.46, 5.16, 5.73, 6.15, 6.34]
+  const stations = [
+    -passengerHalfLength,
+    -6.15,
+    -5.73,
+    -5.16,
+    -4.46,
+    4.46,
+    5.16,
+    5.73,
+    6.15,
+    passengerHalfLength,
+  ]
   const breadth = [0.44, 0.66, 0.85, 0.96, 1, 1, 0.96, 0.85, 0.66, 0.44]
   const points: number[] = []
   const ring = (i: number) => {
@@ -114,10 +132,10 @@ export function ferryModel(cargo = false) {
   if (cargo) {
     // Stretch the central cargo hold and keep the bow profiles clear of the berth.
     const shell = (y: number, h: number, w: number, keel: number) =>
-      hull(y, h, w, keel).scale(1, 1, 8.34 / 6.34)
+      hull(y, h, w, keel).scale(1, 1, freightHalfLength / passengerHalfLength)
     add(shell(-0.32, 1.09, 2.11, 0.91), 0, 0, 0, navy)
     add(shell(0.77, 0.16, 2.17, 1), 0, 0, 0, rubber, tyre)
-    add(shell(0.93, 0.09, 2.11, 1), 0, 0, 0, steel)
+    add(shell(freightDeck - 0.09, 0.09, 2.11, 1), 0, 0, 0, steel)
     for (const [i, color] of ['#7f352c', '#365058', '#826539'].entries()) {
       const z = -5 + i * 2.92
       box(0, 2, z, 3.19, 2, 2.78, color)
@@ -161,7 +179,7 @@ export function ferryModel(cargo = false) {
   }
   add(hull(-0.35, 1.12, 2.11, 0.88), 0, 0, 0, navy)
   add(hull(0.77, 0.14, 2.17, 1), 0, 0, 0, rubber, tyre)
-  add(hull(0.91, 0.09, 2.12, 1), 0, 0, 0, ivory, deck)
+  add(hull(passengerDeck - 0.09, 0.09, 2.12, 1), 0, 0, 0, ivory, deck)
   box(0, 1.42, 0, 3.44, 0.86, 8.2, teal, 0, 0.12)
   box(0, 1.76, 0, 3.48, 0.12, 8.22, ivory)
   box(0, 2.43, 0, 3.23, 1.35, 7.97, '#ffc480', cabin, 0.1)
@@ -193,13 +211,13 @@ export function ferryModel(cargo = false) {
       letter,
     )
     for (const j of [-1, 1]) {
-      box(s * 1.72, 2.02, j * 2.49, 0.089, 1.99, 0.93, navy)
-      box(s * 1.769, 2.4, j * 2.49, 0.032, 0.95, 0.69, teal)
+      box(s * 1.72, 2.02, j * doorOffset, 0.089, 1.99, 0.93, navy)
+      box(s * 1.769, 2.4, j * doorOffset, 0.032, 0.95, 0.69, teal)
       add(
         new T.CylinderGeometry(0.254, 0.254, 0.042, 24).rotateZ(Math.PI / 2),
         s * 1.792,
         2.46,
-        j * 2.49,
+        j * doorOffset,
         navy,
         glass,
       )
@@ -207,10 +225,10 @@ export function ferryModel(cargo = false) {
         new T.TorusGeometry(0.257, 0.041, 6, 24).rotateY(Math.PI / 2),
         s * 1.811,
         2.46,
-        j * 2.49,
+        j * doorOffset,
         brass,
       )
-      box(s * 1.774, 1.32, j * 2.49, 0.03, 0.35, 0.69, teal)
+      box(s * 1.774, 1.32, j * doorOffset, 0.03, 0.35, 0.69, teal)
       box(s * 1.195, 4.04, j * 0.96, 0.099, 0.78, 0.09, ivory)
       box(s * 0.62, 4.04, j * 1.36, 0.086, 0.75, 0.073, ivory)
       box(s * 1.76, 2.97, j * 1.01, 0.045, 0.045, 1.77, '#ffcf86', lamp)
@@ -248,7 +266,8 @@ export function ferryModel(cargo = false) {
       rail(new V(s * 0.94, 4.05, z), new V(s * 0.77, 4.22, z), 0.071, brass)
       rail(new V(s * 0.77, 4.22, z), new V(s * 0.31, 4.22, z), 0.073, brass)
       post(s * 0.94, 3.92, z, 0.101, 0.054, navy)
-      for (let i = 0; i < 4; i++) box(s * 1.8, 1.21 + i * 0.07, j * 2.49, 0.025, 0.035, 0.52, brass)
+      for (let i = 0; i < 4; i++)
+        box(s * 1.8, 1.21 + i * 0.07, j * doorOffset, 0.025, 0.035, 0.52, brass)
       // Mooring hardware and guard rails follow the changing beam.
       const path = [
         [1.96, 3.16],

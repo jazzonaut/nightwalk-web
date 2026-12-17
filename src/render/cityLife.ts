@@ -11,9 +11,8 @@ import { refuges, type Refuge } from '../core/refuges.ts'
 import { serviceDetails } from './quarter.ts'
 import { gathering, furnish } from './afterHours.ts'
 import { fraction, hash } from '../core/seed.ts'
-import { sidewalkTop } from '../core/crosswalks.ts'
 import type { Pedestrians } from './pedestrians.ts'
-import { harbour, sailing, jetty, type Route } from './harbour.ts'
+import { harbour, sailing, jetty, passengerDeck, freightDeck, type Route } from './harbour.ts'
 import { RiverFleet } from './ferry.ts'
 import { pier } from './vessels.ts'
 import { pairAt } from '../core/waterways.ts'
@@ -142,7 +141,7 @@ export class CityLife {
         if (!route || route.high < cz - pad || route.low > cz + pad) continue
         this.routes.push(route)
         this.boats.push(new V())
-        pier(k, route, id)
+        pier(k, route)
       }
     }
     k.flush()
@@ -157,12 +156,11 @@ export class CityLife {
       for (const low of [false, true]) {
         const p = jetty(route, time, low)
         if (!p) continue
-        const floor = sidewalkTop + 0.06
         const phase = (p.travel * Math.PI * 2) / 1.3
         const direction = p.returning ? -1 : 1
         const yaw = p.yaw + (p.returning && p.moving ? Math.PI : 0)
         people.walk(
-          this.passenger.set(p.x, T.MathUtils.lerp(floor, 1, p.deck), p.z),
+          this.passenger.set(p.x, p.y, p.z),
           this.rotation.setFromAxisAngle(this.up, yaw),
           p.moving ? 0.21 * Math.sin(phase) : 0,
           p.moving ? direction * Math.cos(phase) : 0,
@@ -181,9 +179,8 @@ export class CityLife {
     let count = 0
     this.routes.forEach((r, i) => {
       const p = sailing(r, t)
-      const y = 0.05 * Math.sin(t * 1.6 + r.phase * 9)
-      this.fleet.place(p.x, y, p.z, eye, r.cargo)
-      this.boats[i].set(p.x, 1, p.z)
+      this.fleet.place(p.x, p.y, p.z, eye, r.cargo)
+      this.boats[i].set(p.x, p.y + (r.cargo ? freightDeck : passengerDeck), p.z)
       if (
         count < this.wakes.length &&
         this.boats[i].distanceTo(eye) < core.graphics.waterways.detail_end + p.length / 2

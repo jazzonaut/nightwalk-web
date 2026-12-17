@@ -230,10 +230,22 @@ export class StreetKit extends Batch {
     this.visibleRounds = new StaticInstances(this.rounds, this.roundSpec)
     this.rounds.name = 'Round fittings'
   }
-  box(x: number, y: number, z: number, w: number, h: number, d: number, c: T.Color, kind = 0) {
+  box(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    c: T.Color,
+    kind = 0,
+    riseZ = 0,
+  ) {
     if (this.count >= this.details.count) throw RangeError('Street scenery capacity exceeded')
     this.details.setXY(this.count, c === wood && kind === 0 ? 6 : kind, this.range)
     this.transformPart.makeScale(w, h, d).setPosition(x, y, z)
+    // A sheared gangway joins level platforms with vertical end faces.
+    this.transformPart.elements[9] = riseZ
     this.putMatrix(this.transformPart, c)
   }
   tube(a: T.Vector3, b: T.Vector3, diameter: number, c: T.Color) {

@@ -5,6 +5,7 @@ import { chunkSize } from './roads.ts'
 const w = worldgen.waterways
 const road = worldgen.roads
 export const crossingHalf = road.major_width / 2
+export const waterY = road.road_height - w.water_drop_m
 
 export function validateWaterways(c = w) {
   const widths = [c.river_width, c.canal_width, c.branch_width]
@@ -48,6 +49,7 @@ export function validateWaterways(c = w) {
     c.deck_rise <= c.deck_thickness ||
     c.deck_grade <= 0 ||
     c.deck_grade > 1 ||
+    !(c.water_drop_m > 0 && c.water_drop_m < eyeHeight) ||
     c.wading_depth < 0 ||
     c.wading_depth >= eyeHeight ||
     c.wading_speed_fraction <= 0 ||

@@ -1131,6 +1131,16 @@ export class City {
       new T.PlaneGeometry(groundSpan, groundSpan, 32, 32),
       new T.ShaderMaterial(ground),
     )
+    // The rotated ground's local Z is world height. Draw water last so
+    // opaque streets mask it and both planes leave the mirror together.
+    const water = new T.Mesh(
+      this.ground.geometry,
+      new T.ShaderMaterial({ ...ground, defines: { WATER: 1 } }),
+    )
+    water.name = 'Rivers and canals'
+    water.position.z = -cfg.waterways.water_drop_m
+    water.renderOrder = 2
+    this.ground.add(water)
     this.life = new CityLife(scene, litSurface, this.uniforms)
     this.landmarks = new Landmarks(scene, shared, this.uniforms)
     this.furnishings = new Furnishings(scene, this.uniforms, litSurface, this.texturesReady)
@@ -1229,6 +1239,8 @@ export class City {
     u.areaTint.value = [0, 1, 2].map(localTint)
     u.districtStrength.value = b.district_strength
     this.life.invalidate()
+    if (!section || section === 'islands' || section === 'visibility')
+      this.waterways.refreshIslands()
     u.residentialWarmth.value = b.residential_warmth
     u.squareLight.value = b.square_lighting
     u.wheelPeriod.value = b.wheel_period_s

@@ -110,7 +110,7 @@ export function move(game: Game, dt: number) {
               ? m.run_speed
               : m.walk_speed,
         )
-        if (game.ground && !game.flight && game.p.y < 0)
+        if (game.ground && !game.flight && game.p.y < -worldgen.waterways.water_drop_m)
           wish.multiplyScalar(worldgen.waterways.wading_speed_fraction)
         vel.x += clamp(wish.x - vel.x, -rate, rate)
         vel.z += clamp(wish.z - vel.z, -rate, rate)
@@ -228,7 +228,8 @@ function collide(game: Game, dt: number) {
       next &&
       (under || !oldDeck) &&
       p.y + height > next.height(p.z) - thickness + 1e-6 &&
-      next.height(p.z) > p.y + worldgen.waterways.wading_depth + body.radius
+      next.height(p.z) >
+        p.y + worldgen.waterways.water_drop_m + worldgen.waterways.wading_depth + body.radius
     ) {
       p[axis] = before
       vel[axis] = 0

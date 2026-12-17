@@ -1,9 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { harbour, sailing, berth } from '../src/render/harbour.ts'
+import {
+  harbour,
+  sailing,
+  berth,
+  landing,
+  passengerDeck,
+  freightDeck,
+  pierOffset,
+  pierHalfWidth,
+} from '../src/render/harbour.ts'
 import { ferryModel, finishId } from '../src/render/ferryModel.ts'
-import { banksAt } from '../src/core/waterways.ts'
+import { banksAt, waterY } from '../src/core/waterways.ts'
 import { landform } from '../src/core/terrain.ts'
+import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { scenery, validateVisualSettings } from '../src/core/config.ts'
 
 test('Night Line hull and fittings fit the berth and have complete shader attributes', () => {
@@ -22,11 +32,18 @@ test('Night Line hull and fittings fit the berth and have complete shader attrib
       mesh.computeBoundingBox()
       const { min, max } = mesh.boundingBox
       // The inner edge of the pontoon sits 2.30 m from the crossing axis.
-      assert.ok(min.x > -2.3 && max.x < 2.3)
+      const clearance = pierOffset - pierHalfWidth - 0.04
+      assert.ok(min.x > -clearance && max.x < clearance)
       assert.ok(min.z > -berth + 2 && max.z < berth - 2)
       mesh.dispose()
     }
-    assert.ok(main.boundingBox.min.y < 0)
+    const route = harbour(0, cargo ? -2 : 0)
+    for (let i = 0; i < 160; i++) {
+      const p = sailing(route, i * 0.1)
+      assert.ok(main.boundingBox.min.y + p.y < waterY)
+      assert.ok(p.y + (cargo ? freightDeck : passengerDeck) > waterY)
+      assert.ok(Math.abs(main.boundingBox.max.z - p.length / 2) < 1e-5)
+    }
     assert.ok(main.attributes.position.count < fittings.attributes.position.count)
   }
 })
@@ -58,6 +75,13 @@ test('river services stay clear of islands, banks and confluences across signed 
         const { low, high } = banksAt(id, r.x + dx)
         assert.ok(high < banksAt(id + 1, r.x + dx).low)
         assert.ok(r.low + berth - 8.4 > low && r.high - berth + 8.4 < high)
+      }
+      for (const low of [false, true]) {
+        const dock = landing(r, low)
+        assert.equal(dock.top(0), sidewalkTop + 0.04)
+        assert.ok(dock.rampStart < dock.rampEnd && dock.rampEnd < dock.gate)
+        assert.ok(dock.gate > 6.5 && dock.gate < 12.2)
+        assert.equal(dock.top(dock.gate), waterY + (r.cargo ? freightDeck : passengerDeck))
       }
       const cycle = scenery.blocks.ferry_seconds
       for (let t = 0; t < cycle; t++) {

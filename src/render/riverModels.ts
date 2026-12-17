@@ -198,7 +198,10 @@ export function riverModel(kind: number) {
   const m = new Metalwork()
   const [r, halfDepth] = foundations[kind]
   const depth = halfDepth / r
-  const height = worldgen.waterways.island_height[1] + worldgen.waterways.wading_depth
+  const height =
+    worldgen.waterways.island_height[1] +
+    worldgen.waterways.water_drop_m +
+    worldgen.waterways.wading_depth
   // A recessed retaining wall meets the slope. The promenade projects
   // beyond it, with a safety rail and low lights on alternating posts.
   m.deck(r, depth, height)

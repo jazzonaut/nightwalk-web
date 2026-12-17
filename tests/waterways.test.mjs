@@ -72,6 +72,8 @@ test('invalid sampling, clearance and wading parameters fail early', () => {
     { river_width: [30, 20] },
     { branch_width: [12] },
     { canal_width: [0, 7] },
+    { water_drop_m: 0 },
+    { water_drop_m: eyeHeight },
     { wading_depth: eyeHeight },
     { wading_speed_fraction: -1 },
     { first_center: NaN },
@@ -113,8 +115,24 @@ test('streamed geometry, remote queries and street furniture agree on the dry la
   assert.ok(clipped > 0 && retained > 0 && probe)
   const origin = probe.clone().add(new Vector3(0, 5, 0))
   const down = new Vector3(0, -1, 0)
-  assert.equal(new World().hit(origin, down, origin.y + 1).y, 0)
+  assert.equal(new World().hit(origin, down, origin.y + w.water_drop_m + 1).y, -w.water_drop_m)
 })
+test('a beam from water level meets the bank but crosses an open canal mouth', () => {
+  const world = new World()
+  const y = -w.water_drop_m / 2
+  const x = 80
+  const bank = banksAt(1, x)
+  const north = new Vector3(0, 0, -1)
+  const normal = new Vector3()
+  const hit = world.hit(new Vector3(x, y, bank.low + 3), north, 6, normal)
+  assert.ok(Math.abs(hit.z - bank.low) < 1e-6)
+  assert.ok(normal.z > 0)
+  const mouth = junctionOffset(0)
+  const z = banksAt(0, mouth).high
+  const start = new Vector3(mouth, y, z + 1)
+  assert.equal(world.hit(start, north, 2).z, z - 1)
+})
+
 test('the player starts dry, can wade and return to a crossing', () => {
   const game = new Game(1)
   assert.equal(waterDepth(game.p.x, game.p.z), 0)
@@ -124,7 +142,8 @@ test('the player starts dry, can wade and return to a crossing', () => {
   game.p.set(x, 0, (low + high) / 2)
   game.world.update(game.p)
   for (let i = 0; i < 120; i++) move(game, 1 / 60)
-  assert.equal(game.p.y, -w.wading_depth)
+  assert.equal(game.p.y, -w.water_drop_m - w.wading_depth)
+  assert.ok(Math.abs(waterDepth(game.p.x, game.p.z) - w.wading_depth) < 1e-6)
   game.yaw = 0
   game.keys.add('KeyA')
   for (let i = 0; i < 240; i++) move(game, 1 / 60)
@@ -237,7 +256,7 @@ test('the raised road can be crossed on foot and passed underneath', () => {
   }
   assert.ok(game.p.z > deck.high)
   assert.equal(peak, deck.rise)
-  game.p.set(x - 16, -w.wading_depth, (deck.low + deck.high) / 2)
+  game.p.set(x - 16, -w.water_drop_m - w.wading_depth, (deck.low + deck.high) / 2)
   game.velocity.setScalar(0)
   game.yaw = -Math.PI / 2
   for (let i = 0; i < 800; i++) {

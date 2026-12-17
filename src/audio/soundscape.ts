@@ -1,7 +1,7 @@
 import { audio, scenery, roadTraffic } from '../core/config.ts'
 import { lineAt, linePhase } from '../core/rail.ts'
 import type { View } from '../render/view.ts'
-import { banksAt, pairAt } from '../core/waterways.ts'
+import { banksAt, pairAt, waterY } from '../core/waterways.ts'
 import { Rng } from '../core/seed.ts'
 
 const env = audio.sfx.environment
@@ -170,8 +170,8 @@ export class Soundscape {
     const banks = [pairAt(z), pairAt(z) + 1].flatMap((id) => {
       const b = banksAt(id, x)
       return [
-        { x, y: 0, z: b.low },
-        { x, y: 0, z: b.high },
+        { x, y: waterY, z: b.low },
+        { x, y: waterY, z: b.high },
       ]
     })
     const sources: Point[][] = [
