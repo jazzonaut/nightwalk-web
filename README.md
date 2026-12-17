@@ -1,70 +1,33 @@
-# Nightwalk
+# ![Nightwalk](docs/media/nightwalk-logo.png)
 
-**[Play Nightwalk in your browser](https://jazzonaut.github.io/nightwalk-web/)**
+**[Play in your browser](https://jazzonaut.github.io/nightwalk-web/)** · [Run locally](#run-locally) · [Controls](#controls) · [Scenery comparisons](https://jazzonaut.github.io/nightwalk-web/catalog/)
 
-[Explore the interactive before-and-after scenery catalog](https://jazzonaut.github.io/nightwalk-web/catalog/)
+**Nightwalk** is a first-person game about routing light between rooftops in a rain-soaked city. Fly up to a beacon, find its match across the skyline and bend the beam around towers with prisms.
 
-A first-person game about crossing a rain-soaked city and routing light between rooftops. This is the Three.js and TypeScript port of the original Godot game.
+![A view over the night market and a city bus beneath neon-lit towers](docs/media/nightwalk-avenue.jpg)
 
-![Nightwalk in Chrome](docs/media/street.jpg)
+## Start playing
 
-## Run locally
+Use a desktop browser with WebGL 2, a keyboard and a mouse. Choose **New game → Silence → Observer → Start game** to learn the routes without spending points. Click the game to capture the mouse and press **Esc** to pause. For a hands-free flight through the streets, choose **City tour** on the title screen.
 
-Use Node.js 24, pnpm 10.6.5 and a desktop browser with WebGL 2, a keyboard and a mouse.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm dev
-```
-
-Open [localhost on port 5181](http://localhost:5181/). Choose **New game**, pick a mode and difficulty, then select **Start game**. New games open on Observer. Silence is the initial mode and the game remembers your last mode. Click the game to capture the mouse if the browser asks for another gesture. Press Escape to pause or resume. **City tour** flies through the streets without starting a session.
-
-For a static release run `pnpm build`. Serve the entire `dist/` folder over HTTP. The relative asset paths support subdirectories. Run `pnpm preview` to test the build at [localhost on port 4181](http://localhost:4181/). Music and fonts are served locally. There is no backend or Godot runtime.
-
-## GitHub Pages
-
-Pushes to `main` run the tests and production build, then publish `dist/` through GitHub Actions. To redeploy manually, run the **Deploy Nightwalk** workflow from the Actions tab. Keep public asset URLs relative so the game works under the repository subdirectory.
-
-## Interface
-
-The upper left shows your score and combo on scored difficulties. The fuel gauge appears during flight or while jetpack fuel is below full. In Resonance, orange and red bars appear when alert or exposure rises. **Settings → Gameplay** lets you show FPS, adjust mouse sensitivity or compare both mode descriptions. **Reset all** restores browser defaults including key bindings.
-
-Use **Jump to section** on wider screens to find a group in Settings. On smaller screens, scroll within the selected tab. Preferences are saved in this browser.
-
-- **Gameplay → Vehicles & transit** adjusts road traffic from 25% to 150% and the extra chase camera gap from 1 to 10 metres. Changes to road density take effect as vehicles enter and leave. Bus and shuttle service continues. You can use mph, hide driving prompts or hide optional courier markers. Active route boards and objectives remain available.
-- **Gameplay → Camera** lets you invert vertical look and disable the widening field of view during flight. To reduce motion further, turn off **Graphics → Color & motion → Speed effects**.
-- **Graphics → City detail** controls shadow strength, apartment interiors and windblown debris. **Weather & sky** separates lightning flashes, ground mist, street haze and aurora.
-- **Audio → City sound mix** has separate levels for road and air traffic, elevated trains, the waterfront and street life. Enable SFX and spatial city sounds to use them.
-
-**Settings → Graphics → Resolution Scale** defaults to 150%. A 1920 × 1080 window renders at 2880 × 1620 before the browser scales the game back to the window. Existing profiles keep their saved scale. For a lighter GPU workload, try 100%.
-
-Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled. The default is 4× or the highest supported lower level, with FXAA enabled. Turn on TAA to reduce shimmer during movement. It can leave trails on fast-moving objects, so it starts off. Color grading, chromatic aberration, vignette and film grain can each be switched independently of the selected preset.
-
-### Visual presets
-
-[Compare the original nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the Default preset. Press **0** for Long Walk Home, a softer blue night with more subdued neon. The rain and bloom switches in Graphics still take priority.
-
-| Key | Preset       | Key | Preset      | Key | Preset    |
-| --- | ------------ | --- | ----------- | --- | --------- |
-| 1   | Default      | 4   | Nightfall   | 7   | Cinematic |
-| 2   | Clean        | 5   | Burning Sky | 8   | Downpour  |
-| 3   | Blade Runner | 6   | Synthwave   | 9   | Noir      |
-
-The east–west motorway runs above the starting junction. Look up along the avenue to see the curved supports, or fly up beside it to follow the traffic. Walk straight towards the first pink pickup to enter the night market. The two rows of counters leave the diagonal approach clear.
-
-## Live scenery editor
-
-Press **F2** or choose **Scenery** from Pause. Gameplay and the tour camera stop while the city keeps animating. Use the preview list to inspect balconies, storefronts, street furniture and rooftops without moving your player. Choose **Full view** to hide the panel while keeping the selected camera, then **Show controls** to continue editing. Press **F2** or **Esc** to return.
-
-Sliders, number fields and color swatches apply immediately. Reset one group or all groups to the project defaults. Edits last until reload. To keep a look, choose **Export JSON** and replace [data/scenery.json](data/scenery.json) with the downloaded file.
-
-## Audio
-
-Click or press a key to start music. Each page load picks one of the three original Neon Rooftop Drift tracks at random. In **Settings → Audio**, turn off **Loop current song** to cycle through all three with two-second crossfades. Enable **Extra rain, hum and movement** for the browser version’s rain, city hum, footsteps and jump sounds. Use localhost or HTTPS for jetpack and falling audio, which use AudioWorklet.
+- **Explore on foot.** Head towards the first pink pickup to reach the night market. Watch commuters queue for the bus, walk into an open shop or follow the river past piers and bridges. The city seed determines each neighbourhood’s colours, public spaces and rooftop landmarks.
+- **Ride or pilot.** Press **T** to find the N07 bus or A02 air shuttle. For a flight of your own, use **Tab** to reach a low drifter, aim at it and press **F** to board, then **G** to pilot.
+- **Take a street challenge.** Press **C** for a courier job or **R** to race through six checkpoints. You can switch between walking, flying and riding along the way.
+- **Try Resonance.** Pickups attract Seekers. Charge a decoy to draw them away or duck behind a bus. When the Warden’s core turns orange, keep a beam on it for four seconds.
 
 ## Your first rooftop
 
-Try **Observer** and **Silence** to learn the controls without costs. Walk forward to the pink pickup. From the pickup, press Tab, look almost straight up and hold W to rise above the narrow towers across the street. Look slightly left of your starting direction for a gold pyramid about 149 m above the street, beside a taller building. Fly just above the pyramid’s roof and press Tab to land. Approach the crystal and press E. Look for distant matching columns of light. Aim above the skyline and press E to leave prism view. Fly alongside the beam, look across it within 50 m and click when the preview snaps into place. Drag that prism to redirect the beam or press E while pointing at it for precise aiming. Continue toward a matching column, then aim down at its pyramid. Each segment can travel 150 m. A successful link plays a flyby.
+1. Walk to the pink pickup. Press **Tab**, look almost straight up and hold **W** to clear the towers across the street.
+2. Look slightly left of your starting direction for a gold pyramid beside a taller building, about 149 m above the street. Fly just above its roof and press **Tab** to land.
+3. Approach the crystal and press **E**. Find a matching column of light in the distance. Aim above the skyline and press **E** again to leave prism view.
+4. Fly alongside the beam. From within 50 m, look across it and click when the preview snaps into place. Drag the prism to redirect the beam, or point at it and press **E** for precise aiming. Leave prism view before placing the next one.
+5. Each segment can reach 150 m. Keep extending the beam towards the matching column, then aim down at its pyramid. A successful link triggers a flyby.
+
+**Explorer** charges 10 points per prism, including the first. Removing a prism gives no refund. **Wanderer** and **Architect** increase costs and reduce rewards.
+
+## Controls
+
+The spotlight shines while equipped. To change bindings, open **Settings → Controls**.
 
 | Default input       | Action                                                                           |
 | ------------------- | -------------------------------------------------------------------------------- |
@@ -77,7 +40,8 @@ Try **Observer** and **Silence** to learn the controls without costs. Walk forwa
 | Right click         | Remove the targeted cable, editable prism or decoy, or cancel a pending anchor   |
 | E                   | Start or cancel a sync near a beacon, aim a prism or leave its view              |
 | Wheel in prism view | Zoom                                                                             |
-| F                   | Board a parked or moving vehicle or step onto its roof                           |
+| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof              |
+| T                   | Find the N07 bus, the A02 shuttle or a connection at a stop                      |
 | G                   | Take the wheel or return to passenger mode in an open lane                       |
 | W, S                | Accelerate or brake while driving. S reverses immediately at rest                |
 | A, D                | Steer on the road or roll in the air                                             |
@@ -92,14 +56,12 @@ Try **Observer** and **Silence** to learn the controls without costs. Walk forwa
 | M                   | Request or cancel a motorway ramp                                                |
 | C, R                | Start a courier job or checkpoint race. Press either again to cancel             |
 | N                   | Enter the street tour. Any key returns                                           |
-| 1–9                 | Switch visual preset and save the choice                                         |
+| 1–9, 0              | Switch visual preset and save the choice                                         |
 | Escape              | Pause or release the pointer                                                     |
 
-The spotlight shines while equipped. Prism view is for aiming and zooming. Exit it before placing another prism. **Explorer** charges 10 points per prism including the first one. Removing a prism gives no refund. **Wanderer** and **Architect** increase costs and reduce rewards. In **Resonance**, pickups attract Seekers. Hold the decoy tool on a distant spot to lure them away. When the Warden core turns orange, keep a beam on it for four seconds.
+### Skycraft and public transport
 
-### Public transport
-
-Open **Settings → Controls → Driving & public transport** for the current key bindings. Aim at a vehicle or shelter to see what you can do there. When several vehicles are in reach, looking at one selects it for boarding.
+Aim at a vehicle or shelter to see what you can do there. When several vehicles are in reach, looking at one selects it for boarding.
 
 To pilot a **skycraft**, use **Tab** to fly up to a low drifter over an avenue, or approach a landed craft. Aim at a drifter, commuter or express and press **F** to ride, then **G** to take control. Use **W/S** for forward and reverse, **A/D** to turn, **Space** to climb, **Q** to descend and **Shift** to boost. **G** switches between piloting and hovering once you take over. **F** leaves the craft hovering under your feet. A02 remains a scheduled passenger service.
 
@@ -121,6 +83,64 @@ The condition percentage next to your speed drops after hard impacts. Look for d
 To hand control back, line up with an open lane and press **G**. Press **F** to climb onto the roof and let the car brake to a stop. As a passenger, **Shift+G** starts guided driving. Use **A/D** to choose turns and **Shift+A/D** to change lanes on avenues. **M** requests a ramp from an open lane and switches to guided driving. You can also steer directly onto a ramp to stay in free driving. Once back on a city street, switch to passenger mode and press **G** again to steer freely.
 
 Step onto a roof and jump to a different vehicle within four seconds for a chain bonus. Gold parcels pay once when you land or board. Press **C** to mark a delivery, then catch it before its timer or travel allowance runs out. Press **R** to race through six cyan gates in order on foot, by jetpack or in traffic. Switch off flight to score a gate. In Resonance, a high-sided van, bus or truck can hide you from a Seeker.
+
+## Interface
+
+The upper left shows your score and combo on scored difficulties. The fuel gauge appears during flight or while jetpack fuel is below full. In Resonance, orange and red bars appear when alert or exposure rises. **Settings → Gameplay** lets you show FPS, adjust mouse sensitivity or compare both mode descriptions. **Reset all** restores browser defaults including key bindings.
+
+Use **Jump to section** on wider screens to find a group in Settings. On smaller screens, scroll within the selected tab. Preferences are saved in this browser.
+
+- **Gameplay → Vehicles & transit** adjusts road traffic from 25% to 150% and the extra chase camera gap from 1 to 10 metres. Changes to road density take effect as vehicles enter and leave. Bus and shuttle service continues. You can use mph, hide driving prompts or hide optional courier markers. Active route boards and objectives remain available.
+- **Gameplay → Camera** lets you invert vertical look and disable the widening field of view during flight. To reduce motion further, turn off **Graphics → Color & motion → Speed effects**.
+- **Graphics → City detail** controls shadow strength, apartment interiors and windblown debris. **Weather & sky** separates lightning flashes, ground mist, street haze and aurora.
+
+### Performance
+
+Under **Settings → Graphics → Performance preset**, choose **Very low**, **Low**, **Medium**, **High** or **Ultra** (default). If the game runs slowly, try **Medium** first. It drops resolution scale from 150% to 100%. **Low** also disables MSAA and halves road traffic. **Very low** turns off wet reflections and shadows and reduces road traffic to 25%. Traffic changes gradually as vehicles enter and leave.
+
+Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled. The default is 4× or the highest supported lower level, with FXAA enabled. Turn on TAA to reduce shimmer during movement. It can leave trails on fast-moving objects, so it starts off. Color grading, chromatic aberration, vignette and film grain can each be switched independently of the selected preset.
+
+### Visual presets
+
+[Compare the original nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the Default preset. Press **0** for Long Walk Home, a softer blue night with more subdued neon. The rain and bloom switches in Graphics still take priority.
+
+| Key | Preset       | Key | Preset      | Key | Preset    |
+| --- | ------------ | --- | ----------- | --- | --------- |
+| 1   | Default      | 4   | Nightfall   | 7   | Cinematic |
+| 2   | Clean        | 5   | Burning Sky | 8   | Downpour  |
+| 3   | Blade Runner | 6   | Synthwave   | 9   | Noir      |
+
+### Audio
+
+Click or press a key to start music. In **Settings → Audio**, adjust music, effects and ambience independently.
+
+- **Music** starts with a random track from the three original Neon Rooftop Drift songs. Turn off **Loop current song** to cycle through them with two-second crossfades.
+- **SFX** covers movement and gameplay. The **Footsteps** slider adjusts walking, running and landing within that mix. Jetpack and falling sounds use AudioWorklet and need localhost or HTTPS.
+- **City and weather ambience** adds city hum, rooftop wind, rain and thunder. Lower **Rain hiss** to soften steady rain and tyre spray while keeping individual drops and thunder.
+- **Spatial city sounds** pans nearby sounds as you move. Under **City sound mix**, adjust road and air traffic, elevated trains, the waterfront and street life separately.
+
+## Live scenery editor
+
+Press **F2** or choose **Scenery** from Pause. Gameplay and the tour camera stop while the city keeps animating. Use the preview list to inspect balconies, storefronts, street furniture and rooftops without moving your player. Choose **Full view** to hide the panel while keeping the selected camera, then **Show controls** to continue editing. Press **F2** or **Esc** to return.
+
+Sliders, number fields and color swatches apply immediately. Reset one group or all groups to the project defaults. Edits last until reload. To keep a look, choose **Export JSON** and replace [data/scenery.json](data/scenery.json) with the downloaded file.
+
+## Run locally
+
+This is the Three.js and TypeScript port of the original Godot game. Use Node.js 24 and pnpm 10.6.5.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [localhost on port 5181](http://localhost:5181/).
+
+For a static release run `pnpm build`. Serve the entire `dist/` folder over HTTP. The relative asset paths support subdirectories. Run `pnpm preview` to test the build at [localhost on port 4181](http://localhost:4181/). Music and fonts are served locally. There is no backend or Godot runtime.
+
+### GitHub Pages
+
+Pushes to `main` run the tests and production build, then publish `dist/` through GitHub Actions. To redeploy manually, run the **Deploy Nightwalk** workflow from the Actions tab. Keep public asset URLs relative so the game works under the repository subdirectory.
 
 ## Development
 
