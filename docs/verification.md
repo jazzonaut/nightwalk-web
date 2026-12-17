@@ -198,3 +198,37 @@ In Graphics, switch City Shadows off and on at a fixed camera. The catalog uses 
 ### Rendering-only diagnostic
 
 With the development server running, use `pnpm test:performance`. The script warms up each view for 30 frames, then collects 90 frames at 1920 × 1080 and the configured default scale. Each pair reports median and 95th percentile milliseconds. GPU time uses WebGL timer queries when available. Missing or disjoint samples may yield null. Set `UNCAPPED=1` to inspect submission timing without Chrome's frame limiter. Those intervals can be shorter than GPU execution and do not measure displayed FPS.
+
+### Delivery scooter
+
+The two [courier views](nightwalk/index.html#courier) use difficulty 1, seed 12345, Default, 1280 × 720 at 100% and render time 4 seconds. After one tick, keep the first active bike and clear parked traffic. Set its current and previous position to (6.3, 0.05, 16), with zero pitch and yaw. For angle a in radians, the eye is (6.3 − 1.88 cos a, 1.25, 16 + 1.88 sin a), yaw is a − π/2 and pitch is −0.15. Use 0.72 for the front view and 0 for the profile. The original images use 9fc8df2.
+
+Run `pnpm test:motor` to check the bike fits its simulation envelope and both detail levels render through the transition. Check the wheel spokes in motion, the warm front light, the brake lamp and the parked state. The original mesh remains available during loading.
+
+### Street pedestrians
+
+The [pedestrian comparisons](nightwalk/index.html#rainwalk) use seed 12345, difficulty 1, Default, 1280 × 720, render scale 100%, one tick and render time 4 seconds. The original views use 733ae36. Keep the first active car and clear parked traffic. Place a single raised walk along Z at (10.35, 17.5), half-width 4 m, offset 0. Set the traffic clock to (5.4 + 0.19) / 1.23 seconds. The walker camera uses eye (8.39, 1.64, 19.26), yaw −0.9 and pitch −0.1. The waiting passenger camera uses eye (9.5, 1.86, 28.62), yaw −1.16 and pitch −0.22.
+
+The graphics check measures each person's height from the soles, excluding umbrella parts. At default scale the walker is 1.84 m and the passenger is 1.72 m. Compare them with the 2.00 m vending machine and 2.85 m shelter. In F2 change the pedestrian scale under Street and check that feet stay on the same surface. Check the gait in the Rain walk clip and the pause at either kerb in Crosswalk.
+
+### Pavements and cyclists
+
+The [street life comparisons](nightwalk/index.html#bikelane) use 42f7917 for the originals, seed 12345, difficulty 1, Default, 1280 × 720 at 100% scale, one 1/60 s tick and traffic time (10π − 58.5) × 22 / (2π) + 110 seconds. To make the original bicycle visible, draw the original cycle mesh in robot slots for the baseline captures. This illustrates the model, not original rider density.
+
+| Scene          | Eye (m)           | Yaw    | Pitch | Render time (s) |
+| -------------- | ----------------- | ------ | ----- | --------------- |
+| Cyclists       | 45.8, 1.54, 27.85 | −1.107 | −0.18 | 4               |
+| Street cleaner | −20.6, 1.65, 10.8 | 2.48   | −0.17 | 100.846         |
+| Pavements      | 10, 1.95, 14      | −2.94  | −0.13 | 4               |
+
+Use the clips for wheel rotation, broom movement and pavement travel. Check the cleaner clears the support by the crates. The pavement clip runs the traffic simulation on the opposite side of the avenue. Run the foot traffic tests for route continuity across chunks, crossing behaviour and rider spacing. Check the N07 journey in the transit tests after changes to gap acceptance.
+
+The [painted character comparisons](nightwalk/index.html#portrait) use 0d827fd as the baseline. Use the same one-tick setup as the pedestrian views with traffic time zero, render time 4 seconds, the first active car and no parked cars. For the passenger use eye (11.635, 1.944, 27.75), yaw −0.94, pitch −0.499 and street eye (10.07, 1.71, 28.83), yaw −0.97, pitch −0.23. Check the iris highlights at close range and the softer eyelids at street distance.
+
+For the four clothing studies, isolate one instance at (10.35, 0.3, 17.5) facing +Z, at unit scale with zero motion, variant 0.2 and the cleaner's range set to 120 m. Keep the courier lamps on with zero travel. Use eye (10.04, 1.96, 18.27), yaw −0.5, pitch −0.24. For the seated courier use eye (10.04, 1.55, 18.8) with the same angles. These controlled poses show materials and leave live spawn positions unchanged.
+
+### Pavement journeys
+
+The [shelter and cornering clips](nightwalk/index.html#errand) compare e066938 with the revised street simulation. Use seed 12345, difficulty 1, Default, 1280 × 720 and 100% scale. Start after one 1/60 s tick. Advance motor traffic twice per frame at 30 fps with the camera fixed, starting the render clock at 4 seconds. Use eye (7, 1.79, 23.92), yaw −2.21 and pitch −0.22 for the shelter at frame 152. For cornering use eye (7.8, 2.35, −8.45), yaw −0.69 and pitch −0.19 at frame 175. Both clips show eight seconds of live simulation.
+
+Run `node --test tests/footTraffic.test.mjs` for continuous strides, goal visits, cornering, braking, player avoidance, fixture clearance and streaming. On foot, stand in the path of a cyclist, let the bike come to a stop and then step aside. Check the rider starts again without a jump in wheel rotation.

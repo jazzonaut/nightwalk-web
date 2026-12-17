@@ -91,6 +91,7 @@ export class Game {
   synced = new Set<string>()
   constructor(level = 1, resonance = false) {
     this.world = new World()
+    this.street.traffic.world = this.world
     const [x, z, yaw, pitch] = worldgen.waterways.spawn
     this.p.set(x, this.p.y, z)
     this.yaw = yaw

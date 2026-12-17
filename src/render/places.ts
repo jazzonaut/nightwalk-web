@@ -110,7 +110,7 @@ export function places(world: World, eye: V, radius: number): Places {
     for (const side of [-1, 1]) {
       const seed = hash(start * 2, axis, side, worldgen.seed)
       if (fraction(seed, 308) >= scenery.street.pedestrian_chance) continue
-      const line = axis + side * 0.97
+      const line = axis + side * 1.67
       out.walks.push({
         x: across ? mid : line,
         z: across ? line : mid,

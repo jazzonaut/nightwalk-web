@@ -1,10 +1,16 @@
+import lampShader from './shaders/vehicle-lamps.glsl?raw'
+import type { Pedestrians } from './pedestrians.ts'
+import { loadCourier } from './courier.ts'
 import type { CameraVolumes } from './visibility.ts'
 import * as T from 'three'
+import glass from './shaders/vehicle-glass.glsl?raw'
 import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
-import { laneHalf, localLinks } from '../core/streetPlan.ts'
+import { laneHalf } from '../core/streetPlan.ts'
 import { type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
+import { fraction } from '../core/seed.ts'
+import { robots, robotAt } from '../core/cycles.ts'
 import type { Game } from '../core/game.ts'
 import { commuter, Model } from './nightModels.ts'
 import { Batch, uploadInstances } from './batch.ts'
@@ -12,17 +18,22 @@ import {
   cyclist,
   stopSign,
   motorModel,
+  bodyStyles,
+  vehicleBody,
   signalModel,
   platformModel,
   bayMark,
   worksModel,
+  robot,
 } from './motorModels.ts'
 import { shadowShader } from './shadows.ts'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
+// Both courier LODs were authored in a 1.45 m envelope with the origin at tyre contact.
+const bikeScale = c.fleet.bike[2] / 1.45
+const bikeSize = new T.Vector3().setScalar(bikeScale)
 const doorTravel = 0.49
 const range = c.fade_end + Math.max(...Object.values(c.fleet).map(([l]) => l))
-const sprayTilt = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.58)
 const V = T.Vector3,
   one = new V(1, 1, 1),
   white = new T.Color(1, 1, 1)
@@ -51,7 +62,7 @@ function atlas() {
 }
 const vertex = `
 // state stores lamp mode, indicator side, wheel travel and door opening.
-// Label is either atlas UV or wheel centre in the local YZ plane.
+// Label carries atlas UV, wheel centre or glass coordinates according to the joint.
 attribute float joint;
 attribute vec2 label;
 attribute vec4 state;
@@ -82,7 +93,9 @@ void main(){
    tint*=1.-damage*.65;
  }
  if(joint==3.)tint=state.x<0.?vec3(.082):vec3(2.9,3.3,3.8);
- if(joint==4.)tint=vec3(1.7,.027,.01)*(state.x<0.?.1:1.+min(state.x,1.)*1.8);
+ if(joint==17.&&state.x==1.)tint=vec3(3.7,.064,.021);
+ if(joint==16.)tint=state.x<0.?vec3(.05):vec3(1.1,1.44,1.78);
+ if(joint==4.)tint=vec3(1.7,.027,.01)*(state.x<0.?.1:state.x==1.?2.8:1.);
  if(joint==5.){
  float side=-sign(p.x);
  float phase=fract(motorTime*${c.indicator_hz.toFixed(3)})-.3*abs(p.x);
@@ -103,46 +116,56 @@ uniform sampler2D plates;
 void main(){
  fadeDetail(${c.fade_end.toFixed(2)});
  vec3 n=normalize(N),v=normalize(cameraPosition-P);
- vec3 r=reflect(-v,n);
- float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
  vec3 color=tint*ambientScale*(vec3(.33,.33,.48)+max(dot(n,normalize(vec3(.4,.89,-.32))),0.)*.86)*skyExposure(P,n);
- color=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
- if(part==1.||part==2.){
- float band=pow(max(0.,1.-abs(r.y-.09)),9.);
- vec3 neon=mix(vec3(.84,.17,.23),vec3(.07,.57,.76),.5+.5*sin(7.*r.x+P.x*.19+P.z*.13));
- color+=neon*(band+.16+edge)*(.14+(part==2.?.35:.0));
+ if(part==2.){
+   float height=uvSign.y;
+   // Shade the sill and roof seal in pane space. The bus ceiling strips
+   // cast a little warm light into the top of the side windows.
+   float cabin=smoothstep(0.,.68,height)*(1.-smoothstep(.76,1.,height));
+   color=vehicleGlass(color*(.55+.66*cabin),n,v);
+   if(uvSign.x>.5){
+     // Soft seat backs interrupt the light behind the tinted bus windows.
+     float row=abs(fract(local.z/.73)-.5);
+     float seat=(1.-smoothstep(.13,.28,row))*(1.-smoothstep(.24,.34,height+.3*row));
+     color+=vec3(.076,.048,.027)*smoothstep(.03,.98,height);
+     color*=1.-seat*.52;
+   }
+ }else{
+   vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
+   if(part==1.){
+     // Road spray collects along the lower painted panels.
+     color=mix(color,worn,mix(.21,.055,smoothstep(.23,.91,local.y)));
+     vec3 r=reflect(-v,n);
+     float edge=pow(1.-clamp(dot(n,v),0.,1.),3.);
+     float spray=texture2D(aggregate,vec2(local.z+local.x,local.y)*vec2(2.4,1.1)).r;
+     color*=1.+surfaceWear*(spray-.55)*mix(.86,.24,smoothstep(.22,.88,local.y));
+     float band=pow(max(0.,1.-abs(r.y-.09)),9.);
+     vec3 neon=mix(vec3(.84,.17,.23),vec3(.07,.57,.76),.5+.5*sin(7.*r.x+P.x*.19+P.z*.13));
+     float panes=smoothstep(.32,.49,fract((r.x+r.z)*4.+P.x*.07+P.z*.16));
+     color+=neon*(band*(.29+.71*panes)+.048+edge*.68)*.117;
+   }else color=worn;
  }
  if(max(tint.r,max(tint.g,tint.b))>1.)color=tint;
+ float facing=clamp(dot(n,v),0.,1.);
+ if(part==3.)color=projector(tint,uvSign,facing);
+ if(part==4.||part==5.||part==6.||part==9.||part==16.)color=ribbedLens(tint,uvSign,facing);
  if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(14.-part+uvSign.y)/5.)).rgb*(part>=12.&&part<14.?.9:2.7);
  gl_FragColor=vec4(fog(color),1.);
 }`
-function robot() {
-  const m = new Model()
-  m.box(0, 0.46, 0, 0.69, 0.54, 0.89, 0xd5a662)
-  m.box(0, 0.61, 0, 0.71, 0.14, 0.91, 0x131124)
-  m.box(0, 0.62, 0.46, 0.36, 0.061, 0.03, cyan)
-  for (const s of [-1, 1])
-    for (const z of [-0.27, 0.27])
-      m.part(
-        new T.CylinderGeometry(0.17, 0.17, 0.125, 10).rotateZ(Math.PI / 2),
-        0x171624,
-        s * 0.335,
-        0.17,
-        z,
-      )
-  return m.finish()
-}
 export class Motors {
   pools = new Map<string, Batch>()
   private crush = { value: scenery.fleet.crush_fraction }
   private clock = { value: 0 }
+  private beams: Batch
   private shine: Batch
   private shade: Batch
-  private trails: Batch
   private jets: Batch
-  private links: ReturnType<typeof localLinks> extends Generator<infer L> ? L[] : never = []
+  private links: Parameters<typeof robotAt>[0][] = []
   private center = new V(Infinity, 0, Infinity)
-  constructor(scene: T.Scene, air: { shader: string; uniforms: Record<string, T.IUniform> }) {
+  constructor(
+    private scene: T.Scene,
+    air: { shader: string; uniforms: Record<string, T.IUniform> },
+  ) {
     const mat = new T.ShaderMaterial({
       vertexColors: true,
       uniforms: {
@@ -153,7 +176,7 @@ export class Motors {
         plates: { value: atlas() },
       },
       vertexShader: vertex,
-      fragmentShader: air.shader + shadowShader + finish + fade + fragment,
+      fragmentShader: air.shader + shadowShader + finish + glass + lampShader + fade + fragment,
     })
     const add = (name: string, g: T.BufferGeometry) => {
       const size = c.capacity * 4
@@ -161,7 +184,13 @@ export class Motors {
         g.setAttribute(key, new T.InstancedBufferAttribute(new Float32Array(size * 4), 4))
       const pos = g.attributes.position
       const panel = new T.BufferAttribute(new Float32Array(pos.count * 2), 2)
-      const dims = c.fleet[name as Kind]
+      const dims =
+        c.fleet[name as Kind] ??
+        (name === 'market'
+          ? c.fleet.van
+          : bodyStyles.some((style) => style === name)
+            ? c.fleet.coupe
+            : undefined)
       if (dims)
         for (let i = 0; i < pos.count; i++)
           panel.setXY(i, (2 * pos.getX(i)) / dims[1], (2 * pos.getZ(i)) / dims[0])
@@ -177,6 +206,7 @@ export class Motors {
       this.pools.set(name, batch)
     }
     for (const k of Object.keys(c.fleet)) add(k, motorModel(k as Kind))
+    for (const style of bodyStyles) add(style, motorModel(style))
     add('stopSign', stopSign())
     add('signal', signalModel())
     for (const air of [false, true]) {
@@ -195,7 +225,7 @@ export class Motors {
     }
     add('parcel', shape(new T.OctahedronGeometry(0.42)))
     add('gate', shape(new T.TorusGeometry(2.35, 0.065, 6, 40)))
-    const patch = (dark: boolean, mist = false) =>
+    const patch = (dark: boolean, beam = false) =>
       new Batch(
         scene,
         new T.PlaneGeometry().rotateX(-Math.PI / 2),
@@ -207,12 +237,24 @@ export class Motors {
           side: T.DoubleSide,
           blending: dark ? T.NormalBlending : T.AdditiveBlending,
           vertexShader: `varying vec2 q; varying vec3 tint;void main(){q=uv*2.-1.; tint=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`,
-          fragmentShader: `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : mist ? '.11' : '.088'});}`,
+          fragmentShader: beam
+            ? `varying vec2 q; varying vec3 tint;
+          void main(){
+            // +Z points ahead, towards decreasing plane V. The paired
+            // beams start at the bumper and overlap further up the road.
+            float travel=.5-.5*q.y;
+            float spread=.24+.76*travel;
+            float lateral=abs(q.x)/spread;
+            float focus=1.-smoothstep(.08,1.,lateral);
+            float falloff=smoothstep(0.,.13,travel)*(1.-smoothstep(.16,1.,travel));
+            gl_FragColor=vec4(tint,.135*focus*falloff);
+          }`
+            : `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : '.088'});}`,
         }),
       )
+    this.beams = patch(false, true)
     this.shine = patch(false)
     this.shade = patch(true)
-    this.trails = patch(false, true)
     // Two camera-facing ribbons share the player's interpolated chassis transform.
     this.jets = new Batch(
       scene,
@@ -267,21 +309,45 @@ export class Motors {
       }),
     )
   }
-  update(t: MotorTraffic, eye: T.Vector3, g: Game, lag: number, view: CameraVolumes) {
+  // Keep the procedural bike live until the textured replacement is ready.
+  async loadCourier(lighting: string, prepare: (mesh: T.Object3D) => Promise<unknown>) {
+    const batch = this.pools.get('bike')!
+    const base = batch.material as T.ShaderMaterial
+    const [near, far] = await loadCourier(
+      this.scene,
+      lighting,
+      base.uniforms,
+      batch.instanceMatrix.count,
+      prepare,
+    )
+    this.scene.remove(batch)
+    batch.geometry.dispose()
+    batch.dispose()
+    this.pools.set('bike', near)
+    this.pools.set('distant', far)
+  }
+  update(
+    t: MotorTraffic,
+    eye: T.Vector3,
+    g: Game,
+    lag: number,
+    view: CameraVolumes,
+    people?: Pedestrians,
+  ) {
     const bounds = new T.Sphere(),
-      position = new V(),
-      sprayRotation = new T.Quaternion()
+      position = new V()
     this.crush.value = scenery.fleet.crush_fraction
     const time = (this.clock.value = t.time)
     for (const b of this.pools.values()) b.count = 0
-    this.shine.count = this.shade.count = this.trails.count = this.jets.count = 0
+    this.jets.count = this.beams.count = this.shine.count = this.shade.count = 0
+    const { headlight_throw_m: throwLength, headlight_width_m: beamWidth } = scenery.fleet
     const rot = new T.Quaternion(),
       angles = new T.Euler(),
       loc = new V(),
       size = new V(),
       paint = new T.Color()
     const orient = (yaw: number, pitch = 0) => rot.setFromEuler(angles.set(pitch, yaw, 0, 'YXZ'))
-    const put = (
+    const emit = (
       key: string,
       p: T.Vector3,
       color = white,
@@ -293,12 +359,15 @@ export class Motors {
     ) => {
       const batch = this.pools.get(key)!
       if (batch.count >= batch.instanceMatrix.count) return
+      const scale = key === 'bike' || key === 'distant' ? bikeSize : one
       bounds.copy(batch.geometry.boundingSphere!)
+      bounds.center.multiply(scale)
+      bounds.radius *= scale.x
       bounds.center.applyQuaternion(rot).add(p)
       bounds.radius += doorTravel + (car?.free ? c.driving.travel_m : 0)
       if (!view.intersects(bounds) || bounds.distanceToPoint(eye) > c.fade_end) return
-      batch.geometry.attributes.state.setXYZW(batch.count, a, b, d, e)
-      if (car) {
+      batch.geometry.attributes.state.setXYZW(batch.count, a, b, d / scale.x, e)
+      if (car && key !== 'bike' && key !== 'distant') {
         const wheels = car.free?.wheels,
           dents = car.dents
         batch.geometry.attributes.springs.setXYZW(
@@ -310,9 +379,36 @@ export class Motors {
         )
         batch.geometry.attributes.dents.setXYZW(batch.count, dents[0], dents[1], dents[2], dents[3])
       }
-      batch.put(p, one, color, rot)
+      batch.put(p, scale, color, rot)
     }
 
+    // Use the same seed at the kerb and throughout the boarding animation.
+    const rider = (p: T.Vector3, laneSeed: number) => {
+      if (people) people.wait(p, rot, c.fade_end, fraction(laneSeed, 965))
+      else emit('rider', p)
+    }
+    const put = (
+      key: string,
+      p: T.Vector3,
+      color = white,
+      a = 0,
+      b = 0,
+      d = 0,
+      e = 0,
+      car?: Motor,
+    ) => {
+      if (key === 'bike' && this.pools.has('distant')) {
+        const { model_end, fade_start_fraction } = scenery.visibility
+        // Use one weight for the entire bike, including the mirrors and wheels.
+        const blend = T.MathUtils.smoothstep(
+          eye.distanceTo(p),
+          model_end * fade_start_fraction,
+          model_end,
+        )
+        if (blend < 1) emit(key, p, color, a, b, d, blend)
+        if (blend > 0) emit('distant', p, color, a, b, d, blend)
+      } else emit(key, p, color, a, b, d, e, car)
+    }
     for (const group of [t.cars, t.express.cars, t.parked])
       for (const v of group) {
         const dist = eye.distanceTo(v.p)
@@ -336,7 +432,7 @@ export class Motors {
           Math.min(v.dwell, c.dwell_seconds - v.dwell) / scenery.fleet.door_seconds,
         )
         put(
-          v.kind,
+          vehicleBody(v.kind, v.id),
           pos,
           paint.set(
             servicePaint(v.kind) ??
@@ -389,12 +485,25 @@ export class Motors {
             paint.set(0x030312),
             rot,
           )
+          const bike = v.kind === 'bike'
+          if (bike) {
+            for (const z of [-0.574, 0.674])
+              this.shade.put(
+                point(0, 0.039, z * bikeScale),
+                size.set(0.34 * fade * bikeScale, 1, 0.68 * fade * bikeScale),
+                paint.set(0x030312),
+                rot,
+              )
+          }
           if (!v.parked && (!suspension || suspension.grounded > 0))
-            for (const side of [-1, 1]) {
-              this.shine.put(
-                point(side * v.width * 0.28, 0.044, v.length * 0.5 + 2.16),
-                size.set(3.9, 1, 9.8),
-                paint.setRGB(0.45, 0.63, 0.85).multiplyScalar(fade),
+            for (const side of bike ? [0] : [-1, 1]) {
+              this.beams.put(
+                point(side * v.width * 0.305, 0.044, (v.length + throwLength) * 0.5),
+                size.set(bike ? (beamWidth * 2) / 3 : beamWidth, 1, throwLength),
+                (bike
+                  ? paint.setRGB(0.86, 0.69, 0.5)
+                  : paint.setRGB(0.45, 0.63, 0.85)
+                ).multiplyScalar(fade),
                 rot,
               )
               this.shine.put(
@@ -403,23 +512,17 @@ export class Motors {
                 paint.setRGB(v.brake ? 1.75 : 0.69, 0.016, 0.004).multiplyScalar(fade),
                 rot,
               )
-              if (t.rain > 0 && v.speed > 1) {
-                const spray = point(side * v.width * 0.45, 0.31, -v.length * 0.48 - 0.32)
-                const q = sprayRotation.multiplyQuaternions(rot, sprayTilt)
-                this.trails.put(
-                  spray,
-                  size.set(0.85, 1, 2.2),
-                  paint
-                    .setRGB(0.51, 0.64, 0.77)
-                    .multiplyScalar((t.rain * fade * v.speed) / c.speed_mps),
-                  q,
-                )
-              }
             }
         }
         if (v.dwell > 0 && v.kind === 'bus') {
           const f = 1 - v.dwell / c.dwell_seconds
-          if (f < 0.84) put('rider', point(-3.1 + 2 * f, 0, 3.55))
+          if (f < 0.84) {
+            const offset = 3.1 - 2 * f
+            const rise =
+              worldgen.roads.curb_height *
+              T.MathUtils.smoothstep(offset, c.parking_clearance - 0.14, c.parking_clearance + 0.14)
+            rider(point(-offset, rise, 3.55), v.lane.seed)
+          }
         }
         if (v.cargo && (core.ui.parcel_markers || g.street.courier === v)) {
           orient(time * 1.6)
@@ -486,7 +589,7 @@ export class Motors {
       if (!bus && !shuttle) {
         const pos = loc.set(0.09, 0, 1.38).applyQuaternion(rot).add(stop.kerb)
         orient(Math.atan2(stop.lane.Z, -stop.lane.X))
-        put('rider', pos)
+        rider(pos, stop.lane.seed)
       }
       if (guided?.id === stop.id) {
         orient(time)
@@ -508,18 +611,18 @@ export class Motors {
       if (kind === 'works')
         for (const z of [-3, 3]) put('works', loc.set(0, 0, z).applyQuaternion(rot).add(p))
       if (kind === 'loading') {
-        const f = Math.sin(time * 0.75)
-        put(
-          'rider',
-          loc
-            .set(-1.62 - 0.47 * f, 0.22, -3.84)
-            .applyQuaternion(rot)
-            .add(p),
-        )
+        // Keep both feet on the sidewalk during the hand-off.
+        const x = -c.parking_clearance - 0.72 - 0.47 * Math.sin(time * 0.75)
+        const z = -3.84
+        rider(loc.set(x, worldgen.roads.curb_height, z).applyQuaternion(rot).add(p), lane.seed)
         put(
           'parcel',
           loc
-            .set(-1.62 - 0.47 * f, 1.24, -3.46)
+            .set(
+              x,
+              worldgen.roads.curb_height + 1.17 * scenery.street.pedestrian_scale,
+              z + 0.4 * scenery.street.pedestrian_scale,
+            )
             .applyQuaternion(rot)
             .add(p),
           paint.set(0xc18f5c),
@@ -528,18 +631,32 @@ export class Motors {
     }
     if (Math.hypot(eye.x - this.center.x, eye.z - this.center.z) > worldgen.chunks.size / 2) {
       this.center.copy(eye)
-      this.links = [...localLinks(eye.x, eye.z, c.radius)].filter((l) => !l.span)
+      this.links = [...robots(eye.x, eye.z, c.radius)]
     }
-    for (const l of this.links) {
-      const t0 = (time * 2 * Math.PI) / c.cycle_seconds + l.axis + l.start
-      const along = (l.start + l.end) / 2 + Math.sin(t0) * ((l.end - l.start) / 2 - 3)
-      orient(
-        (l.across ? Math.PI / 2 : 0) + Math.PI * T.MathUtils.smoothstep(-Math.cos(t0), -0.2, 0.2),
-      )
-      put(
-        (l.axis + l.start) % 3 === 0 ? 'cycle' : 'robot',
-        loc.set(l.across ? along : l.axis, sidewalkTop, l.across ? l.axis : along),
-      )
+    const shadow = () => {
+      const fade = 1 - T.MathUtils.smoothstep(eye.distanceTo(loc), c.fade_start, c.fade_end)
+      if (fade > 0)
+        this.shade.put(
+          loc.setY(sidewalkTop + 0.015),
+          size.set(0.8 * fade, 1, 2.3 * fade),
+          paint.set(0x030312),
+          rot,
+        )
+    }
+    for (const link of this.links) {
+      const robot = robotAt(link, time)
+      orient(robot.yaw)
+      loc.set(robot.x, sidewalkTop, robot.z)
+      put('robot', loc)
+      shadow()
+    }
+    for (const rider of t.cycles.riders) {
+      rot.setFromEuler(angles.set(0, rider.yaw, rider.lean, 'YXZ'))
+      loc.set(rider.x, sidewalkTop, rider.z)
+      if (people) people.ride(loc, rot, rider.travel, rider.variant)
+      else put('cycle', loc)
+      orient(rider.yaw)
+      shadow()
     }
     if (t === g.street.traffic && g.street.goal) {
       const p = g.street.goal
@@ -553,11 +670,12 @@ export class Motors {
     for (const b of this.pools.values()) {
       b.flush()
       for (const key of ['state', 'springs', 'dents'])
-        uploadInstances(b.geometry.attributes[key] as T.BufferAttribute, b.count)
+        if (b.geometry.attributes[key])
+          uploadInstances(b.geometry.attributes[key] as T.BufferAttribute, b.count)
     }
+    this.beams.flush()
     this.shine.flush()
     this.shade.flush()
-    this.trails.flush()
     this.jets.flush()
   }
 }

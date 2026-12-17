@@ -1,4 +1,4 @@
-import { MathUtils, type Vector3 as V } from 'three'
+import { MathUtils, Vector3 as V } from 'three'
 import { scenery, worldgen } from './config.ts'
 import { touchesChannel, pairAt, crossingHalf } from './waterways.ts'
 import {
@@ -11,7 +11,7 @@ import {
   west,
   crossingDepth,
 } from './streetPlan.ts'
-import { type Road, roadsBetween } from './roads.ts'
+import { type Road, roadsBetween, chunkSize } from './roads.ts'
 import { hash, fraction, systemRandom } from './seed.ts'
 const { roads, road_markings: paint } = worldgen
 export type Walk = {
@@ -23,6 +23,17 @@ export type Walk = {
   raised?: boolean
 }
 export const sidewalkTop = roads.road_height + roads.curb_height
+export function shelterAt(x: number, z: number, X: number, Z: number, seed: number) {
+  return x % chunkSize !== 0 && X - x >= 10 && Z - z >= 18 && seed % 3 === 2
+    ? new V(x + 1.9, sidewalkTop, (z + Z) / 2)
+    : undefined
+}
+
+export function kioskAt(x: number, z: number, X: number, Z: number, seed: number) {
+  return z % chunkSize !== 0 && Z - z >= 10 && X - x >= 16 && seed % 4 < 2
+    ? new V(x + (X - x) * 0.71, sidewalkTop, z + 1.15)
+    : undefined
+}
 const grid = roads.minor_spacing
 export function crossing(col: Road, row: Road) {
   const mask = junction(col, row)
@@ -35,7 +46,7 @@ export function crossing(col: Road, row: Road) {
   return rng() < paint.crosswalk_chance ? (rng() > 0.5 ? 1 : 2) : 0
 }
 
-export function crossings(eye: V, radius: number) {
+export function crossings(eye: V, radius: number, chance = scenery.street.pedestrian_chance) {
   const out = { walks: [] as Walk[] }
   const xs = roadsBetween(eye.x - radius, eye.x + radius),
     zs = roadsBetween(eye.z - radius, eye.z + radius)
@@ -45,11 +56,7 @@ export function crossings(eye: V, radius: number) {
       for (let id = pairAt(eye.z - radius); id <= pairAt(eye.z + radius) + 1; id++) {
         for (const z of landings(rx, id)) {
           const seed = hash(rx.position, Math.round(z), 920)
-          if (
-            Math.abs(z - eye.z) > radius ||
-            fraction(seed, 308) >= scenery.street.pedestrian_chance
-          )
-            continue
+          if (Math.abs(z - eye.z) > radius || fraction(seed, 308) >= chance) continue
           out.walks.push({
             x: rx.position,
             z,
@@ -65,7 +72,7 @@ export function crossings(eye: V, radius: number) {
       const direction = crossing(rx, rz)
       if (!direction) continue
       const seed = hash(rx.position, rz.position, 920)
-      if (fraction(seed, 308) >= scenery.street.pedestrian_chance) continue
+      if (fraction(seed, 308) >= chance) continue
       const alongX = direction === 1
       const roadHalf = rx.half === roads.major_width / 2 ? laneHalf : rx.half
       const half = alongX ? roadHalf : rz.half
@@ -95,9 +102,14 @@ export function crossings(eye: V, radius: number) {
   return out.walks
 }
 
-export function walkAt(w: Walk, time: number) {
+// Render-only foot offsets are optional so the traffic lookahead only evaluates the path.
+export function walkAt(w: Walk, time: number, feet?: { reach: number; lift: number }) {
   const span = 2 * (w.half + 1.4)
-  const duration = span / scenery.street.walking_speed
+  // Offset zero is the reference-speed crossing. Keep the same clock
+  // for the driver's lookahead and the rendered shoes.
+  const tempo = Math.sin(2 * Math.PI * w.offset)
+  const duration =
+    span / (scenery.street.walking_speed * (1 + scenery.street.pace_variation * tempo))
   const leg = duration + scenery.street.curb_wait_seconds
   const clock = (time + 2 * leg * w.offset) % (2 * leg)
   const phase = clock % leg
@@ -113,6 +125,16 @@ export function walkAt(w: Walk, time: number) {
       )
   const turn = MathUtils.smoothstep(phase, leg - 1, leg)
   const yaw = (w.alongX ? Math.PI / 2 : 0) + (forward === 1 ? 0 : Math.PI) + turn * Math.PI
-  const stride = Math.sin(travel * 2 * Math.PI * Math.round(span / 1.44))
+  const cycles = Math.round(span / 1.44)
+  const gait = travel * 2 * Math.PI * cycles
+  const stride = Math.sin(gait)
+  if (feet) {
+    // A planted shoe moves back exactly as fast as the body moves forward.
+    // Round to whole cycles so the feet come together at both kerbs.
+    const cycle = span / Math.max(1, cycles)
+    feet.reach = (Math.asin(stride) * cycle) / (2 * Math.PI)
+    feet.lift =
+      Math.cos(gait) * MathUtils.smoothstep(Math.min(travel, 1 - travel) * span, 0, cycle / 4)
+  }
   return { x: w.x + (w.alongX ? offset : 0), y, z: w.z + (w.alongX ? 0 : offset), yaw, stride }
 }

@@ -1,3 +1,4 @@
+import { workerX, workerZ } from '../core/obstacles.ts'
 import { BoxGeometry, Color, CylinderGeometry, Vector3 as V } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { worldgen } from '../core/config.ts'
@@ -26,8 +27,7 @@ function shell(w: number, h: number, d: number, r: number) {
 // Offsets from the building centre line to the two ground contacts.
 export const truckX = -1.9,
   truckZ = -worldgen.roads.sidewalk_width - 1.61
-export const workerX = 2.5,
-  workerZ = -1.88
+
 export const shutterLip = 2.76
 
 function truck(m: Model) {
@@ -230,12 +230,12 @@ function cleaner(m: Model) {
     m.box(0.14 + i * 0.03, 0.049, -0.793, 0.026, 0.094, 0.094, i % 3 ? leather : rubber)
 }
 
-export function nightShift() {
+export function nightShift(includeCleaner = true) {
   const m = new Model()
   truck(m)
   for (const g of m.parts) g.translate(truckX, worldgen.roads.road_height, truckZ)
   const start = m.parts.length
-  cleaner(m)
+  if (includeCleaner) cleaner(m)
   for (const g of m.parts.slice(start)) g.translate(workerX, sidewalkTop, workerZ)
   return m.finish()
 }

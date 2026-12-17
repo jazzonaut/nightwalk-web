@@ -1,0 +1,247 @@
+import { outfit } from '../src/render/outfits.ts'
+import { walkingModel, regular, regulars } from '../src/render/wardrobe.ts'
+import { Game } from '../src/core/game.ts'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Vector3 } from 'three'
+import {
+  Walker,
+  FootTraffic,
+  footways,
+  safeToCross,
+  validateCrowd,
+} from '../src/core/footTraffic.ts'
+import { cycleLinks, cycles } from '../src/core/cycles.ts'
+import { sidewalkTop } from '../src/core/crosswalks.ts'
+import { scenery, roadTraffic, worldgen } from '../src/core/config.ts'
+import { aspect, Node } from '../src/core/lanes.ts'
+import { touchesChannel } from '../src/core/waterways.ts'
+
+test('cyclist slots are repeatable, separated, face along their travel and honour density', () => {
+  const links = [...cycleLinks(0, 0, 140)]
+  const riders = () =>
+    links.flatMap((l) => [...cycles(l, 0)]).filter((p) => !p.robot && Math.hypot(p.x, p.z) < 90)
+  const count = riders().length
+  assert.ok(count >= 10)
+  assert.ok(links.some((l) => !l.avenue && [...cycles(l, 0)].filter((p) => !p.robot).length >= 2))
+  for (const link of links)
+    for (let t = 0; t < roadTraffic.cycle_seconds; t += 0.37) {
+      const a = [...cycles(link, t)],
+        b = [...cycles(link, t + 0.001)]
+      for (const [i, p] of a.entries()) {
+        const q = b[i]
+        assert.ok((q.x - p.x) * Math.sin(p.yaw) + (q.z - p.z) * Math.cos(p.yaw) > 0)
+        for (const r of a.slice(i + 1)) assert.ok(Math.hypot(r.x - p.x, r.z - p.z) > 1.2)
+      }
+    }
+  const original = scenery.street.cyclist_density
+  try {
+    scenery.street.cyclist_density = 0
+    assert.equal(riders().length, 0)
+    scenery.street.cyclist_density = 2
+    assert.ok(riders().length > count)
+  } finally {
+    scenery.street.cyclist_density = original
+  }
+  for (const edit of [
+    { walking_speed: 0 },
+    { pace_variation: 1 },
+    { regular_fraction: 1.1 },
+    { height_variation: 1 },
+    { build_variation: -1 },
+    { umbrella_fraction: 0.8, phone_fraction: 0.5 },
+    { pedestrian_coats: [] },
+    { curb_wait_seconds: -1 },
+    { cycle_spacing_m: 0 },
+    { pavement_spacing_m: -1 },
+    { cyclist_density: Infinity },
+  ]) {
+    assert.throws(() => validateCrowd({ ...scenery.street, ...edit }), RangeError)
+  }
+})
+
+test('frontage routes turn corners, cross on stripes and retain their state across a chunk step', () => {
+  const origin = new Vector3()
+  const { points } = footways(origin, 150)
+  let crossings = 0
+  for (const p of points.values())
+    for (const { to, cross, length } of p.edges) {
+      assert.ok(length > 0)
+      assert.ok(to.edges.some((e) => e.to === p))
+      assert.equal(
+        touchesChannel(
+          Math.min(p.x, to.x),
+          Math.min(p.z, to.z),
+          Math.max(p.x, to.x),
+          Math.max(p.z, to.z),
+        ),
+        false,
+      )
+      if (cross) {
+        crossings++
+        assert.equal((p.x + to.x) / 2, cross.walk.x)
+        assert.equal((p.z + to.z) / 2, cross.walk.z)
+      }
+    }
+  assert.ok(crossings > 0)
+  const sim = new FootTraffic()
+  sim.stream(origin)
+  const population = sim.walkers.map((w) => w.id)
+  assert.equal(new Set(population).size, population.length)
+  let turns = 0,
+    steps = 0,
+    paused = 0
+  for (let i = 0; i < 900; i++) {
+    sim.tick(0.1, i * 0.1, [])
+    for (const w of sim.walkers) {
+      assert.ok(Number.isFinite(w.yaw + w.p.x + w.p.z + w.lift + w.reach))
+      if (w.edge?.cross && w.p.y === worldgen.roads.road_height) steps++
+      else if (!w.edge?.cross) assert.equal(w.p.y, sidewalkTop)
+      if (!w.next && w.rest > 0) paused++
+      if (w.previous && w.next && w.previous.x !== w.next.x && w.previous.z !== w.next.z) turns++
+    }
+  }
+  assert.ok(turns && steps && paused)
+  const near = sim.walkers.filter((w) => w.p.length() < 50).map((w) => [w, w.p.clone(), w.next?.id])
+  assert.ok(near.length)
+  sim.stream(new Vector3(33, 0, 0))
+  for (const [w, p, to] of near) {
+    assert.ok(sim.walkers.includes(w))
+    assert.ok(w.p.equals(p))
+    assert.equal(w.next?.id, to)
+  }
+})
+test('walkers wait for green and a gap in approaching traffic', () => {
+  const signal = new Node(0, 0)
+  const gate = { walk: { x: 0, z: 13.45, alongX: true, half: 7.5 }, signal }
+  const times = Array.from({ length: 60 }, (_, i) => i)
+  const green = times.find((t) => aspect(signal, 0, t) === 'green')
+  const red = times.find((t) => aspect(signal, 0, t) === 'red')
+  assert.ok(signal.signal)
+  assert.equal(safeToCross(gate, red, []), false)
+  assert.equal(safeToCross(gate, green, []), true)
+  const car = { p: new Vector3(2, 0, 3), yaw: 0, width: 2, length: 4, speed: 10 }
+  assert.equal(safeToCross(gate, green, [car]), false)
+  car.yaw = Math.PI
+  assert.equal(safeToCross(gate, green, [car]), true)
+})
+
+test('walkers visit actual fixtures, settle at their destinations and keep walking through intermediate points', () => {
+  const g = new Game()
+  g.tick(1 / 60)
+  const { foot, obstacles, cycles } = g.street.traffic
+  const visits = new Set()
+  const goals = foot.walkers.map((w) => w.path[0]).filter((p) => p?.visit)
+  assert.equal(new Set(goals).size, goals.length)
+  const previous = foot.walkers.map((w) => w.p.clone())
+  let continuous = false,
+    looking = false
+  // The first shelter visit on the motorway layout occurs about 24 seconds in.
+  for (let i = 0; i < 30 * 30; i++) {
+    const prior = foot.walkers.map((w) => w.from)
+    foot.tick(1 / 30, i / 30, [], undefined, cycles.riders)
+    cycles.tick(1 / 30, foot.walkers)
+    for (const [j, w] of foot.walkers.entries()) {
+      const d = Math.hypot(w.p.x - previous[j].x, w.p.z - previous[j].z)
+      assert.ok(d < 0.105, 'motion must not snap around furniture')
+      previous[j].copy(w.p)
+      assert.ok(obstacles.clear(w.p.x, w.p.z, 0.24))
+      if (w.from !== prior[j] && w.next && Math.abs(w.reach) > 0.1) continuous = true
+      if (Math.abs(w.look) > 0.35) looking = true
+      if (!w.next && w.rest > 0) {
+        visits.add(w.from.visit)
+        assert.equal(w.speed, 0)
+        assert.ok(Math.abs(w.lift) < 0.001)
+      }
+    }
+    for (const r of cycles.riders) assert.ok(obstacles.clear(r.x, r.z, 0.25))
+  }
+  assert.ok(continuous && looking)
+  for (const kind of ['shelter', 'kiosk', 'frontage']) assert.ok(visits.has(kind), kind)
+})
+
+test('a rider brakes for a player, resumes, leans around bends and survives streaming', () => {
+  const g = new Game()
+  g.tick(1 / 60)
+  const bikes = g.street.traffic.cycles
+  // Pick a nearby eastbound rider on a straight, independent of which blocks have piers.
+  const rider = bikes.riders
+    .filter((r) => Math.abs(r.yaw - Math.PI / 2) < 0.01)
+    .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]
+  assert.ok(rider)
+  const player = new Vector3(rider.x + 4, sidewalkTop, rider.z)
+  const travel = rider.travel
+  for (let i = 0; i < 240; i++) bikes.tick(1 / 60, [], player)
+  assert.ok(rider.speed < 0.15)
+  assert.ok(rider.travel > travel && rider.travel < travel + 3)
+  bikes.stream(new Vector3(35, 0, 0), 4, g.street.traffic.obstacles)
+  assert.ok(bikes.riders.includes(rider))
+  let lean = 0
+  for (let i = 0; i < 540; i++) {
+    const old = rider.travel
+    bikes.tick(1 / 60, [])
+    assert.ok(rider.travel >= old && rider.travel - old < 0.1)
+    lean = Math.max(lean, Math.abs(rider.lean))
+  }
+  assert.ok(lean > 0.05)
+  assert.ok(rider.travel > travel + 20)
+})
+
+test('a pedestrian passes a stationary player without walking through them', () => {
+  const walker = new Walker(921, { x: 0, z: 0, id: 'start', edges: [] })
+  const end = { x: 0, z: 10, id: 'end', edges: [], visit: 'frontage', face: 0 }
+  walker.from.edges.push({ to: end, length: 10 })
+  walker.path = [end]
+  const player = new Vector3(0, sidewalkTop, 4)
+  let closest = Infinity
+  for (let i = 0; i < 300; i++) {
+    walker.tick(1 / 30, i / 30, [], [], player)
+    closest = Math.min(closest, walker.p.distanceTo(player))
+  }
+  assert.ok(closest > 0.65)
+  assert.ok(walker.p.z > 7)
+})
+
+test('a seeded street mixes outfits and paces and keeps identities through a dry spell', () => {
+  const sim = new FootTraffic()
+  sim.stream(new Vector3())
+  const cast = sim.walkers.map((w) => w.variant)
+  assert.ok(
+    new Set(cast.map((v) => Math.floor(v * scenery.street.pedestrian_coats.length))).size >= 8,
+  )
+  assert.deepEqual(
+    new Set(cast.map((v) => walkingModel(v, 1))),
+    new Set(['walker', 'stroller', 'commuter']),
+  )
+  for (const v of cast) {
+    const wet = walkingModel(v, 1)
+    assert.equal(walkingModel(v, 0), wet === 'walker' ? 'stroller' : wet)
+  }
+  const repeat = new FootTraffic()
+  repeat.stream(new Vector3())
+  assert.deepEqual(
+    repeat.walkers.map((w) => w.variant),
+    cast,
+  )
+  const speeds = sim.walkers.map((w) => w.tempo)
+  assert.ok(Math.min(...speeds) < -0.75 && Math.max(...speeds) > 0.75)
+})
+
+test('regulars keep compatible head and torso props when it rains', () => {
+  const roles = new Set()
+  for (let i = 0; i < 1000; i++) {
+    const sample = i / 1000,
+      role = regular(sample)
+    if (!role) continue
+    roles.add(role)
+    for (const rain of [0, 0.5, 1])
+      assert.equal(walkingModel(sample, rain), role === 'headphones' ? 'commuter' : 'stroller')
+  }
+  assert.deepEqual(roles, new Set(regulars))
+  for (const role of roles) {
+    const mesh = outfit(role)
+    mesh.computeBoundingSphere()
+    assert.ok(Number.isFinite(mesh.boundingSphere.radius) && mesh.boundingSphere.radius > 0)
+    assert.ok(mesh.attributes._rig.array.every((v) => v === 8 || v === 9))
+  }
+})

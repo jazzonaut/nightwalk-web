@@ -98,3 +98,16 @@ test('all rain presets fit one seeded buffer and retain distinct intensities', (
   for (const n of [NaN, -1, Infinity, 1 + drops.count / core.weather.rain_particle_count])
     assert.throws(() => rain.setIntensity(n), RangeError)
 })
+test('beam dimensions must be positive finite distances', () => {
+  for (const key of ['headlight_throw_m', 'headlight_width_m']) {
+    const saved = scenery.fleet[key]
+    try {
+      for (const invalid of [0, -1, Infinity, NaN]) {
+        scenery.fleet[key] = invalid
+        assert.throws(() => validateVisualSettings(), /headlight dimensions/)
+      }
+    } finally {
+      scenery.fleet[key] = saved
+    }
+  }
+})

@@ -1,9 +1,10 @@
+import { sidewalkTop } from '../core/crosswalks.ts'
 import { castCityShadow, shadowShader } from './shadows.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import * as T from 'three'
 import type { World } from '../core/world.ts'
-import { sidewalkTop } from './pavement.ts'
+
 import { uploadInstances } from './batch.ts'
 import vending from './models/vending.glb?url'
 import cooling from './models/cooling.glb?url'
@@ -16,7 +17,7 @@ import duct from './models/duct.glb?url'
 import bin from './models/bin.glb?url'
 import parcels from './models/parcels.glb?url'
 import sacks from './models/sacks.glb?url'
-import { hash } from '../core/seed.ts'
+import { kerbProps } from '../core/obstacles.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
 import { footways, clear } from './footways.ts'
@@ -376,29 +377,7 @@ export class Furnishings {
           const { min, max } = box
           const w = max.x - min.x,
             d = max.z - min.z
-          // Keep the central doors, corner cabinets and vending spots clear.
-          // Independent hashes preserve the layout as the density changes.
-          if (min.y === 0) {
-            const present = (purpose: number) =>
-              hash(seed, purpose) % 100 < scenery.street.clutter_chance * 100
-            if (d >= 14 && present(2718))
-              put('bin', min.x - 0.62, sidewalkTop, min.z + d * 0.31, -Math.PI / 2)
-            if (w >= 14 && present(1102))
-              put('parcels', max.x - 4.25, sidewalkTop, min.z - 0.59, Math.PI - 0.12)
-            if (d >= 12 && present(178))
-              put('sacks', max.x + 0.57, sidewalkTop, max.z - 3.6, Math.PI / 2)
-          }
-          if (min.y === 0 && w >= 10 && seed % 2 === 1)
-            put('cabinet', max.x - 1.65, sidewalkTop, min.z - 0.79, Math.PI)
-          if (min.y === 0 && seed % 3 !== 0) {
-            // Place against a wall near its end, clear of the central doors.
-            const west = !!(seed & 1)
-            if (west ? d >= 9 : w >= 9) {
-              const x = west ? min.x - 0.77 : min.x + 1.65
-              const z = west ? min.z + 1.65 : min.z - 0.77
-              put('vending', x, sidewalkTop, z, west ? -Math.PI / 2 : Math.PI)
-            }
-          }
+          kerbProps(cell.blocks[i], put)
           // Sections are contiguous. Only the top one has an unobstructed roof.
           if (cell.blocks[i + 1]?.id === id || Math.min(w, d) < 9) continue
           const yaw = ((seed % 4) * Math.PI) / 2

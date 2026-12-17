@@ -1,5 +1,9 @@
 import { FreeDrive, clearanceAhead } from './driving.ts'
 import { ExpressTraffic, exitHold, type Journey } from './expressTraffic.ts'
+import { CycleTraffic } from './cycles.ts'
+import { Obstacles } from './obstacles.ts'
+import type { World } from './world.ts'
+import { FootTraffic } from './footTraffic.ts'
 import { Transit, busPlatform, busStop } from './transit.ts'
 import { Vector3 as V, MathUtils, Box3, Ray } from 'three'
 import { worldgen, scenery, roadTraffic as c, physics } from './config.ts'
@@ -272,6 +276,10 @@ export class MotorTraffic {
   network = new Network()
   time = 0
   rain = 0
+  foot = new FootTraffic()
+  cycles = new CycleTraffic()
+  obstacles = new Obstacles()
+  world?: World
   walkers: Walk[] = []
   private anchor = new V(Infinity, 0, Infinity)
   private initialBuses = 0
@@ -377,6 +385,9 @@ export class MotorTraffic {
     return true
   }
   stream(eye: V) {
+    if (this.world) this.obstacles.update(this.world)
+    this.foot.stream(eye, this.obstacles)
+    this.cycles.stream(eye, this.time, this.obstacles)
     const x = eye.x,
       z = eye.z
     const dist = Math.hypot(this.anchor.x - x, this.anchor.z - z)
@@ -404,7 +415,7 @@ export class MotorTraffic {
     this.signals = []
     this.stops = []
     this.entrances = []
-    this.walkers = crossings(eye, c.radius)
+    this.walkers = crossings(eye, c.radius).filter((w) => w.raised)
     // Reserve inflow for each bus line independently of ordinary traffic.
     // A short block at the streaming edge may not fit a coach.
     this.terminals.clear()
@@ -747,10 +758,26 @@ export class MotorTraffic {
           this.pending.set(n.key, v)
       }
     }
+    this.foot.tick(dt, this.time, this.cars, player, this.cycles.riders)
+    this.cycles.tick(dt, this.foot.walkers, player)
     const people = this.walkers.map((w) => ({
       ...walkAt(w, this.time),
       future: walkAt(w, this.time + c.speed_mps / c.braking),
     }))
+    for (const w of this.foot.walkers) {
+      const edge = w.edge
+      if (!edge?.cross || !w.progress) continue
+      const t = Math.min(1, (w.progress + (w.speed * c.speed_mps) / c.braking) / edge.length)
+      const pose = { x: w.p.x, y: w.p.y, z: w.p.z, yaw: w.yaw, stride: 0 }
+      people.push({
+        ...pose,
+        future: {
+          ...pose,
+          x: MathUtils.lerp(w.from.x, edge.to.x, t),
+          z: MathUtils.lerp(w.from.z, edge.to.z, t),
+        },
+      })
+    }
     if (player)
       people.push({ ...player, yaw: 0, stride: 0, future: { ...player, yaw: 0, stride: 0 } })
     for (const v of this.cars) {

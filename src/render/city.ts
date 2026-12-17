@@ -67,7 +67,7 @@ float shutter(float id){
  return smoothstep(start,start+.026,clock)*(1.-smoothstep(.89,.93,clock));
 }
 `
-const litSurface = shared + lampConstants + streetLight
+export const litSurface = shared + lampConstants + streetLight
 // Both walls and pavement sample the same world-scale wear map.
 const surfaceShader = `
 uniform sampler2D aggregate;
