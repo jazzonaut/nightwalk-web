@@ -5,15 +5,12 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
-import { Room } from '../core/interior.ts'
+import { maxFittings, Room } from '../core/interior.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { scenery } from '../core/config.ts'
 import { Batch } from './batch.ts'
 import { InteriorArt } from './interior-art.ts'
 import { RoomBuilder, shops, type RoomPools } from './interior-room.ts'
-
-/** Most fittings whose floor contact shadows the room shader can draw. */
-const maxFootprints = 12
 
 /** Size of the rear wall sign canvas, in pixels. */
 const signCanvasWidth = 1024
@@ -22,7 +19,7 @@ const signCanvasHeight = 256
 // Room shader. Instance colours above 1 are emissive and skip lighting.
 // `bounds` holds (left, width, depth, height) in door-relative metres and
 // `footprints` the (x, z, half width, half depth) of each fitting for
-// floor occlusion. The loop bound 12 matches maxFootprints.
+// floor occlusion; its size and loop bound come from maxFittings in core/interior.ts.
 const vertex = `
 varying vec3 pos,n,paint;
 void main(){
@@ -36,7 +33,7 @@ const fragment = `
 varying vec3 pos,n,paint;
 uniform vec4 bounds;
 uniform vec3 accent,lightTint;
-uniform vec4 footprints[12];
+uniform vec4 footprints[${maxFittings}];
 uniform int count;
 float hash(vec2 p){return fract(sin(dot(p,vec2(13.19,91.17)))*3571.8);}
 void main(){
@@ -57,7 +54,7 @@ void main(){
    c*=.82+.26*hash(floor(tile));
    c*=1.-.42*smoothstep(.47,.5,max(seam.x,seam.y));
    ao=.48+.52*smoothstep(0.,.68,wall);
-   for(int i=0;i<12;i++){
+   for(int i=0;i<${maxFittings};i++){
      if(i>=count)break;
      vec4 f=footprints[i];
      float dist=length(max(abs(pos.xz-f.xy)-f.zw,0.));
@@ -132,7 +129,7 @@ export class InteriorView {
       accent: { value: new T.Color() },
       lightTint: { value: new T.Color() },
       count: { value: 0 },
-      footprints: { value: Array.from({ length: maxFootprints }, () => new T.Vector4()) },
+      footprints: { value: Array.from({ length: maxFittings }, () => new T.Vector4()) },
     },
   })
 

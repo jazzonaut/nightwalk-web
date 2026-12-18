@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/core/game.ts'
-import { Room, validateInterior, jamb, taskPose, windowRoom } from '../src/core/interior.ts'
+import {
+  maxFittings,
+  Room,
+  validateInterior,
+  jamb,
+  taskPose,
+  windowRoom,
+} from '../src/core/interior.ts'
 import { physics, worldgen, scenery } from '../src/core/config.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { refuges, booth } from '../src/core/refuges.ts'
@@ -202,6 +209,8 @@ test('furnished rooms fit their parcels and leave a direct aisle for visitors', 
       }
     }
     count++
+    // The room shader has one floor shadow slot per fitting.
+    assert.ok(r.fittings.length <= maxFittings, venue + ' room with ' + r.fittings.length)
     assert.ok(
       r.fittings.some((f) => f.kind === { home: 'sofa', shop: 'counter', work: 'desk' }[venue]),
     )

@@ -22,6 +22,9 @@ export const jamb = 0.64
 /** Height of the entrance lintel above the pavement, in metres. */
 export const lintel = 2.19
 
+/** Most fittings a room may hold. The room shader draws one floor contact shadow per fitting. */
+export const maxFittings = 12
+
 /** Gap in metres kept between the room and the block's side walls. */
 const WALL_CLEARANCE_M = 0.1
 
