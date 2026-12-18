@@ -115,7 +115,7 @@ test('district trim covers the frontage and never places notices on service wall
   }
 })
 
-test('the middle of a cafe frontage stays clear of notices and delivery crates', () => {
+test('the middle of a cafe frontage stays clear of notices, brackets and delivery crates', () => {
   const scene = new Scene()
   const parts = new FacadeParts(scene, new ShaderMaterial())
   const old = scenery.street.clutter_chance
@@ -136,6 +136,13 @@ test('the middle of a cafe frontage stays clear of notices and delivery crates',
     for (let i = 0; i < notices.count; i++) {
       notices.getMatrixAt(i, transform)
       assert.equal(Math.abs(new Vector3().setFromMatrixPosition(transform).x), w)
+    }
+    // The open divider behind the booth door carries no bracket or downpipe.
+    const brackets = scene.getObjectByName('Shop brackets 0')
+    for (let i = 0; i < brackets.count; i++) {
+      brackets.getMatrixAt(i, transform)
+      const at = new Vector3().setFromMatrixPosition(transform)
+      assert.ok(!(Math.abs(at.x) < 1e-6 && at.z > 3.9), 'bracket at ' + at.toArray())
     }
   } finally {
     scenery.street.clutter_chance = old

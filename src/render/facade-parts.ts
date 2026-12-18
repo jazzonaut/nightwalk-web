@@ -335,10 +335,12 @@ export class FacadeParts {
           eave.put(side ? face : u, shopTop, side ? u : face, angle, 1, 1, sectionWidth / eaveWidth)
       }
 
-      // A bracket on every bay divider; a notice on street-facing dividers by chance.
+      // A bracket on every bay divider; a notice on street-facing dividers by chance. The divider
+      // behind a café booth door is open, so it carries neither.
       const bracket = this.brackets[plan.area],
         notice = this.notices[plan.area]
       for (let i = 0; i <= bays; i++) {
+        if (!hasDivider(faceId, i, bays, width, block.seed)) continue
         const u = min[along] + (width * i) / bays
         const x = side ? face : u,
           z = side ? u : face
@@ -347,7 +349,6 @@ export class FacadeParts {
           bracket.put(x, shopTop, z, angle)
         if (
           plan.streetMask & (1 << faceId) &&
-          hasDivider(faceId, i, bays, width, block.seed) &&
           horizontal + (eye.y - sidewalkTop) ** 2 <= (this.range + notice.radius) ** 2 &&
           hash(block.seed, faceId, i, 0x8ac1) / UINT32_RANGE < scenery.street.clutter_chance
         )
