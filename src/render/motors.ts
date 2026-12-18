@@ -1,22 +1,20 @@
-import { TyreSpray } from './tyreSpray.ts'
-import { GarageEffects } from './garageEffects.ts'
-import lampShader from './shaders/vehicle-lamps.glsl?raw'
-import type { Pedestrians } from './pedestrians.ts'
-import { loadCourier } from './courier.ts'
-import type { CameraVolumes } from './visibility.ts'
+// Street traffic renderer: instanced pools for every vehicle body, kerbside fixture and
+// delivery robot, plus the ground patches (headlight beams, glows, contact shadows), nitro
+// jets, tyre spray and garage effects drawn around them. Rebuilt from simulation state each frame.
+
 import * as T from 'three'
-import passengers from './shaders/passengers.glsl?raw'
-import glass from './shaders/vehicle-glass.glsl?raw'
-import { core, roadTraffic as c, scenery, worldgen } from '../core/config.ts'
-import { aspect, directions } from '../core/lanes.ts'
+
+import { core, roadTraffic, scenery, worldgen } from '../core/config.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
-import { laneHalf } from '../core/streetPlan.ts'
-import { garage, type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
-import { fraction } from '../core/seed.ts'
 import { robots, robotAt } from '../core/cycles.ts'
 import { timestep, type Game } from '../core/game.ts'
-import { commuter, Model } from './nightModels.ts'
+import { aspect, directions } from '../core/lanes.ts'
+import { garage, type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
+import { fraction } from '../core/seed.ts'
+import { laneHalf } from '../core/streetPlan.ts'
 import { Batch, uploadInstances } from './batch.ts'
+import { loadCourier } from './courier.ts'
+import { GarageEffects } from './garageEffects.ts'
 import {
   cyclist,
   stopSign,
@@ -29,25 +27,83 @@ import {
   worksModel,
   robot,
 } from './motorModels.ts'
+import { commuter, Model } from './nightModels.ts'
+import type { Pedestrians } from './pedestrians.ts'
 import { shadowShader } from './shadows.ts'
-import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
+import finish from './shaders/finish.glsl?raw'
+import passengers from './shaders/passengers.glsl?raw'
+import glass from './shaders/vehicle-glass.glsl?raw'
+import lampShader from './shaders/vehicle-lamps.glsl?raw'
+import { TyreSpray } from './tyreSpray.ts'
+import type { CameraVolumes } from './visibility.ts'
+
+const V = T.Vector3
+
 // Both courier LODs were authored in a 1.45 m envelope with the origin at tyre contact.
-const bikeScale = c.fleet.bike[2] / 1.45
+const bikeScale = roadTraffic.fleet.bike[2] / 1.45
 const bikeSize = new T.Vector3().setScalar(bikeScale)
+
+/** How far a sliding door moves back along the body when fully open, metres. */
 const doorTravel = 0.49
-const range = c.fade_end + Math.max(...Object.values(c.fleet).map(([l]) => l))
-const V = T.Vector3,
-  one = new V(1, 1, 1),
+
+/** Draw distance for anything placed relative to a vehicle origin: fade end plus the longest body. */
+const drawRange =
+  roadTraffic.fade_end + Math.max(...Object.values(roadTraffic.fleet).map(([length]) => length))
+
+const unitScale = new V(1, 1, 1),
   white = new T.Color(1, 1, 1)
+
+/** HDR marker tints: cyan for the air line, gold for parcels and the bus line. */
 const cyan = new T.Color(0.06, 2.3, 3.3),
   gold = new T.Color(3.4, 1.22, 0.12)
+
+/** Near-black tint of the soft contact shadows under vehicles and robots. */
+const shadowTint = 0x030312
+
+/** Signal lamp joint ids in the vehicle shader (`joint >= 20`). */
+const signalLamp = { red: 20, amber: 21, green: 22 } as const
+
+// Kerb-side offsets of the four approaches to a signalled junction, indexed like `directions`.
+const approachX = [1, 0, -1, 0],
+  approachZ = [0, 1, 0, -1]
+
+const bothSides = [-1, 1],
+  centreOnly = [0]
+
+/** Fore and aft offsets of the two small shadows under a single-track vehicle, unscaled metres. */
+const bikeShadowZ = [-0.574, 0.674]
+
+// Per-frame scratch shared by the update helpers. Batches copy values immediately.
+const rotation = new T.Quaternion()
+const euler = new T.Euler()
+const vehiclePosition = new V()
+const scratchPoint = new V()
+const scratchSize = new V()
+const scratchOffset = new V()
+const signalPosition = new V()
+const paint = new T.Color()
+const bounds = new T.Sphere()
+
+/** Set the shared rotation from a heading and optional pitch, radians. */
+const orient = (yaw: number, pitch = 0) => rotation.setFromEuler(euler.set(pitch, yaw, 0, 'YXZ'))
+
+/** Body-space point (metres) moved into world space by the current vehicle pose. */
+const onVehicle = (x: number, y: number, z: number) =>
+  scratchPoint.set(x, y, z).applyQuaternion(rotation).add(vehiclePosition)
+
+/** Livery for service vehicles and garage models; undefined means pick by vehicle id. */
 function servicePaint(kind: Kind) {
   if (kind === 'taxi' || kind === 'bus' || kind === 'rescue' || kind === 'sweeper')
     return scenery.fleet[`${kind}_paint`]
   const slot = garage.findIndex((entry) => entry === kind)
   if (slot >= 0) return scenery.fleet.paint[slot % scenery.fleet.paint.length]
 }
+
+/**
+ * Paint the sign atlas: five 128 px label strips (bus line, taxi, plate, stop, air line) on
+ * top, then two 256 x 512 backlit route guides for the night services below.
+ */
 function atlas() {
   const canvas = document.createElement('canvas')
   canvas.width = 512
@@ -61,26 +117,28 @@ function atlas() {
     ctx.fillStyle = i === 4 ? '#65fff6' : i === 3 ? '#ffffff' : i === 2 ? '#1b1a26' : '#ffbc60'
     ctx.fillText(label, 256, 96 + i * 128)
   }
+
   // The lower square holds a backlit route guide for each night service.
-  for (const i of [0, 1]) {
+  for (const air of [0, 1]) {
     ctx.save()
-    ctx.translate(i * 256, 640)
+    ctx.translate(air * 256, 640)
     ctx.fillStyle = '#132133'
     ctx.fillRect(0, 0, 256, 512)
-    const accent = i ? '#70f8fe' : '#ffbd63'
+    const accent = air ? '#70f8fe' : '#ffbd63'
     ctx.fillStyle = accent
     ctx.font = 'bold 41px monospace'
-    ctx.fillText(i ? 'A02 AIR' : 'N07 LINE', 128, 60)
+    ctx.fillText(air ? 'A02 AIR' : 'N07 LINE', 128, 60)
     ctx.font = 'bold 19px monospace'
     ctx.fillText('NIGHT SERVICE', 128, 92)
     ctx.fillRect(36, 129, 6, 252)
     ctx.textAlign = 'left'
     ctx.font = 'bold 20px monospace'
-    for (const [j, text] of (i
+    const stops = air
       ? ['TERMINAL', 'BOARDING', 'ASCENT', 'CRUISE', 'ARRIVALS']
       : ['NORTH', 'AVENUE', 'CENTRAL', 'AVENUE', 'SOUTH']
-    ).entries()) {
+    for (const [j, text] of stops.entries()) {
       const y = 130 + j * 62
+      // The middle stop is the current one.
       ctx.fillStyle = j === 2 ? accent : '#dae9ed'
       ctx.beginPath()
       ctx.arc(39, y, j === 2 ? 14 : 10, 0, Math.PI * 2)
@@ -92,10 +150,18 @@ function atlas() {
     ctx.fillText('NIGHTWALK', 28, 472)
     ctx.restore()
   }
+
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   return map
 }
+
+/**
+ * Vehicle vertex shader. Per-instance `state` holds lamp mode, indicator side, wheel travel
+ * and door opening. `joint` tags each part: 1 painted body (-1 clear-coated), 7 wheels,
+ * 8 sliding doors (sign gives the direction), 20 and up signal lamps; the other ids select
+ * lamp, glass and shelter finishes. Wheels spin and ride the springs; bodies crumple under dents.
+ */
 const vertex = `
 // state stores lamp mode, indicator side, wheel travel and door opening.
 // Label carries atlas UV, wheel centre or glass coordinates according to the joint.
@@ -138,7 +204,7 @@ void main(){
  if(joint==4.)tint=vec3(1.7,.027,.01)*(state.x<0.?.1:state.x==1.?2.8:1.);
  if(joint==5.){
  float side=-sign(p.x);
- float phase=fract(motorTime*${c.indicator_hz.toFixed(3)})-.3*abs(p.x);
+ float phase=fract(motorTime*${roadTraffic.indicator_hz.toFixed(3)})-.3*abs(p.x);
  tint*=(state.y==side||state.y==2.)&&phase>0.&&phase<.52?.5+phase*2.:.022;
  }
  if(joint==9.)tint=state.x==2.?vec3(2.1,2.3,2.6):vec3(.12);
@@ -148,13 +214,14 @@ void main(){
  N=mat3(instanceMatrix)*motorNormal;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
+/** Vehicle fragment shader: paint, glass, lamps, sign atlas and passengers by part. */
 const fragment = `
 varying vec3 N,tint,local;
 varying vec2 uvSign;
 flat in float part;
 uniform sampler2D plates;
 void main(){
- fadeDetail(${c.fade_end.toFixed(2)});
+ fadeDetail(${roadTraffic.fade_end.toFixed(2)});
  vec3 n=normalize(N),v=normalize(cameraPosition-P);
  vec3 color=tint*ambientScale*(vec3(.33,.33,.48)+max(dot(n,normalize(vec3(.4,.89,-.32))),0.)*.86)*skyExposure(P,n);
  if(part==18.){
@@ -238,97 +305,25 @@ void main(){
  if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(18.-part+uvSign.y)/9.)).rgb*(part>=12.&&part<14.?.9:2.7);
  gl_FragColor=vec4(fog(color),1.);
 }`
-export class Motors {
-  pools = new Map<string, Batch>()
-  private crush = { value: scenery.fleet.crush_fraction }
-  private clock = { value: 0 }
-  private beams: Batch
-  private shine: Batch
-  private shade: Batch
-  private jets: Batch
-  private garageFX: GarageEffects
-  private spray: TyreSpray
-  private links: Parameters<typeof robotAt>[0][] = []
-  private center = new V(Infinity, 0, Infinity)
-  constructor(
-    private scene: T.Scene,
-    air: { shader: string; uniforms: Record<string, T.IUniform> },
-  ) {
-    const mat = new T.ShaderMaterial({
-      vertexColors: true,
-      uniforms: {
-        ...air.uniforms,
-        detailFadeStart: { value: c.fade_start / c.fade_end },
-        motorTime: this.clock,
-        crushFraction: this.crush,
-        plates: { value: atlas() },
-      },
-      vertexShader: vertex,
-      fragmentShader:
-        air.shader + shadowShader + finish + glass + lampShader + fade + passengers + fragment,
-    })
-    const add = (name: string, g: T.BufferGeometry) => {
-      const size = c.capacity * 4
-      for (const key of ['state', 'springs', 'dents'])
-        g.setAttribute(key, new T.InstancedBufferAttribute(new Float32Array(size * 4), 4))
-      g.setAttribute('occupied', new T.InstancedBufferAttribute(new Float32Array(size), 1))
-      const pos = g.attributes.position
-      const panel = new T.BufferAttribute(new Float32Array(pos.count * 2), 2)
-      const dims =
-        c.fleet[name as Kind] ??
-        (name === 'market'
-          ? c.fleet.van
-          : bodyStyles.some((style) => style === name)
-            ? c.fleet.coupe
-            : undefined)
-      if (dims)
-        for (let i = 0; i < pos.count; i++)
-          panel.setXY(i, (2 * pos.getX(i)) / dims[1], (2 * pos.getZ(i)) / dims[0])
-      g.setAttribute('panel', panel)
-      if (!g.attributes.label)
-        g.setAttribute(
-          'label',
-          new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2),
-        )
-      g.computeBoundingSphere()
-      const batch = new Batch(scene, g, 1, size, mat)
-      batch.name = name
-      this.pools.set(name, batch)
-    }
-    for (const k of Object.keys(c.fleet)) add(k, motorModel(k as Kind))
-    for (const style of bodyStyles) add(style, motorModel(style))
-    add('stopSign', stopSign())
-    add('signal', signalModel())
-    for (const air of [false, true]) {
-      add(air ? 'skyStop' : 'busStop', platformModel(air))
-      add(air ? 'skyMark' : 'busMark', bayMark(air))
-    }
-    add('works', worksModel())
-    add('rider', commuter(false))
-    add('robot', robot())
-    add('cycle', cyclist())
-    const shape = (g: T.BufferGeometry) => {
-      const m = new Model()
-      m.joint = 1
-      m.part(g, white, 0, 0, 0)
-      return g
-    }
-    add('parcel', shape(new T.OctahedronGeometry(0.42)))
-    add('gate', shape(new T.TorusGeometry(2.35, 0.065, 6, 40)))
-    const patch = (dark: boolean, beam = false) =>
-      new Batch(
-        scene,
-        new T.PlaneGeometry().rotateX(-Math.PI / 2),
-        1,
-        c.capacity * 8,
-        new T.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: T.DoubleSide,
-          blending: dark ? T.NormalBlending : T.AdditiveBlending,
-          vertexShader: `varying vec2 q; varying vec3 tint;void main(){q=uv*2.-1.; tint=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`,
-          fragmentShader: beam
-            ? `varying vec2 q; varying vec3 tint;
+
+/**
+ * Flat ground patch batch (unit plane lying in XZ). `dark` patches blend normally as contact
+ * shadows; the others are additive glows, and `beam` gives them a headlight cone falloff.
+ */
+function groundPatches(scene: T.Scene, dark: boolean, beam = false) {
+  return new Batch(
+    scene,
+    new T.PlaneGeometry().rotateX(-Math.PI / 2),
+    1,
+    roadTraffic.capacity * 8,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: dark ? T.NormalBlending : T.AdditiveBlending,
+      vertexShader: `varying vec2 q; varying vec3 tint;void main(){q=uv*2.-1.; tint=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`,
+      fragmentShader: beam
+        ? `varying vec2 q; varying vec3 tint;
           void main(){
             // +Z points ahead, towards decreasing plane V. The paired
             // beams start at the bumper and overlap further up the road.
@@ -339,28 +334,29 @@ export class Motors {
             float falloff=smoothstep(0.,.13,travel)*(1.-smoothstep(.16,1.,travel));
             gl_FragColor=vec4(tint,.135*focus*falloff);
           }`
-            : `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : '.088'});}`,
-        }),
-      )
-    this.beams = patch(false, true)
-    this.spray = new TyreSpray(scene, air.uniforms)
-    this.garageFX = new GarageEffects(scene)
-    this.shine = patch(false)
-    this.shade = patch(true)
-    // Two camera-facing ribbons share the player's interpolated chassis transform.
-    this.jets = new Batch(
-      scene,
-      new T.PlaneGeometry(),
-      1,
-      2,
-      new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: T.DoubleSide,
-        forceSinglePass: true,
-        blending: T.AdditiveBlending,
-        uniforms: { motorTime: this.clock },
-        vertexShader: `
+        : `varying vec2 q; varying vec3 tint;void main(){float a=1.-smoothstep(.15,1.,dot(q,q));gl_FragColor=vec4(tint,a*${dark ? '.74' : '.088'});}`,
+    }),
+  )
+}
+
+/**
+ * Two camera-facing nitro ribbons sharing the player's interpolated chassis transform.
+ * Instance colour: red is energy, green is the rocket shock-diamond strength.
+ */
+function jetRibbons(scene: T.Scene, timeUniform: T.IUniform<number>) {
+  return new Batch(
+    scene,
+    new T.PlaneGeometry(),
+    1,
+    2,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      forceSinglePass: true,
+      blending: T.AdditiveBlending,
+      uniforms: { motorTime: timeUniform },
+      vertexShader: `
         varying vec2 plume;
         varying float energy,rocket;
         void main(){
@@ -373,7 +369,7 @@ export class Motors {
           rocket=instanceColor.g;
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-        fragmentShader: `
+      fragmentShader: `
         varying vec2 plume;
         varying float energy,rocket;
         uniform float motorTime;
@@ -405,10 +401,131 @@ export class Motors {
           }
           gl_FragColor=vec4(light*energy,1.);
         }`,
-      }),
-    )
+    }),
+  )
+}
+
+/** Give a plain geometry the vehicle shader's attributes as a single painted body part. */
+function paintedShape(geometry: T.BufferGeometry) {
+  const model = new Model()
+  model.joint = 1
+  model.part(geometry, white, 0, 0, 0)
+  return geometry
+}
+
+/**
+ * Renders street traffic and its kerbside furniture from `MotorTraffic` state. One instanced
+ * pool per model key (vehicle bodies, signs, signals, stops, robots, markers) shares a single
+ * vehicle shader whose per-instance `state`, `springs`, `dents` and `occupied` attributes
+ * drive lamps, doors, wheels, suspension, crash damage and passengers.
+ */
+export class Motors {
+  /** Instanced batch per model key. Browser tests read this. */
+  pools = new Map<string, Batch>()
+
+  private crushUniform = { value: scenery.fleet.crush_fraction }
+  private timeUniform = { value: 0 }
+  private headlightBeams: Batch
+  private glowPatches: Batch
+  private shadowPatches: Batch
+  /** Nitro jet ribbons. Browser tests read this. */
+  private jets: Batch
+  /** Browser tests read this. */
+  private garageFX: GarageEffects
+  private tyreSpray: TyreSpray
+  private robotRoutes: Parameters<typeof robotAt>[0][] = []
+  /** Eye position when the robot routes were last gathered; Infinity forces the first fetch. */
+  private robotCentre = new V(Infinity, 0, Infinity)
+  private workerRotation = new T.Quaternion()
+
+  // Inputs of the update in progress, kept as fields so helpers need no closures.
+  private traffic!: MotorTraffic
+  private eye!: T.Vector3
+  private view!: CameraVolumes
+  private people?: Pedestrians
+
+  constructor(
+    private scene: T.Scene,
+    air: { shader: string; uniforms: Record<string, T.IUniform> },
+  ) {
+    const material = new T.ShaderMaterial({
+      vertexColors: true,
+      uniforms: {
+        ...air.uniforms,
+        detailFadeStart: { value: roadTraffic.fade_start / roadTraffic.fade_end },
+        motorTime: this.timeUniform,
+        crushFraction: this.crushUniform,
+        plates: { value: atlas() },
+      },
+      vertexShader: vertex,
+      fragmentShader:
+        air.shader + shadowShader + finish + glass + lampShader + fade + passengers + fragment,
+    })
+
+    // Pool creation order sets the scene draw order; keep it stable.
+    for (const kind of Object.keys(roadTraffic.fleet))
+      this.addPool(material, kind, motorModel(kind as Kind))
+    for (const style of bodyStyles) this.addPool(material, style, motorModel(style))
+    this.addPool(material, 'stopSign', stopSign())
+    this.addPool(material, 'signal', signalModel())
+    for (const airborne of [false, true]) {
+      this.addPool(material, airborne ? 'skyStop' : 'busStop', platformModel(airborne))
+      this.addPool(material, airborne ? 'skyMark' : 'busMark', bayMark(airborne))
+    }
+    this.addPool(material, 'works', worksModel())
+    this.addPool(material, 'rider', commuter(false))
+    this.addPool(material, 'robot', robot())
+    this.addPool(material, 'cycle', cyclist())
+    this.addPool(material, 'parcel', paintedShape(new T.OctahedronGeometry(0.42)))
+    this.addPool(material, 'gate', paintedShape(new T.TorusGeometry(2.35, 0.065, 6, 40)))
+
+    this.headlightBeams = groundPatches(scene, false, true)
+    this.tyreSpray = new TyreSpray(scene, air.uniforms)
+    this.garageFX = new GarageEffects(scene)
+    this.glowPatches = groundPatches(scene, false)
+    this.shadowPatches = groundPatches(scene, true)
+    this.jets = jetRibbons(scene, this.timeUniform)
   }
-  // Keep the procedural bike live until the textured replacement is ready.
+
+  /**
+   * Add the per-instance shader attributes to `geometry` and register it as pool `name`.
+   * `panel` holds each vertex's position as a fraction of the half-width and half-length
+   * (-1 to 1) for crash dents; it stays zero for models that are not fleet bodies.
+   */
+  private addPool(material: T.ShaderMaterial, name: string, geometry: T.BufferGeometry) {
+    const size = roadTraffic.capacity * 4
+    for (const key of ['state', 'springs', 'dents'])
+      geometry.setAttribute(key, new T.InstancedBufferAttribute(new Float32Array(size * 4), 4))
+    geometry.setAttribute('occupied', new T.InstancedBufferAttribute(new Float32Array(size), 1))
+
+    const position = geometry.attributes.position
+    const panel = new T.BufferAttribute(new Float32Array(position.count * 2), 2)
+    const dimensions =
+      roadTraffic.fleet[name as Kind] ??
+      (name === 'market'
+        ? roadTraffic.fleet.van
+        : bodyStyles.some((style) => style === name)
+          ? roadTraffic.fleet.coupe
+          : undefined)
+    if (dimensions) {
+      const [length, width] = dimensions
+      for (let i = 0; i < position.count; i++)
+        panel.setXY(i, (2 * position.getX(i)) / width, (2 * position.getZ(i)) / length)
+    }
+    geometry.setAttribute('panel', panel)
+    if (!geometry.attributes.label)
+      geometry.setAttribute(
+        'label',
+        new T.BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2),
+      )
+    geometry.computeBoundingSphere()
+
+    const batch = new Batch(this.scene, geometry, 1, size, material)
+    batch.name = name
+    this.pools.set(name, batch)
+  }
+
+  /** Swap the procedural bike for the textured courier LODs once loaded; the procedural bike stays live until then. */
   async loadCourier(lighting: string, prepare: (mesh: T.Object3D) => Promise<unknown>) {
     const batch = this.pools.get('bike')!
     const base = batch.material as T.ShaderMaterial
@@ -425,423 +542,545 @@ export class Motors {
     this.pools.set('bike', near)
     this.pools.set('distant', far)
   }
-  private workerRotation = new T.Quaternion()
+
+  /**
+   * Rebuild every pool from `traffic` for this frame. `lag` (0 to 1) interpolates each vehicle
+   * back towards its previous step; `view` culls instances. With `people`, riders, couriers
+   * and cyclists are drawn as pedestrians instead of the simple fallback models.
+   */
   update(
-    t: MotorTraffic,
+    traffic: MotorTraffic,
     eye: T.Vector3,
-    g: Game,
+    game: Game,
     lag: number,
     view: CameraVolumes,
     people?: Pedestrians,
   ) {
-    const bounds = new T.Sphere(),
-      position = new V()
-    this.crush.value = scenery.fleet.crush_fraction
-    const time = (this.clock.value = t.time)
-    this.garageFX.begin(g.street.seat?.car)
-    for (const b of this.pools.values()) b.count = 0
-    this.spray.count = this.jets.count = this.beams.count = this.shine.count = this.shade.count = 0
-    const { headlight_throw_m: throwLength, headlight_width_m: beamWidth } = scenery.fleet
-    const rot = new T.Quaternion(),
-      angles = new T.Euler(),
-      loc = new V(),
-      size = new V(),
-      paint = new T.Color()
-    const orient = (yaw: number, pitch = 0) => rot.setFromEuler(angles.set(pitch, yaw, 0, 'YXZ'))
-    const emit = (
-      key: string,
-      p: T.Vector3,
-      color = white,
-      a = 0,
-      b = 0,
-      d = 0,
-      e = 0,
-      car?: Motor,
-    ) => {
-      const batch = this.pools.get(key)!
-      if (batch.count >= batch.instanceMatrix.count) return
-      const scale = key === 'bike' || key === 'distant' ? bikeSize : one
-      bounds.copy(batch.geometry.boundingSphere!)
-      bounds.center.multiply(scale)
-      bounds.radius *= scale.x
-      bounds.center.applyQuaternion(rot).add(p)
-      bounds.radius += doorTravel + (car?.free ? c.driving.travel_m : 0)
-      if (!view.intersects(bounds) || bounds.distanceToPoint(eye) > c.fade_end) return
-      batch.geometry.attributes.occupied?.setX(batch.count, car ? t.foot.seatMask(car) : 0)
-      batch.geometry.attributes.state.setXYZW(batch.count, a, b, d / scale.x, e)
-      if (car && key !== 'bike' && key !== 'distant') {
-        const wheels = car.free?.wheels,
-          dents = car.dents
-        batch.geometry.attributes.springs.setXYZW(
-          batch.count,
-          wheels?.[0] ?? 0,
-          wheels?.[1] ?? 0,
-          wheels?.[2] ?? 0,
-          wheels?.[3] ?? 0,
+    this.traffic = traffic
+    this.eye = eye
+    this.view = view
+    this.people = people
+    this.crushUniform.value = scenery.fleet.crush_fraction
+    const time = (this.timeUniform.value = traffic.time)
+
+    this.garageFX.begin(game.street.seat?.car)
+    for (const batch of this.pools.values()) batch.count = 0
+    this.tyreSpray.count =
+      this.jets.count =
+      this.headlightBeams.count =
+      this.glowPatches.count =
+      this.shadowPatches.count =
+        0
+
+    for (const car of traffic.cars) this.drawVehicle(car, game, lag, time)
+    for (const car of traffic.express.cars) this.drawVehicle(car, game, lag, time)
+    for (const car of traffic.parked) this.drawVehicle(car, game, lag, time)
+    this.drawStopSigns()
+    this.drawSignals(time)
+    this.drawPlatforms(game, time)
+    this.drawBays(time)
+    this.drawRobots(time)
+    this.drawCyclists()
+    this.drawGoal(game)
+
+    for (const batch of this.pools.values()) {
+      batch.flush()
+      for (const key of ['state', 'springs', 'dents', 'occupied'])
+        if (batch.geometry.attributes[key])
+          uploadInstances(batch.geometry.attributes[key] as T.BufferAttribute, batch.count)
+    }
+    this.headlightBeams.flush()
+    this.glowPatches.flush()
+    this.shadowPatches.flush()
+    this.jets.flush()
+    this.garageFX.flush()
+    this.tyreSpray.flush()
+  }
+
+  /**
+   * Add one instance to pool `key` at `position` with the shared rotation, unless it is
+   * culled. The four state values feed the vehicle shader: lamp mode, indicator side, wheel
+   * travel in metres (rescaled to model units) and door opening, or LOD weight for bikes.
+   * `car` supplies seat occupancy, suspension travel and dents.
+   */
+  private emit(
+    key: string,
+    position: T.Vector3,
+    color = white,
+    lampMode = 0,
+    indicatorSide = 0,
+    wheelTravel = 0,
+    doorOrFade = 0,
+    car?: Motor,
+  ) {
+    const batch = this.pools.get(key)!
+    if (batch.count >= batch.instanceMatrix.count) return
+    const scale = key === 'bike' || key === 'distant' ? bikeSize : unitScale
+
+    // Cull against the posed bounds, padded for open doors and free suspension travel.
+    bounds.copy(batch.geometry.boundingSphere!)
+    bounds.center.multiply(scale)
+    bounds.radius *= scale.x
+    bounds.center.applyQuaternion(rotation).add(position)
+    bounds.radius += doorTravel + (car?.free ? roadTraffic.driving.travel_m : 0)
+    if (!this.view.intersects(bounds) || bounds.distanceToPoint(this.eye) > roadTraffic.fade_end)
+      return
+
+    const { attributes } = batch.geometry
+    attributes.occupied?.setX(batch.count, car ? this.traffic.foot.seatMask(car) : 0)
+    attributes.state.setXYZW(
+      batch.count,
+      lampMode,
+      indicatorSide,
+      wheelTravel / scale.x,
+      doorOrFade,
+    )
+    if (car && key !== 'bike' && key !== 'distant') {
+      const wheels = car.free?.wheels,
+        dents = car.dents
+      attributes.springs.setXYZW(
+        batch.count,
+        wheels?.[0] ?? 0,
+        wheels?.[1] ?? 0,
+        wheels?.[2] ?? 0,
+        wheels?.[3] ?? 0,
+      )
+      attributes.dents.setXYZW(batch.count, dents[0], dents[1], dents[2], dents[3])
+    }
+    batch.put(position, scale, color, rotation)
+  }
+
+  /** Like `emit`, but cross-fades bikes between the near and distant courier LODs once loaded. */
+  private put(
+    key: string,
+    position: T.Vector3,
+    color = white,
+    lampMode = 0,
+    indicatorSide = 0,
+    wheelTravel = 0,
+    doorOrFade = 0,
+    car?: Motor,
+  ) {
+    if (key === 'bike' && this.pools.has('distant')) {
+      const { model_end, fade_start_fraction } = scenery.visibility
+      // Use one weight for the entire bike, including the mirrors and wheels.
+      const blend = T.MathUtils.smoothstep(
+        this.eye.distanceTo(position),
+        model_end * fade_start_fraction,
+        model_end,
+      )
+      if (blend < 1) this.emit(key, position, color, lampMode, indicatorSide, wheelTravel, blend)
+      if (blend > 0)
+        this.emit('distant', position, color, lampMode, indicatorSide, wheelTravel, blend)
+    } else this.emit(key, position, color, lampMode, indicatorSide, wheelTravel, doorOrFade, car)
+  }
+
+  /** A waiting passenger facing the shared rotation. Use the same seed at the kerb and throughout the boarding animation. */
+  private placeRider(position: T.Vector3, laneSeed: number) {
+    if (this.people)
+      this.people.wait(position, rotation, roadTraffic.fade_end, fraction(laneSeed, 965))
+    else this.emit('rider', position)
+  }
+
+  /** True when a fault bay occupies `car`'s lane; parked cars there show hazard lights. */
+  private hasFaultBay(car: Motor) {
+    for (const bay of this.traffic.bays)
+      if (bay.lane === car.lane && bay.kind === 'fault') return true
+    return false
+  }
+
+  /** Body, lamps, ground patches, spray, jets and delivery extras for one vehicle. */
+  private drawVehicle(car: Motor, game: Game, lag: number, time: number) {
+    const { eye } = this
+    const distance = eye.distanceTo(car.p)
+    if (distance > drawRange) return
+
+    // Interpolated pose: physics vehicles carry a full orientation, lane vehicles yaw and pitch.
+    const position = vehiclePosition.lerpVectors(car.p, car.prev, lag)
+    const yaw =
+      car.yaw + Math.atan2(Math.sin(car.lastYaw - car.yaw), Math.cos(car.lastYaw - car.yaw)) * lag
+    const suspension = car.free
+    if (suspension) {
+      rotation.copy(suspension.orientation).slerp(suspension.previousOrientation, lag)
+      // Model origins are at tyre level. Rotate about the chassis centre.
+      position.y += car.height / 2
+      position.add(scratchPoint.set(0, -car.height / 2, 0).applyQuaternion(rotation))
+    } else orient(yaw, car.pitch)
+
+    // Lamp mode: -1 parked (off), 2 reversing, else 1 when braking. Indicator: -1 or 1 for a
+    // side, 2 for hazards; a lane change signals towards the inner lane.
+    const indicator =
+      car.changingAt !== undefined ? (car.inner ? 1 : -1) : car.indicator === 3 ? -1 : car.indicator
+    const door =
+      car.kind === 'coupe'
+        ? 0
+        : Math.min(
+            1,
+            Math.min(car.dwell, car.stopDuration - car.dwell) / scenery.fleet.door_seconds,
+          )
+    this.put(
+      vehicleBody(car.kind, car.id),
+      position,
+      paint.set(
+        servicePaint(car.kind) ??
+          scenery.fleet.paint[Math.abs(car.id) % scenery.fleet.paint.length],
+      ),
+      car.parked ? -1 : car.step < 0 ? 2 : +car.brake,
+      car.parked ? (this.hasFaultBay(car) ? 2 : 0) : car.dwell ? 2 : indicator,
+      car.distance,
+      door,
+      car,
+    )
+
+    const fade = 1 - T.MathUtils.smoothstep(distance, roadTraffic.fade_start, roadTraffic.fade_end)
+    const player = car === game.street.seat?.car
+    if (player)
+      this.garageFX.draw(
+        car,
+        position,
+        rotation,
+        time - lag * timestep,
+        fade,
+        this.glowPatches,
+        lag,
+      )
+
+    // Nitro jets leave the rear bumper, which moves forward as the rear is crushed.
+    const boost = player ? game.street.nitro : 0
+    const energy = boost > 0 ? fade * scenery.fleet.nitro_glow * Math.sqrt(boost) : 0
+    const rocket =
+      car.kind === 'rocket' && core.graphics.speed_effects ? scenery.fleet.garage_glow : 0
+    const jetLength = scenery.fleet.nitro_length_m * (0.3 + 0.7 * boost) * (1 + rocket * boost)
+    const rear = -car.length * 0.5 * (1 - car.dents[1] * this.crushUniform.value)
+    if (energy > 0) {
+      for (const side of bothSides) {
+        const pulse = 1 + 0.08 * Math.sin(41 * time + side)
+        this.jets.put(
+          onVehicle(side * car.width * 0.3, car.kind === 'rocket' ? 0.82 : 0.32, rear),
+          scratchSize.set(scenery.fleet.nitro_width_m * pulse, 1, jetLength * pulse),
+          paint.setRGB(energy, rocket, 0),
+          rotation,
         )
-        batch.geometry.attributes.dents.setXYZW(batch.count, dents[0], dents[1], dents[2], dents[3])
       }
-      batch.put(p, scale, color, rot)
     }
 
-    // Use the same seed at the kerb and throughout the boarding animation.
-    const rider = (p: T.Vector3, laneSeed: number) => {
-      if (people) people.wait(p, rot, c.fade_end, fraction(laneSeed, 965))
-      else emit('rider', p)
+    // Ground patches lie flat on the road surface under a tilted physics vehicle.
+    if (suspension) {
+      orient(yaw)
+      position.lerpVectors(car.p, car.prev, lag)
+      position.y = suspension.surface
     }
-    const put = (
-      key: string,
-      p: T.Vector3,
-      color = white,
-      a = 0,
-      b = 0,
-      d = 0,
-      e = 0,
-      car?: Motor,
-    ) => {
-      if (key === 'bike' && this.pools.has('distant')) {
-        const { model_end, fade_start_fraction } = scenery.visibility
-        // Use one weight for the entire bike, including the mirrors and wheels.
-        const blend = T.MathUtils.smoothstep(
-          eye.distanceTo(p),
-          model_end * fade_start_fraction,
-          model_end,
-        )
-        if (blend < 1) emit(key, p, color, a, b, d, blend)
-        if (blend > 0) emit('distant', p, color, a, b, d, blend)
-      } else emit(key, p, color, a, b, d, e, car)
+    if (energy > 0)
+      this.glowPatches.put(
+        onVehicle(0, 0.05, rear - jetLength / 2),
+        scratchSize.set(car.width + 2 * scenery.fleet.nitro_width_m, 1, 2 * jetLength),
+        paint.setRGB(0.25, 0.9, 3.2).multiplyScalar(energy),
+        rotation,
+      )
+    if (fade > 0) this.drawGroundEffects(car, distance, fade)
+    if (car.kind === 'van' && car.dwell > 0 && car.pull > 0) this.drawDelivery(car, yaw, time)
+
+    if (car.cargo && (core.ui.parcel_markers || game.street.courier === car)) {
+      orient(time * 1.6)
+      const bob = 0.15 * Math.sin(time * scenery.fleet.marker_radians_per_second)
+      this.put(
+        'parcel',
+        scratchPoint.copy(position).add(scratchOffset.set(0, car.height + 1 + bob, 0)),
+        gold,
+      )
     }
-    for (const group of [t.cars, t.express.cars, t.parked])
-      for (const v of group) {
-        const dist = eye.distanceTo(v.p)
-        if (dist > range) continue
-        const pos = position.lerpVectors(v.p, v.prev, lag)
-        const yaw =
-          v.yaw + Math.atan2(Math.sin(v.lastYaw - v.yaw), Math.cos(v.lastYaw - v.yaw)) * lag
-        const suspension = v.free
-        if (suspension) {
-          rot.copy(suspension.orientation).slerp(suspension.previousOrientation, lag)
-          // Model origins are at tyre level. Rotate about the chassis centre.
-          pos.y += v.height / 2
-          pos.add(loc.set(0, -v.height / 2, 0).applyQuaternion(rot))
-        } else orient(yaw, v.pitch)
-        const point = (x: number, y: number, z: number) =>
-          loc.set(x, y, z).applyQuaternion(rot).add(pos)
-        const indicator =
-          v.changingAt !== undefined ? (v.inner ? 1 : -1) : v.indicator === 3 ? -1 : v.indicator
-        const door =
-          v.kind === 'coupe'
-            ? 0
-            : Math.min(1, Math.min(v.dwell, v.stopDuration - v.dwell) / scenery.fleet.door_seconds)
-        put(
-          vehicleBody(v.kind, v.id),
-          pos,
-          paint.set(
-            servicePaint(v.kind) ??
-              scenery.fleet.paint[Math.abs(v.id) % scenery.fleet.paint.length],
-          ),
-          v.parked ? -1 : v.step < 0 ? 2 : +v.brake,
-          v.parked
-            ? t.bays.some((b) => b.lane === v.lane && b.kind === 'fault')
-              ? 2
-              : 0
-            : v.dwell
-              ? 2
-              : indicator,
-          v.distance,
-          door,
-          v,
+  }
+
+  /** Contact shadows, tyre spray, headlight beams and tail-light glow for a nearby vehicle. */
+  private drawGroundEffects(car: Motor, distance: number, fade: number) {
+    const suspension = car.free
+    const { headlight_throw_m: throwLength, headlight_width_m: beamWidth } = scenery.fleet
+
+    this.shadowPatches.put(
+      onVehicle(0, 0.037, 0),
+      scratchSize.set(car.width * 1.52 * fade, 1, car.length * 1.32 * fade),
+      paint.set(shadowTint),
+      rotation,
+    )
+    const bike = car.singleTrack
+    if (bike) {
+      for (const z of bikeShadowZ)
+        this.shadowPatches.put(
+          onVehicle(0, 0.039, z * bikeScale),
+          scratchSize.set(0.34 * fade * bikeScale, 1, 0.68 * fade * bikeScale),
+          paint.set(shadowTint),
+          rotation,
         )
-        const fade = 1 - T.MathUtils.smoothstep(dist, c.fade_start, c.fade_end)
-        if (v === g.street.seat?.car)
-          this.garageFX.draw(v, pos, rot, time - lag * timestep, fade, this.shine, lag)
-        const boost = v === g.street.seat?.car ? g.street.nitro : 0
-        const energy = boost > 0 ? fade * scenery.fleet.nitro_glow * Math.sqrt(boost) : 0
-        const rocket =
-          v.kind === 'rocket' && core.graphics.speed_effects ? scenery.fleet.garage_glow : 0
-        const jetLength = scenery.fleet.nitro_length_m * (0.3 + 0.7 * boost) * (1 + rocket * boost)
-        const rear = -v.length * 0.5 * (1 - v.dents[1] * this.crush.value)
-        if (energy > 0) {
-          for (const side of [-1, 1]) {
-            const pulse = 1 + 0.08 * Math.sin(41 * time + side)
-            this.jets.put(
-              point(side * v.width * 0.3, v.kind === 'rocket' ? 0.82 : 0.32, rear),
-              size.set(scenery.fleet.nitro_width_m * pulse, 1, jetLength * pulse),
-              paint.setRGB(energy, rocket, 0),
-              rot,
-            )
-          }
-        }
-        if (suspension) {
-          orient(yaw)
-          pos.lerpVectors(v.p, v.prev, lag)
-          pos.y = suspension.surface
-        }
-        if (energy > 0)
-          this.shine.put(
-            point(0, 0.05, rear - jetLength / 2),
-            size.set(v.width + 2 * scenery.fleet.nitro_width_m, 1, 2 * jetLength),
-            paint.setRGB(0.25, 0.9, 3.2).multiplyScalar(energy),
-            rot,
-          )
-        if (fade > 0) {
-          this.shade.put(
-            point(0, 0.037, 0),
-            size.set(v.width * 1.52 * fade, 1, v.length * 1.32 * fade),
-            paint.set(0x030312),
-            rot,
-          )
-          const bike = v.singleTrack
-          if (bike) {
-            for (const z of [-0.574, 0.674])
-              this.shade.put(
-                point(0, 0.039, z * bikeScale),
-                size.set(0.34 * fade * bikeScale, 1, 0.68 * fade * bikeScale),
-                paint.set(0x030312),
-                rot,
-              )
-          }
-          const sprayEnd = scenery.visibility.model_end
-          if (
-            !v.parked &&
-            v.speed > 0 &&
-            (t.rain > 0 || suspension?.slipping) &&
-            dist < sprayEnd &&
-            (!suspension || suspension.grounded > 0)
-          ) {
-            const wet =
-              (suspension?.slipping ? 1 : t.rain) *
-              (1 -
-                T.MathUtils.smoothstep(
-                  dist,
-                  sprayEnd * scenery.visibility.fade_start_fraction,
-                  sprayEnd,
-                ))
-            for (const side of bike ? [0] : [-1, 1]) {
-              const axle =
-                (v.step < 0 ? 1 : -1) *
-                (bike ? 0.78 * bikeScale : v.length * 0.5 * c.wheelbase_fraction)
-              this.spray.wheel(
-                point(side * (v.width * 0.5 - 0.125), 0, axle),
-                rot,
-                side,
-                v.id,
-                v.speed,
-                wet,
-                v.brake,
-                v.step < 0,
-                suspension?.slipping,
-              )
-            }
-          }
-          if (!v.parked && (!suspension || suspension.grounded > 0))
-            for (const side of bike ? [0] : [-1, 1]) {
-              this.beams.put(
-                point(side * v.width * 0.305, 0.044, (v.length + throwLength) * 0.5),
-                size.set(bike ? (beamWidth * 2) / 3 : beamWidth, 1, throwLength),
-                (bike
-                  ? paint.setRGB(0.86, 0.69, 0.5)
-                  : paint.setRGB(0.45, 0.63, 0.85)
-                ).multiplyScalar(fade),
-                rot,
-              )
-              this.shine.put(
-                point(side * v.width * 0.3, 0.048, -v.length * 0.5 - 0.5),
-                size.set(1.7, 1, 3.1),
-                paint.setRGB(v.brake ? 1.75 : 0.69, 0.016, 0.004).multiplyScalar(fade),
-                rot,
-              )
-            }
-        }
-        if (v.kind === 'van' && v.dwell > 0 && v.pull > 0) {
-          // A courier steps out behind the van, sets down the parcel and returns.
-          const f = 1 - v.dwell / c.dwell_seconds
-          const travel = Math.min(1, f * 3, (1 - f) * 3)
-          const x = -c.parking_clearance - 0.45 - travel
-          const z = -v.length / 2 - 0.55
-          const y = worldgen.roads.curb_height
-          const worker = point(x, y, z)
-          const phase = travel * Math.PI * 2
-          if (people)
-            people.walk(
-              worker,
-              this.workerRotation.setFromEuler(
-                angles.set(0, yaw + ((f < 0.5 ? -1 : 1) * Math.PI) / 2, 0, 'YXZ'),
-              ),
-              0.17 * Math.sin(phase),
-              travel === 1 ? 0 : Math.cos(phase),
-              fraction(v.id, 965),
-              0,
-              time,
-              true,
-              travel,
-            )
-          else rider(worker, v.id)
-          const lower = T.MathUtils.smoothstep(f, 1 / 3, 0.5)
-          put(
-            'parcel',
-            point(
-              Math.min(x, -c.parking_clearance - 0.45) - (f > 0.5 ? 1 - travel : 0),
-              y + 1.05 - 0.8 * lower,
-              z - 0.4,
-            ),
-            gold,
-          )
-        }
-        if (v.cargo && (core.ui.parcel_markers || g.street.courier === v)) {
-          orient(time * 1.6)
-          put(
-            'parcel',
-            loc
-              .copy(pos)
-              .add(
-                new V(
-                  0,
-                  v.height + 1 + 0.15 * Math.sin(time * scenery.fleet.marker_radians_per_second),
-                  0,
-                ),
-              ),
-            gold,
-          )
-        }
+    }
+
+    // Spray from the driven wheels in rain, or tyre smoke while sliding.
+    const sprayEnd = scenery.visibility.model_end
+    if (
+      !car.parked &&
+      car.speed > 0 &&
+      (this.traffic.rain > 0 || suspension?.slipping) &&
+      distance < sprayEnd &&
+      (!suspension || suspension.grounded > 0)
+    ) {
+      const wet =
+        (suspension?.slipping ? 1 : this.traffic.rain) *
+        (1 -
+          T.MathUtils.smoothstep(
+            distance,
+            sprayEnd * scenery.visibility.fade_start_fraction,
+            sprayEnd,
+          ))
+      for (const side of bike ? centreOnly : bothSides) {
+        const axle =
+          (car.step < 0 ? 1 : -1) *
+          (bike ? 0.78 * bikeScale : car.length * 0.5 * roadTraffic.wheelbase_fraction)
+        this.tyreSpray.wheel(
+          onVehicle(side * (car.width * 0.5 - 0.125), 0, axle),
+          rotation,
+          side,
+          car.id,
+          car.speed,
+          wet,
+          car.brake,
+          car.step < 0,
+          suspension?.slipping,
+        )
       }
-    for (const l of t.stops) {
-      const p = l.point(l.length, loc, 1)
-      if (eye.distanceTo(p) > range) continue
-      orient(Math.atan2(-l.X, -l.Z))
-      p.x -= (c.parking_clearance + 0.42) * l.Z
-      p.z += (c.parking_clearance + 0.42) * l.X
-      put('stopSign', p)
     }
-    for (const n of t.signals) {
-      if (Math.hypot(n.x - eye.x, n.z - eye.z) > range) continue
+
+    if (!car.parked && (!suspension || suspension.grounded > 0))
+      for (const side of bike ? centreOnly : bothSides) {
+        this.headlightBeams.put(
+          onVehicle(side * car.width * 0.305, 0.044, (car.length + throwLength) * 0.5),
+          scratchSize.set(bike ? (beamWidth * 2) / 3 : beamWidth, 1, throwLength),
+          (bike ? paint.setRGB(0.86, 0.69, 0.5) : paint.setRGB(0.45, 0.63, 0.85)).multiplyScalar(
+            fade,
+          ),
+          rotation,
+        )
+        this.glowPatches.put(
+          onVehicle(side * car.width * 0.3, 0.048, -car.length * 0.5 - 0.5),
+          scratchSize.set(1.7, 1, 3.1),
+          paint.setRGB(car.brake ? 1.75 : 0.69, 0.016, 0.004).multiplyScalar(fade),
+          rotation,
+        )
+      }
+  }
+
+  /** A courier steps out behind a stopped van, sets down the parcel and returns. */
+  private drawDelivery(van: Motor, yaw: number, time: number) {
+    const progress = 1 - van.dwell / roadTraffic.dwell_seconds
+    // 0 at the door, 1 at the kerb drop-off; out in the first third, back in the last.
+    const travel = Math.min(1, progress * 3, (1 - progress) * 3)
+    const x = -roadTraffic.parking_clearance - 0.45 - travel
+    const z = -van.length / 2 - 0.55
+    const y = worldgen.roads.curb_height
+    const worker = onVehicle(x, y, z)
+    const phase = travel * Math.PI * 2
+    if (this.people)
+      this.people.walk(
+        worker,
+        this.workerRotation.setFromEuler(
+          euler.set(0, yaw + ((progress < 0.5 ? -1 : 1) * Math.PI) / 2, 0, 'YXZ'),
+        ),
+        0.17 * Math.sin(phase),
+        travel === 1 ? 0 : Math.cos(phase),
+        fraction(van.id, 965),
+        0,
+        time,
+        true,
+        travel,
+      )
+    else this.placeRider(worker, van.id)
+
+    const lower = T.MathUtils.smoothstep(progress, 1 / 3, 0.5)
+    this.put(
+      'parcel',
+      onVehicle(
+        Math.min(x, -roadTraffic.parking_clearance - 0.45) - (progress > 0.5 ? 1 - travel : 0),
+        y + 1.05 - 0.8 * lower,
+        z - 0.4,
+      ),
+      gold,
+    )
+  }
+
+  /** Bus stop signs at the end of each stop lane, set back from the kerb. */
+  private drawStopSigns() {
+    for (const lane of this.traffic.stops) {
+      const position = lane.point(lane.length, scratchPoint, 1)
+      if (this.eye.distanceTo(position) > drawRange) continue
+      orient(Math.atan2(-lane.X, -lane.Z))
+      position.x -= (roadTraffic.parking_clearance + 0.42) * lane.Z
+      position.z += (roadTraffic.parking_clearance + 0.42) * lane.X
+      this.put('stopSign', position)
+    }
+  }
+
+  /** Signal heads on each controlled approach, with a coloured glow on the road ahead. */
+  private drawSignals(time: number) {
+    const { eye } = this
+    for (const node of this.traffic.signals) {
+      if (Math.hypot(node.x - eye.x, node.z - eye.z) > drawRange) continue
       for (let d = 0; d < 4; d++) {
-        if (!(n.mask & directions[d])) continue
-        const x = [1, 0, -1, 0][d],
-          z = [0, 1, 0, -1][d]
-        const half = n.col.half === worldgen.roads.major_width / 2 ? laneHalf : n.col.half
-        const p = new V(
-          n.x + (x + z) * (half + 0.44),
+        if (!(node.mask & directions[d])) continue
+        const x = approachX[d],
+          z = approachZ[d]
+        const half = node.col.half === worldgen.roads.major_width / 2 ? laneHalf : node.col.half
+        const position = signalPosition.set(
+          node.x + (x + z) * (half + 0.44),
           worldgen.roads.road_height,
-          n.z + (z - x) * (n.row.half + 0.44),
+          node.z + (z - x) * (node.row.half + 0.44),
         )
         orient(Math.atan2(x, z))
-        const light = aspect(n, d, time)
-        put('signal', p, white, light === 'red' ? 20 : light === 'amber' ? 21 : 22)
-        const amount = 1 - T.MathUtils.smoothstep(eye.distanceTo(p), c.fade_start, c.fade_end)
+        const light = aspect(node, d, time)
+        this.put('signal', position, white, signalLamp[light])
+        const amount =
+          1 -
+          T.MathUtils.smoothstep(
+            eye.distanceTo(position),
+            roadTraffic.fade_start,
+            roadTraffic.fade_end,
+          )
         if (amount > 0)
-          this.shine.put(
-            p.add(new V(-x * 1.6, 0.053, -z * 1.6)),
-            size.set(4, 1, 6),
+          this.glowPatches.put(
+            position.add(scratchOffset.set(-x * 1.6, 0.053, -z * 1.6)),
+            scratchSize.set(4, 1, 6),
             paint
               .set(light === 'red' ? 0xf81914 : light === 'green' ? 0x17f7ae : 0xffaa14)
               .multiplyScalar(amount * 0.54),
-            rot,
+            rotation,
           )
       }
     }
-    const guided = t === g.street.traffic ? g.street.guide(g.p) : undefined
-    for (const stop of t.transit.platforms) {
-      if (eye.distanceTo(stop.p) > range) continue
+  }
+
+  /** Bus and air-shuttle platforms, waiting riders and the guidance marker on the next stop. */
+  private drawPlatforms(game: Game, time: number) {
+    const { traffic } = this
+    const guided = traffic === game.street.traffic ? game.street.guide(game.p) : undefined
+    for (const stop of traffic.transit.platforms) {
+      if (this.eye.distanceTo(stop.p) > drawRange) continue
       const air = stop.line === 'A02'
       orient(Math.atan2(stop.lane.X, stop.lane.Z))
-      put(air ? 'skyMark' : 'busMark', stop.p)
-      put(air ? 'skyStop' : 'busStop', stop.kerb)
-      const shuttle = air ? t.transit.shuttles.find((s) => s.at?.id === stop.id) : undefined
+      this.put(air ? 'skyMark' : 'busMark', stop.p)
+      this.put(air ? 'skyStop' : 'busStop', stop.kerb)
+
+      // A lone rider waits when nothing is boarding and no queue has formed.
+      const shuttle = air ? traffic.transit.shuttles.find((s) => s.at?.id === stop.id) : undefined
       const bus =
-        !air && t.cars.find((v) => v.kind === 'bus' && v.dwell > 0 && v.lane.key === stop.lane.key)
-      if (!bus && !shuttle && !t.foot.queues.has(stop.id)) {
-        const pos = loc.set(0.09, 0, 1.38).applyQuaternion(rot).add(stop.kerb)
+        !air &&
+        traffic.cars.find((v) => v.kind === 'bus' && v.dwell > 0 && v.lane.key === stop.lane.key)
+      if (!bus && !shuttle && !traffic.foot.queues.has(stop.id)) {
+        const position = scratchPoint.set(0.09, 0, 1.38).applyQuaternion(rotation).add(stop.kerb)
         orient(Math.atan2(stop.lane.Z, -stop.lane.X))
-        rider(pos, stop.lane.seed)
+        this.placeRider(position, stop.lane.seed)
       }
+
       if (guided?.id === stop.id) {
         orient(time)
-        put(
+        const bob = 0.12 * Math.sin(time * scenery.fleet.marker_radians_per_second)
+        this.put(
           'parcel',
-          loc
-            .copy(stop.kerb)
-            .add(
-              new V(0, 4.3 + 0.12 * Math.sin(time * scenery.fleet.marker_radians_per_second), 0),
-            ),
+          scratchPoint.copy(stop.kerb).add(scratchOffset.set(0, 4.3 + bob, 0)),
           air ? cyan : gold,
         )
       }
     }
-    for (const { lane, kind, p } of t.bays) {
-      if (eye.distanceTo(p) > range) continue
+  }
+
+  /** Road-works barriers and loading-bay hand-offs. */
+  private drawBays(time: number) {
+    for (const { lane, kind, p } of this.traffic.bays) {
+      if (this.eye.distanceTo(p) > drawRange) continue
       orient(Math.atan2(lane.X, lane.Z))
 
       if (kind === 'works')
-        for (const z of [-3, 3]) put('works', loc.set(0, 0, z).applyQuaternion(rot).add(p))
+        for (const z of [-3, 3])
+          this.put('works', scratchPoint.set(0, 0, z).applyQuaternion(rotation).add(p))
       if (kind === 'loading') {
         // Keep both feet on the sidewalk during the hand-off.
-        const x = -c.parking_clearance - 0.72 - 0.47 * Math.sin(time * 0.75)
+        const x = -roadTraffic.parking_clearance - 0.72 - 0.47 * Math.sin(time * 0.75)
         const z = -3.84
-        rider(loc.set(x, worldgen.roads.curb_height, z).applyQuaternion(rot).add(p), lane.seed)
-        put(
+        this.placeRider(
+          scratchPoint.set(x, worldgen.roads.curb_height, z).applyQuaternion(rotation).add(p),
+          lane.seed,
+        )
+        this.put(
           'parcel',
-          loc
+          scratchPoint
             .set(
               x,
               worldgen.roads.curb_height + 1.17 * scenery.street.pedestrian_scale,
               z + 0.4 * scenery.street.pedestrian_scale,
             )
-            .applyQuaternion(rot)
+            .applyQuaternion(rotation)
             .add(p),
           paint.set(0xc18f5c),
         )
       }
     }
-    if (Math.hypot(eye.x - this.center.x, eye.z - this.center.z) > worldgen.chunks.size / 2) {
-      this.center.copy(eye)
-      this.links = [...robots(eye.x, eye.z, c.radius)]
-    }
-    const shadow = () => {
-      const fade = 1 - T.MathUtils.smoothstep(eye.distanceTo(loc), c.fade_start, c.fade_end)
-      if (fade > 0)
-        this.shade.put(
-          loc.setY(sidewalkTop + 0.015),
-          size.set(0.8 * fade, 1, 2.3 * fade),
-          paint.set(0x030312),
-          rot,
-        )
-    }
-    for (const link of this.links) {
-      const robot = robotAt(link, time)
-      orient(robot.yaw)
-      loc.set(robot.x, sidewalkTop, robot.z)
-      put('robot', loc)
-      shadow()
-    }
-    for (const rider of t.cycles.riders) {
-      rot.setFromEuler(angles.set(0, rider.yaw, rider.lean, 'YXZ'))
-      loc.set(rider.x, sidewalkTop, rider.z)
-      if (people) people.ride(loc, rot, rider.wheelDistance, rider.variant)
-      else put('cycle', loc)
-      orient(rider.yaw)
-      shadow()
-    }
-    if (t === g.street.traffic && g.street.goal) {
-      const p = g.street.goal
-      orient(Math.atan2(eye.x - p.x, eye.z - p.z))
-      put(
-        'gate',
-        loc.copy(p).add(new V(0, g.street.courier ? 4.8 : 2.4, 0)),
-        g.street.courier ? gold : cyan,
+  }
+
+  /** Soft shadow under a sidewalk robot or cyclist at `scratchPoint`, using the shared rotation. */
+  private sidewalkShadow() {
+    const fade =
+      1 -
+      T.MathUtils.smoothstep(
+        this.eye.distanceTo(scratchPoint),
+        roadTraffic.fade_start,
+        roadTraffic.fade_end,
       )
+    if (fade > 0)
+      this.shadowPatches.put(
+        scratchPoint.setY(sidewalkTop + 0.015),
+        scratchSize.set(0.8 * fade, 1, 2.3 * fade),
+        paint.set(shadowTint),
+        rotation,
+      )
+  }
+
+  /** Delivery robots on sidewalk routes, re-gathered after the eye moves half a chunk. */
+  private drawRobots(time: number) {
+    const { eye } = this
+    if (
+      Math.hypot(eye.x - this.robotCentre.x, eye.z - this.robotCentre.z) >
+      worldgen.chunks.size / 2
+    ) {
+      this.robotCentre.copy(eye)
+      this.robotRoutes = [...robots(eye.x, eye.z, roadTraffic.radius)]
     }
-    for (const b of this.pools.values()) {
-      b.flush()
-      for (const key of ['state', 'springs', 'dents', 'occupied'])
-        if (b.geometry.attributes[key])
-          uploadInstances(b.geometry.attributes[key] as T.BufferAttribute, b.count)
+    for (const route of this.robotRoutes) {
+      const pose = robotAt(route, time)
+      orient(pose.yaw)
+      scratchPoint.set(pose.x, sidewalkTop, pose.z)
+      this.put('robot', scratchPoint)
+      this.sidewalkShadow()
     }
-    this.beams.flush()
-    this.shine.flush()
-    this.shade.flush()
-    this.jets.flush()
-    this.garageFX.flush()
-    this.spray.flush()
+  }
+
+  /** Sidewalk cyclists, leaning into turns. */
+  private drawCyclists() {
+    for (const rider of this.traffic.cycles.riders) {
+      rotation.setFromEuler(euler.set(0, rider.yaw, rider.lean, 'YXZ'))
+      scratchPoint.set(rider.x, sidewalkTop, rider.z)
+      if (this.people) this.people.ride(scratchPoint, rotation, rider.wheelDistance, rider.variant)
+      else this.put('cycle', scratchPoint)
+      orient(rider.yaw)
+      this.sidewalkShadow()
+    }
+  }
+
+  /** Floating ring over the current street goal, turned to face the eye. */
+  private drawGoal(game: Game) {
+    const { street } = game
+    if (this.traffic !== street.traffic || !street.goal) return
+    const goal = street.goal
+    orient(Math.atan2(this.eye.x - goal.x, this.eye.z - goal.z))
+    this.put(
+      'gate',
+      scratchPoint.copy(goal).add(scratchOffset.set(0, street.courier ? 4.8 : 2.4, 0)),
+      street.courier ? gold : cyan,
+    )
   }
 }

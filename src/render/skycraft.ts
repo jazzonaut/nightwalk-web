@@ -1,33 +1,42 @@
-import lampShader from './shaders/vehicle-lamps.glsl?raw'
-import { CameraVolumes } from './visibility.ts'
-import { shuttleCapacity } from '../core/transit.ts'
-import type { City } from './city.ts'
+// Renders the skycraft fleet: one instanced batch per airframe sharing a
+// fleet shader, headlight and tail-light glow sprites, and the drive effects.
+
 import * as T from 'three'
-import passengers from './shaders/passengers.glsl?raw'
-import glass from './shaders/vehicle-glass.glsl?raw'
-import detailFade from './shaders/detail-fade.glsl?raw'
-import { roadTraffic, scenery, skycraft as cfg } from '../core/config.ts'
+
+import { roadTraffic, scenery, skycraft } from '../core/config.ts'
 import type { Flight as Craft } from '../core/traffic.ts'
+import { shuttleCapacity } from '../core/transit.ts'
 import { airframe, landing, identity, models, ends } from './airframes.ts'
 import { uploadInstances } from './batch.ts'
-
-import finishShader from './shaders/finish.glsl?raw'
+import type { City } from './city.ts'
 import { DriveEffects } from './driveEffects.ts'
-const capacity = cfg.pool.max_pool_size + shuttleCapacity
-const render = cfg.render
-// A single 4x4 glyph sheet serves all fleet numbers and both destination boards.
-function lettering() {
+import { CameraVolumes } from './visibility.ts'
+import detailFade from './shaders/detail-fade.glsl?raw'
+import finishShader from './shaders/finish.glsl?raw'
+import passengers from './shaders/passengers.glsl?raw'
+import glass from './shaders/vehicle-glass.glsl?raw'
+import lampShader from './shaders/vehicle-lamps.glsl?raw'
+
+/** Instances per airframe batch: the full flight pool plus every shuttle. */
+const capacity = skycraft.pool.max_pool_size + shuttleCapacity
+const renderConfig = skycraft.render
+
+/**
+ * A 4x4 glyph sheet (512 x 256 px) shared by all fleet numbers and destination boards.
+ * Cells 0-9 hold digits, 10 the taxi sign, 11 and 12 the Northline and A02 shuttle boards.
+ */
+function letteringSheet() {
   const sheet = document.createElement('canvas')
   sheet.width = 512
   sheet.height = 256
-  const ctx = sheet.getContext('2d')!
-  ctx.fillRect(0, 0, 512, 256)
-  ctx.fillStyle = 'white'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
+  const context = sheet.getContext('2d')!
+  context.fillRect(0, 0, 512, 256)
+  context.fillStyle = 'white'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
   for (let i = 0; i < 13; i++) {
-    ctx.font = '900 58px Arial'
-    ctx.fillText(
+    context.font = '900 58px Arial'
+    context.fillText(
       i === 10 ? 'T A X I' : i === 11 ? 'NORTHLINE' : i === 12 ? 'A02 AIR' : String(i),
       128 * (i % 4) + 64,
       64 * Math.floor(i / 4) + 35,
@@ -36,13 +45,19 @@ function lettering() {
   }
   return new T.CanvasTexture(sheet)
 }
-function finish(atmosphere: City['atmosphere']) {
+
+/**
+ * The shared fleet material. `surface` IDs come from airframes.ts; the instanced
+ * `service` attribute is (gear travel m, idle 0-1, fleet number or board, door channel).
+ * A negative door channel marks a Northline shuttle; its offset from -2 is the door travel.
+ */
+function fleetMaterial(atmosphere: City['atmosphere']) {
   return new T.ShaderMaterial({
     uniforms: {
       ...atmosphere.uniforms,
       trimStrength: { value: scenery.fleet.trim_strength },
       windowGlow: { value: scenery.fleet.window_glow },
-      lettering: { value: lettering() },
+      lettering: { value: letteringSheet() },
     },
     vertexShader: `
  attribute float surface;
@@ -152,20 +167,14 @@ function finish(atmosphere: City['atmosphere']) {
  }`,
   })
 }
-export class SkycraftRenderer {
-  private material: T.ShaderMaterial
-  private batches: T.InstancedMesh[]
-  private matrix = new T.Matrix4()
-  private tint = new T.Color()
-  private scale = new T.Vector3()
-  private rotation = new T.Quaternion()
-  private lights = new T.InstancedMesh(
-    new T.PlaneGeometry(),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      vertexShader: `
+
+/** Camera-facing additive lamp glows. Instance scale X is the sprite size in metres. */
+function lampGlowMaterial() {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `
  varying vec2 offset;
  varying vec3 tint;
  void main(){
@@ -175,16 +184,40 @@ export class SkycraftRenderer {
  tint=instanceColor;
  gl_Position=projectionMatrix*origin;
  }`,
-      fragmentShader: `
+    fragmentShader: `
  varying vec2 offset;
  varying vec3 tint;
  void main(){float r=length(offset);gl_FragColor=vec4(tint,(1.-smoothstep(.05,1.,r))/(1.+90.*r*r));}
  `,
-    }),
-    capacity * 4,
-  )
+  })
+}
+
+/** Draws every visible skycraft, its lamp glows and drive effects each frame. */
+export class SkycraftRenderer {
+  private material: T.ShaderMaterial
+  private batches: T.InstancedMesh[]
+
+  // Per-frame scratch, reused to avoid allocation.
+  private matrix = new T.Matrix4()
+  private tint = new T.Color()
+  private scale = new T.Vector3()
+  private rotation = new T.Quaternion()
+
+  /** Up to two headlights and two tail lights per craft. */
+  private lights = new T.InstancedMesh(new T.PlaneGeometry(), lampGlowMaterial(), capacity * 4)
+
+  private drives = new DriveEffects()
+  private origin = new T.Vector3()
+  private direction = new T.Vector3()
+  private offset = new T.Vector3()
+  private angles = new T.Euler()
+  private bounds = new T.Sphere()
+
+  /** Main and mirror camera frusta used to cull craft for both passes at once. */
+  readonly visibility = new CameraVolumes()
+
   constructor(scene: T.Scene, atmosphere: City['atmosphere']) {
-    this.material = finish(atmosphere)
+    this.material = fleetMaterial(atmosphere)
     this.batches = models.map((name) => {
       const geometry = airframe(name)
       geometry.setAttribute(
@@ -210,54 +243,58 @@ export class SkycraftRenderer {
     scene.add(...this.batches, this.lights, this.drives.mesh)
   }
 
-  private drives = new DriveEffects()
-  private origin = new T.Vector3()
-  private direction = new T.Vector3()
-  private offset = new T.Vector3()
-  private angles = new T.Euler()
-  private bounds = new T.Sphere()
-  readonly visibility = new CameraVolumes()
+  /** Append one lamp glow at a craft-local position (metres before scaling). */
+  private addLampGlow(
+    craft: Craft,
+    x: number,
+    z: number,
+    size: number,
+    color: string,
+    energy: number,
+  ) {
+    const position = this.offset
+      .set(x, -0.08, z)
+      .multiplyScalar(craft.scale)
+      .applyQuaternion(this.rotation)
+      .add(this.origin)
+    this.lights.setMatrixAt(
+      this.lights.count,
+      this.matrix.makeScale(size, size, 1).setPosition(position),
+    )
+    this.lights.setColorAt(this.lights.count++, this.tint.set(color).multiplyScalar(energy))
+  }
+
+  /**
+   * Rebuild all instances for this frame. `eye` and the optional `mirror` camera
+   * share the same batches; `time` is in seconds and drives the jet animation.
+   */
   update(crafts: (Craft & { occupied?: number })[], eye: T.Camera, mirror?: T.Camera, time = 0) {
     this.drives.begin(time)
     this.visibility.update(eye, mirror)
     const camera = eye.position
-    const u = this.material.uniforms
-    u.trimStrength.value = scenery.fleet.trim_strength
-    u.windowGlow.value = scenery.fleet.window_glow
+    const uniforms = this.material.uniforms
+    uniforms.trimStrength.value = scenery.fleet.trim_strength
+    uniforms.windowGlow.value = scenery.fleet.window_glow
     for (const mesh of this.batches) mesh.count = 0
     this.lights.count = 0
-    const m = this.matrix,
-      rot = this.rotation
-    const light = (
-      craft: Craft,
-      x: number,
-      z: number,
-      size: number,
-      color: string,
-      energy: number,
-    ) => {
-      const pos = this.offset
-        .set(x, -0.08, z)
-        .multiplyScalar(craft.scale)
-        .applyQuaternion(rot)
-        .add(this.origin)
-      this.lights.setMatrixAt(this.lights.count, m.makeScale(size, size, 1).setPosition(pos))
-      this.lights.setColorAt(this.lights.count++, this.tint.set(color).multiplyScalar(energy))
-    }
-    const headSize = render.headlight_glow_size,
-      tailSize = render.backlight_range * render.backlight_glow_fraction
-    const beam = Math.cos(T.MathUtils.degToRad(render.headlight_cone_degrees))
+    const matrix = this.matrix,
+      rotation = this.rotation
+    const headSize = renderConfig.headlight_glow_size,
+      tailSize = renderConfig.backlight_range * renderConfig.backlight_glow_fraction
+    const beam = Math.cos(T.MathUtils.degToRad(renderConfig.headlight_cone_degrees))
+
     for (const craft of crafts) {
       const { p, yaw, pitch, profile, scale } = craft
       const { model, paint, number } = identity(profile, craft.fleetId)
       const mesh = this.batches[model]
-      rot.setFromEuler(this.angles.set(pitch, yaw + Math.PI, 0, 'YXZ'))
+      rotation.setFromEuler(this.angles.set(pitch, yaw + Math.PI, 0, 'YXZ'))
       const { idle, travel, drop } = landing(craft)
       this.origin.copy(p).y -= drop
-      m.compose(this.origin, rot, this.scale.setScalar(scale))
+      matrix.compose(this.origin, rotation, this.scale.setScalar(scale))
+
       // Both passes use the same batch. Include the moving shoes and the full
       // diagonal of the largest lamp billboard beyond the body.
-      const bounds = this.bounds.copy(mesh.geometry.boundingSphere!).applyMatrix4(m)
+      const bounds = this.bounds.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix)
       bounds.radius +=
         this.drives.reach(scale) +
         travel * scale +
@@ -265,13 +302,15 @@ export class SkycraftRenderer {
         0.1 * scale
       if (craft.shuttle && bounds.distanceToPoint(camera) > roadTraffic.fade_end) continue
       if (!this.visibility.intersects(bounds)) continue
-      mesh.setMatrixAt(mesh.count, m)
+
+      // Body instance: paint colour, accent tint, occupancy and service channel.
+      mesh.setMatrixAt(mesh.count, matrix)
       mesh.setColorAt(
         mesh.count,
         this.tint.set(craft.shuttle ? scenery.fleet.shuttle_paint : scenery.fleet.paint[paint]),
       )
       this.tint
-        .set(craft.shuttle ? scenery.fleet.shuttle_accent : cfg[profile].accent_color)
+        .set(craft.shuttle ? scenery.fleet.shuttle_accent : skycraft[profile].accent_color)
         .offsetHSL(craft.hue, 0, 0)
       mesh.geometry.attributes.lightTint.setXYZ(mesh.count, this.tint.r, this.tint.g, this.tint.b)
       mesh.geometry.attributes.occupied.setX(mesh.count, craft.occupied ?? 0)
@@ -286,51 +325,69 @@ export class SkycraftRenderer {
             ? 0.87
             : 0,
       )
+
+      // Drive effects and lamp glows only for the near tier.
       const distance = camera.distanceTo(p)
       const fade =
         1 -
         T.MathUtils.smoothstep(
           distance,
-          render.near_tier_distance - render.near_tier_hysteresis,
-          render.near_tier_distance + render.near_tier_hysteresis,
+          renderConfig.near_tier_distance - renderConfig.near_tier_hysteresis,
+          renderConfig.near_tier_distance + renderConfig.near_tier_hysteresis,
         )
       if (!fade) continue
       if (profile === 'drifter' || craft.shuttle)
-        this.drives.add(craft, models[model], this.origin, rot, fade, idle)
+        this.drives.add(craft, models[model], this.origin, rotation, fade, idle)
+
+      // Headlights brighten as the nose turns towards the camera, tail lights as it turns away.
       const facing = this.direction
         .set(0, 0, -1)
-        .applyQuaternion(rot)
+        .applyQuaternion(rotation)
         .dot(this.offset.subVectors(camera, p).normalize())
       const strength =
         T.MathUtils.smoothstep(facing, beam - 0.2, 1) *
-        (1 - T.MathUtils.smoothstep(distance, render.headlight_range * 0.5, render.headlight_range))
+        (1 -
+          T.MathUtils.smoothstep(
+            distance,
+            renderConfig.headlight_range * 0.5,
+            renderConfig.headlight_range,
+          ))
       const [front, back] = ends[models[model]]
       for (const side of [-1, 1]) {
         if (strength > 0)
-          light(
+          this.addLampGlow(
             craft,
             side * (profile === 'express' ? 0.19 : 0.56),
             front - 0.1,
             headSize,
-            render.headlight_color,
+            renderConfig.headlight_color,
             strength *
               fade *
-              T.MathUtils.lerp(render.headlight_energy, render.headlight_dwell_energy, idle) *
+              T.MathUtils.lerp(
+                renderConfig.headlight_energy,
+                renderConfig.headlight_dwell_energy,
+                idle,
+              ) *
               0.5,
           )
         if (facing < 0)
-          light(
+          this.addLampGlow(
             craft,
             side * (profile === 'express' ? 1.02 : 0.61),
             back + 0.1,
             tailSize,
-            render.backlight_color,
+            renderConfig.backlight_color,
             -facing *
               fade *
-              T.MathUtils.lerp(render.backlight_energy, render.backlight_dwell_energy, idle),
+              T.MathUtils.lerp(
+                renderConfig.backlight_energy,
+                renderConfig.backlight_dwell_energy,
+                idle,
+              ),
           )
       }
     }
+
     this.drives.flush()
     for (const mesh of this.batches) {
       for (const key of ['service', 'lightTint', 'occupied'])

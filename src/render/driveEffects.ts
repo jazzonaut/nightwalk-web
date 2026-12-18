@@ -1,19 +1,31 @@
+// Additive drive glow under skycraft: lift-jet ribbons, rear wakes and the
+// rippling wash disc on the road during take-off and landing.
+
 import * as T from 'three'
-import { shuttleCapacity } from '../core/transit.ts'
+
 import { scenery, skycraft, worldgen } from '../core/config.ts'
 import type { Flight as Craft } from '../core/traffic.ts'
+import { shuttleCapacity } from '../core/transit.ts'
 import { ends, models, passengerWidth, liftStations, type Model } from './airframes.ts'
 import { uploadInstances } from './batch.ts'
 
-const cfg = skycraft.render
-const pods = new Map(models.map((name) => [name, liftStations(name)]))
-// Per taxi, four vertical jet ribbons, two trailing wakes and one road disc.
-// Store the ribbon axis in column 0, width and disc flag in column 1.
+const driveConfig = skycraft.render
+
+/** Local Z of the front and rear lift units for each airframe. */
+const liftStationsByModel = new Map(models.map((name) => [name, liftStations(name)]))
+
+/**
+ * One instanced draw for all drive effects. Per craft: four vertical jet ribbons,
+ * two trailing wakes and one road disc, so capacity is seven per craft.
+ * Each instance matrix stores the ribbon axis in column 0, and the width and the
+ * disc flag in elements 4 and 5 of column 1; column 3 is the start point.
+ */
 export class DriveEffects {
   private matrix = new T.Matrix4()
   private point = new T.Vector3()
   private axis = new T.Vector3()
   private tint = new T.Color()
+
   readonly mesh = new T.InstancedMesh(
     new T.PlaneGeometry(),
     new T.ShaderMaterial({
@@ -24,8 +36,8 @@ export class DriveEffects {
       blending: T.AdditiveBlending,
       uniforms: {
         clock: { value: 0 },
-        jetRate: { value: cfg.jet_radians_per_second },
-        washRate: { value: cfg.wash_radians_per_second },
+        jetRate: { value: driveConfig.jet_radians_per_second },
+        washRate: { value: driveConfig.wash_radians_per_second },
       },
       vertexShader: `
  varying vec3 glow;
@@ -61,85 +73,129 @@ export class DriveEffects {
     }),
     (skycraft.pool.max_pool_size + shuttleCapacity) * 7,
   )
+
   constructor() {
     this.mesh.frustumCulled = false
     this.mesh.setColorAt(0, this.tint)
   }
+
+  /** Start a frame at `time` seconds; clears all instances. */
   begin(time: number) {
     this.mesh.count = 0
     this.mesh.material.uniforms.clock.value = time
   }
+
+  /** Furthest extent in metres of any effect from the craft origin, for culling bounds. */
   reach(scale: number) {
     // Include the full ribbon width even when the camera looks along a jet.
     return Math.max(
-      cfg.wash_radius,
-      scale * Math.hypot(cfg.wake_length, cfg.wake_width / 2),
-      scale * Math.hypot(cfg.jet_length + cfg.jet_boost_length, cfg.jet_width / 2),
+      driveConfig.wash_radius,
+      scale * Math.hypot(driveConfig.wake_length, driveConfig.wake_width / 2),
+      scale *
+        Math.hypot(
+          driveConfig.jet_length + driveConfig.jet_boost_length,
+          driveConfig.jet_width / 2,
+        ),
     )
   }
+
+  /** Append one instance at `point` along `axis`; `ring` selects the flat road disc. */
   private emit(width: number, power: number, ring = false) {
-    const m = this.matrix.identity().setPosition(this.point)
-    this.axis.toArray(m.elements, 0)
-    m.elements[4] = width
-    m.elements[5] = Number(ring)
-    this.mesh.setMatrixAt(this.mesh.count, m)
+    const matrix = this.matrix.identity().setPosition(this.point)
+    this.axis.toArray(matrix.elements, 0)
+    matrix.elements[4] = width
+    matrix.elements[5] = Number(ring)
+    this.mesh.setMatrixAt(this.mesh.count, matrix)
     this.mesh.setColorAt(
       this.mesh.count++,
-      this.tint.fromArray(cfg.drive_linear_rgb).multiplyScalar(power),
+      this.tint.fromArray(driveConfig.drive_linear_rgb).multiplyScalar(power),
     )
   }
-  add(c: Craft, name: Model, origin: T.Vector3, rot: T.Quaternion, fade: number, idle: number) {
+
+  /** Set `point` to a craft-local position (metres before scaling) in world space. */
+  private placePoint(
+    x: number,
+    y: number,
+    z: number,
+    scale: number,
+    rotation: T.Quaternion,
+    origin: T.Vector3,
+  ) {
+    this.point.set(x, y, z).multiplyScalar(scale).applyQuaternion(rotation).add(origin)
+  }
+
+  /**
+   * Add the wakes, lift jets and landing wash for one craft. `origin` and `rotation`
+   * are the rendered body transform, `fade` the distance fade and `idle` the landed
+   * idle fraction (0 flying, 1 parked).
+   */
+  add(
+    craft: Craft,
+    name: Model,
+    origin: T.Vector3,
+    rotation: T.Quaternion,
+    fade: number,
+    idle: number,
+  ) {
     const intensity = fade * scenery.fleet.drive_glow * (1 - idle)
     if (intensity <= 0) return
-    const s = c.scale
-    const speed = T.MathUtils.clamp(c.speed / Math.max(0.001, skycraft.drifter.speed), 0, 1)
-    const vertical = c.phase === 'rise' || c.phase === 'land'
+    const scale = craft.scale
+    const speed = T.MathUtils.clamp(craft.speed / Math.max(0.001, skycraft.drifter.speed), 0, 1)
+    const vertical = craft.phase === 'rise' || craft.phase === 'land'
+    // Jets lengthen near the ground while rising or landing.
     const boost = vertical
       ? 1 -
-        T.MathUtils.smoothstep(c.p.y - c.landingHeight, 0, skycraft.landing.takeoff_clearance * 0.5)
+        T.MathUtils.smoothstep(
+          craft.p.y - craft.landingHeight,
+          0,
+          skycraft.landing.takeoff_clearance * 0.5,
+        )
       : 0
+
     for (const sign of [-1, 1]) {
+      // Wake trailing from each exhaust, lengthening with speed.
       if (speed > 0) {
-        this.point
-          .set(sign * 0.55, -0.332, ends[name][1] + 0.075)
-          .multiplyScalar(s)
-          .applyQuaternion(rot)
-          .add(origin)
-        this.axis.set(0, 0, cfg.wake_length * s * speed).applyQuaternion(rot)
-        this.emit(cfg.wake_width * s, intensity * speed * cfg.wake_energy)
+        this.placePoint(sign * 0.55, -0.332, ends[name][1] + 0.075, scale, rotation, origin)
+        this.axis.set(0, 0, driveConfig.wake_length * scale * speed).applyQuaternion(rotation)
+        this.emit(driveConfig.wake_width * scale, intensity * speed * driveConfig.wake_energy)
       }
-      for (const z of pods.get(name)!) {
-        this.point
-          .set(sign * (passengerWidth(name) + 0.056), -0.51, z)
-          .multiplyScalar(s)
-          .applyQuaternion(rot)
-          .add(origin)
+
+      // Downward jet under each lift unit, clipped 0.52 m (scaled) above the road.
+      for (const z of liftStationsByModel.get(name)!) {
+        this.placePoint(sign * (passengerWidth(name) + 0.056), -0.51, z, scale, rotation, origin)
         this.axis.set(
           0,
           -Math.min(
-            origin.y - worldgen.roads.road_height - 0.52 * s,
-            s * (cfg.jet_length + boost * cfg.jet_boost_length),
+            origin.y - worldgen.roads.road_height - 0.52 * scale,
+            scale * (driveConfig.jet_length + boost * driveConfig.jet_boost_length),
           ),
           0,
         )
-        this.emit(cfg.jet_width * s, intensity * (cfg.jet_energy + boost * cfg.jet_boost_energy))
+        this.emit(
+          driveConfig.jet_width * scale,
+          intensity * (driveConfig.jet_energy + boost * driveConfig.jet_boost_energy),
+        )
       }
     }
+
+    // Wash disc on the landing surface, just above the road to avoid z-fighting.
     if (vertical) {
       const near =
         1 -
         T.MathUtils.smoothstep(
-          c.p.y - c.landingHeight,
+          craft.p.y - craft.landingHeight,
           skycraft.landing.settle_altitude,
-          cfg.gear_height,
+          driveConfig.gear_height,
         )
       if (near > 0) {
-        this.point.copy(origin).y = c.landingHeight + worldgen.roads.road_height + 0.014
+        this.point.copy(origin).y = craft.landingHeight + worldgen.roads.road_height + 0.014
         this.axis.set(0, 0, 0)
-        this.emit(cfg.wash_radius * 2, intensity * near * cfg.wash_energy, true)
+        this.emit(driveConfig.wash_radius * 2, intensity * near * driveConfig.wash_energy, true)
       }
     }
   }
+
+  /** Finish the frame: hide the mesh when empty and upload the used instance range. */
   flush() {
     this.mesh.visible = this.mesh.count > 0
     uploadInstances(this.mesh.instanceMatrix, this.mesh.count)

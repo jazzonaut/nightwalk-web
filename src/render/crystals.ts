@@ -1,26 +1,51 @@
+// Geometry and shader materials for the crystal pickups and beam prisms: platonic solids,
+// their wireframe struts, glowing pickup shells, tinted glass lenses and additive halos.
+
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
 import { beacons, gameplay } from '../core/config.ts'
+
 const V = T.Vector3,
   up = new V(0, 1, 0)
 
-/** Merge edge tubes once per solid. Coplanar triangle diagonals are excluded. */
+/** Radial segments of each strut tube. */
+const STRUT_SIDES = 6
+
+/**
+ * Build a strut wireframe for `geometry`: one open tube of `radius` metres per visible edge,
+ * merged into a single geometry. Coplanar triangle diagonals are excluded. Call once per solid.
+ */
 export function frame(geometry: T.BufferGeometry, radius: number) {
   const edges = new T.EdgesGeometry(geometry)
   const ends = edges.getAttribute('position'),
     parts: T.BufferGeometry[] = []
   for (let i = 0; i < ends.count; i += 2) {
-    const a = new V().fromBufferAttribute(ends, i),
-      b = new V().fromBufferAttribute(ends, i + 1)
-    const segment = new T.CylinderGeometry(radius, radius, a.distanceTo(b), 6, 1, true)
-    segment.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, b.clone().sub(a).normalize()))
-    segment.translate(...a.lerp(b, 0.5).toArray())
-    parts.push(segment)
+    const start = new V().fromBufferAttribute(ends, i),
+      end = new V().fromBufferAttribute(ends, i + 1)
+    const strut = new T.CylinderGeometry(
+      radius,
+      radius,
+      start.distanceTo(end),
+      STRUT_SIDES,
+      1,
+      true,
+    )
+    strut.applyQuaternion(
+      new T.Quaternion().setFromUnitVectors(up, end.clone().sub(start).normalize()),
+    )
+    strut.translate(...start.lerp(end, 0.5).toArray())
+    parts.push(strut)
   }
   edges.dispose()
   return mergeGeometries(parts)
 }
 
+/**
+ * The five platonic solids (tetrahedron, cube, octahedron, dodecahedron, icosahedron), each
+ * rotated so its first vertex points straight up. The cube side 2/sqrt(3) gives it the same
+ * unit circumradius as the others.
+ */
 export function solids() {
   const side = 2 / Math.sqrt(3)
   return [
@@ -30,15 +55,22 @@ export function solids() {
     new T.DodecahedronGeometry(),
     new T.IcosahedronGeometry(),
   ].map((geometry) => {
-    const v = new V().fromBufferAttribute(geometry.getAttribute('position'), 0).normalize()
-    return geometry.applyQuaternion(new T.Quaternion().setFromUnitVectors(v, up))
+    const apex = new V().fromBufferAttribute(geometry.getAttribute('position'), 0).normalize()
+    return geometry.applyQuaternion(new T.Quaternion().setFromUnitVectors(apex, up))
   })
 }
 
+/**
+ * Rim-lit pickup shell for an instanced mesh. Instance colour carries state: red is opacity,
+ * green is emission strength (0 to 1).
+ */
 export function pickupMaterial() {
-  const c = gameplay.collectibles
+  const collectibles = gameplay.collectibles
   return new T.ShaderMaterial({
-    uniforms: { glow: { value: new T.Color(c.glow_color) }, strength: { value: c.glow_intensity } },
+    uniforms: {
+      glow: { value: new T.Color(collectibles.glow_color) },
+      strength: { value: collectibles.glow_intensity },
+    },
     transparent: true,
     depthWrite: false,
     vertexShader: `varying vec3 N,E;
@@ -65,7 +97,11 @@ export function pickupMaterial() {
   })
 }
 
-/** A two-sided tinted shell, lit from the inside by the source or refracted beam. */
+/**
+ * A two-sided tinted shell, lit from the inside by the source or refracted beam (instance
+ * colour). `pyramid` places the light at the solid's centre; otherwise the shader treats it as
+ * the beam prism lens, lit from just behind its back face and brighter on the narrow sides.
+ */
 export function glassMaterial(tint: string, opacity: number, pyramid: boolean) {
   return new T.ShaderMaterial({
     transparent: true,
@@ -97,7 +133,7 @@ export function glassMaterial(tint: string, opacity: number, pyramid: boolean) {
   })
 }
 
-/** Keep the far struts faintly visible through the glowing face. */
+/** Strut material in instance colour that keeps the far struts faintly visible through the glowing face. */
 export function wireMaterial() {
   return new T.ShaderMaterial({
     transparent: true,
@@ -118,6 +154,7 @@ export function wireMaterial() {
   })
 }
 
+/** Additive camera-facing glow disc; instance colour is the light power, matrix X scale its radius. */
 export function haloMaterial() {
   return new T.ShaderMaterial({
     transparent: true,
