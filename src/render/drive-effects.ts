@@ -158,6 +158,10 @@ export class DriveEffects {
         )
       : 0
 
+    // Jets end just above the landing surface while rising or landing, and the road otherwise.
+    // The destination holds the pad until the craft regains cruising altitude.
+    const jetFloor = worldgen.roads.road_height + (vertical ? craft.landingHeight : 0)
+
     for (const sign of [-1, 1]) {
       // Wake trailing from each exhaust, lengthening with speed.
       if (speed > 0) {
@@ -166,13 +170,13 @@ export class DriveEffects {
         this.emit(driveConfig.wake_width * scale, intensity * speed * driveConfig.wake_energy)
       }
 
-      // Downward jet under each lift unit, clipped to end 0.01 m (scaled) above the road.
+      // Downward jet under each lift unit, clipped to end 0.01 m (scaled) above the jet floor.
       for (const z of liftStationsByModel.get(name)!) {
         this.placePoint(sign * (passengerWidth(name) + 0.056), -0.51, z, scale, rotation, origin)
         this.axis.set(
           0,
           -Math.min(
-            origin.y - worldgen.roads.road_height - 0.52 * scale,
+            origin.y - jetFloor - 0.52 * scale,
             scale * (driveConfig.jet_length + boost * driveConfig.jet_boost_length),
           ),
           0,
