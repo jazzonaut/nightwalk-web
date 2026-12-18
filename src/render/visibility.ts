@@ -1,4 +1,10 @@
+/**
+ * View-volume culling shared by the main and reflected cameras, and a CPU
+ * mirror of static instance batches that compacts only the visible set.
+ */
+
 import * as T from 'three'
+
 import { uploadInstances } from './batch.ts'
 
 /** One draw list serves both the main view and wet pavement. */
@@ -7,43 +13,67 @@ export class CameraVolumes {
   private reflected = new T.Frustum()
   private projection = new T.Matrix4()
   private wet = false
+
   private prepare(frustum: T.Frustum, camera: T.Camera) {
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
   }
+
+  /** Rebuild the frustums. Pass `mirror` only when the reflection renders this frame. */
   update(camera: T.Camera, mirror?: T.Camera) {
     this.prepare(this.direct, camera)
     this.wet = !!mirror
     if (mirror) this.prepare(this.reflected, mirror)
   }
+
+  /** True when the sphere is visible to either camera. */
   intersects(bounds: T.Sphere) {
     return (
       this.direct.intersectsSphere(bounds) || (this.wet && this.reflected.intersectsSphere(bounds))
     )
   }
+
+  /** True when the box is visible to either camera. */
   intersectsBox(bounds: T.Box3) {
     return this.direct.intersectsBox(bounds) || (this.wet && this.reflected.intersectsBox(bounds))
   }
 }
 
-/** Keep the complete streamed set on the CPU. Only rewrite slots whose
- * occupants changed, preserving instance order across camera turns. */
+/**
+ * Keep the complete streamed set on the CPU. Only rewrite slots whose
+ * occupants changed, preserving instance order across camera turns.
+ *
+ * The optional `spec` attribute (item size 2) stores a per-instance fade end
+ * in metres in Y. Without it, `filter` uses its `end` argument for every instance.
+ */
 export class StaticInstances {
   private bounds: T.Sphere[] = []
+
+  // Source instance index currently held in each compacted slot.
   private indices: Int32Array
+
   private streams: { attribute: T.BufferAttribute; source: Float32Array }[] = []
   private count = 0
+
+  // Vertical extent of every instance, including its fade reach, for a quick reject.
   private minY = Infinity
   private maxY = -Infinity
+
   private mesh: T.InstancedMesh
   private spec?: T.InstancedBufferAttribute
+
   constructor(mesh: T.InstancedMesh, spec?: T.InstancedBufferAttribute) {
     this.mesh = mesh
     this.spec = spec
     this.indices = new Int32Array(mesh.instanceMatrix.count)
   }
+
+  /**
+   * Snapshot the mesh's current instances and their world bounding spheres.
+   * `localBounds` overrides the geometry's own bounding box.
+   */
   capture(localBounds?: T.Box3) {
     const mesh = this.mesh
     this.count = mesh.count
@@ -57,24 +87,29 @@ export class StaticInstances {
     }
     for (const { attribute, source } of this.streams)
       source.set(attribute.array.subarray(0, this.count * attribute.itemSize))
+
     // For an affine transform, the world box has half extents |M| * h.
     // This covers sheared quay segments without transforming eight corners.
     if (!localBounds && !mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
     const box = localBounds ?? mesh.geometry.boundingBox!
     const center = box.getCenter(new T.Vector3())
     const half = box.getSize(new T.Vector3()).multiplyScalar(0.5)
-    const a = mesh.instanceMatrix.array
+    const matrices = mesh.instanceMatrix.array
     this.minY = Infinity
     this.maxY = -Infinity
     for (let i = 0; i < this.count; i++) {
       const bounds = (this.bounds[i] ??= new T.Sphere())
       let squared = 0
       for (let axis = 0; axis < 3; axis++) {
+        // Row `axis` of the column-major 4x4 matrix.
         const j = 16 * i + axis
-        const x = a[j],
-          y = a[j + 4],
-          z = a[j + 8]
-        bounds.center.setComponent(axis, x * center.x + y * center.y + z * center.z + a[j + 12])
+        const x = matrices[j],
+          y = matrices[j + 4],
+          z = matrices[j + 8]
+        bounds.center.setComponent(
+          axis,
+          x * center.x + y * center.y + z * center.z + matrices[j + 12],
+        )
         const extent = Math.abs(x) * half.x + Math.abs(y) * half.y + Math.abs(z) * half.z
         squared += extent * extent
       }
@@ -84,6 +119,11 @@ export class StaticInstances {
       this.maxY = Math.max(this.maxY, bounds.center.y + reach)
     }
   }
+
+  /**
+   * Compact the instances within range of `eye` and inside either view volume
+   * into the front of the mesh. `end` in metres applies when there is no `spec`.
+   */
   filter(view: CameraVolumes, eye: T.Vector3, end = Infinity) {
     const padding = this.spec ? 0 : end
     if (!this.count || eye.y < this.minY - padding || eye.y > this.maxY + padding) {
@@ -91,7 +131,7 @@ export class StaticInstances {
       this.mesh.visible = false
       return
     }
-    let n = 0,
+    let visible = 0,
       dirty = false
     // StreetKit stores the per-fitting fade end in spec.y.
     const spec = this.spec ? this.streams.at(-1)?.source : undefined
@@ -99,18 +139,18 @@ export class StaticInstances {
       const bounds = this.bounds[i]
       const range = (spec ? spec[i * 2 + 1] : end) + bounds.radius
       if (bounds.center.distanceToSquared(eye) > range * range || !view.intersects(bounds)) continue
-      if (this.indices[n] !== i || n >= this.mesh.count) {
-        this.indices[n] = i
+      if (this.indices[visible] !== i || visible >= this.mesh.count) {
+        this.indices[visible] = i
         dirty = true
         for (const { attribute, source } of this.streams) {
           const size = attribute.itemSize
-          for (let k = 0; k < size; k++) attribute.array[n * size + k] = source[i * size + k]
+          for (let k = 0; k < size; k++) attribute.array[visible * size + k] = source[i * size + k]
         }
       }
-      n++
+      visible++
     }
-    this.mesh.count = n
-    this.mesh.visible = n > 0
-    if (dirty) for (const { attribute } of this.streams) uploadInstances(attribute, n)
+    this.mesh.count = visible
+    this.mesh.visible = visible > 0
+    if (dirty) for (const { attribute } of this.streams) uploadInstances(attribute, visible)
   }
 }

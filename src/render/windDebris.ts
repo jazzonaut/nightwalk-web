@@ -1,43 +1,71 @@
+/**
+ * Leaves and paper scraps blown along the streets by the prevailing wind.
+ * Paths are seeded per road and stretch of kerb; the vertex shader animates
+ * each gust, flip and landing.
+ */
+
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
 import { core, scenery, worldgen } from '../core/config.ts'
 import { roadsBetween } from '../core/roads.ts'
-import { onStreet, onTable, laneHalf } from '../core/streetPlan.ts'
-import { touchesChannel } from '../core/waterways.ts'
 import { hash, Rng } from '../core/seed.ts'
+import { laneHalf, onStreet, onTable } from '../core/streetPlan.ts'
+import { touchesChannel } from '../core/waterways.ts'
 
 const street = scenery.street
-const floor = worldgen.roads.road_height
-// Allow for sideways flutter, the folded sheet and a full upload interval.
-const margin = 1
 const wind = core.weather
 
-function clearPath(X: number, Z: number, dx: number, dz: number) {
+/** Road surface height in metres. */
+const floor = worldgen.roads.road_height
+
+/** Clearance in metres for sideways flutter, the folded sheet and a full upload interval. */
+const margin = 1
+
+/** Hash salts for the per-kerb path stream ("WIND") and per-scrap response stream ("AIR"). */
+const pathSalt = 0x57494e44
+const scrapSalt = 0x414952
+
+/**
+ * True when a strip centred at (`centerX`, `centerZ`) along the unit axis
+ * (`dx`, `dz`), as long as the travel plus margins, stays on dry street
+ * and clear of tables.
+ */
+function clearPath(centerX: number, centerZ: number, dx: number, dz: number) {
   const travel = street.wind_debris_travel_m
   if (
     touchesChannel(
-      X - (dx * travel) / 2 - margin,
-      Z - (dz * travel) / 2 - margin,
-      X + (dx * travel) / 2 + margin,
-      Z + (dz * travel) / 2 + margin,
+      centerX - (dx * travel) / 2 - margin,
+      centerZ - (dz * travel) / 2 - margin,
+      centerX + (dx * travel) / 2 + margin,
+      centerZ + (dz * travel) / 2 + margin,
     )
   )
     return false
   // Sample at most a metre apart along both edges of the swept strip.
   const steps = Math.ceil(travel + 2 * margin)
   for (let j = 0; j <= steps; j++) {
-    const d = (j / steps - 0.5) * (travel + 2 * margin)
+    const along = (j / steps - 0.5) * (travel + 2 * margin)
     for (const edge of [-margin, margin]) {
-      const a = X + dx * d + dz * edge,
-        b = Z + dz * d + dx * edge
-      if (!onStreet(a, b) || onTable(a, b)) return false
+      const sampleX = centerX + dx * along + dz * edge,
+        sampleZ = centerZ + dz * along + dx * edge
+      if (!onStreet(sampleX, sampleZ) || onTable(sampleX, sampleZ)) return false
     }
   }
   return true
 }
 
-// Each road has its own stream. A packet keeps its timing when it leaves
-// the batch and returns, even across a world chunk boundary.
+/**
+ * Yield every debris scrap whose path could be visible from (`x`, `z`), as
+ * `[x, z, dirX, dirZ, phase, period, seed, sheet]`: the strip centre in
+ * metres, the downwind unit direction, the gust phase (cycles) and period
+ * (seconds), a per-scrap seed, and a paper sheet tile (0-7) or a leaf kind
+ * (-1 to -4).
+ *
+ * `previous` caches path checks from the last call; every strip visited is
+ * written to `next`. Each road has its own stream. A packet keeps its timing
+ * when it leaves the batch and returns, even across a world chunk boundary.
+ */
 export function* debrisPaths(
   x: number,
   z: number,
@@ -49,6 +77,7 @@ export function* debrisPaths(
   const { wind_debris_range_m: range, wind_debris_travel_m: travel } = street
   const reach = range + travel / 2 + margin + 0.32 + scenery.visibility.model_step
   if (!chance || !(spacing >= 4)) return
+  // `across` streams run along X, driven by the X wind component.
   for (const across of [true, false]) {
     const along = across ? x : z,
       cross = across ? z : x
@@ -58,34 +87,35 @@ export function* debrisPaths(
       const width = Math.min(road.half, laneHalf)
       for (let i = Math.ceil((along - reach) / spacing); i * spacing <= along + reach; i++) {
         for (const side of [-1, 1]) {
+          // Keep the order of random draws below. It defines every scrap.
           const rng = new Rng(
-            hash(worldgen.seed, road.position, i, Number(side > 0), Number(across), 0x57494e44),
+            hash(worldgen.seed, road.position, i, Number(side > 0), Number(across), pathSalt),
           )
           if (rng.double() >= chance) continue
           const lateral = road.position + side * (width - margin) * rng.range(0.27, 0.98)
-          const X = across ? i * spacing : lateral,
-            Z = across ? lateral : i * spacing
+          const stripX = across ? i * spacing : lateral,
+            stripZ = across ? lateral : i * spacing
           const dx = across ? 1 : 0,
             dz = 1 - dx
           // Only check newly entered strips. Drop entries outside the new batch.
-          const key = X + ',' + Z + ',' + dx
-          const dry = previous.get(key) ?? clearPath(X, Z, dx, dz)
+          const key = stripX + ',' + stripZ + ',' + dx
+          const dry = previous.get(key) ?? clearPath(stripX, stripZ, dx, dz)
           next.set(key, dry)
           if (!dry) continue
           const phase = rng.double(),
             period = (travel / Math.abs(speed)) * rng.range(2.4, 3.8)
           const count = 2 + rng.int(4)
-          for (let k = 0; k < count; k++) {
-            const paper = k === 0 && rng.double() < 0.58
+          for (let scrap = 0; scrap < count; scrap++) {
+            const paper = scrap === 0 && rng.double() < 0.58
             // Separate stream so changing a scrap never reseeds its neighbours.
             const seed = rng.double()
-            const response = new Rng(hash(rng.state, k, 0x414952))
+            const response = new Rng(hash(rng.state, scrap, scrapSalt))
             yield [
-              X,
-              Z,
+              stripX,
+              stripZ,
               dx * Math.sign(speed),
               dz * Math.sign(speed),
-              phase + (k ? response.range(-0.105, 0.14) : 0),
+              phase + (scrap ? response.range(-0.105, 0.14) : 0),
               period * response.range(0.88, 1.15),
               seed,
               paper ? rng.int(8) : -1 - response.int(4),
@@ -97,11 +127,15 @@ export function* debrisPaths(
   }
 }
 
+/** Varyings shared by both stages. Flat ones are `out` in the vertex and `in` in the fragment stage. */
 const varyings = (direction: 'out' | 'in') => `
 varying vec2 st;
 varying float opacity;
 flat ${direction} float sheet, variety, contact;
 `
+
+// Instance attributes: `lane` = (x, z, dirX, dirZ) and `gust` = (phase,
+// period, seed, sheet), in the layout yielded by debrisPaths.
 const vertexShader =
   varyings('out') +
   `
@@ -186,6 +220,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
 
+// Paper samples the road decal atlas. Leaves are drawn procedurally.
 const fragment =
   varyings('in') +
   `
@@ -229,10 +264,18 @@ void main(){
   lit+=lampLight(n,normalize(cameraPosition-P),color,.86,.05);
   gl_FragColor=vec4(fog(lit),alpha);
 }`
+
+/** One instanced batch of scraps around the eye, rebuilt every `model_step` metres. */
 export class WindDebris {
   private mesh: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
+
+  // Eye position at the last rebuild.
   private anchor = new T.Vector3(Infinity, 0, 0)
+
+  // Path checks for the strips in the current batch, keyed by strip.
   private checked = new Map<string, boolean>()
+
+  // Settings shared with the shader, in metres. Also used to detect changes.
   private dimensions = {
     debrisRange: { value: 0 },
     debrisLift: { value: 0 },
@@ -241,6 +284,8 @@ export class WindDebris {
   private step = 0
   private spacing = 0
   private chance = -1
+
+  /** `shared` is the city's lit-surface prelude, for fog and lamp light. */
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
     // A negative local Z marks the contact quad. Draw it first in the same batch.
     const plane = mergeGeometries([
@@ -266,6 +311,8 @@ export class WindDebris {
     this.mesh.visible = false
     scene.add(this.mesh)
   }
+
+  /** Show the batch near street level and rebuild it after the eye or settings change. */
   update(eye: T.Vector3) {
     const { litter_spacing: spacing, wind_debris_chance: chance } = street
     const mesh = this.mesh
@@ -274,20 +321,21 @@ export class WindDebris {
       wind_debris_travel_m: travel,
       wind_debris_lift_m: lift,
     } = street
-    const dims = this.dimensions
-    dims.debrisLift.value = lift
+    const dimensions = this.dimensions
+    dimensions.debrisLift.value = lift
     if (
       !core.graphics.wind_debris_enabled ||
       !chance ||
+      // 0.16 m covers the extra lift when a footstep kicks a scrap.
       Math.abs(eye.y - floor) > range + lift + margin + 0.16
     ) {
       mesh.visible = false
       return
     }
-    const g = mesh.geometry
+    const geometry = mesh.geometry
     if (
-      range !== dims.debrisRange.value ||
-      travel !== dims.debrisTravel.value ||
+      range !== dimensions.debrisRange.value ||
+      travel !== dimensions.debrisTravel.value ||
       this.step !== scenery.visibility.model_step ||
       this.spacing !== spacing ||
       this.chance !== chance ||
@@ -297,29 +345,30 @@ export class WindDebris {
       this.spacing = spacing
       this.chance = chance
       this.step = scenery.visibility.model_step
-      if (travel !== dims.debrisTravel.value) this.checked.clear()
-      dims.debrisRange.value = range
-      dims.debrisTravel.value = travel
+      if (travel !== dimensions.debrisTravel.value) this.checked.clear()
+      dimensions.debrisRange.value = range
+      dimensions.debrisTravel.value = travel
       const next = new Map<string, boolean>()
       const paths = Array.from(debrisPaths(eye.x, eye.z, spacing, chance, this.checked, next))
       this.checked = next
-      let lane = g.getAttribute('lane'),
-        gust = g.getAttribute('gust')
+      let lane = geometry.getAttribute('lane'),
+        gust = geometry.getAttribute('gust')
       if (!lane || lane.count < paths.length) {
+        // Grow to the next power of two. Disposing frees the old GPU buffers.
         const capacity = T.MathUtils.ceilPowerOfTwo(Math.max(paths.length, 1))
-        if (lane) g.dispose()
+        if (lane) geometry.dispose()
         lane = new T.InstancedBufferAttribute(new Float32Array(4 * capacity), 4)
         gust = new T.InstancedBufferAttribute(new Float32Array(4 * capacity), 4)
-        g.setAttribute('lane', lane)
-        g.setAttribute('gust', gust)
+        geometry.setAttribute('lane', lane)
+        geometry.setAttribute('gust', gust)
       }
       paths.forEach(([x, z, dx, dz, phase, period, seed, tile], i) => {
         lane.setXYZW(i, x, z, dx, dz)
         gust.setXYZW(i, phase, period, seed, tile)
       })
       lane.needsUpdate = gust.needsUpdate = true
-      g.instanceCount = paths.length
+      geometry.instanceCount = paths.length
     }
-    mesh.visible = g.instanceCount > 0
+    mesh.visible = geometry.instanceCount > 0
   }
 }

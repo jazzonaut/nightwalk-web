@@ -1,39 +1,64 @@
-import { district } from './districts.ts'
-import { worldgen } from '../core/config.ts'
+/**
+ * The skyline hierarchy: which towers become landmarks and what crown each
+ * gets, and which empty plots are large enough for a civic square.
+ */
+
 import type { Block } from '../core/buildings.ts'
+import { worldgen } from '../core/config.ts'
 import type { World } from '../core/world.ts'
 
+import { district } from './districts.ts'
+
+/** Landmark crown styles: clock faces near squares, signal frames in the railway district, terraces elsewhere. */
 export type Crown = 'clock' | 'frame' | 'terraces'
+
+type Cells = World['cells']
+type Cell = NonNullable<ReturnType<Cells['get']>>
+
 const rules = worldgen.buildings
-export function validateHierarchy(b = rules) {
+
+/**
+ * Throw unless the landmark and square thresholds (metres) leave room for
+ * the crown and square geometry: at least 30 m tall, 9 m and 24 m spans.
+ */
+export function validateHierarchy(limits = rules) {
   if (
-    ![b.landmark_min_height, b.landmark_min_span, b.square_min_span].every(Number.isFinite) ||
-    b.landmark_min_height < 30 ||
-    b.landmark_min_span < 9 ||
-    b.square_min_span < 24
+    ![limits.landmark_min_height, limits.landmark_min_span, limits.square_min_span].every(
+      Number.isFinite,
+    ) ||
+    limits.landmark_min_height < 30 ||
+    limits.landmark_min_span < 9 ||
+    limits.square_min_span < 24
   )
     throw RangeError('Insufficient clearance for a landmark or civic square')
 }
+
 validateHierarchy()
-type Cells = World['cells']
-type Cell = NonNullable<ReturnType<Cells['get']>>
+
+/** The cell's empty plots whose shorter side is at least `square_min_span` metres. */
 export function civicPlots(cell: Cell) {
   return cell.empty
     .map((index) => cell.plots[index])
     .filter(([x, z, X, Z]) => Math.min(X - x, Z - z) >= rules.square_min_span)
 }
 
-// Compare the last occupied floor of each tower, ignoring plant rooms.
-// Ties are stable across streaming orders. Incomplete neighbourhoods are
-// always beyond the shared fade distance and cannot nominate a winner.
+/**
+ * Pick at most one landmark per cell: the tallest qualifying tower that is
+ * not beaten by a nominee in any of the eight neighbouring cells.
+ *
+ * Compare the last occupied floor of each tower, ignoring plant rooms.
+ * Ties are stable across streaming orders. Incomplete neighbourhoods are
+ * always beyond the shared fade distance and cannot nominate a winner.
+ */
 export function landmarks(cells: Cells) {
   const nominees = new Map<string, Block>()
   const taller = (a: Block, b: Block) =>
     a.box.max.y > b.box.max.y || (a.box.max.y === b.box.max.y && a.id < b.id)
   for (const [key, cell] of cells) {
     let best: Block | undefined
-    for (const [k, block] of cell.blocks.entries()) {
-      const next = cell.blocks[k + 1]
+    for (const [index, block] of cell.blocks.entries()) {
+      // Only the top section of each tower counts.
+      const next = cell.blocks[index + 1]
       if (block.roof || (next?.id === block.id && !next.roof)) continue
       const { min, max } = block.box
       if (
