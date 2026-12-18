@@ -1,10 +1,10 @@
-// Blacklist player health for a single contract or training duel.
+// Player health for city play, contracts and training duels.
 import { blacklist, gameplay } from './config.ts'
 import type { Game } from './game.ts'
 import type { Shooter } from './world-events.ts'
 
 /** Physical damage sources, shared with hit notices and the final report. */
-export type DamageSource = Exclude<Shooter, 'player'> | 'fall'
+export type DamageSource = Exclude<Shooter, 'player'> | 'fall' | 'explosion'
 
 /** Integer HP. A new night or training rematch restores full health. No passive regeneration. */
 export class Health {
@@ -32,8 +32,13 @@ export class Health {
       this.apply(game, 'fall', Math.ceil(excess * game.difficulty.blacklist.fall_hp_per_mps))
   }
 
+  /** Blast exposure falls from one at the core to zero at the outer radius. */
+  blast(game: Game, exposure: number) {
+    if (exposure > 0) this.apply(game, 'explosion', Math.ceil(blacklist.max_hp * exposure))
+  }
+
   /** Only a swept body impact can cause rifle damage. */
-  hit(game: Game, source: Exclude<DamageSource, 'fall'>) {
+  hit(game: Game, source: Exclude<Shooter, 'player'>) {
     const level = game.difficulty.blacklist
     this.apply(game, source, source === 'rival' ? level.sniper_damage : level.guard_damage)
   }

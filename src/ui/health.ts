@@ -9,6 +9,7 @@ const labels: Record<DamageSource, string> = {
   patrol: 'Patrol',
   sentry: 'Sentry',
   fall: 'Fall',
+  explosion: 'Vehicle explosion',
 }
 
 /** Name the last actual source of damage in the contract report. */
@@ -21,13 +22,20 @@ export function createHealthDisplay(root: HTMLElement) {
   const panel = document.createElement('div')
   panel.className = 'vitals'
   panel.innerHTML = '<b></b><span></span><i></i><div></div>'
+  panel.hidden = true
   root.append(panel)
   const hp = panel.querySelector('b')!
   const fuel = panel.querySelector('span')!
   const bar = panel.querySelector('i')!
   const notice = panel.querySelector('div')!
 
-  return (range: Blacklist, time: number, energy: number) => {
+  return (range: Blacklist | undefined, time: number, energy?: number) => {
+    if (!range) {
+      if (panel.hidden) return
+      panel.hidden = true
+      root.classList.remove('wounded', 'down')
+      return
+    }
     const health = range.health
     const recent = time < health.noticeUntil && !range.resolved
     root.classList.toggle('wounded', recent)
@@ -40,7 +48,9 @@ export function createHealthDisplay(root: HTMLElement) {
       bar.style.transform = 'scaleX(' + health.hp / blacklist.max_hp + ')'
     }
     const power =
-      (range.deployment || range.roaming) && energy < gameplay.energy.max_energy
+      (range.deployment || range.roaming) &&
+      energy !== undefined &&
+      energy < gameplay.energy.max_energy
         ? '  Fuel ' + Math.floor((100 * energy) / gameplay.energy.max_energy) + '%'
         : ''
     if (fuel.textContent !== power) fuel.textContent = power

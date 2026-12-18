@@ -6,10 +6,47 @@
   overflow: hidden;
   background: linear-gradient(#04091566, transparent 20%, transparent 78%, #03071599);
   color: var(--accent);
-  font: 600 clamp(11px, 1.4vw, 18px) monospace;
+  font:
+    600 clamp(11px, 1.35vw, 18px) 'Noto Sans Variable',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.09em;
   text-shadow: 0 1px 4px #020712;
   white-space: pre;
+}
+#range-hud.city:not(.tracking) header,
+#range-hud.city:not(.down):not(.tracking) .vitals,
+#range-hud.aboard :is(aside, .equipment, .aim) {
+  display: none;
+}
+#range-hud .vehicle-damage {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 12vmin);
+  transform: translateX(-50%);
+  min-width: 8em;
+  padding: 4px 9px 6px;
+  background: #050d19cc;
+  box-shadow: inset 0 -2px #82929966;
+  color: #ffcd80;
+  font-size: clamp(11px, 1.4vmin, 16px);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#range-hud .vehicle-damage span {
+  color: inherit;
+}
+#range-hud .vehicle-damage.critical {
+  color: #ff785e;
+}
+#range-hud .vehicle-damage i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  transition: transform 0.12s ease-out;
 }
 #range-hud .sight {
   position: absolute;
@@ -87,7 +124,7 @@
 }
 #range-hud .turn {
   position: absolute;
-  bottom: 10%;
+  bottom: max(12%, 72px);
   left: 50%;
   transform: translateX(-50%);
   width: min(25vw, 240px);
@@ -140,10 +177,16 @@
 }
 #range-hud footer {
   bottom: 2vmin;
+  background: #030918aa;
+  left: 50%;
+  transform: translateX(-50%);
+  width: fit-content;
+  max-width: 96vw;
+  border-radius: 4px;
   font-size: clamp(10px, 1.1vw, 15px);
   letter-spacing: normal;
   white-space: pre-wrap;
-  padding: 0 1rem;
+  padding: 7px 14px;
 }
 
 .vitals {
@@ -172,9 +215,16 @@
   bottom: 115%;
   color: #ffb09b;
 }
+#hud .vitals {
+  white-space: nowrap;
+  font-family: 'Noto Sans Variable', sans-serif;
+  bottom: calc(max(8vmin, 46px) + 38px);
+}
+#hud.wounded .vitals,
 #range-hud:is(.down, .wounded) .vitals {
   color: #ff9076;
 }
+#hud.wounded,
 #range-hud.wounded {
   box-shadow: inset 0 0 8vmin #ff423448;
 }

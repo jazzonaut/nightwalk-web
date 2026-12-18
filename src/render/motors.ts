@@ -726,7 +726,15 @@ export class Motors {
           scenery.fleet.paint[Math.abs(car.id) % scenery.fleet.paint.length],
       ),
       car.parked ? -1 : car.step < 0 ? 2 : +car.brake,
-      car.parked ? (this.hasFaultBay(car) ? 2 : 0) : car.dwell ? 2 : indicator,
+      car.alarm > 0 || car.damage >= 1
+        ? 2
+        : car.parked
+          ? this.hasFaultBay(car)
+            ? 2
+            : 0
+          : car.dwell
+            ? 2
+            : indicator,
       car.distance,
       door,
       car,

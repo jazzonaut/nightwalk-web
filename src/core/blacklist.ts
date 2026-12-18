@@ -1,9 +1,10 @@
-// Fixed rooftop range, optics and swept projectile collision in metres and seconds.
+// Free shooting, rooftop practice, optics and swept projectile collision in metres and seconds.
+import { StreetShots } from './street-shots.ts'
 import { Health } from './health.ts'
 import { missionAction } from './actions.ts'
 import { Box3, MathUtils, Ray, Vector3, Vector2 } from 'three'
 import type { Contract } from './contracts.ts'
-import { blacklist as cfg, blueHour, contracts } from './config.ts'
+import { blacklist as cfg, blueHour, contracts, roadTraffic } from './config.ts'
 import { solidDistance } from './mission-cover.ts'
 import { WorldEvents, RifleEvents } from './world-events.ts'
 import { BlueHour } from './blue-hour.ts'
@@ -12,12 +13,13 @@ import { Duel } from './duel.ts'
 import { sweptContact, zeroRifle } from './ballistics.ts'
 import type { Game } from './game.ts'
 
-/** Practice patrol, rival duel or Blue Hour session. One live player round at a time, in metres and seconds. */
+/** Free roam, practice patrol, rival duel or Blue Hour session. One live player round at a time, in metres and seconds. */
 export class Blacklist {
   /** Pending offers while the player traverses the city without an active assignment. */
   inbox: Contract[] = []
+  /** Free shots use the nearest city surface and have no practice target. */
   get roaming() {
-    return this.inbox.length > 0
+    return this.city || this.inbox.length > 0
   }
   private reportTime = 0
   readonly events = new WorldEvents()
@@ -26,7 +28,10 @@ export class Blacklist {
 
   readonly health: Health
 
-  constructor(health = new Health()) {
+  private readonly city: boolean
+
+  constructor(health = new Health(), city = false) {
+    this.city = city
     this.health = health
     this.events.subscribe((event) => this.duel?.perceive(event, this.distance))
   }
@@ -120,6 +125,14 @@ export class Blacklist {
   /** Latest surface contact in world metres. Hidden once impactTime reaches zero. */
   readonly impact = new Vector3()
   impactTime = 0
+  /** Latest dynamic contact in world metres, captured before the round and actor move on. */
+  contactEffect?: {
+    kind: 'blood' | 'vehicle' | 'drone'
+    time: number
+    point: Vector3
+    direction: Vector3
+    floor?: number
+  }
   /** Last manual reading in metres. Infinity means the laser found no return. */
   reading?: number
 
@@ -148,6 +161,9 @@ export class Blacklist {
   power = cfg.zoom_min
   scoped = false
   recoil = 0
+  private readonly streetShots = new StreetShots()
+  /** Street hits stop the round without resolving a mission or a practice target. */
+  streetHit?: 'vehicle' | 'pedestrian'
   hit = false
   state: 'ready' | 'flight' | 'complete' = 'ready'
   distance = 0
@@ -199,6 +215,7 @@ export class Blacklist {
     game.position.fromArray(cfg.stations_m[station])
     game.world.update(game.position)
     this.impactTime = 0
+    this.contactEffect = undefined
     this.reading = undefined
 
     this.target.fromArray(cfg.target_m)
@@ -252,11 +269,16 @@ export class Blacklist {
       if (command === 'interact') this.surveillance.record(game)
       return
     }
-    if (this.roaming) {
-      if (this.health.dead) {
-        if (command === 'restart') game.startDeployment()
-      } else if (command === 'interact') game.startDeployment()
-      else if (command === 'restart' && this.inbox.length > 1) this.inbox.push(this.inbox.shift()!)
+    if (this.roaming && this.health.dead) {
+      if (command === 'restart') {
+        if (this.city) game.respawnCity()
+        else game.startDeployment()
+      }
+      return
+    }
+    if (this.inbox.length && !this.tracking && (command === 'interact' || command === 'restart')) {
+      if (command === 'interact') game.startDeployment()
+      else if (this.inbox.length > 1) this.inbox.push(this.inbox.shift()!)
       return
     }
     if (this.deployment) {
@@ -280,6 +302,7 @@ export class Blacklist {
       this.clearSteering()
     }
     if (command === 'returnToRoof' && this.tracking) this.leaveFlight()
+    if (this.roaming) return
     if (command === 'interact' && !this.tracking) this.measure(game)
     if (command === 'restart') this.reset(game)
     if (command === 'nextRoof') this.reset(game, (this.station + 1) % cfg.stations_m.length)
@@ -330,6 +353,27 @@ export class Blacklist {
     this.clearSteering()
   }
 
+  /** Rifle or binocular sightline to a visible vehicle, capped by the same cover as a shot. */
+  aimedVehicle(game: Game) {
+    if (
+      !game.fieldPlay ||
+      !this.canUseTool ||
+      game.street.aboard ||
+      game.viewPrism ||
+      game.overheadView ||
+      game.flyby ||
+      (game.tool !== 'Rifle' && game.tool !== 'Binoculars')
+    )
+      return
+    const eye = game.eye,
+      dir = game.dir
+    const reach = Math.min(cfg.range_m, roadTraffic.fade_end)
+    const distance = this.streetShots.trace(game.street.traffic, eye, dir, reach, 0, 0, eye, true)
+    const car = this.streetShots.vehicle
+    this.streetShots.clear()
+    if (car && distance < solidDistance(game, eye, dir, reach, this.deployment?.solids)) return car
+  }
+
   /** Sample the nearest solid surface or subject under the reticle, up to the rifle's reach. */
   private measure(game: Game) {
     const eye = game.eye
@@ -349,9 +393,10 @@ export class Blacklist {
   /** Scoped shots cross the optical axis at the surveyed roof distance in metres. */
   fire(game: Game) {
     if (game.tool !== 'Rifle') return
-    if (this.roaming || this.state === 'flight' || this.resolved || this.cooldown > 0) return
+    if (this.state === 'flight' || this.resolved || this.cooldown > 0) return
     if (!this.canUseTool) return
     this.hit = false
+    this.streetHit = undefined
     this.deployment?.fired(game.position)
     const zeroed = this.aiming
     this.tracking = this.armed
@@ -363,8 +408,20 @@ export class Blacklist {
     this.velocity.copy(game.dir)
     // Free movement can put the terrace beyond the round's lifetime or right at the eye.
     // Use the reachable part of the sightline for both the zero and the Thread clock.
-    if (this.deployment)
+    if (this.roaming)
+      this.distance = solidDistance(game, this.ray.origin, this.velocity, cfg.range_m)
+    else if (this.deployment)
       this.distance = Math.min(cfg.range_m, this.target.distanceTo(this.ray.origin))
+    if (game.fieldPlay) {
+      const traffic = game.street.traffic
+      traffic.foot.startle(this.ray.origin, traffic.cityTime, traffic.rain)
+      if (this.roaming)
+        this.distance = Math.min(
+          this.distance,
+          this.streetShots.trace(traffic, this.ray.origin, this.velocity, this.distance, 0),
+        )
+      this.streetShots.clear()
+    }
     if (zeroed && this.distance > 0) zeroRifle(this.velocity.multiplyScalar(this.distance))
     else this.velocity.multiplyScalar(cfg.speed_mps)
     this.travelled = 0
@@ -406,7 +463,6 @@ export class Blacklist {
       realSeconds,
     )
     this.impactTime = Math.max(0, this.impactTime - realSeconds)
-    if (this.roaming) return
     if (this.surveillance) return this.surveillance.tick(game, dt)
     this.previousTarget.copy(this.target)
     if (this.deployment) {
@@ -425,7 +481,7 @@ export class Blacklist {
       this.elapsed += dt
       this.duel.tick(game, this, dt, realSeconds)
       if (this.duel.defeated && this.tracking) this.leaveFlight()
-    } else if (!this.hit) this.advancePatrol(dt)
+    } else if (!this.roaming && !this.hit) this.advancePatrol(dt)
     if (this.state === 'flight') this.advanceRound(game, dt)
     if (this.tracking && (this.state !== 'flight' || this.remaining < -cfg.thread_pass_m))
       this.leaveFlight()
@@ -461,6 +517,22 @@ export class Blacklist {
     }
   }
 
+  private recordContact(game: Game, direction: Vector3) {
+    const drone = this.hit && this.deployment?.victim === 'drone'
+    let floor: number | undefined
+    if (this.streetHit) floor = this.streetShots.floor(game.street.traffic)
+    else if (this.deployment) floor = this.deployment.struck?.position.y
+    else floor = cfg.target_m[1]
+
+    this.contactEffect = {
+      kind: this.streetHit === 'vehicle' ? 'vehicle' : drone ? 'drone' : 'blood',
+      time: game.time,
+      point: this.impact.clone(),
+      direction: direction.clone(),
+      floor,
+    }
+  }
+
   private advanceRound(game: Game, dt: number) {
     const step = Math.min(dt, cfg.range_m / cfg.speed_mps - this.flight)
     const origin = this.ray.origin
@@ -470,9 +542,10 @@ export class Blacklist {
 
     const delta = this.ray.direction.subVectors(this.next, origin)
     const length = delta.length()
-    const fraction =
-      this.deployment?.contact(origin, delta, step / dt) ??
-      sweptContact(origin, delta, this.previousTarget, this.target, step / dt, cfg.height_m)
+    const fraction = this.roaming
+      ? Infinity
+      : (this.deployment?.contact(origin, delta, step / dt) ??
+        sweptContact(origin, delta, this.previousTarget, this.target, step / dt, cfg.height_m))
     const wall = solidDistance(
       game,
       origin,
@@ -480,14 +553,31 @@ export class Blacklist {
       length,
       this.deployment?.solids ?? this.duel?.cover,
     )
-    this.hit = fraction <= 1 && length * fraction < wall
+    const traffic = game.street.traffic
+    const street = game.fieldPlay
+      ? this.streetShots.trace(
+          traffic,
+          origin,
+          delta,
+          length,
+          step / dt,
+          dt,
+          this.tracking ? origin : game.eye,
+        )
+      : Infinity
+    const target = length * fraction
+    this.hit = fraction <= 1 && target < wall && target <= street
+    if (street < wall && street < target) {
+      this.streetHit = this.streetShots.kind
+      game.say(this.streetShots.strike(traffic))
+    }
     if (this.hit && this.deployment) {
       this.deployment.confirm()
       if (this.deployment.struck === this.deployment.watch.principal) this.scoped = false
       this.overclock = false
     }
-    const blocked = wall < length - 1e-6
-    const travelled = this.hit ? length * fraction : Math.min(wall, length)
+    const blocked = !!this.streetHit || wall < length - 1e-6
+    const travelled = Math.min(target, street, wall, length)
     this.travelled += travelled
     this.flight += (step * travelled) / length
 
@@ -500,17 +590,24 @@ export class Blacklist {
         this.hit && this.deployment.struck === this.deployment.watch.principal,
       )
     }
-    this.checkPasses(game.time, origin, delta, travelled)
+    if (!this.roaming) this.checkPasses(game.time, origin, delta, travelled)
     if (this.hit || blocked) {
       this.impact.copy(origin).addScaledVector(delta, travelled)
       this.impactTime = cfg.impact_s
+      if (this.streetHit || this.hit) this.recordContact(game, delta)
       const victim = this.deployment?.victim ?? (this.duel ? 'rival' : 'practice')
-      this.rifle.impact(game.time, this.impact, this.hit ? victim : undefined)
+      if (game.fieldPlay) traffic.foot.startle(this.impact, traffic.cityTime, traffic.rain)
+      this.rifle.impact(
+        game.time,
+        this.impact,
+        this.hit ? victim : this.streetHit === 'pedestrian' ? 'pedestrian' : undefined,
+      )
     }
     if (this.hit || blocked || this.flight >= cfg.range_m / cfg.speed_mps - 1e-9) {
       this.state = 'complete'
-      game.cues.push(this.hit ? 'Confirm' : 'Deflect')
+      game.cues.push(this.hit || this.streetHit === 'pedestrian' ? 'Confirm' : 'Deflect')
     }
+    this.streetShots.clear()
     origin.copy(this.hit || blocked ? this.impact : this.next)
   }
 }

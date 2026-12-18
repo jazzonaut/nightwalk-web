@@ -22,7 +22,7 @@ function aim(g, point) {
 
 test('every field tool is on the first wheel page and raised optics hand off to utilities', () => {
   const g = deploy()
-  assert.deepEqual(g.availableTools, ['Rifle', 'Binoculars', 'Spotlight', 'Zipline', 'Decoy'])
+  assert.deepEqual(g.availableTools, ['Rifle', 'Binoculars', 'Spotlight', 'Zipline', '', 'Decoy'])
   for (const item of g.availableTools) {
     assert.equal(g.tool, item)
     assert.equal(

@@ -2,6 +2,7 @@
 // banner, vehicle and transit readouts, contextual key hints and FPS.
 // Elements are looked up once; text only changes when its value changes.
 
+import { createHealthDisplay } from './health.ts'
 import { createEquipment, utilityHint } from './equipment.ts'
 import { clickAction } from '../core/interactions.ts'
 import type { Platform } from '../core/transit.ts'
@@ -28,6 +29,7 @@ const hud = byId('hud'),
   objective = byId('objective'),
   gear = byId('gear'),
   updateEquipment = createEquipment(hud),
+  updateCityHealth = createHealthDisplay(hud),
   notice = byId('notice')
 
 const board = byId('transit')
@@ -73,7 +75,7 @@ function showHint(template: string) {
   lastLabel = label
   hint.replaceChildren()
   if (!template) return
-  for (const part of template.split('•')) {
+  for (const part of template.split(/[•·]/)) {
     const group = document.createElement('span')
     // Odd parts of the split are action placeholder names.
     for (const [i, value] of part
@@ -81,7 +83,12 @@ function showHint(template: string) {
       .split(/\{(\w+)\}/)
       .entries()) {
       if (i % 2 === 0) {
-        group.append(value)
+        const mouse = i === 0 && /^(Right click|Middle click|Click|Wheel|Mouse)\b/.exec(value)
+        if (mouse) {
+          const button = document.createElement('kbd')
+          button.textContent = mouse[0]
+          group.append(button, value.slice(mouse[0].length))
+        } else group.append(value)
         continue
       }
       const key = document.createElement('kbd')
@@ -376,7 +383,7 @@ function updateGear(game: Game) {
   }
 
   const car = seat.car
-  const damage = Math.ceil(car.damage * 100)
+  const damage = car.damagePercent
   const turn = car.indicator
   text(
     gear,
@@ -386,13 +393,15 @@ function updateGear(game: Game) {
       '   ' +
       (car.step < 0 ? 'R ' : '') +
       speedLabel(car.step / timestep) +
-      (car.free
-        ? 'Condition ' + (100 - damage) + '%' + (damage ? ' · reduced power' : '')
-        : turn === 3
-          ? '←'
-          : turn === 1
-            ? '→'
-            : '↑'),
+      (car.burning
+        ? 'ON FIRE · Get off'
+        : car.free
+          ? 'Damage ' + damage + '%' + (damage ? ' · reduced power' : '')
+          : turn === 3
+            ? '←'
+            : turn === 1
+              ? '→'
+              : '↑'),
   )
 }
 
@@ -430,6 +439,7 @@ function vehicleHint(game: Game, focus: Focus, routeHint: string) {
   }
 
   if (focus && 'car' in focus && (focus.inRange || !game.street.nearbyStop(game.position))) {
+    if (focus.car.burning) return 'Vehicle on fire · Stand clear'
     let hint = hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: controlSettings.vehicles[focus.car.kind],
     })
@@ -498,12 +508,12 @@ function contextHint(game: Game, transit: string, overrides: boolean) {
   if (game.street.aboard || game.street.waiting) return transit
 
   if (game.viewPrism) return '{interact}   Exit view     •     Wheel   Zoom'
-  if (game.hovered)
+  if (game.session === 'city' && game.hovered)
     return (
       '{interact}   Aim prism' +
       (game.tool === 'Prism' ? '     •     Drag   Rotate     •     Right click   Remove' : '')
     )
-  if (game.nearby) {
+  if (game.session === 'city' && game.nearby) {
     if (game.tool === 'Zipline' && (game.riddenCable || game.hoveredCable)) return utilityHint(game)
     return (
       '{interact}   ' + (game.source?.id === game.nearby.id ? 'Cancel sync' : 'Activate beacon')
@@ -512,24 +522,60 @@ function contextHint(game: Game, transit: string, overrides: boolean) {
   return toolHint(game, transit)
 }
 
+/** Combine equipment and nearby transport actions without covering the optical centre. */
+function fieldHint(
+  game: Game,
+  prompt: string,
+  movement: string,
+  nearLift: boolean,
+  board: boolean,
+) {
+  const range = game.range!
+  if (game.street.aboard || game.vertical.riding || game.street.waiting) return prompt
+  if (game.tool === 'Rifle')
+    prompt = range.scoped
+      ? 'Click Fire • Right click Lower • Wheel Zoom'
+      : 'Click Fire • Right click Aim • Wheel Equipment'
+  if (game.tool === 'Binoculars')
+    prompt =
+      (range.scoped ? 'Right click Lower • Wheel Zoom' : 'Right click Aim • Wheel Equipment') +
+      (range.watch ? ' • Click Log sighting' : '')
+  if (game.tool === 'Decoy' && range.roaming) prompt = 'Available on contract • Wheel Equipment'
+  if (!game.tool) prompt = 'Wheel Equipment • Middle click Actions'
+  if (board) prompt = (game.tool ? '' : 'Click / ') + '{board} Board • ' + prompt
+  else if (nearLift && !range.scoped) prompt = movement
+  if (range.inbox.length && !range.scoped && !game.hoveredCable)
+    prompt +=
+      ' • {interact} Accept contract' + (range.inbox.length > 1 ? ' • {restart} Other offer' : '')
+  if (game.tool === 'Rifle' && !range.scoped && !board && !nearLift && !range.inbox.length)
+    prompt += ' • Middle click Actions'
+  return prompt
+}
+
 /** Refresh the HUD for one frame of active play. `now` is the frame time in milliseconds. */
-export function updateHud(game: Game, showFps: boolean, now: number) {
+export function updateHud(game: Game, showFps: boolean, now: number, overlay = false) {
   if (game !== lastGame) resetForGame(game, now)
   hud.hidden = game.immersive || !!game.flyby
+  hud.classList.toggle('with-optics', overlay)
+  hud.classList.toggle('contract', game.session === 'deployment')
   fps.hidden = !showFps
   updateFps(now)
   updateScore(game)
   lastTime = game.time
   updateMeters(game)
+  updateCityHealth(
+    game.session === 'city' && game.range?.health.source ? game.range : undefined,
+    game.time,
+  )
   updateModeBanner(game)
   updateObjective(game)
   updateGear(game)
 
-  const focus = core.ui.vehicle_hints ? game.street.focus(game) : undefined
+  const focus = core.ui.vehicle_hints || overlay ? game.street.focus(game) : undefined
   const routeHint = publicTransport(game, focus && 'stop' in focus ? focus.stop : undefined)
   const transit = core.ui.vehicle_hints ? vehicleHint(game, focus, routeHint) : ''
   const lift = game.vertical.nearby(game)
-  const canSit = !!game.seat
+  const canSit = game.session === 'city' && !!game.seat
   const movement = movementHint(game, transit, lift, canSit)
 
   updateEquipment(game, !!(game.viewPrism || focus))
@@ -539,5 +585,9 @@ export function updateHud(game: Game, showFps: boolean, now: number) {
     const command = clickAction(game, false)
     if (command && prompt.startsWith('{' + command + '}')) prompt = 'Click / ' + prompt
   }
+  const board =
+    overlay && !game.street.aboard && !game.range?.scoped && game.street.canBoard(game, focus)
+  hud.classList.toggle('can-board', board)
+  if (overlay) prompt = fieldHint(game, prompt, movement, !!lift, board)
   showHint(prompt)
 }

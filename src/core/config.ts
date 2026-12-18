@@ -61,6 +61,8 @@ export function validateBlacklist(settings = blacklist) {
   const { levels, stations_m, target_m, zoom_min, zoom_max, zoom_step, fog_scale, ...physical } =
     settings
   if (
+    settings.vehicle_damage_fraction > 1 ||
+    settings.crowd_run_multiplier < 1 ||
     !Number.isSafeInteger(settings.max_hp) ||
     !levels ||
     ['observer', 'explorer', 'wanderer', 'architect'].some((key) => {

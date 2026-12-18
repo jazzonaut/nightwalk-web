@@ -161,14 +161,45 @@ export class Game {
     this.range!.inbox = [this.assignment]
   }
 
-  private resetInsertion() {
+  /** Apply a single exposed blast, even when Silence has never equipped a rifle. */
+  takeBlast(exposure: number) {
+    if (!this.fieldPlay || this.range?.resolved || this.range?.health.dead || exposure <= 0) return
+    const range = (this.range ??= new Blacklist(undefined, true))
+    range.health.blast(this, exposure)
+    if (!range.health.dead) return
+    range.armed = range.tracking = range.overclock = range.scoped = false
+    this.street.leaveVehicle()
+    this.immersive = false
+    this.resting = undefined
+    this.endSync()
+    this.camera = new PlayerCamera()
+    this.vertical = new VerticalTravel()
+    this.flight = false
+  }
+
+  /** Return to the city start after a lethal hit, preserving score and placed equipment. */
+  respawnCity() {
+    if (this.session !== 'city' || !this.range?.health.dead) return
+    const [x, z, yaw, pitch] = worldgen.waterways.spawn
+    this.position.set(x, 0, z)
+    this.yaw = yaw
+    this.pitch = pitch
+    this.resetInsertion(true)
+    this.range = this.tool === 'Rifle' ? new Blacklist(undefined, true) : undefined
+  }
+
+  private resetInsertion(keepCables = false) {
     this.clearInput()
+    this.street.leaveVehicle()
     this.cues.length = 0
     this.cooldown = this.landing = this.bob = this.footEase = 0
     this.anchor = undefined
     this.messageUntil = 0
-    this.cables.length = 0
-    this.lastCable = this.riddenCable = undefined
+    if (!keepCables) {
+      this.cables.length = 0
+      this.lastCable = undefined
+    }
+    this.riddenCable = undefined
     this.jumpPressed = this.detaching = false
     this.energy = gameplay.energy.max_energy
     this.velocity.setScalar(0)
@@ -186,7 +217,7 @@ export class Game {
       this.cleared = this.streak = this.score = 0
       this.visits.clear()
       this.scenario = fixed
-    } else if (!range || (!previous && !range.roaming) || range.health.dead) {
+    } else if (!range || (!previous && !range.inbox.length) || range.health.dead) {
       if (range?.health.dead) this.runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
       return this.beginNight(this.visits.keys().next().value ?? lastSite)
     }
@@ -332,7 +363,7 @@ export class Game {
   private selectedTool: Tool = loadouts.city[0]
 
   /** The current session's allowed equipment, in selection order. */
-  get availableTools() {
+  get availableTools(): readonly Tool[] {
     return sessions[this.session].tools
   }
 
@@ -354,12 +385,11 @@ export class Game {
     if (!this.canEquip(next)) return
     this.release()
     this.anchor = undefined
-    if (this.session === 'deployment' && this.range) {
-      if (toolRegistry[next].wheel !== 'optics') {
-        this.range.overclock = false
-        this.range.scoped = false
-        this.range.zoom = 1
-      }
+    if (this.session === 'city' && next === 'Rifle') this.range ??= new Blacklist(undefined, true)
+    if (this.range && toolRegistry[next].wheel !== 'optics') {
+      this.range.overclock = false
+      this.range.scoped = false
+      this.range.zoom = 1
     }
     this.selectedTool = next
     toolRegistry[next].equip?.(this)
@@ -674,7 +704,7 @@ export class Game {
 
   /** Adds or removes points. Gains are multiplied by the combo and grow it. */
   award(points: number) {
-    if (!this.difficulty.reward) return
+    if (this.session === 'deployment' || !this.difficulty.reward) return
     if (points > 0) {
       points = Math.round(points * this.combo * this.difficulty.reward)
       this.combo = Math.min(
@@ -712,6 +742,7 @@ export class Game {
       dx /= this.range.zoom
       dy /= this.range.zoom
     }
+    if (this.street.seat) return this.street.driverCamera.look(this, this.street.seat, dx, dy)
     if (this.street.aboard) return
     const lens = this.viewPrism ?? this.rotating
     if (lens) {
@@ -729,12 +760,8 @@ export class Game {
   /** Raised optics and single-tool sessions zoom. Lowered equipment cycles in registry order. */
   wheel(step: number) {
     if (this.range?.deployment?.next) return this.range.deployment.select(step)
-    if (
-      this.session === 'deployment' &&
-      !this.range?.scoped &&
-      this.vertical.select(this, Math.sign(step))
-    )
-      return
+    if (this.street.aboard || this.vertical.riding || this.range?.tracking) return
+    if (!this.range?.scoped && step && this.vertical.select(this, Math.sign(step))) return
     const options = this.availableTools
     if (
       this.range &&
@@ -742,12 +769,6 @@ export class Game {
       (this.range.scoped || options.length === 1)
     )
       return this.range.wheel(step)
-    if (
-      !this.range &&
-      (this.vertical.riding || (step && this.vertical.select(this, Math.sign(step))))
-    )
-      return
-    if (this.street.aboard) return
     if (this.viewPrism)
       this.zoom = clamp(
         this.zoom + step * beacons.prism.pov_zoom_step,
@@ -760,26 +781,25 @@ export class Game {
     }
   }
 
+  /** City sessions share travel and tools. Training stations own their inputs. */
+  get fieldPlay() {
+    return this.session === 'city' || this.session === 'deployment'
+  }
+
+  /** A lowered rifle yields the shared Thread key to nearby transport. */
+  get boardingPriority() {
+    return !this.range?.scoped && this.street.canBoard(this, this.street.focus(this))
+  }
+
   /** Handles a key press by `KeyboardEvent.code`. An empty code only stands up a seated player. */
   key(key: string) {
-    if (this.session === 'deployment' && this.range?.canUseTool) {
-      if (this.vertical.riding) return
-      if (key === actions.lift) return this.vertical.use(this)
-      if (key === actions.floor) {
-        this.vertical.select(this, 1)
-        return
-      }
-      if (this.range.roaming && key === actions.interact) return this.range.key(this, key)
-      if (key === actions.jump) return this.jumpOrSwitchCable()
-      if (key === actions.interact && this.tool === 'Zipline') {
-        this.transferCable()
-        return
-      }
-    }
-    if (this.range) return this.range.key(this, key)
-    // Toggles that work in every state.
-    if (key === actions.immersive) {
+    if (this.fieldPlay && key === actions.immersive) {
       this.immersive = !this.immersive
+      return
+    }
+    if (this.range && (!this.fieldPlay || !this.range.canUseTool)) return this.range.key(this, key)
+    if (this.street.aboard) {
+      this.street.key(this, key)
       return
     }
     if (this.vertical.riding) return
@@ -787,9 +807,26 @@ export class Game {
       this.vertical.select(this, 1)
       return
     }
-    if (key === actions.lift) {
-      this.vertical.use(this)
-      return
+    if (key === actions.lift) return this.vertical.use(this)
+    if (!this.viewPrism && !this.overheadView && !this.flyby && !this.resting) {
+      if (key === actions.board && (this.tool !== 'Rifle' || this.boardingPriority)) {
+        if (this.range?.state !== 'flight') this.street.key(this, key)
+        return
+      }
+      if (
+        this.tool === 'Rifle' &&
+        (key === actions.overhead || key === actions.board || key === actions.transit)
+      )
+        return this.range?.key(this, key)
+    }
+    if (this.session === 'deployment' && this.range) {
+      if (key === actions.transit && this.street.key(this, key)) return
+      if (key === actions.jump) return this.jumpOrSwitchCable()
+      if (key === actions.interact && this.hoveredCable) {
+        this.transferCable()
+        return
+      }
+      return this.range.key(this, key)
     }
     if (
       key === actions.grounded &&
@@ -1167,20 +1204,11 @@ export class Game {
     this.aircraft.update(this.position, dt, this.world, this.street.sky?.craft)
     this.street.sky?.advance(this, dt)
     this.camera.update(dt)
-    if (this.range) {
-      const deployment = this.range.deployment
-      if (
-        this.session === 'deployment' &&
-        !this.range.health.dead &&
-        !this.range.tracking &&
-        !this.range.replay
-      ) {
-        this.world.update(this.position)
-        if (!this.vertical.riding) this.walk(dt)
-        this.updateThrust(dt)
-        this.jumpPressed = this.detaching = false
-        deployment?.onFoot(this)
-      } else this.thrustTime = 0
+    if (
+      this.range &&
+      (!this.fieldPlay || this.range.health.dead || this.range.tracking || this.range.replay)
+    ) {
+      this.thrustTime = 0
       return this.range.tick(this, dt, realSeconds)
     }
     if (this.viewPrism)
@@ -1197,6 +1225,10 @@ export class Game {
     this.updateThrust(dt)
     this.jumpPressed = false
     this.detaching = false
+
+    this.range?.deployment?.onFoot(this)
+    this.range?.tick(this, dt, realSeconds)
+    if (this.session !== 'city') return
 
     // Gameplay.
     this.world.update(this.viewPrism?.p ?? this.position)

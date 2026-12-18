@@ -70,7 +70,8 @@ try {
     timeout: 2500,
   })
   await page.evaluate(() => {
-    g.key('KeyG')
+    g.key('KeyQ')
+    for (let i = 0; i < 180; i++) g.tick(1 / 60)
     update()
   })
   await page.waitForFunction(
@@ -81,8 +82,9 @@ try {
   await page.evaluate(() => {
     g.range = undefined
   })
-  for (const kind of ['pickup', 'jet', 'wind']) {
+  for (const kind of ['pickup', 'explosion', 'jet', 'wind']) {
     await page.evaluate((kind) => {
+      if (kind === 'explosion') g.cues.push('Explosion')
       if (kind === 'pickup') g.cues.push('Collectible')
       if (kind === 'jet') g.thrustTime = 0.2
       if (kind === 'wind') g.velocity.y = -45

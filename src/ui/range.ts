@@ -2,7 +2,7 @@
 import { briefing, createDebrief } from './debrief.ts'
 import { createAwareness } from './awareness.ts'
 import { createHealthDisplay, damageLabel } from './health.ts'
-import { createEquipment, utilityHint } from './equipment.ts'
+import { createEquipment } from './equipment.ts'
 import { toolRegistry } from '../core/tool-registry.ts'
 import { blueHour, duel as settings } from '../core/config.ts'
 import type { Blacklist } from '../core/blacklist.ts'
@@ -40,12 +40,29 @@ rangeHud.innerHTML = `
 <circle cy="12" r="4" fill="#ffb679"/>
 <circle cy="80" r="4" fill="#8affe3"/>
 </svg></section>
+<div class="vehicle-damage" hidden><span></span><i></i></div>
 <output></output><strong></strong><footer></footer>`
 document.body.append(rangeHud)
+const vehicleDamage = rangeHud.querySelector<HTMLElement>('.vehicle-damage')!
+const damageText = vehicleDamage.querySelector('span')!
+const damageBar = vehicleDamage.querySelector('i')!
+
+function updateVehicleDamage(range: Blacklist, game: Game) {
+  const car = range.aimedVehicle(game)
+  vehicleDamage.hidden = !car
+  if (!car) return
+  const label = (car.burning ? 'On fire' : 'Damage') + ' ' + car.damagePercent + '%'
+  if (damageText.textContent === label) return
+  damageText.textContent = label
+  damageBar.style.transform = 'scaleX(' + car.damagePercent / 100 + ')'
+  vehicleDamage.classList.toggle('critical', car.burning)
+}
+
 const updateEquipment = createEquipment(rangeHud)
 const updateDebrief = createDebrief(rangeHud)
 const updateAwareness = createAwareness(rangeHud)
 const updateHealth = createHealthDisplay(rangeHud)
+const modeLabel = rangeHud.querySelector('header')!.firstChild!
 const roof = rangeHud.querySelector('span')!
 const readout = rangeHud.querySelector('output')!
 const result = rangeHud.querySelector('strong')!
@@ -97,9 +114,7 @@ function deploymentHud(game: Game, range: Blacklist, run: Deployment) {
     roof.textContent = ' / ' + game.contract + '  ·  ' + (range.replay ? 'SHOT REPLAY' : 'DEBRIEF')
     result.textContent =
       (range.health.dead
-        ? range.health.source === 'fall'
-          ? 'FATAL FALL'
-          : damageLabel(range).toUpperCase() + ' HIT YOU'
+        ? fatalHit(range)
         : run.phase === 'success'
           ? 'CONTRACT COMPLETE'
           : run.watch.surname.toUpperCase() + ' ESCAPED  −' + run.penalty + ' PTS') +
@@ -128,13 +143,12 @@ function deploymentHud(game: Game, range: Blacklist, run: Deployment) {
         : game.tool === 'Decoy'
           ? distractionHint(game, run)
           : ''
-    help.textContent = expandHint(utilityHint(game))
     return
   }
   result.textContent =
     range.state === 'flight'
       ? 'IN FLIGHT'
-      : range.state === 'complete' && range.impactTime > 0
+      : range.state === 'complete' && range.impactTime > 0 && !range.streetHit
         ? range.hit
           ? run.victim === 'rival' || run.victim === 'second'
             ? 'OVERWATCH DOWN'
@@ -143,13 +157,6 @@ function deploymentHud(game: Game, range: Blacklist, run: Deployment) {
         : range.aiming && person?.identified
           ? person.name.toUpperCase() + '  /  ' + actions[person.gesture]
           : ''
-  help.textContent =
-    (range.aiming
-      ? 'Click Fire  ·  Wheel Zoom  ·  Right click Lower scope'
-      : expandHint(
-          '{forward}{left}{back}{right} Move  ·  Wheel Switch tool  ·  Right click Raise  ·  Click ' +
-            toolRegistry[game.tool].hint?.(game),
-        )) + '  ·  Middle click Actions'
 }
 
 const actions = {
@@ -239,30 +246,25 @@ function inspect(duel: Duel) {
   ].join('\n')
 }
 
-function liftHint(game: Game) {
-  const here = game.vertical.nearby(game)
-  if (here) {
-    result.textContent = expandHint(
-      here.inside
-        ? 'Lift  ·  ' +
-            Math.round(here.station.levels[game.vertical.selected]) +
-            ' m  ·  Wheel Floor  ·  {lift} Travel'
-        : '{lift} Call lift',
-    )
-    return true
-  }
-  if (game.messageUntil <= game.time) return false
-  result.textContent = game.message
-  return true
+function fatalHit(range: Blacklist) {
+  if (range.health.source === 'fall') return 'FATAL FALL'
+  if (range.health.source === 'explosion') return 'VEHICLE EXPLOSION'
+  return damageLabel(range).toUpperCase() + ' HIT YOU'
 }
 
 /** Display current magnification and surveyed distance to the centre of the patrol. */
 export function updateRange(range: Blacklist, game: Game, camera: Camera) {
   const item = game.tool
+  updateVehicleDamage(range, game)
   updateEquipment(game)
+  const mode = game.session === 'city' ? 'SILENCE ' : 'BLACKLIST '
+  if (modeLabel.textContent !== mode) modeLabel.textContent = mode
+  rangeHud.classList.toggle('city', game.session === 'city')
+  rangeHud.classList.toggle('aboard', !!game.street.aboard)
+  help.hidden = game.fieldPlay && !range.tracking && !range.resolved && !range.health.dead
 
   updateRecon(range, camera, item === 'Binoculars')
-  rangeHud.classList.toggle('utility', range.roaming || item !== 'Rifle')
+  rangeHud.classList.toggle('utility', item !== 'Rifle' || range.health.dead)
   updateMission(range, game)
   updateBearings(range, camera)
   updateAwareness(range, game)
@@ -286,7 +288,19 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
     (range.aiming || !!range.surveillance)
   notes.hidden = !notesOpen
   rangeHud.classList.toggle('observing', observing)
-  if (range.roaming) {
+  focus.textContent =
+    drivingHint('range_focus') + (duel ? '  ' + Math.ceil(duel.charge * 100) + '%' : '')
+  thread.textContent = drivingHint('range_thread') + (range.guidance ? '' : ' / PASSIVE')
+  focus.classList.toggle('active', range.overclock)
+  thread.classList.toggle('active', range.armed)
+  if (range.roaming && !range.tracking) {
+    if (game.session === 'city') {
+      roof.textContent = ''
+      readout.textContent = range.aiming ? range.zoom.toFixed(1) + '×' : ''
+      result.textContent = range.health.dead ? fatalHit(range) : ''
+      help.textContent = range.health.dead ? expandHint('{restart} Respawn') : ''
+      return
+    }
     const job = range.inbox[0]
     const [x, y, z] = job.site.deck_m
     const distance = Math.round(
@@ -298,17 +312,12 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
       : ' / OFFER  ·  ' + job.site.name.toUpperCase() + '  ·  ' + distance + ' m'
     readout.textContent = 'RUN  ' + game.score + ' PTS'
     result.textContent = range.health.dead
-      ? 'FATAL FALL  /  ' + game.cleared + ' CLEARED'
+      ? fatalHit(range) + '  /  ' + game.cleared + ' CLEARED'
       : briefing(job)
-    help.textContent = expandHint(
-      range.health.dead
-        ? '{restart} New run'
-        : '{interact} Accept contract' +
-            (range.inbox.length > 1 ? '  ·  {restart} Other offer' : '') +
-            '  ·  Wheel Equipment',
-    )
-    if (!range.health.dead && !liftHint(game) && game.tool === 'Zipline')
-      result.textContent = expandHint(utilityHint(game))
+    help.textContent = range.health.dead ? expandHint('{restart} New run') : ''
+    if (!range.health.dead && (range.scoped || game.street.aboard || game.tool === 'Zipline'))
+      result.textContent = ''
+    if (range.aiming) readout.textContent = range.zoom.toFixed(1) + '×'
     return
   }
   if (notesOpen && range.watch) {
@@ -317,11 +326,6 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
     return
   }
   if (duel?.inspecting) inspect(duel)
-  focus.textContent =
-    drivingHint('range_focus') + (duel ? '  ' + Math.ceil(duel.charge * 100) + '%' : '')
-  thread.textContent = drivingHint('range_thread') + (range.guidance ? '' : ' / PASSIVE')
-  focus.classList.toggle('active', range.overclock)
-  thread.classList.toggle('active', range.armed)
   if (range.tracking) {
     roof.textContent = range.guidance ? ' / THREAD' : ' / OBSERVE'
     readout.textContent =
@@ -339,7 +343,6 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
   if (range.deployment) {
     deploymentHud(game, range, range.deployment)
     const run = range.deployment
-    if (run.phase === 'active' && !range.tracking && !range.aiming && liftHint(game)) return
     if (
       run.phase === 'active' &&
       range.hit &&

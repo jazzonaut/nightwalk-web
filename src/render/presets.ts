@@ -21,6 +21,7 @@ export function gradingPass() {
       time: { value: 0 },
       speed: { value: 0 },
       nightVision: { value: false },
+      muzzleFlash: { value: 0 },
       dilation: { value: new T.Vector4() },
       optics: { value: new T.Vector2() },
       shadowTint: { value: new T.Color() },

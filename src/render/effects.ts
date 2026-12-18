@@ -8,6 +8,8 @@ import { AirTraffic, type RenderedFlight } from '../core/traffic.ts'
 import type { Shuttle } from '../core/transit.ts'
 
 import { Aliveness } from './aliveness.ts'
+import { VehicleFire } from './vehicle-fire.ts'
+import { ImpactSpray } from './impact-spray.ts'
 import { Batch } from './batch.ts'
 import type { City } from './city.ts'
 import { Objects } from './objects.ts'
@@ -19,7 +21,8 @@ const V = T.Vector3
 /** An HDR colour: the first six hex digits of `color`, scaled by `power`. */
 const bright = (color: string, power = 3) => new T.Color(color.slice(0, 7)).multiplyScalar(power)
 
-const cyan = bright('#00faff')
+const blood = new T.Color('#a00619')
+const amber = bright('#ffaf45')
 const red = bright('#ff2244')
 
 const impactScale = new V()
@@ -41,6 +44,8 @@ export class Effects {
   private tourTraffic = new AirTraffic()
 
   private readonly impacts: Batch
+  private readonly fire: VehicleFire
+  private readonly spray: ImpactSpray
 
   rain = new Rain()
 
@@ -48,6 +53,8 @@ export class Effects {
     this.fleet = new SkycraftRenderer(scene, city.atmosphere)
     this.activity = new Aliveness(scene)
     this.objects = new Objects(scene, city.objectLights)
+    this.fire = new VehicleFire(scene)
+    this.spray = new ImpactSpray(scene)
     this.impacts = new Batch(scene, new T.OctahedronGeometry(), 1, 4)
     // One impact per rifle, with fixed-light faceted shading.
     const material = this.impacts.material as T.MeshBasicMaterial
@@ -105,12 +112,18 @@ export class Effects {
     if (duel) this.drawStrike(duel)
     const guards = game.range?.deployment?.guards
     if (guards) for (const guard of guards) this.drawStrike(guard)
+    this.fire.draw(game.street.traffic, camera.position, lag)
+    this.spray.draw(game.range, game.time, game.street.traffic)
     if (game.range?.impactTime) {
       const radius = (blacklist.impact_radius_m * game.range.impactTime) / blacklist.impact_s
       this.impacts.put(
         game.range.impact,
         impactScale.setScalar(radius),
-        game.range.hit ? cyan : red,
+        game.range.streetHit || game.range.hit
+          ? game.range.contactEffect?.kind === 'blood'
+            ? blood
+            : amber
+          : red,
       )
     }
     this.traffic = tour ? this.tourTraffic : game.aircraft

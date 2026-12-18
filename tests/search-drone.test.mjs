@@ -42,6 +42,8 @@ test('direct and guided rifle shots destroy the moving drone independently of th
     assert.equal(events.at(-1).kind, 'hit')
     assert.equal(events.at(-1).actor, 'drone')
     assert.equal(run.victim, 'drone')
+    assert.equal(game.range.contactEffect.kind, 'drone')
+    assert.equal(game.range.contactEffect.floor, undefined)
     assert.equal(game.range.tracking, false)
     assert.ok(drone.down)
     assert.ok(run.clean && !run.rivalHit && run.watch.principal.present)

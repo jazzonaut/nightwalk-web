@@ -104,7 +104,13 @@ export function createActionWheel(resume: () => void) {
       const button = document.createElement('button')
       button.style.left = 50 + 34 * Math.sin(angle) + '%'
       button.style.top = 50 - 34 * Math.cos(angle) + '%'
-      const icon = (game.range && rifleIcons[command]) || icons[command] || icons.interact
+      const icon =
+        (game.tool === 'Rifle' &&
+          !game.street.aboard &&
+          !(command === 'board' && game.boardingPriority) &&
+          rifleIcons[command]) ||
+        icons[command] ||
+        icons.interact
       button.innerHTML = choice.tool
         ? toolIcon(choice.tool)
         : '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + icon + '"/></svg>'

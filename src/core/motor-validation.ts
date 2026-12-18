@@ -40,8 +40,23 @@ export function validateTraffic(settings = roadTraffic) {
     driving.travel_m > Math.min(...Object.values(fleet).map((size) => size[2])) / 2 ||
     driving.load_transfer > 1 ||
     driving.limp_power > 1 ||
+    driving.smoke_damage_fraction >= 1 ||
+    driving.blast_car_mps > driving.top_speed_mps ||
+    driving.blast_person_mps > driving.top_speed_mps ||
+    driving.blast_lift_ratio > 1 ||
+    driving.pedestrian_mass_ratio > 1 ||
+    driving.pedestrian_lift_ratio > 1 ||
+    driving.pedestrian_trip_mps <= settings.stopped_mps ||
+    driving.pedestrian_trip_mps >= driving.damage_start_mps ||
+    driving.blast_core_m >= driving.blast_radius_m ||
+    driving.blast_knockdown_m < driving.blast_core_m ||
+    driving.blast_knockdown_m > driving.blast_radius_m ||
     driving.wreck_mps <= driving.damage_start_mps ||
     driving.steer_angle_rad >= Math.PI / 2 ||
+    driving.corner_grip_multiplier < 1 ||
+    driving.steer_return_seconds > driving.steer_seconds ||
+    driving.steer_seconds > driving.steer_fast_seconds ||
+    driving.steer_falloff_mps >= driving.top_speed_mps ||
     driving.handbrake_grip > 1 ||
     driving.restitution > 1 ||
     driving.reverse_mps > driving.top_speed_mps ||
@@ -59,6 +74,9 @@ export function validateTraffic(settings = roadTraffic) {
       ordered(Math.max(major.bike, mix.quay_freight), taxi),
     ) ||
     !ordered(bay.works, bay.fault, bay.stand, bay.loading) ||
+    settings.driver_look_up_rad >= Math.PI / 2 ||
+    settings.driver_look_down_rad >= Math.PI / 2 ||
+    settings.driver_pitch_radians >= settings.driver_look_down_rad ||
     settings.motorway_turn_chance > 1 ||
     settings.motorway_ramp_mps > settings.motorway_speed_mps ||
     settings.motorway_lane_change_m < fleet.bus[0] ||

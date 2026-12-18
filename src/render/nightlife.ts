@@ -7,7 +7,9 @@
  */
 import * as T from 'three'
 
-import { scenery, worldgen } from '../core/config.ts'
+import { fallAngle } from '../core/pedestrian-motion.ts'
+import { pedestrianSize } from '../core/wardrobe.ts'
+import { blacklist, scenery, worldgen } from '../core/config.ts'
 import type { FootTraffic, Walker } from '../core/foot-traffic.ts'
 import { taskPose, type Room } from '../core/interior.ts'
 import { cleanerX, workerX, workerZ } from '../core/obstacles.ts'
@@ -35,6 +37,8 @@ import finish from './shaders/finish.glsl?raw'
 
 const V = T.Vector3
 const up = new V(0, 1, 0)
+const fallAxis = new V(1, 0, 0)
+const tilt = new T.Quaternion()
 
 /** Maximum instances per prop batch; `Batch.put` silently drops any beyond this. */
 const BATCH_CAPACITY = 256
@@ -575,7 +579,7 @@ export class Nightlife {
     foot?: FootTraffic,
   ) {
     for (const walk of sites.walks) {
-      if (foot && !walk.raised && foot.covers(walk)) continue
+      if (foot && ((!walk.raised && foot.covers(walk)) || foot.crossingDown(walk))) continue
       const pose = walkAt(walk, walkTime, this.feet)
       if (this.position.set(pose.x, pose.y, pose.z).distanceToSquared(eye) > (end + 3) ** 2)
         continue
@@ -613,6 +617,32 @@ export class Nightlife {
     room?: Room,
   ) {
     const batches = this.batches
+    // Tip about the feet, settle on the torso and leave the pedestrian out of active traffic.
+    for (const body of foot.fallen) {
+      if (body.p.distanceToSquared(eye) > (end + 3) ** 2) continue
+      const progress = body.elapsed / blacklist.pedestrian_fall_s
+      const angle = fallAngle(body)
+      const size = pedestrianSize(body.variant, this.scale)
+      const pose = this.position.copy(body.p)
+      pose.y += (Math.sin(angle) * blacklist.depth_m * size.z) / 2
+      this.rotation.setFromAxisAngle(up, body.yaw).multiply(tilt.setFromAxisAngle(fallAxis, angle))
+      if (people) {
+        const brace = Math.sin(Math.PI * progress)
+        people.walk(
+          pose,
+          this.rotation,
+          INDOOR_STRIDE * brace,
+          brace,
+          body.variant,
+          0,
+          0,
+          true,
+          brace,
+        )
+      } else batches.umbrella.put(pose, size, this.tint.setRGB(0, body.variant, 0), this.rotation)
+      this.put(this.shadows, body.p.x, (body.motion?.floor ?? body.p.y) + 0.016, body.p.z, body.yaw)
+    }
+
     for (const walker of foot.walkers) {
       if (walker.indoors && (!room || !walker.from.door || !room.matches(walker.from.door)))
         continue

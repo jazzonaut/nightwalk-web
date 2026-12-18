@@ -63,6 +63,17 @@ function rotate(q: Quaternion, rate: V, dt: number) {
  * camera remains stable through vertical.
  */
 export class Suspension {
+  /** Strongest damaging contact during the current step, in m/s and world metres. */
+  readonly impact = { speed: 0, point: new V(), normal: new V() }
+
+  private recordImpact(v: Motor, speed: number, offset: V, normal: V) {
+    if (speed <= driving.damage_start_mps || speed <= this.impact.speed) return
+    this.impact.speed = speed
+    this.impact.point.copy(v.p).add(offset)
+    this.impact.point.y += v.height / 2
+    this.impact.normal.copy(normal)
+  }
+
   /** Spring compression per wheel in metres, positive when compressed. */
   wheels = [0, 0, 0, 0]
 
@@ -140,6 +151,7 @@ export class Suspension {
 
   /** Start a tick: follow any external heading change and remember the orientation. */
   begin(v: Motor) {
+    this.impact.speed = 0
     // External placement can change the lane heading between ticks.
     if (v.yaw !== this.heading) {
       this.orientation.premultiply(delta.setFromAxisAngle(up, v.yaw - this.heading))
@@ -190,6 +202,23 @@ export class Suspension {
       this.across,
       -pitch * driving.hydraulic_spin_rad_s * this.inertia.x,
     )
+  }
+
+  /** Apply a world-space blast at a panel in metres. A smaller footprint gains more speed. */
+  blast(v: Motor, offset: V, direction: V, exposure: number) {
+    const [length, width] = roadTraffic.fleet.coupe
+    const scale = Math.sqrt((length * width) / (v.width * v.length))
+    const speed = driving.blast_car_mps * exposure * scale
+    // The pressure is distributed from the struck panel to the body centre.
+    arm.copy(offset).multiplyScalar(0.5)
+    this.impulse(arm, direction, speed)
+    this.velocity.clampLength(0, driving.nitro_top_speed_mps)
+    this.vertical = Math.min(this.vertical, driving.stunt_jump_mps)
+    v.speed = this.velocity.length()
+    if (this.vertical > 0) {
+      this.grounded = 0
+      this.touching = false
+    }
   }
 
   /** Jump off all four wheels, higher for a stunt jump. */
@@ -262,6 +291,17 @@ export class Suspension {
     this.velocity.x += amount * n.x
     this.velocity.z += amount * n.z
     this.vertical += amount * n.y
+  }
+
+  /** Inverse effective mass at a world offset in metres, relative to the inverse chassis mass. */
+  contactResponse(offset: V, normal: V) {
+    return 1 / this.effectiveMass(offset, normal)
+  }
+
+  /** Equal and opposite change in chassis velocity (m/s), including the moment about its centre. */
+  recoil(v: Motor, offset: V, transfer: V, massRatio: number) {
+    this.impulse(offset, transfer, -massRatio)
+    v.speed = this.velocity.length()
   }
 
   /** Effective unit-mass fraction for an impulse along `n` at offset `r`. */
@@ -385,6 +425,7 @@ export class Suspension {
     }
     // A monster truck crushes cars it lands on without taking damage itself.
     const crush = other && v.kind === 'monster' && contact.y > 0.5 && !this.overturned
+    this.recordImpact(v, closing, arm, contact)
     if (!crush) v.hit(closing, damageZone(side, front))
     if (other && (!other.parked || crush))
       other.hit(closing, damageZone(-contact.dot(obstacleX), -along))
@@ -568,10 +609,9 @@ export class Suspension {
           : 2 * driving.damping_ratio * omega * driving.travel_m
         : 0
       const speed = Math.max(hit, landingSpeed - absorbed)
-      v.hit(
-        this.overturned ? Math.hypot(speed, rimSpeed) : speed,
-        this.overturned ? 2 + Number(this.across.y < 0) : v.pitch > 0 ? 0 : 1,
-      )
+      const strike = this.overturned ? Math.hypot(speed, rimSpeed) : speed
+      this.recordImpact(v, strike, arm.set(0, -v.height / 2, 0), contact.set(0, 1, 0))
+      v.hit(strike, this.overturned ? 2 + Number(this.across.y < 0) : v.pitch > 0 ? 0 : 1)
     }
   }
 

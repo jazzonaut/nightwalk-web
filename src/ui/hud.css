@@ -119,16 +119,56 @@
   display: none;
 }
 
-#hud:has(.equipment:not([hidden])) #hud-bottom,
+#hud:not(.with-optics):has(.equipment:not([hidden])) #hud-bottom,
 #fuel:not([hidden]) ~ #hud-bottom {
   inset-inline: calc(var(--inset) + clamp(168px, 15vw, 248px));
 }
 @media (max-width: 800px) {
-  #hud:has(.equipment:not([hidden])) #hud-bottom,
+  #hud:not(.with-optics):has(.equipment:not([hidden])) #hud-bottom,
   #fuel:not([hidden]) ~ #hud-bottom {
     inset-inline: 12px;
     bottom: calc(max(8vmin, 46px) + 34px);
   }
+}
+#hud.with-optics {
+  background: none;
+  z-index: 1;
+}
+#hud.can-board:not([hidden]) ~ #range-hud aside b:last-child {
+  display: none;
+}
+#hud.with-optics #hud-bottom {
+  inset-inline: 12px;
+  bottom: 1.5vmin;
+}
+#hud.with-optics #hint {
+  font-size: clamp(12px, 1vw, 16px);
+  gap: 5px 14px;
+}
+#hud.with-optics #hint kbd {
+  font-size: inherit;
+  padding: 2px 4px;
+}
+#hud.with-optics #hint kbd:not([data-action]) {
+  border-color: #8affe355;
+  color: var(--accent);
+}
+#hud.with-optics #mode {
+  top: 13vmin;
+}
+#hud.with-optics #notice {
+  top: 9vmin;
+}
+#hud.with-optics :is(.aim, .equipment),
+#hud.contract :is(#points, #fuel, #popups) {
+  display: none;
+}
+#hud.with-optics #fps {
+  top: auto;
+  bottom: 1vmin;
+}
+#hud.contract aside {
+  top: 10vmin;
 }
 #hint {
   display: flex;
@@ -151,8 +191,8 @@
 }
 #hint kbd {
   font:
-    600 clamp(12px, 0.95vw, 16px) Consolas,
-    monospace;
+    650 clamp(12px, 0.95vw, 16px)/1.15 'Noto Sans Variable',
+    sans-serif;
   border: 1px solid #a8cccf82;
   color: #e5fffa;
   padding: 3px 5px;
@@ -225,7 +265,9 @@
   padding: 0.38em 0.75em;
   background: #050c1abf;
   border-right: 2px solid currentColor;
-  font: 600 clamp(11px, 1.1vw, 14px) monospace;
+  font:
+    650 clamp(11px, 1.1vw, 14px) 'Noto Sans Variable',
+    sans-serif;
   letter-spacing: 0.15em;
   text-transform: uppercase;
 }

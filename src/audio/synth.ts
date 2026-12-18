@@ -34,6 +34,38 @@ const voices = {
   Rifle: (random: () => number) => rangeSound(random, 1.35, 88, true),
   Confirm: (random: () => number) => rangeSound(random, 0.26, 1260),
   Clatter: (random: () => number) => rangeSound(random, 0.32, 840),
+  Crash: (random: () => number) => {
+    // Low chassis thump followed by buckling metal and staggered glass impacts.
+    const pcm = new Float32Array(sampleRate)
+    let low = 0,
+      previous = 0
+    for (let i = 0; i < pcm.length; i++) {
+      const t = i / sampleRate,
+        n = random() * 2 - 1
+      low += (n - low) * 0.16
+      const glass = (n - previous) * Math.max(0, Math.sin(163 * t) * Math.cos(91 * t)) ** 2
+      const thump = Math.sin(tau * (47 * t + 1.6 * (1 - Math.exp(-55 * t))))
+      const tear = Math.sin(tau * (311 * t + Math.sin(76 * t))) * low
+      pcm[i] = Math.tanh(
+        (thump * 0.8 + low) * decay(t, 0.055) +
+          tear * decay(t, 0.13) +
+          glass * 0.53 * decay(t, 0.17),
+      )
+      previous = n
+    }
+    return pcm
+  },
+  Explosion: (random: () => number) => {
+    const pcm = rangeSound(random, 1.8, 52, true)
+    let rumble = 0
+    for (let i = 0; i < pcm.length; i++) {
+      const t = i / sampleRate
+      rumble += (2 * random() - 1 - rumble) * 0.04
+      const bass = Math.sin(2 * Math.PI * (33 * t + 3 * (1 - Math.exp(-t * 28))))
+      pcm[i] = pcm[i] * 0.58 + 0.48 * bass * decay(t, 0.14) + rumble * decay(t, 0.32)
+    }
+    return pcm
+  },
   Deflect: (random: () => number) => rangeSound(random, 0.18, 540),
 }
 

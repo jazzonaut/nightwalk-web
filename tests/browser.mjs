@@ -226,17 +226,29 @@ try {
   await page.keyboard.press('j')
   await capture('silence')
   assert.equal(await page.locator('#score').textContent(), '')
-  for (const tool of ['Spotlight', 'Prism', 'Zipline', '']) {
+  for (const tool of ['Spotlight', 'Prism', 'Rifle', 'Zipline', '']) {
     await page.mouse.wheel(0, 50)
     await page.waitForFunction(
       (name) => document.querySelector('#hud .equipment').textContent === name,
       tool,
     )
-    const badge = page.locator('#hud .equipment')
+    const overlay = tool === 'Rifle' ? '#range-hud' : '#hud'
+    const badge = page.locator(overlay + ' .equipment')
+    assert.equal(await badge.textContent(), tool)
     assert.equal(await badge.isVisible(), !!tool)
-    assert.equal(await page.locator('#hud .crosshair').isVisible(), !!tool)
+    assert.equal(await page.locator(overlay + ' .crosshair').isVisible(), !!tool)
     assert.equal(await page.locator('#gear').textContent(), '')
     if (tool) {
+      if (tool === 'Rifle') {
+        assert.match(await page.locator('#hint').innerText(), /Fire/)
+        assert.doesNotMatch(
+          await page
+            .locator('#hint kbd')
+            .first()
+            .evaluate((el) => getComputedStyle(el).fontFamily),
+          /monospace/i,
+        )
+      }
       const box = await badge.boundingBox()
       const hint = await page.locator('#hint').boundingBox()
       assert.ok(box.x > 760 && box.y > 400)

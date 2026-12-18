@@ -30,7 +30,7 @@
     },
     "overhead": {
       "key": "KeyQ",
-      "label": "Overhead / handbrake"
+      "label": "Overhead / Overclock / handbrake"
     },
     "city_tour": {
       "key": "KeyN",
@@ -42,11 +42,11 @@
     },
     "transit": {
       "key": "KeyT",
-      "label": "Transit guide"
+      "label": "Transit guide / steering"
     },
     "board": {
       "key": "KeyF",
-      "label": "Board / exit to roof"
+      "label": "Board / exit / Thread"
     },
     "drive": {
       "key": "KeyG",
@@ -88,6 +88,10 @@
   "help_title": "Walking, lifts, driving & public transport",
   "help": [
     {
+      "title": "Rifle",
+      "text": "Use the wheel to select equipment. Right click to aim, scroll to zoom and click to fire. {overhead} toggles Overclock. {board} arms Thread unless you can board with the scope lowered. During Thread, move the mouse to steer, press {transit} to toggle steering or right click to return."
+    },
+    {
       "title": "Quick actions",
       "text": "Middle click for the action wheel. Click a wedge to act, or the centre to resume. Escape opens the pause menu. With empty hands, click a vehicle to board. Click again to drive or pilot. Right click to exit. On the N07, click to request a stop or get off."
     },
@@ -109,7 +113,7 @@
     },
     {
       "title": "Vehicles",
-      "text": "Look at a nearby vehicle and press {board} to board. Use {drive} to switch between driving and riding. Press {board} to exit onto the roof."
+      "text": "Look at a nearby vehicle and press {board} to board. Use {drive} to switch between driving and riding. Move the mouse to look around. The camera eases back behind a moving car when you stop looking. Press {board} to exit onto the roof."
     },
     {
       "title": "Skycraft",
@@ -175,8 +179,8 @@
     "queued": "{board}  Exit to roof   •   {drive}  Ride   •   {motorway}  Cancel ramp   •   {forward}/{back}  Speed",
     "recover": "{board}  Exit to roof   •   {interact}  Right car when stopped",
     "air_roll": "{left}/{right}  Roll in the air   •   {overhead}+{forward}/{back}  Flip",
-    "free": "{forward}{left}{back}{right} Drive  •  {run} Nitro  •  {overhead} Handbrake  •  {jump} Jump  •  Middle click Actions",
-    "drive": "{forward}{left}{back}{right} Drive  •  {run}+{left}/{right} Lane  •  Middle click Actions",
+    "free": "{forward}{left}{back}{right} Drive  •  Mouse Look  •  {run} Nitro  •  {overhead} Handbrake  •  {jump} Jump  •  {board} Exit",
+    "drive": "{forward}{left}{back}{right} Drive  •  Mouse Look  •  {run}+{left}/{right} Lane  •  {board} Exit",
     "airborne": "A02 air shuttle   •   {transit}  Find a stop",
     "leave_shuttle": "{board}  Leave shuttle",
     "shuttle_arrival": "Automatic exit at the next platform",
@@ -193,7 +197,7 @@
     "hide_guide": "{transit}  Hide guide",
     "approach_stop": "Approach the {line} stop   •   {board}  Board there   •   {transit}  Routes",
     "garage_available": "Middle click Actions",
-    "garage": "{interact} Next vehicle  •  Click Drive  •  Right click Exit",
+    "garage": "{interact} Next vehicle  •  Click / {drive} Drive  •  Right click / {board} Exit",
     "drift": "{overhead} Slide to charge  •  {run} Spend drift boost",
     "superbike": "Hold {interact} + {forward} Wheelie  •  {interact} + {back} Stoppie",
     "lowrider": "{interact} Hop + direction  •  {overhead}+{left}/{right} Lift one wheel  •  Add {back} for rear",

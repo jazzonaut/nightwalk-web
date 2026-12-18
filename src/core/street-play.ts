@@ -6,10 +6,14 @@ import { actions } from './actions.ts'
 import { Box3, Ray, Vector3 as V } from 'three'
 
 import { roadTraffic, physics } from './config.ts'
+import { DriverCamera } from './driver-camera.ts'
 import { rejoin, nearestLane } from './driving.ts'
 import type { Game } from './game.ts'
 import { roadHeight, type Lane } from './lanes.ts'
 import { MotorTraffic, type Motor, type Controls } from './motor.ts'
+import { PedestrianContacts } from './pedestrian-contacts.ts'
+import { advanceThrown } from './pedestrian-motion.ts'
+import { applyVehicleBlast } from './vehicle-blast.ts'
 import { SkySeat } from './sky-seat.ts'
 import type { Craft } from './traffic.ts'
 import type { Platform, Shuttle } from './transit.ts'
@@ -46,6 +50,8 @@ function byDistanceFrom(p: V) {
 /** The player's relationship with the street: what they ride, drive or wait for. */
 export class StreetPlay {
   traffic = new MotorTraffic()
+  readonly driverCamera = new DriverCamera()
+  private readonly pedestrianContacts = new PedestrianContacts()
 
   /** The car the player sits on, and whether they drive it. */
   seat?: Controls
@@ -139,6 +145,7 @@ export class StreetPlay {
     for (const v of this.traffic.cars) {
       if (
         v.free ||
+        v.burning ||
         v.kind !== 'bus' ||
         v.lane.direction !== stop.lane.direction ||
         v.lane.a.x !== stop.lane.a.x ||
@@ -209,6 +216,7 @@ export class StreetPlay {
 
   /** Step off a bus or shuttle onto the kerb at `stop`, facing away from the road. */
   private alight(g: Game, stop: Platform) {
+    this.driverCamera.clear()
     this.seat = this.air = undefined
     this.stopRequested = false
     this.surf = undefined
@@ -272,11 +280,21 @@ export class StreetPlay {
     return true
   }
 
-  /** Offer click-to-board only for a visible target, platform or active queue. */
-  canBoard(g: Game) {
-    const focus = this.focus(g)
+  /** Release the old seat and route when starting a new run at another location. */
+  leaveVehicle() {
+    this.driverCamera.clear()
+    this.seat = this.sky = this.air = this.waiting = this.surf = undefined
+    this.steering = 0
+    this.stopRequested = false
+    this.selectedLine = undefined
+  }
+
+  /** Match the aimed vehicle, platform and nearest-body fallbacks of the board key. */
+  canBoard(g: Game, focus: Focus | undefined) {
+    if (focus && 'car' in focus && focus.car.burning) return false
     return !!(
       this.waiting ||
+      (!focus && (this.nearest(g.position) || this.craftToBoard(g, focus))) ||
       (focus && 'inRange' in focus && focus.inRange && ('car' in focus || 'craft' in focus)) ||
       this.nearbyStop(g.position)
     )
@@ -366,14 +384,16 @@ export class StreetPlay {
   nearest(p: V) {
     let distance = roadTraffic.boarding_range,
       best: Motor | undefined
-    for (const v of [...this.traffic.cars, ...this.traffic.express.cars, ...this.traffic.parked]) {
-      if (v.p.distanceToSquared(p) > (roadTraffic.boarding_range + v.length) ** 2) continue
-      const bodyDistance = distanceToBody(v, p)
-      if (bodyDistance < distance) {
-        best = v
-        distance = bodyDistance
+    for (const fleet of [this.traffic.cars, this.traffic.express.cars, this.traffic.parked])
+      for (const v of fleet) {
+        if (v.burning || v.p.distanceToSquared(p) > (roadTraffic.boarding_range + v.length) ** 2)
+          continue
+        const bodyDistance = distanceToBody(v, p)
+        if (bodyDistance < distance) {
+          best = v
+          distance = bodyDistance
+        }
       }
-    }
     return best
   }
 
@@ -455,6 +475,7 @@ export class StreetPlay {
   /** F with no transit action: step off the car, or sit on the roof of the one aimed at or nearest. */
   private toggleRoofSeat(g: Game, focus: Focus | undefined, aimed: Motor | undefined) {
     if (this.seat) {
+      this.driverCamera.clear()
       this.seat = undefined
       this.stopRequested = false
       this.steering = 0
@@ -468,6 +489,10 @@ export class StreetPlay {
           ? 'Move to the platform'
           : 'Move closer to traffic',
       )
+      return
+    }
+    if (car.burning) {
+      g.say('Vehicle on fire')
       return
     }
     this.collect(g, car)
@@ -528,6 +553,7 @@ export class StreetPlay {
   /** Keys while seated on or driving a car. */
   private seatKey(g: Game, seat: Controls, key: string) {
     const v = seat.car
+    if (v.burning) return
     if (!seat.drive && key === actions.interact) {
       v.cycleGarage()
       return
@@ -637,11 +663,27 @@ export class StreetPlay {
       else this.board(g, this.waiting)
     }
 
-    const v = this.seat?.car
+    let v = this.seat?.car
     if (v && !v.free && !v.journey && this.seat?.drive && !v.turn && !this.traffic.committed(v))
       this.setTurn(v)
     this.traffic.tick(dt, g.position, this.seat, this.aboard ? undefined : g.position)
+    const blasts = this.traffic.explosions
+    if (dt > 0 && blasts.at(-1)?.time === this.traffic.time) {
+      g.cues.push('Explosion')
+      for (let i = blasts.length - 1; i >= 0 && blasts[i].time === this.traffic.time; i--)
+        applyVehicleBlast(g, blasts[i].p)
+      // A lethal blast can unseat the player even if their own vehicle survives.
+      v = this.seat?.car
+    }
+    if (v?.destroyed || this.surf?.destroyed) {
+      this.leaveVehicle()
+      v = undefined
+      g.ground = false
+      g.say('Vehicle destroyed')
+    }
     this.advanceFreeCars(g, dt, v)
+    if (v && this.seat?.drive && g.fieldPlay && dt > 0) this.pedestrianContacts.resolve(g, v, dt)
+    advanceThrown(g, dt)
 
     if (this.air) {
       const shuttle = this.air
@@ -666,14 +708,11 @@ export class StreetPlay {
       }
     }
 
-    // Seated on a car: look forward from the roof.
-    if (v) {
+    // The roof anchors the chase camera independently of the driver's gaze.
+    if (v && this.seat) {
       if (v.turn) this.steering = 0
       this.surf = v
-      g.yaw = Math.atan2(-Math.sin(v.yaw), -Math.cos(v.yaw))
-      g.pitch =
-        -roadTraffic.driver_pitch_radians -
-        (v.free ? Math.sin(v.pitch) * roadTraffic.driver_pitch_radians : v.pitch)
+      this.driverCamera.advance(g, this.seat, dt)
       g.velocity.setScalar(0)
       g.position.copy(v.p)
       g.position.y = v.roof
@@ -697,9 +736,10 @@ export class StreetPlay {
 
   /** Step free-driving cars. Settled unattended cars are skipped. */
   private advanceFreeCars(g: Game, dt: number, seated: Motor | undefined) {
+    let audible = false
     for (const car of this.traffic.cars) {
       if (!car.free) continue
-      const driving = car === seated && this.seat?.drive
+      const driving = !car.burning && car === seated && this.seat?.drive
       if (
         !driving &&
         !car.speed &&
@@ -713,7 +753,22 @@ export class StreetPlay {
         continue
       }
       car.free.advance(car, driving ? g.keys : undefined, this.traffic, g.world, dt)
+      const { speed, point, normal } = car.free.impact
+      if (!speed || !dt) continue
+      const power = Math.min(1, speed / roadTraffic.driving.wreck_mps)
+      this.traffic.crashes.push({
+        p: point.clone(),
+        normal: normal.clone(),
+        time: this.traffic.time,
+        power,
+      })
+      if (
+        car === seated ||
+        point.distanceToSquared(g.position) < (roadTraffic.driving.blast_radius_m * 2) ** 2
+      )
+        audible = true
     }
+    if (audible) g.cues.push('Crash')
   }
 
   /**

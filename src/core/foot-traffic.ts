@@ -2,11 +2,12 @@
 // graph, pairs companions, sends drivers on errands from parked cars and
 // moves passengers between transit queues and dwelling vehicles.
 
+import type { FallenPedestrian } from './pedestrian-motion.ts'
 import { Vector3 } from 'three'
 
 import { dayPhase } from './city-life.ts'
-import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
-import { sidewalkTop } from './crosswalks.ts'
+import { blacklist, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
+import { sidewalkTop, walkAt, type Walk } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
 import { distance, footways, type WalkEdge, type Waypoint } from './foot-traffic-graph.ts'
 import { Nearby } from './foot-traffic-nearby.ts'
@@ -106,6 +107,65 @@ const getsOffAt = (p: Passenger, key: string) => p.origin !== key && p.intermedi
 
 /** The streamed pedestrian population and its interactions with traffic and transit. */
 export class FootTraffic {
+  /** Fallen people keep a pose, never a reference to the pedestrian graph. */
+  readonly fallen: FallenPedestrian[] = []
+
+  /** Remove an incapacitated pedestrian from navigation, queues and driver errands. */
+  knockDown(w: Walker) {
+    const index = this.walkers.indexOf(w)
+    if (index < 0) return
+    this.walkers.splice(index, 1)
+    const goal = w.path[0] ?? w.from
+    if (goal.visit || goal.platform) goal.booked = false
+    if (w.from.door) w.from.opening = 0
+    if (w.car) {
+      const trip = this.drivers.get(w.car)
+      if (trip) {
+        trip.goal.booked = false
+        trip.goal.opening = 0
+        this.drivers.delete(w.car)
+        w.car.dwell = 0
+      }
+    }
+    this.fallen.push({
+      id: w.id,
+      p: (w.threshold ?? w.p).clone(),
+      yaw: w.yaw,
+      variant: w.variant,
+      elapsed: 0,
+    })
+    return this.fallen.at(-1)!
+  }
+
+  /** Freeze a crossing at its current pose, in world metres and simulation seconds. */
+  knockDownCrossing(crossing: Walk, time: number) {
+    if (this.crossingDown(crossing)) return
+    const pose = walkAt(crossing, time)
+    this.fallen.push({
+      crossing,
+      p: new Vector3().copy(pose),
+      yaw: pose.yaw,
+      variant: crossing.offset,
+      elapsed: 0,
+    })
+    return this.fallen.at(-1)!
+  }
+
+  /** Crossings are regenerated during streaming, so compare their fixed centres. */
+  crossingDown(w: Walk) {
+    return (
+      this.fallen.length > 0 &&
+      this.fallen.some((f) => f.crossing?.x === w.x && f.crossing.z === w.z)
+    )
+  }
+
+  /** Nearby pedestrians break off conversations and run along walkable routes. */
+  startle(point: Vector3, time: number, rain: number) {
+    for (const w of this.walkers)
+      if (!w.indoors && w.p.distanceToSquared(point) < blacklist.crowd_alarm_radius_m ** 2)
+        w.flee(point, time, rain)
+  }
+
   walkers: Walker[] = []
   /** Waypoints with a door that a parked driver may visit. */
   entrances: Waypoint[] = []
@@ -237,6 +297,11 @@ export class FootTraffic {
       } else this.exchanges.delete(v)
     }
 
+    for (let i = this.fallen.length - 1; i >= 0; i--) {
+      const body = this.fallen[i]
+      if (distance(body.p, eye) > radius + chunkSize) this.fallen.splice(i, 1)
+      else if (body.id !== undefined) homes.delete(body.id)
+    }
     const old = this.walkers
     this.walkers = this.walkers.filter((w) =>
       this.remapWalker(w, points, homes, eye, radius + chunkSize),
@@ -264,6 +329,8 @@ export class FootTraffic {
     shuttles: readonly Shuttle[] = [],
     cityTime = time,
   ) {
+    for (const body of this.fallen)
+      body.elapsed = Math.min(blacklist.pedestrian_fall_s, body.elapsed + dt)
     this.releaseDrivers(traffic)
     this.dispatchDrivers(traffic, cityTime, rain, player)
     this.serviceStops(dt, cityTime, rain, traffic, shuttles)
@@ -359,6 +426,7 @@ export class FootTraffic {
 
   /** Pair walkers heading the same way and start chats between acquaintances. */
   private updateCompanion(w: Walker, near: Walker[]) {
+    if (w.alarm) return
     if (w.indoors || w.visitDuration || w.car) w.companion = undefined
     if (w.companion !== undefined && !containsId(near, w.companion)) w.companion = undefined
     if (

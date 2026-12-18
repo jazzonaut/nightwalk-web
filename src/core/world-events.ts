@@ -4,7 +4,7 @@ import { blacklist } from './config.ts'
 
 /** Rifle sources identify the observer responsible for a hit. */
 export type Shooter = 'player' | 'rival' | 'escort' | 'patrol' | 'sentry'
-type Actor = Shooter | 'second' | 'practice' | 'drone' | number
+type Actor = Shooter | 'second' | 'practice' | 'pedestrian' | 'drone' | number
 
 /** Immutable city coordinates in metres and simulation time in seconds. Numeric actors are terrace subject indices. */
 export type WorldEvent = Readonly<

@@ -8,7 +8,7 @@ import * as T from 'three'
 import type { Blacklist } from '../core/blacklist.ts'
 import { blacklist, roadTraffic, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
-import { regular, regulars, walkingModel, type Regular } from '../core/wardrobe.ts'
+import { pedestrianSize, regular, regulars, walkingModel, type Regular } from '../core/wardrobe.ts'
 import { Batch, uploadInstances } from './batch.ts'
 import { regularProp } from './outfits.ts'
 import { shadowShader } from './shadows.ts'
@@ -465,13 +465,6 @@ export class Pedestrians {
     for (const batch of this.batches) batch.count = 0
   }
 
-  /** Stable per-person height and build from the variant fraction. Returns a scratch vector. */
-  private bodySize(variant: number) {
-    const height = 1 + scenery.street.height_variation * (2 * ((variant * 41) % 1) - 1)
-    const width = 1 + scenery.street.build_variation * (2 * ((variant * 19) % 1) - 1)
-    return this.bodyScale.set(width, height, width).multiply(this.scale)
-  }
-
   /** Whether a scaled instance is within `end` metres of the eye and inside the view volumes. */
   private isVisible(
     batch: Batch,
@@ -506,7 +499,7 @@ export class Pedestrians {
     sheltered = false,
     gesture = 0,
   ) {
-    const scale = this.bodySize(variant)
+    const scale = pedestrianSize(variant, this.bodyScale)
     const model = this[walkingModel(variant, sheltered ? 0 : this.rain)]
     const role = regular(variant)
     const kit = role ? this.kits.get(role) : undefined
@@ -573,7 +566,7 @@ export class Pedestrians {
     end = this.activityEnd.value,
     variant = fraction(hash(p.x, p.z), 31),
   ) {
-    const scale = this.bodySize(variant)
+    const scale = pedestrianSize(variant, this.bodyScale)
     if (!this.isVisible(this.passenger, p, rotation, end, scale)) return
     const { model_end, fade_start_fraction } = scenery.visibility
     const weight = T.MathUtils.smoothstep(

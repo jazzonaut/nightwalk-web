@@ -366,7 +366,8 @@ export class ExpressTraffic {
     }
 
     speed = Math.min(speed, Math.sqrt(2 * roadTraffic.braking * Math.max(0, room)))
-    v.brake = speed < v.speed
+    speed = v.safeSpeed(speed)
+    v.brake = speed < v.speed || v.alarm > 0
     v.speed += clamp(speed - v.speed, -dt * roadTraffic.braking, dt * roadTraffic.acceleration)
     v.step = Math.max(0, Math.min(room, dt * v.speed))
     if (v.step === 0) v.speed = 0

@@ -1,10 +1,18 @@
 // Stable pedestrian outfit choices derived from each walker's seeded variant, so clothing and
 // gear never flicker as weather changes.
 
+import type { Vector3 } from 'three'
 import { scenery } from './config.ts'
 
 /** Fractional part of `variant * multiplier`, a cheap decorrelated draw per attribute. */
 const draw = (variant: number, multiplier: number) => (variant * multiplier) % 1
+
+/** Body scale for both street collisions and painted meshes. Variant is in [0,1). */
+export function pedestrianSize(variant: number, out: Vector3) {
+  const height = 1 + scenery.street.height_variation * (2 * draw(variant, 41) - 1)
+  const width = 1 + scenery.street.build_variation * (2 * draw(variant, 19) - 1)
+  return out.set(width, height, width).multiplyScalar(scenery.street.pedestrian_scale)
+}
 
 /**
  * The pedestrian model for a walker `variant` in [0, 1) at `rain` intensity. Splits a stable

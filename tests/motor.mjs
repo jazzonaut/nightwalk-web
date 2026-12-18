@@ -116,7 +116,7 @@ try {
   })
   assert.match(prompts.airRace, /Tab Stop flying to count gates/)
   assert.doesNotMatch(prompts.groundRace, /Stop flying/)
-  assert.match(prompts.damaged, /km\/h.*Condition 0%.*reduced power/)
+  assert.match(prompts.damaged, /km\/h.*ON FIRE.*Get off/)
   assert.match(prompts.gates, /Gates 1/)
   assert.match(prompts.stop, /A02/)
   assert.match(prompts.parkingHint, /Click \/ F +Board coupe.*Actions/)
@@ -133,12 +133,13 @@ try {
       'coupe',
     ],
   )
-  for (const hint of prompts.garage) assert.match(hint, /E +Next vehicle.*Click +Drive/)
+  for (const hint of prompts.garage)
+    assert.match(hint, /E +Next vehicle.*Click \/ G +Drive.*Right click \/ F +Exit/)
   assert.match(prompts.near, /F +Board coupe/)
   assert.doesNotMatch(prompts.away, /Board/)
-  assert.match(prompts.ride, /E +Next vehicle.*Click +Drive/)
+  assert.match(prompts.ride, /E +Next vehicle.*Click \/ G +Drive.*Right click \/ F +Exit/)
   assert.match(prompts.movingPreview, /Drift coupe.*E +Next vehicle/)
-  assert.match(prompts.drive, /WASD.*Drive.*Shift +Nitro.*Q +Handbrake.*Space +Jump/)
+  assert.match(prompts.drive, /WASD.*Drive.*Mouse +Look.*Shift +Nitro.*Q +Handbrake.*Space +Jump/)
   assert.deepEqual(
     prompts.keycaps.filter(([action]) => ['run', 'overhead', 'jump'].includes(action)),
     [

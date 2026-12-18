@@ -3,7 +3,7 @@
 
 import { Vector3 as V, MathUtils } from 'three'
 
-import { roadTraffic, cityLife } from './config.ts'
+import { roadTraffic, cityLife, blacklist } from './config.ts'
 import type { FreeDrive } from './driving.ts'
 import type { Journey } from './express-traffic.ts'
 import { Lane, Network, Turn, roadHeight } from './lanes.ts'
@@ -221,6 +221,40 @@ export class Motor {
 
   /** Overall damage from 0 to 1, reducing engine power. */
   damage = 0
+  /** Time in seconds spent burning at full damage. More hits never reset it. */
+  burn = 0
+  get burning() {
+    return this.damage >= 1
+  }
+  get destroyed() {
+    return this.burn >= roadTraffic.driving.burn_s
+  }
+  /** Reserve the final percentage point for ignition. */
+  get damagePercent() {
+    return this.burning ? 100 : Math.min(99, Math.round(this.damage * 100))
+  }
+
+  /** Remaining simulation seconds of emergency braking and hazard lights. */
+  alarm = 0
+
+  /** Panel facing a local point in metres, accounting for long vehicle bodies. */
+  panel({ x, z }: V) {
+    return Math.abs(x / this.width) > Math.abs(z / this.length) ? (x > 0 ? 3 : 2) : z > 0 ? 0 : 1
+  }
+
+  /** Rifle and blast impacts dent the facing panel by a fraction of total durability. */
+  strike(zone: number, damage = blacklist.vehicle_damage_fraction) {
+    this.dent(damage, zone)
+    this.alarm = blacklist.vehicle_alarm_s
+    this.brake = true
+  }
+
+  /** Speed limit in m/s after a strike. Damaged vehicles limp clear of junctions. */
+  safeSpeed(speed: number) {
+    return this.burning || this.alarm > 0
+      ? 0
+      : speed * MathUtils.lerp(1, roadTraffic.driving.limp_power, this.damage)
+  }
 
   /** Local front, rear, right (-x) and left (+x) crush from 0 to 1, retained across driver changes. */
   dents = [0, 0, 0, 0]
@@ -279,6 +313,7 @@ export class Motor {
 
   /** Briefly sound the horn after waiting five seconds, for one car in five. */
   get honking() {
+    if (this.alarm > 0 && !this.parked) return true
     return (
       this.waiting > 5 &&
       this.waiting < 6 &&
@@ -324,6 +359,10 @@ export class Motor {
     const { damage_start_mps: start, wreck_mps: end } = roadTraffic.driving
     if (speed <= start) return
     const loss = (speed * speed - start * start) / (end * end - start * start)
+    this.dent(loss, zone)
+  }
+
+  private dent(loss: number, zone: number) {
     this.damage = Math.min(1, this.damage + loss)
     this.dents[zone] = Math.min(1, this.dents[zone] + loss)
   }

@@ -6,10 +6,10 @@ import { actions } from './actions.ts'
 import { Vector3 as V, MathUtils } from 'three'
 
 import { activity, drivePlan, neighbourhood } from './city-life.ts'
-import { worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
+import { blacklist, worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
 import { crossings, walkAt, type Walk } from './crosswalks.ts'
 import { CycleTraffic } from './cycles.ts'
-import { FreeDrive, clearanceAhead } from './driving.ts'
+import { FreeDrive, clearanceAhead, nearestLane } from './driving.ts'
 import { ExpressTraffic, exitHold } from './express-traffic.ts'
 import { FootTraffic } from './foot-traffic.ts'
 import { signalAspect, Lane, Network, Turn, roadHeight, type Node } from './lanes.ts'
@@ -102,6 +102,12 @@ export class MotorTraffic {
 
   /** Cars standing in parking bays. */
   parked: Motor[] = []
+  /** Strongest chassis contacts per car per step, in world metres and seconds. */
+  readonly crashes: { p: V; normal: V; time: number; power: number }[] = []
+  /** Detached pedestrian sprays use the traffic clock, including overclock. */
+  readonly sprays: { point: V; direction: V; time: number; floor: number; kind: 'blood' }[] = []
+  /** Detached blast centres in world metres, with simulation timestamps in seconds. */
+  readonly explosions: { p: V; time: number; width: number; id: number; floor: number }[] = []
 
   bays: Bay[] = []
 
@@ -413,6 +419,7 @@ export class MotorTraffic {
     this.streamCentre.set(x, 0, z)
     if (reset) {
       this.cars = []
+      this.explosions.length = this.crashes.length = this.sprays.length = 0
       this.junctionOwners.clear()
       this.busDepartures.clear()
     }
@@ -591,8 +598,18 @@ export class MotorTraffic {
     this.parked.push(v)
   }
 
-  /** Hand `v` to the player for free driving, releasing its lane state and any parking bay. */
+  /** Release route reservations before manual driving or an external impulse. */
   takeWheel(v: Motor) {
+    if (v.journey) {
+      // Motorway spawns have no surface lane yet. Retain the nearest one for
+      // routing metadata only, without snapping the chassis off the deck.
+      const match = nearestLane(v, this)
+      if (!match) return
+      v.lane = match.lane
+      v.journey = undefined
+      this.express.cars = this.express.cars.filter((car) => car !== v)
+      this.cars.push(v)
+    }
     if (v.parked) {
       this.vacatedBays.add(v.lane.key)
       this.parked = this.parked.filter((car) => car !== v)
@@ -740,6 +757,7 @@ export class MotorTraffic {
   tick(dt: number, eye: V, control?: Controls, player?: V) {
     this.time += dt
     this.stream(eye)
+    this.advanceDamage(dt)
     this.express.tick(this, dt, eye, control)
     for (const shuttle of this.transit.shuttles) shuttle.update(this.time)
     if (this.time >= this.nextFeed) this.feed(eye, control)
@@ -789,6 +807,43 @@ export class MotorTraffic {
     // followers. A leader starting a turn resets its longitudinal coordinate.
     for (const v of this.cars) if (!v.free) this.move(v, dt, control)
     this.cars = this.cars.filter((v) => !v.journey)
+  }
+
+  private advanceDamage(dt: number) {
+    while (this.crashes.length && this.time - this.crashes[0].time >= blacklist.impact_s * 3)
+      this.crashes.shift()
+    while (this.sprays.length && this.time - this.sprays[0].time >= blacklist.splatter_s)
+      this.sprays.shift()
+    while (
+      this.explosions.length &&
+      this.time - this.explosions[0].time >= roadTraffic.driving.explosion_s
+    )
+      this.explosions.shift()
+    for (const fleet of [this.cars, this.express.cars, this.parked]) {
+      for (let i = fleet.length - 1; i >= 0; i--) {
+        const car = fleet[i]
+        if (car.alarm > 0) car.alarm = Math.max(0, car.alarm - dt)
+        if (!car.burning) continue
+        car.burn += dt
+        if (!car.destroyed) continue
+        fleet.splice(i, 1)
+        if (car.parked) this.vacatedBays.add(car.lane.key)
+        if (!car.journey) {
+          this.releasePreviousJunction(car)
+          this.releaseJunction(car.lane.b.key, car)
+        }
+        const p = car.p.clone()
+        p.y += car.height / 2
+        this.explosions.push({
+          p,
+          time: this.time,
+          width: car.width,
+          id: car.id,
+          floor: car.free?.surface ?? car.p.y,
+        })
+        this.foot.startle(p, this.cityTime, this.rain)
+      }
+    }
   }
 
   /** Recycle cars beyond the radius, depart scheduled buses and feed entry lanes. */
@@ -917,7 +972,11 @@ export class MotorTraffic {
    */
   private pedestrians(player?: V) {
     const lookahead = roadTraffic.speed_mps / roadTraffic.braking
-    const people = this.walkers.map((w) => ({
+    const people = (
+      this.foot.fallen.length
+        ? this.walkers.filter((w) => !this.foot.crossingDown(w))
+        : this.walkers
+    ).map((w) => ({
       ...walkAt(w, this.time),
       future: walkAt(w, this.time + lookahead),
     }))
@@ -978,7 +1037,7 @@ export class MotorTraffic {
 
     if (!v.turn) this.planOnLane(v, driver, dt)
     else this.planInTurn(v, driver)
-    this.yieldToPeople(v, people)
+    if (!driver) this.yieldToPeople(v, people)
 
     v.waiting = v.speed < roadTraffic.stopped_mps ? v.waiting + dt : 0
     if (v.waiting && !v.turn && !v.dwell) {
@@ -994,11 +1053,14 @@ export class MotorTraffic {
       const gap = clearanceAhead(v, car)
       if (gap < Infinity) plan.limit(Math.max(0, gap - roadTraffic.gap))
     }
+    plan.target = v.safeSpeed(plan.target)
     v.brake = plan.target < v.speed - 0.05 || v.speed < 0.15
     if (lane.span && !v.turn) plan.target = Math.min(plan.target, roadTraffic.turn_mps)
 
     // Accelerate towards the target and step with the trapezoidal average speed.
     const backing =
+      !v.burning &&
+      !v.alarm &&
       driver &&
       control.keys.has(actions.back) &&
       !v.turn &&

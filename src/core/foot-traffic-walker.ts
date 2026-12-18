@@ -5,7 +5,7 @@
 import { MathUtils, Vector3 } from 'three'
 
 import { activity, dayPhase, trainPulse } from './city-life.ts'
-import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
+import { blacklist, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { kerbSetback, sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
 import {
@@ -236,6 +236,11 @@ export class Walker {
   id: number
   p: Vector3
   yaw = 0
+  /** Previous visible foot position in metres for swept rifle contacts. */
+  readonly beforeStep = new Vector3()
+  /** Seconds of running after a nearby shot or impact. */
+  alarm = 0
+
   /** Head turn relative to the body, in radians. */
   look = 0
   /** Foot swing along the direction of travel, in metres. */
@@ -308,6 +313,7 @@ export class Walker {
     this.id = id
     this.from = from
     this.p = new Vector3(from.x, sidewalkTop, from.z)
+    this.beforeStep.copy(this.p)
     this.variant = fraction(hash(id, 741), 41)
     this.role = roleFor(id, this.variant)
     this.trips = routine?.trips ?? 0
@@ -352,6 +358,7 @@ export class Walker {
       return 'inside'
     }
     if (this.visitDuration) return this.visitTime < this.visitDuration / 2 ? 'entering' : 'leaving'
+    if (this.alarm) return 'fleeing'
     if (this.conversation) return 'chatting'
     if (this.returning) return 'returning to vehicle'
     if (this.delivery) return 'carrying parcel'
@@ -388,6 +395,24 @@ export class Walker {
     return this.path.length ? this.path[0].visit : this.from.visit
   }
 
+  /** Run from a nearby shot, turning on the pavement only when a safe alternate route exists. */
+  flee(point: Vector3, time: number, rain: number) {
+    const edge = this.edge
+    if (
+      !this.alarm &&
+      edge &&
+      !this.visitDuration &&
+      !this.car &&
+      (edge.to.x - this.from.x) * (point.x - this.p.x) +
+        (edge.to.z - this.from.z) * (point.z - this.p.z) >
+        0
+    )
+      this.redirect(edge, time, rain)
+    this.alarm = blacklist.crowd_alarm_s
+    this.rest = this.conversation = 0
+    this.companion = undefined
+  }
+
   /** Pick a new route from the current waypoint. `time` is city time in seconds. */
   plan(time = 0, rain = 0) {
     this.closest = Infinity
@@ -419,6 +444,14 @@ export class Walker {
     cityTime = time,
     alerts: readonly Motor[] = traffic,
   ) {
+    this.beforeStep.copy(this.threshold ?? this.p)
+    if (this.alarm > 0) {
+      this.alarm = Math.max(0, this.alarm - dt)
+      this.conversation = 0
+      this.rest = 0
+      this.companion = undefined
+      this.gesture = 1
+    }
     if (this.car && (this.boardingTime > 0 || (this.returning && !this.next))) {
       this.stepThroughCarDoor(dt, this.car)
       return
@@ -446,7 +479,8 @@ export class Walker {
     const peer = this.findCompanion(others)
     if (edge?.cross && this.progress) this.stalled = 0
     if (this.conversation > 0 && this.converse(dt, peer)) return
-    if (!edge?.cross) pace = this.groupPace(pace, peer, traffic)
+    if (this.alarm > 0) pace *= blacklist.crowd_run_multiplier
+    else if (!edge?.cross) pace = this.groupPace(pace, peer, traffic)
 
     const check = edge?.cross && !this.progress
     const hold = waiting || (check && !safeToCross(edge.cross!, time, traffic, this.from, pace))

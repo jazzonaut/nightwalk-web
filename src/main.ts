@@ -226,7 +226,7 @@ function handleEscape() {
 
 /** Route a bound action during play. The tour key hands the camera to the tour. */
 function handleGameKey(code: string) {
-  if (game.range) {
+  if (game.range && game.session !== 'city') {
     if (game.range.duel || game.session === 'deployment') game.keys.add(code)
     return game.key(code)
   }
@@ -388,7 +388,7 @@ function frame(now: number) {
 
 /** Advance and draw one frame once the city is ready. */
 function drawFrame(now: number, dt: number) {
-  rangeHud.hidden = !(playing && !tour && game.range && !editor?.open)
+  if (!playing || tour || editor?.open) rangeHud.hidden = true
   if (editor?.open) {
     // Freeze gameplay and the tour camera while shaders keep animating.
     time += dt
@@ -403,13 +403,28 @@ function drawFrame(now: number, dt: number) {
     game.advance(dt)
     // Consume the same simulated seconds across cuts, including a flight ending mid-frame.
     if (game.range) worldSeconds = game.time - before
-    if (!game.range) updateHud(game, prefs.showFps, now)
+    const overlay =
+      !!game.range &&
+      (game.session !== 'city' || game.tool === 'Rifle' || game.range.health.dead) &&
+      !game.viewPrism &&
+      !game.overheadView &&
+      !game.resting &&
+      !game.flyby
+    rangeHud.hidden = !overlay || game.immersive
+    if (
+      game.fieldPlay &&
+      !game.range?.tracking &&
+      !game.range?.resolved &&
+      !game.range?.health.dead
+    )
+      updateHud(game, prefs.showFps, now, overlay)
+    else hud.hidden = true
   }
   // The clock pauses with a paused session but keeps running on the title.
   if (playing || !session || tour) time += worldSeconds
   if (session || tour)
     view.draw(game, session && !playing ? 0 : worldSeconds, time, tour ? 'tour' : 'game', prefs.wet)
-  if (playing && !tour && game.range) updateRange(game.range, game, view.camera)
+  if (!rangeHud.hidden && game.range) updateRange(game.range, game, view.camera)
   sound.update(game, playing && !tour, prefs, playing || tour ? view : undefined)
 }
 

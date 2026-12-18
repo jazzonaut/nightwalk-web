@@ -131,6 +131,25 @@ export class FreeDrive extends Suspension {
   /** Nitro intensity from 0 to 1 this tick. */
   nitro = 0
 
+  // A key reversal unwinds the old lock first. Spend any remaining fraction
+  // of this tick turning the other way so crossing centre has no dead frame.
+  private steer(input: number, fast: number, dt: number) {
+    if (this.steering * input < 0) {
+      const unwind = Math.abs(this.steering) * driving.steer_return_seconds
+      if (dt < unwind) {
+        this.steering = approach(this.steering, 0, dt / driving.steer_return_seconds)
+        return
+      }
+      this.steering = 0
+      dt -= unwind
+    }
+    // Keep brief motorway corrections small without slowing corner entry in town.
+    const seconds = input
+      ? MathUtils.lerp(driving.steer_seconds, driving.steer_fast_seconds, fast)
+      : driving.steer_return_seconds
+    this.steering = approach(this.steering, input, dt / seconds)
+  }
+
   /** Smoothed steering input from -1 (right) to 1 (left). */
   steering = 0
 
@@ -210,7 +229,15 @@ export class FreeDrive extends Suspension {
     this.pitchTarget = keys?.has(actions.interact)
       ? driving.superbike_pitch_rad * (Number(!!brake) - Number(!!throttle))
       : 0
-    this.steering = approach(this.steering, traction ? input : 0, dt / driving.steer_seconds)
+    const fast = MathUtils.smoothstep(
+      this.velocity.length(),
+      driving.steer_falloff_mps,
+      driving.top_speed_mps,
+    )
+    const steerInput = traction ? input : 0
+    if (v.singleTrack)
+      this.steering = approach(this.steering, steerInput, dt / driving.bike_steer_seconds)
+    else this.steer(steerInput, fast, dt)
     const wet = MathUtils.lerp(1, roadTraffic.wet_speed_fraction, clamp(traffic.rain, 0, 1))
     const power = powerFactor(v)
 
@@ -274,7 +301,12 @@ export class FreeDrive extends Suspension {
 
     // Bicycle steering with less lock at speed. Rotate the body separately
     // from momentum so the tyres must actually recover the slide.
-    const lock = driving.steer_angle_rad / (1 + (forward / driving.steer_falloff_mps) ** 2)
+    // Lateral acceleration scales with speed squared. Let the extra tyre
+    // grip support tighter turns without changing parking lock or bike lean.
+    const cornerGrip =
+      v.singleTrack || drift || hand ? 1 : MathUtils.lerp(driving.corner_grip_multiplier, 1, fast)
+    const lock =
+      driving.steer_angle_rad / (1 + (forward / driving.steer_falloff_mps) ** 2 / cornerGrip)
     const yaw =
       (forward * Math.tan(this.steering * lock)) / (v.length * roadTraffic.wheelbase_fraction)
     if (traction || slide)
@@ -292,14 +324,19 @@ export class FreeDrive extends Suspension {
                 : v.kind === 'monowheel'
                   ? driving.monowheel_turn_multiplier
                   : 1),
-        1 / driving.grip_seconds,
+        1 / (v.singleTrack ? driving.grip_seconds : driving.steer_return_seconds),
         dt,
       )
 
     // Tyre grip removes sideways slip, exponentially but capped by the grip limit.
+    // Add grip progressively with steering lock. Keep ordinary slide physics
+    // for impacts, two-wheel balance, deliberate drifts and handbrake turns.
+    const corner = MathUtils.lerp(1, cornerGrip, Math.abs(this.steering))
     const grip = slide
       ? 1
-      : traction * wet * (hand ? driving.handbrake_grip : drift && input ? driving.drift_grip : 1)
+      : traction *
+        wet *
+        (hand ? driving.handbrake_grip : drift && input ? driving.drift_grip : corner)
     const lateral = approach(
       side,
       0,

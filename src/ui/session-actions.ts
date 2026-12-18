@@ -49,7 +49,7 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
     run: () => void
   }[] = []
   function context(name: string, help: string) {
-    title = game.range?.deployment ? name + ' · ' + game.contractLevel.name : name
+    title = game.session === 'deployment' ? name + ' · ' + game.contractLevel.name : name
     hint = expandHint(help)
   }
 
@@ -86,8 +86,11 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
 
   const { range, street } = game
   const { sky, seat, air } = street
-  if (range) rifleActions(range)
-  else if (street.aboard) vehicleActions()
+  if (game.session === 'city' && range?.health.dead) {
+    context('Silence', 'Vehicle explosion')
+    add(missionBindings.restart, 'Respawn')
+  } else if (street.aboard && !range?.resolved && !range?.health.dead) vehicleActions()
+  else if (range && (game.session !== 'city' || range.tracking)) rifleActions(range)
   else cityActions()
   return { title, hint, items }
 
@@ -96,6 +99,15 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
     const here = game.vertical.nearby(game)
     if (here?.inside) add('floor', 'Choose floor')
     add('lift', here ? (here.inside ? 'Travel' : 'Call lift') : 'Find lift')
+  }
+
+  function rifleShortcuts() {
+    if (game.tool !== 'Rifle' || !range) return
+    add(missionBindings.overclock, range.overclock ? 'End Overclock' : 'Overclock')
+    if (!game.boardingPriority)
+      add(missionBindings.thread, range.armed ? 'Disable Thread' : 'Enable Thread')
+    if (!quick || !range.guidance)
+      add(missionBindings.steering, range.guidance ? 'Watch only' : 'Enable steering')
   }
 
   function rifleActions(range: NonNullable<Game['range']>) {
@@ -109,14 +121,16 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
       return
     }
     const deployment = range.deployment
-    if (range.roaming) {
+    if (range.roaming && !range.tracking) {
       context(range.inbox[0].site.name, 'Run score · ' + game.score)
       if (range.health.dead) add(missionBindings.restart, 'New run')
       else {
-        add(missionBindings.interact, 'Accept contract')
+        if (!game.hoveredCable) add(missionBindings.interact, 'Accept contract')
+        addInteractions()
+        addEquipment()
+        rifleShortcuts()
         if (range.inbox.length > 1) add(missionBindings.restart, 'Other offer')
         liftActions()
-        addEquipment()
       }
       return
     }
@@ -154,6 +168,7 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
       context('Bullet flight', 'Move the mouse to steer. Right click to return.')
       addInteractions()
       add(missionBindings.steering, range.guidance ? 'Watch only' : 'Enable steering')
+      if (range.roaming) return
     } else {
       context(
         deployment
@@ -167,7 +182,8 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
             ? '{left}/{right} Move  ·  Hold {back} for cover  ·  Wheel to zoom'
             : 'Right click to scope  ·  Wheel to zoom  ·  Click to fire',
       )
-      if (!range.resolved) {
+      if (deployment) rifleShortcuts()
+      else if (!range.resolved) {
         add(
           missionBindings.thread,
           range.armed ? 'Disable bullet cam' : range.guidance ? 'Guide shots' : 'Watch shots',
@@ -226,7 +242,9 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
       )
       addInteractions()
       if (!game.resting) addEquipment()
+      if (game.tool === 'Rifle' && !game.resting) rifleShortcuts()
       if (game.canFly) add('flight', game.flight ? 'Stop flying' : 'Fly')
+      if (game.tool === 'Rifle' && !game.resting && quick) return
       if (quick) {
         if (street.goal) add('race', 'Cancel run')
         add('transit', 'Transit guide')
@@ -235,8 +253,10 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
       }
       if (game.ground && !game.flight)
         add('grounded', game.walkingOnly ? 'Allow flight' : 'Walking only')
-      add('transit', 'Transit guide')
-      add('overhead', 'Overhead view')
+      if (game.tool !== 'Rifle') {
+        add('transit', 'Transit guide')
+        add('overhead', 'Overhead view')
+      }
       add('immersive', game.immersive ? 'Show HUD' : 'Hide HUD')
       if (street.goal) add('race', 'Cancel run')
       else {

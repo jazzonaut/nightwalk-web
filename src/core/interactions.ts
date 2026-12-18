@@ -22,6 +22,13 @@ const cable: Interaction[] = [
   { command: 'interact', label: 'Attach to cable', available: canAttach },
 ]
 
+const board: Interaction = {
+  command: 'board',
+  mouse: 'left',
+  label: (g) => (g.street.waiting ? 'Leave queue' : 'Board'),
+  available: (g) => g.boardingPriority,
+}
+const field: Interaction[] = [...cable, board]
 const onFoot: Interaction[] = [
   ...cable,
   { command: 'floor', label: 'Choose floor', available: (g) => !!g.vertical.nearby(g)?.inside },
@@ -39,12 +46,7 @@ const onFoot: Interaction[] = [
       g.hovered ? 'View prism' : g.source?.id === g.nearby?.id ? 'Cancel sync' : 'Activate beacon',
     available: (g) => !!(g.hovered || g.nearby) && !canAttach(g),
   },
-  {
-    command: 'board',
-    mouse: 'left',
-    label: (g) => (g.street.waiting ? 'Leave queue' : 'Board'),
-    available: (g) => g.street.canBoard(g),
-  },
+  board,
   { command: 'lift', label: 'Find lift', available: (g) => !g.vertical.nearby(g) },
 ]
 const sitting: Interaction[] = [{ command: 'rest', mouse: 'left', label: 'Stand' }]
@@ -109,7 +111,8 @@ export function interactions(game: Game): readonly Interaction[] {
   if (game.range) {
     if (game.range.deployment?.next && !game.range.health.dead) return nextContract
     if (game.range.tracking) return flight
-    return game.range.canUseTool && canAttach(game) ? cable : none
+    if (!game.range.canUseTool) return none
+    if (!game.fieldPlay) return none
   }
   if (game.vertical.riding || game.flyby) return none
   if (game.overheadView) return overhead
@@ -118,16 +121,16 @@ export function interactions(game: Game): readonly Interaction[] {
   if (game.street.seat) return vehicle
   if (game.resting) return sitting
   if (game.viewPrism) return prism
-  return onFoot
+  return game.session === 'deployment' ? field : onFoot
 }
 
 /** Return an action, 'tool' for the equipped handler, or undefined where input is blocked. */
 export function clickAction(game: Game, right: boolean) {
   const list = interactions(game)
-  if (list === onFoot && game.tool) return 'tool'
+  if ((list === onFoot || list === field) && game.tool) return 'tool'
   const mouse = right ? 'right' : 'left'
   for (const entry of list) {
     if (entry.mouse === mouse && (!entry.available || entry.available(game))) return entry.command
   }
-  if (game.range?.canUseTool) return 'tool'
+  if (!game.street.aboard && game.range?.canUseTool && !game.fieldPlay) return 'tool'
 }

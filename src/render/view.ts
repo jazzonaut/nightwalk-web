@@ -389,6 +389,32 @@ export class View {
         camera.fov *= 1 - 0.32 * recoil * recoil
       }
       if (game.street.aboard) this.placeDriverCamera(game, game.street.aboard)
+      if (!game.range?.aiming) this.impactKick(game)
+    }
+  }
+
+  // A short damped pitch and roll. Keep the physical eye and scoped aim unchanged.
+  private impactKick(game: Game) {
+    const traffic = game.street.traffic
+    let kick = 0,
+      roll = 0
+    for (const events of [traffic.crashes, traffic.explosions]) {
+      for (const event of events) {
+        const age = (traffic.time - event.time) / blacklist.impact_s
+        if (age >= 1) continue
+        const distance = event.p.distanceTo(game.position)
+        const power = 'power' in event ? event.power : 1
+        const weight =
+          power *
+          (1 - age) ** 2 *
+          (1 - T.MathUtils.smoothstep(distance, 0, roadTraffic.driving.blast_radius_m * 2))
+        kick += weight * Math.sin(age * Math.PI * 6)
+        roll += weight * Math.sin(age * Math.PI * 4)
+      }
+    }
+    if (kick || roll) {
+      this.camera.rotateX(blacklist.recoil_rad * 4 * Math.tanh(kick))
+      this.camera.rotateZ(blacklist.recoil_rad * 2 * Math.tanh(roll))
     }
   }
 
@@ -407,6 +433,8 @@ export class View {
     const focus = range?.focus ?? 0
     const surge = range?.overclock && !ride ? focus * (1 - focus) * 2 : 0
     grade.nightVision.value = !!range?.aiming && game.tool === 'Binoculars'
+    // The flash decays twice as fast as recoil on the real clock.
+    grade.muzzleFlash.value = range && !ride ? (range.recoil / blacklist.recoil_rad) ** 2 : 0
     grade.dilation.value.set(
       focus,
       ride ? 1 : 0,
@@ -465,8 +493,14 @@ export class View {
     const camera = this.camera
     camera.position.y -= game.eyeHeight
     camera.position.y += roadTraffic.driver_view_height
-    const delta = Math.atan2(Math.sin(car.lastYaw - car.yaw), Math.cos(car.lastYaw - car.yaw))
-    if (!game.street.air) camera.rotation.y += delta * game.interpolationLag
+    if (game.street.seat) {
+      const chase = game.street.driverCamera
+      camera.rotation.y -= chase.yawStep * game.interpolationLag
+      camera.rotation.x -= chase.pitchStep * game.interpolationLag
+    } else if (!game.street.air) {
+      const delta = Math.atan2(Math.sin(car.lastYaw - car.yaw), Math.cos(car.lastYaw - car.yaw))
+      camera.rotation.y += delta * game.interpolationLag
+    }
     camera.getWorldDirection(backward).negate()
     const desired = car.length + roadTraffic.driver_view_gap
     const hit = game.world.hit(camera.position, backward, desired)

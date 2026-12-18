@@ -27,37 +27,39 @@ Use a desktop browser with WebGL 2, a keyboard and a mouse. Silence is the defau
 
 ## Controls
 
-The spotlight shines while equipped. To change bindings, open **Settings → Controls**.
+Silence and Blacklist share street travel, driving and rifle controls. Middle click to open the action wheel. Change bindings in **Settings → Controls**.
 
-| Default input       | Action                                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Mouse, WASD, Shift  | Look, move and sprint                                                                                       |
-| Space               | Jump, hold for thrust, detach from a cable or transfer to another                                           |
-| Tab, mouse, W       | Toggle flight, aim up or down and fly forward                                                               |
-| Q, wheel            | Toggle overhead view and zoom. Q or Tab returns to walking                                                  |
-| Wheel               | Cycle empty hands → Spotlight → Prism → Zipline in Silence. In Blacklist, cycle gear or zoom raised optics. |
-| Left click          | Place a prism or cable anchor, drag a prism to rotate, or hold to charge a Blacklist decoy                  |
-| Right click         | Remove the targeted cable, editable prism or decoy, or cancel a pending anchor                              |
-| E                   | Start or cancel a sync near a beacon, aim a prism or leave its view                                         |
-| Wheel in prism view | Zoom                                                                                                        |
-| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof                                         |
-| T                   | Find the N07 bus, the A02 shuttle or a connection at a stop                                                 |
-| G                   | Take the wheel or return to passenger mode in an open lane                                                  |
-| W, S                | Accelerate or brake while driving. S reverses immediately at rest                                           |
-| A, D                | Steer on the road or roll in the air                                                                        |
-| Q while driving     | Apply the handbrake                                                                                         |
-| Shift while driving | Hold for progressively stronger Nitro                                                                       |
-| Space while driving | Jump with all four wheels loaded                                                                            |
-| Q + Space           | High jump for flips                                                                                         |
-| Q + W / S in air    | Pitch forward / backward                                                                                    |
-| Q + A / D in air    | Fast barrel roll                                                                                            |
-| E while driving     | Right a stopped, overturned vehicle                                                                         |
-| Shift+G             | Start guided driving as a passenger                                                                         |
-| M                   | Request or cancel a motorway ramp                                                                           |
-| C, R                | Start a courier job or checkpoint race. Press either again to cancel                                        |
-| N                   | Enter the street tour. Any key returns                                                                      |
-| 1–9, 0              | Switch visual preset and save the choice                                                                    |
-| Escape              | Pause or release the pointer                                                                                |
+Equip the **Rifle** to shoot in either city, including between contracts. **Q** toggles Overclock. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. In flight, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians in both modes. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel. Free shots leave pending jobs untouched.
+
+| Default input       | Action                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| Mouse, WASD, Shift  | Look, move and sprint                                                                   |
+| Space               | Jump, hold for thrust, detach from a cable or transfer to another                       |
+| Tab, mouse, W       | Toggle flight in Silence, aim up or down and fly forward                                |
+| Q, wheel            | Toggle overhead view and zoom in Silence with the rifle stowed                          |
+| Wheel               | Cycle equipment or zoom raised optics                                                   |
+| Left click          | Fire, place a prism or cable anchor, drag a prism to rotate, or throw a Blacklist decoy |
+| Right click         | Toggle optics, remove a cable or editable prism, or cancel a pending anchor             |
+| E                   | Interact with a beacon, prism or cable, or accept a Blacklist offer on foot             |
+| Wheel in prism view | Zoom                                                                                    |
+| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof                     |
+| T                   | Find the N07 bus or A02 shuttle with the rifle stowed                                   |
+| G                   | Take the wheel or return to passenger mode in an open lane                              |
+| W, S                | Accelerate or brake while driving. S reverses immediately at rest                       |
+| A, D                | Steer on the road or roll in the air                                                    |
+| Q while driving     | Apply the handbrake                                                                     |
+| Shift while driving | Hold for progressively stronger Nitro                                                   |
+| Space while driving | Jump with all four wheels loaded                                                        |
+| Q + Space           | High jump for flips                                                                     |
+| Q + W / S in air    | Pitch forward / backward                                                                |
+| Q + A / D in air    | Fast barrel roll                                                                        |
+| E while driving     | Right a stopped, overturned vehicle                                                     |
+| Shift+G             | Start guided driving as a passenger                                                     |
+| M                   | Request or cancel a motorway ramp                                                       |
+| C, R                | Start a courier job or checkpoint race. Press either again to cancel                    |
+| N                   | Enter the street tour. Any key returns                                                  |
+| 1–9, 0              | Switch visual preset and save the choice                                                |
+| Escape              | Pause or release the pointer                                                            |
 
 ### Skycraft and public transport
 
@@ -78,7 +80,11 @@ Carry speed over a raised bridge to launch off the crest, or tap **Space** on th
 
 For a front flip, hold **Q**, tap **Space** and hold **W**. As the roof turns toward the ground, switch from **W** to **S** for about the same amount of time to slow the rotation. Release **Q** before touchdown. Reverse the order for a backflip, or use **A/D** for a barrel roll. Rotation continues after you release the keys.
 
-The condition percentage next to your speed drops after hard impacts. Look for dents on the struck panels and expect slower acceleration and a lower top speed. Recovery leaves the damage in place. Even at zero condition you can limp to a stop and board another car.
+Aim a rifle or binoculars at a car to see its damage percentage. Drivers see damage beside their speed. Hard impacts and gunfire dent panels and reduce power. Recovery leaves damage in place. At 65% damage the engine starts smoking. At 100% the vehicle catches fire and explodes after 2.4 seconds.
+
+When driving, you can knock pedestrians down in either mode. A crawl nudges walkers, a direct hit throws them forward and a glancing hit can send them sideways. Driving over someone on the ground can push them along the road. AI traffic still yields.
+
+Blasts can flip nearby cars and set off chain reactions. Heavier vehicles move less. Exposed pedestrians within 5 metres are thrown clear, and a blast can also knock you back on foot. Damage to you and other vehicles is strongest within 2.5 metres and falls to zero at 10 metres. Solid cover shields you. In Silence, press **R** after a fatal blast to respawn with your score and placed equipment. In Blacklist, a fatal blast ends the run.
 
 To hand control back, line up with an open lane and press **G**. Press **F** to climb onto the roof and let the car brake to a stop. As a passenger, **Shift+G** starts guided driving. Use **A/D** to choose turns and **Shift+A/D** to change lanes on avenues. **M** requests a ramp from an open lane and switches to guided driving. You can also steer directly onto a ramp to stay in free driving. Once back on a city street, switch to passenger mode and press **G** again to steer freely.
 

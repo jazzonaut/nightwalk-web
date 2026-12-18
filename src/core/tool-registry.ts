@@ -1,20 +1,14 @@
-// Canonical equipment IDs and controls. Registry order is the wheel order in each session.
+// Canonical equipment IDs and controls. Each loadout specifies its wheel order.
 import type { Game } from './game.ts'
 import { beacons, tools } from './config.ts'
 
-type Session = 'city' | 'range' | 'watch' | 'deployment'
-
 interface Definition {
-  sessions: readonly Session[]
   wheel: 'cycle' | 'optics'
   use: (game: Game, right: boolean) => void
   equip?: (game: Game) => void
   hint?: (game: Game) => string
   reach?: (game: Game) => number
 }
-
-const field = ['city', 'deployment'] as const
-const city = ['city'] as const
 
 function ziplineHint(game: Game): string {
   if (game.riddenCable) return '{forward}/{back} Ride  ·  {jump} Jump off'
@@ -40,43 +34,37 @@ function optics(primary: (game: Game) => void) {
 }
 
 const definitions = {
-  '': { sessions: city, wheel: 'cycle', use: () => {} },
+  '': { wheel: 'cycle', use: () => {} },
   Rifle: {
-    sessions: ['range', 'deployment'],
     wheel: 'optics',
     equip: (game) => game.range?.equipOptics(false),
     use: optics((game) => game.range?.fire(game)),
     hint: () => 'Fire',
   },
   Binoculars: {
-    sessions: ['watch', 'deployment'],
     wheel: 'optics',
     equip: (game) => game.range?.equipOptics(true),
     use: optics((game) => game.range?.watch?.record(game)),
     hint: () => 'Log sighting',
   },
   Spotlight: {
-    sessions: field,
     wheel: 'cycle',
     use: () => {},
     hint: () => 'Light follows your aim',
   },
   Prism: {
-    sessions: city,
     wheel: 'cycle',
     use: (game, right) => game.clickPrism(right),
     reach: () => beacons.prism.max_placement_distance,
     hint: () => 'Click Place prism on a surface or beam',
   },
   Zipline: {
-    sessions: field,
     wheel: 'cycle',
     use: (game, right) => game.clickZipline(right),
     reach: (game) => tools.zipline.max_distance * game.difficulty.range,
     hint: ziplineHint,
   },
   Decoy: {
-    sessions: ['deployment'],
     wheel: 'cycle',
     use: (game, right) => {
       if (!right) game.range?.deployment?.toss(game)
@@ -91,16 +79,10 @@ export type Tool = keyof typeof definitions
 /** Empty hands use the empty ID. Other IDs double as the equipment label. */
 export const toolRegistry: Readonly<Record<Tool, Definition>> = definitions
 
-function available(session: Session): readonly Tool[] {
-  return (Object.keys(toolRegistry) as Tool[]).filter((id) =>
-    toolRegistry[id].sessions.includes(session),
-  )
-}
-
-/** Ordered equipment per session. The first item is equipped on entry. */
+/** First item starts equipped. Reverse scroll reaches Zipline or Decoy from spawn. */
 export const loadouts = {
-  city: available('city'),
-  range: available('range'),
-  watch: available('watch'),
-  deployment: available('deployment'),
-}
+  city: ['', 'Spotlight', 'Prism', 'Rifle', 'Zipline'],
+  range: ['Rifle'],
+  watch: ['Binoculars'],
+  deployment: ['Rifle', 'Binoculars', 'Spotlight', 'Zipline', '', 'Decoy'],
+} as const satisfies Record<string, readonly Tool[]>

@@ -307,7 +307,7 @@ test('cancel leaves an editable lens and the zipline tool removes only the targe
   g.key('KeyE')
   assert.equal(g.source, undefined)
   assert.equal(g.prisms.length, 1)
-  g.wheel(1)
+  g.tool = 'Zipline'
   g.position.set(0, 420, 0)
   g.yaw = g.pitch = 0
   const span = (z) => cable(new V(-10, g.eye.y + 2.4, z), new V(10, g.eye.y + 2.4, z))

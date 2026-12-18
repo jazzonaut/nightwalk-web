@@ -79,10 +79,25 @@ test('passenger cycling wraps on a custom spawn and works again after driving', 
 test('traffic rejects invalid timing, dimensions and streaming budgets', () => {
   for (const options of [
     { capacity: Infinity },
+    { driver_follow_s: 0 },
+    { driver_return_s: -1 },
+    { driver_look_down_rad: c.driver_pitch_radians },
+    { driver_look_up_rad: Math.PI / 2 },
     { spawn_cutoffs: { ...c.spawn_cutoffs, garage: { ...c.spawn_cutoffs.garage, superbike: 0 } } },
     {
       spawn_cutoffs: { ...c.spawn_cutoffs, garage: { ...c.spawn_cutoffs.garage, monowheel: 1.1 } },
     },
+    { driving: { ...c.driving, smoke_damage_fraction: 1 } },
+    { driving: { ...c.driving, burn_s: 0 } },
+    { driving: { ...c.driving, explosion_s: -1 } },
+    { driving: { ...c.driving, blast_car_mps: 0 } },
+    { driving: { ...c.driving, blast_person_mps: c.driving.top_speed_mps + 1 } },
+    { driving: { ...c.driving, blast_lift_ratio: 1.1 } },
+    { driving: { ...c.driving, pedestrian_mass_ratio: 0 } },
+    { driving: { ...c.driving, pedestrian_lift_ratio: 1.1 } },
+    { driving: { ...c.driving, pedestrian_trip_mps: c.stopped_mps } },
+    { driving: { ...c.driving, blast_core_m: c.driving.blast_radius_m } },
+    { driving: { ...c.driving, blast_knockdown_m: c.driving.blast_radius_m + 1 } },
     { driving: { ...c.driving, drift_grip: 1 } },
     { driving: { ...c.driving, drift_charge_seconds: 0 } },
     { driving: { ...c.driving, superbike_pitch_rad: Math.PI / 4 } },
@@ -102,6 +117,10 @@ test('traffic rejects invalid timing, dimensions and streaming budgets', () => {
     { driving: { ...c.driving, wreck_mps: c.driving.damage_start_mps } },
     { driving: { ...c.driving, limp_power: 1.1 } },
     { driving: { ...c.driving, steer_angle_rad: Math.PI / 2 } },
+    { driving: { ...c.driving, corner_grip_multiplier: 0.9 } },
+    { driving: { ...c.driving, steer_return_seconds: c.driving.steer_seconds + 1 } },
+    { driving: { ...c.driving, steer_fast_seconds: c.driving.steer_seconds / 2 } },
+    { driving: { ...c.driving, steer_falloff_mps: c.driving.top_speed_mps } },
     { driving: { ...c.driving, handbrake_grip: 1.1 } },
     { driving: { ...c.driving, grip_seconds: 0 } },
     { driving: { ...c.driving, restitution: 2 } },
@@ -472,6 +491,86 @@ test('braking interrupts the Nitro ramp and airborne cars cannot boost', () => {
   run(15, 'ShiftLeft')
   assert.ok(!v.free.touching && Math.abs(v.speed - launch) < 1e-6)
 })
+test('the chase camera smooths turns across the yaw seam and interpolates the camera step', () => {
+  const { g, v } = freeCar(10)
+  const { seat, driverCamera: camera } = g.street
+  v.yaw = -0.01
+  camera.advance(g, seat, dt)
+  const before = g.yaw
+  v.yaw = 0.03
+  camera.advance(g, seat, dt)
+  assert.ok(camera.yawStep > 0 && camera.yawStep < 0.01)
+  assert.ok(Math.abs(g.yaw - before - camera.yawStep) < 1e-6)
+  for (let i = 0; i < 90; i++) camera.advance(g, seat, dt)
+  assert.ok(Math.abs(g.yaw + Math.PI - 0.03) < 1e-5)
+})
+
+test('mouse orbit stays independent of steering, holds at rest and returns on the move', () => {
+  const { g, v } = freeCar()
+  g.tick(dt)
+  const initial = g.yaw,
+    heading = v.yaw
+  g.look(1.2, 0.4)
+  assert.ok(Math.abs(g.yaw - initial + 1.2) < 1e-6)
+  assert.equal(v.yaw, heading)
+  assert.equal(v.free.steering, 0)
+  g.look(0, 10)
+  assert.equal(g.pitch, -c.driver_look_down_rad)
+  g.look(0, -10)
+  assert.equal(g.pitch, c.driver_look_up_rad)
+  for (let i = 0; i < 120; i++) g.tick(dt)
+  assert.ok(Math.abs(g.yaw - initial + 1.2) < 1e-6)
+  g.look(-0.2, 0)
+  g.keys.add('KeyW')
+  for (let i = 0; i < 45; i++) g.tick(dt)
+  assert.ok(Math.abs(g.yaw - initial + 1) < 1e-6)
+  for (let i = 0; i < 120; i++) g.tick(dt)
+  assert.ok(Math.abs(g.yaw - initial) < 0.01)
+  assert.ok(Math.abs(g.pitch + c.driver_pitch_radians) < 0.05)
+})
+
+test('a fresh road seat clears the previous orbit and dismount restores walking look', () => {
+  const { g, v } = freeCar()
+  g.tick(dt)
+  const initial = g.yaw
+  g.look(1, 0)
+  g.key('KeyF')
+  assert.equal(g.street.seat, undefined)
+  g.look(0.3, 0)
+  assert.ok(Math.abs(g.yaw - initial + 1.3) < 1e-6)
+  g.street.seat = { car: v, keys: g.keys, drive: false }
+  g.tick(dt)
+  assert.ok(Math.abs(g.yaw - initial) < 1e-6)
+})
+
+test('a coupe turns promptly in town, settles on release and softens motorway corrections', () => {
+  function tap(speed, key) {
+    const { v, run } = freeCar(speed)
+    const start = v.yaw
+    run(12, key)
+    const change = v.yaw - start
+    run(12)
+    assert.equal(v.free.steering, 0)
+    assert.ok(Math.abs(v.free.yawRate) < 0.16)
+    return change
+  }
+  const town = tap(20, 'KeyA')
+  assert.ok(town > (4 * Math.PI) / 180)
+  assert.ok(Math.abs(town + tap(20, 'KeyD')) < 0.001)
+  const motorway = tap(c.driving.top_speed_mps, 'KeyA')
+  assert.ok(motorway > 0 && motorway < town / 2)
+})
+
+test('countersteering crosses centre promptly without snapping straight to opposite lock', () => {
+  const { v, run } = freeCar(10)
+  run(12, 'KeyA')
+  assert.equal(v.free.steering, 1)
+  run(5, 'KeyD')
+  assert.ok(v.free.steering < 0 && v.free.steering > -0.15)
+  run(6, 'KeyD')
+  assert.ok(v.free.yawRate < 0)
+})
+
 test('steering leaves the lane, handbrake increases slip and tyres recover', () => {
   const slip = (v) =>
     Math.abs(v.free.velocity.x * Math.cos(v.yaw) - v.free.velocity.z * Math.sin(v.yaw))
@@ -635,6 +734,27 @@ test('air roll lands roof down, prevents acceleration and allows recovery at res
   assert.equal(v.damage, damage)
   run(60, 'KeyW')
   assert.ok(v.speed > 0)
+})
+
+test('a hard collision emits a single detached crash at the struck face and then expires', () => {
+  for (const speed of [3, 24]) {
+    const { v, g, t } = freeCar()
+    const wall = v.p.z + v.width / 2 + 0.015
+    g.world.obstacles = [{ box: { min: new V(0, 0, wall), max: new V(200, 5, wall + 1) } }]
+    v.free.velocity.z = speed
+    g.tick(dt)
+    const damaging = speed > c.driving.damage_start_mps
+    assert.equal(t.crashes.length, Number(damaging))
+    assert.equal(g.cues.includes('Crash'), damaging)
+    if (!damaging) continue
+    const hit = t.crashes[0]
+    assert.ok(Math.abs(hit.p.z - wall) < 0.01 && hit.normal.z < -0.99)
+    assert.ok(hit.power > 0 && hit.power <= 1)
+    const point = hit.p.clone()
+    for (let i = 0; i < 90; i++) g.tick(dt)
+    assert.ok(hit.p.equals(point))
+    assert.equal(t.crashes.length, 0)
+  }
 })
 
 test('a side impact overturns the chassis and damaged panels survive recovery and handoff', () => {

@@ -1,6 +1,7 @@
 // Display-space post-processing, after the HDR and anti-aliasing passes.
 uniform sampler2D tDiffuse;
 uniform bool nightVision;
+uniform float muzzleFlash;
 uniform vec2 crop;
 uniform vec3 shadowTint, highlightTint, vignetteColor;
 uniform float mutedNeon,grading, contrast, saturation, chromatic;
@@ -58,6 +59,15 @@ void main(){
         color+=lines*lines*lines*smoothstep(.2,.7,radius)*.3*(speed-.5);
     }
     if(dilation.x+dilation.y+dilation.z>.001)color=timeLens(color);
+    if(muzzleFlash>.001){
+        // A compact white core, hot gas and a streak just below the sight line.
+        vec2 p=offset*vec2(optics.x,1.)+vec2(-.055,.105);
+        float r=length(p);
+        float core=exp(-90.*r);
+        float flare=exp(-12.*abs(p.x)-240.*abs(p.y));
+        float halo=exp(-10.*r);
+        color+=muzzleFlash*(vec3(3.,2.6,1.9)*core+vec3(1.,.55,.19)*(flare+halo));
+    }
     if(nightVision){
         // Lift low light with a square-root response and retain some colour for clothing IDs.
         float light=sqrt(max(0.,luminance(color)));

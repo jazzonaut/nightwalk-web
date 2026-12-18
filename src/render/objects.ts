@@ -301,7 +301,7 @@ export class Objects {
     const next = new Set<string>()
     for (const site of game.world.markers) this.beacon(site, game, next, true)
     for (const site of game.world.sites) {
-      if (!playing || game.range) continue
+      if (!playing || game.session !== 'city') continue
       if (site.frequency >= 0) {
         this.beacon(site, game, next)
         continue

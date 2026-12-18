@@ -10,12 +10,13 @@ import { loadouts, toolRegistry } from '../src/core/tool-registry.ts'
 
 test('city tool order and empty hands survive registry selection in both directions', () => {
   const g = new Game(1)
-  const expected = ['', 'Spotlight', 'Prism', 'Zipline']
+  const expected = ['', 'Spotlight', 'Prism', 'Rifle', 'Zipline']
   g.tool = 'Decoy'
   assert.equal(g.tool, '')
   assert.deepEqual(g.availableTools, expected)
   g.tool = 'Rifle'
-  assert.equal(g.tool, '')
+  assert.equal(g.tool, 'Rifle')
+  g.tool = ''
   for (const tool of expected) {
     assert.equal(g.tool, tool)
     g.wheel(1)
@@ -79,7 +80,7 @@ test('the deployment starts with no cables or boarding actions', () => {
   const game = new Game(0, 'deployment', { fixed: opening() })
   assert.equal(game.cables.length, 0)
   assert.equal(clickAction(game, false), 'tool')
-  assert.equal(interactions(game).length, 0)
+  assert.ok(interactions(game).every((entry) => !entry.available?.(game)))
   game.tool = 'Zipline'
   assert.equal(clickAction(game, false), 'tool')
   assert.equal(clickAction(game, true), 'tool')

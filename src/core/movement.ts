@@ -166,7 +166,7 @@ export function move(game: Game, dt: number) {
               : movement.walk_speed,
         )
         // Keep scoped strafing proportional to the visible field of view.
-        if (game.range && game.session === 'deployment') wish.divideScalar(game.range.zoom)
+        if (game.range) wish.divideScalar(game.range.zoom)
         if (game.ground && !game.flight && game.position.y < -worldgen.waterways.water_drop_m)
           wish.multiplyScalar(worldgen.waterways.wading_speed_fraction)
         vel.x += clamp(wish.x - vel.x, -rate, rate)
@@ -400,7 +400,13 @@ function collide(game: Game, dt: number) {
   if (roof && !game.flight) game.climbed.add(roof)
   if (game.range && game.session === 'deployment' && !grounded) game.range.health.land(game, -vel.y)
   const excess = -vel.y - fallDamage.velocity_threshold * game.difficulty.ceiling
-  if (!game.range && !grounded && excess > 0 && !game.flight && game.difficulty.damage) {
+  if (
+    game.session === 'city' &&
+    !grounded &&
+    excess > 0 &&
+    !game.flight &&
+    game.difficulty.damage
+  ) {
     game.cues.push('FallPenalty')
     game.combo = 1
     game.award(
