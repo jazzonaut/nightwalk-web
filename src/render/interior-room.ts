@@ -20,7 +20,7 @@ export type RoomPools = {
 }
 
 /** Per-tenant sign text, colours and the atlas tile shown as its feature print. */
-export type ShopStyle = {
+type ShopStyle = {
   title: string
   subtitle: string
   accent: number
@@ -29,7 +29,7 @@ export type ShopStyle = {
   print: number | undefined
 }
 
-export type Tenant = NonNullable<Room['door']['tenant']>
+type Tenant = NonNullable<Room['door']['tenant']>
 
 export const shops: Record<Tenant, ShopStyle> = {
   ramen: {

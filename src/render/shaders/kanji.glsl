@@ -3,7 +3,6 @@
 // the shared city chunk; defines display(), which returns the emitted colour.
 // Each grid cell draws a seeded pseudo-kanji from 3-7 strokes, modulated by
 // one of six flicker patterns and, on broken signs, failures and arcs.
-const vec3 background_color = vec3(0.02, 0.02, 0.03);
 
 const bool vertical_text = true;
 
@@ -370,9 +369,7 @@ vec3 display() {
     // Layer opacity (back layers slightly dimmer)
     float layer_opacity = 1.0 - float(current_layer) * 0.12;
 
-    // Output - dark background, bright glyphs. color is unused because the
-    // sign is drawn unlit from emission alone; kept from the original port.
-    vec3 color = mix(background_color, sign_color, glyph);
+    // The sign is drawn unlit, so all colour comes from emission.
     float emit = glyph * emission_strength * flicker * broken_mult * layer_opacity;
 
     // Add electrical arc effect for broken signs

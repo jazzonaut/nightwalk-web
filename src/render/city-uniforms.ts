@@ -95,7 +95,7 @@ function artwork(loader: T.TextureLoader, url: string) {
 }
 
 /** Objects owned by `City` whose uniforms or textures join the shared table. */
-export interface CityUniformSources {
+interface CityUniformSources {
   textures: T.TextureLoader
   mirror: T.WebGLRenderTarget
   skyMap: SkyMap
@@ -343,7 +343,7 @@ export function createCityUniforms(sources: CityUniformSources) {
 }
 
 /** The shared uniform table, as built by `createCityUniforms`. */
-export type CityUniforms = ReturnType<typeof createCityUniforms>
+type CityUniforms = ReturnType<typeof createCityUniforms>
 
 /**
  * Copy the scenery-editor settings that have no other side effects into the

@@ -56,7 +56,7 @@ const maxLean = 0.27
 type TrackSample = { x: number; z: number; s: number }
 
 /** A closed cycle circuit around one dry block. */
-export type CycleLink = {
+type CycleLink = {
   /** Block key from its north-west corner. */
   id: string
   /** True when the block borders an arterial. */

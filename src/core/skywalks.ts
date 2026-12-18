@@ -62,7 +62,7 @@ export const arcade = {
 }
 
 /** A collision box with the role that decides how it is drawn. */
-export type DeckPart = Contact & {
+type DeckPart = Contact & {
   role: 'deck' | 'step' | 'rail' | 'wall' | 'glazing' | 'canopy' | 'belt'
 }
 

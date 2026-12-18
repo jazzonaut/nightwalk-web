@@ -91,7 +91,7 @@ export function performanceLevels(samples: number[]) {
 }
 
 /** A preference with a control in the settings menu. */
-export type SettingKey = Exclude<keyof Preferences, 'bindings' | 'mode' | 'preset'>
+type SettingKey = Exclude<keyof Preferences, 'bindings' | 'mode' | 'preset'>
 
 /**
  * One settings menu item from data/settings.json. `range` is [min, max, step]

@@ -67,7 +67,7 @@ export function action(code: string) {
 }
 
 /** Short display name of the key bound to an action ID, e.g. 'W' or 'Shift'. */
-export function keyName(action: string) {
+function keyName(action: string) {
   return bindings[action].replace(/^Key/, '').replace(/^(Shift|Control|Alt)Left$/, '$1')
 }
 

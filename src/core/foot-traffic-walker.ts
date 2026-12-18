@@ -52,7 +52,7 @@ const walkerRadius = 0.64,
   riderRadius = 0.94
 
 /** What a pedestrian is doing in the city. Regulars come from their wardrobe. */
-export type Role =
+type Role =
   'commuter' | 'shopper' | 'resident' | 'shift worker' | 'busker' | 'photographer' | 'backpacker'
 
 /** The part of a walker that persists between visits to the streamed area. */

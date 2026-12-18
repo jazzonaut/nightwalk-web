@@ -41,7 +41,7 @@ export function validateIslandDetail(islandSettings = settings) {
 validateIslandDetail()
 
 /** Derived per-landform surface data, built once and cached by landform identity. */
-export type IslandSurface = ReturnType<typeof buildSurface>
+type IslandSurface = ReturnType<typeof buildSurface>
 
 const surfaces = new WeakMap<Landform, IslandSurface>()
 

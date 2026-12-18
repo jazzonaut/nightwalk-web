@@ -43,7 +43,7 @@ export { validateTraffic } from './motor-validation.ts'
 const { clamp } = MathUtils
 
 /** A kerbside bay on an avenue: a bus stop, roadworks, parking, breakdown, taxi stand or loading zone. */
-export type Bay = {
+type Bay = {
   lane: Lane
   kind: 'stop' | 'works' | 'parking' | 'fault' | 'stand' | 'loading'
   p: V
