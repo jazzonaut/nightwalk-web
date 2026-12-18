@@ -35,6 +35,6 @@ The café booths and roof pavilions are open-front spaces you can enter. The fou
 
 The two local sheets below contain all eight new illustrations. They were generated in Scenario's Default Project and encoded as WebP for the game.
 
-| Street prints                                                              | Late shifts                                                                        |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Street prints                                                                       | Late shifts                                                                                 |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | ![Ramen, Northline, jazz and coffee prints](../src/render/textures/broadsides.webp) | ![Scooter repair, laundry, florist and music repair](../src/render/textures/workshops.webp) |

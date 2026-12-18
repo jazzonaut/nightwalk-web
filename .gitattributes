@@ -1,1 +1,7 @@
-src/render/ground-mist.bin binary
+* text=auto eol=lf
+*.webp binary
+*.glb binary
+*.bin binary
+*.png binary
+*.jpg binary
+*.mp3 binary
