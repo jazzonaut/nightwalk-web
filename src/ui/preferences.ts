@@ -1,3 +1,6 @@
+// Player preferences: defaults from the JSON config, validation of saved
+// values against the settings menu, and application to the live config.
+
 import {
   core,
   audio,
@@ -8,6 +11,12 @@ import {
   supportedSamples,
 } from '../core/config.ts'
 import { bindings } from './controls.ts'
+
+/**
+ * Default preferences, taken from the JSON config at startup. Volumes and
+ * fractions are 0 to 1; `mode` is 0 (Silence) or 1 (Resonance) and `preset`
+ * indexes data/presets.json.
+ */
 export const defaults = {
   bindings: { ...bindings },
   showFps: core.ui.show_fps,
@@ -59,9 +68,15 @@ export const defaults = {
   mode: 0,
   preset: 0,
 }
+
+/** Saved and live player preferences. */
 export type Preferences = typeof defaults
 
-// Resolve omitted fields from the original defaults, never the previous level.
+/**
+ * Graphics presets for the performance menu, with MSAA clamped to the
+ * `samples` counts the device supports. Omitted fields resolve from the
+ * original defaults, never the previous level.
+ */
 export function performanceLevels(samples: number[]) {
   return settingsMenu.performance.levels.map((level) => ({
     name: level.name,
@@ -75,7 +90,14 @@ export function performanceLevels(samples: number[]) {
   }))
 }
 
+/** A preference with a control in the settings menu. */
 export type SettingKey = Exclude<keyof Preferences, 'bindings' | 'mode' | 'preset'>
+
+/**
+ * One settings menu item from data/settings.json. `range` is [min, max, step]
+ * and defaults to `slider_range`. `requires` lists space-separated boolean
+ * settings that must be on for this control to be enabled.
+ */
 export type Setting = {
   key: SettingKey
   title: string
@@ -84,14 +106,23 @@ export type Setting = {
   unit?: string
   requires?: string
 }
+
+/** Settings menu sections, each shown under one tab. */
 export const sections = settingsMenu.sections as {
   tab: string
   heading: string
   items: Setting[]
 }[]
+
+/** Boolean settings that must be enabled for `item` to be editable. */
 export function dependencies(item: Setting) {
   return (item.requires?.split(' ') ?? []) as SettingKey[]
 }
+
+/**
+ * Replace invalid or out-of-range saved values with their defaults in place.
+ * Throws a RangeError when the menu configuration itself is invalid.
+ */
 export function normalizeSettings(prefs: Preferences) {
   if (prefs.mode !== 0 && prefs.mode !== 1) prefs.mode = defaults.mode
   for (const section of sections)
@@ -100,7 +131,7 @@ export function normalizeSettings(prefs: Preferences) {
       const value = prefs[key]
       if (
         !Object.hasOwn(defaults, key) ||
-        dependencies(item).some((k) => typeof defaults[k] !== 'boolean')
+        dependencies(item).some((dependency) => typeof defaults[dependency] !== 'boolean')
       )
         throw RangeError('Unknown menu setting or dependency ' + key)
       if (typeof defaults[key] === 'boolean') {
@@ -114,7 +145,12 @@ export function normalizeSettings(prefs: Preferences) {
       }
     }
 }
-// Keep the editor's scenery values separate from player effect switches.
+
+/**
+ * Copy preferences into the live config objects read by the simulation,
+ * renderer and audio. Keep the editor's scenery values separate from player
+ * effect switches.
+ */
 export function applySettings(prefs: Preferences) {
   skycraft.density = prefs.density
   core.graphics.city_shadows.enabled = prefs.shadows
@@ -139,6 +175,7 @@ export function applySettings(prefs: Preferences) {
   roadTraffic.driver_view_gap = prefs.chaseGap
   roadTraffic.density_scale = prefs.roadDensity
   physics.flight.dynamic_fov = prefs.flightFov
+
   const env = audio.sfx.environment
   env.traffic_volume = prefs.trafficVolume
   env.rail_volume = prefs.railVolume

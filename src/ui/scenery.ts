@@ -1,13 +1,19 @@
-import './scenery.css'
-import { monuments, spaces, crowns, quarters, quarter } from '../core/places.ts'
-import { cityLife } from '../core/config.ts'
-import { activity, pedestrianArea, night } from '../core/cityLife.ts'
-import type { MotorTraffic } from '../core/motor.ts'
-import type { Vector3 } from 'three'
-import { scenery, sceneryEditor } from '../core/config.ts'
-import { Game } from '../core/game.ts'
+// F2 scenery editor: a dialog that edits the live scenery config, previews
+// landmark cameras, inspects nearby people and vehicles, and exports JSON.
+// Loaded on first use so the main bundle does not carry it.
 
+import type { Vector3 } from 'three'
+import './scenery.css'
+import { activity, pedestrianArea, night } from '../core/cityLife.ts'
+import { cityLife, scenery, sceneryEditor } from '../core/config.ts'
+import { Game } from '../core/game.ts'
+import type { MotorTraffic } from '../core/motor.ts'
+import { monuments, spaces, crowns, quarters, quarter } from '../core/places.ts'
+
+/** A top-level group in data/scenery.json. */
 type Group = keyof typeof scenery
+
+/** Tab label for each scenery group, in tab order. */
 const groups: Record<Group, string> = {
   visibility: 'Range',
   after_dark: 'After dark',
@@ -22,6 +28,8 @@ const groups: Record<Group, string> = {
   model_scale: 'Models',
   hologram: 'Globe',
 }
+
+/** Field labels that differ from the capitalised key, with units. */
 const labels: Record<string, string> = {
   grass_patches_per_m2: 'Grass patches per m²',
   shore_rock_spacing_m: 'Shore rock spacing · m',
@@ -114,31 +122,136 @@ const labels: Record<string, string> = {
   fade_start: 'Fade start · m',
   fade_end: 'Fade end · m',
 }
+/** Original scenery values, used for resets and to mark modified fields. */
 const defaults = structuredClone(scenery)
 const { ranges } = sceneryEditor
+
+/** Preview cameras by name as [x, y, z, yaw, pitch], in metres and radians. */
 const views = { ...sceneryEditor.views, ...sceneryEditor.landmarks }
 
-// Keep paired limits ordered even while dragging a slider.
+/** Landmark buttons, grouped under headings. */
+const destinationGroups = [
+  ['River islands', monuments],
+  ['Public spaces', spaces],
+  ['Skyline', crowns],
+] as const
+
+/** Compass letters for lane direction indices. */
+const laneDirections = ['E', 'S', 'W', 'N']
+
+type Values = Record<string, number | string | string[]>
+
+/** Slider bounds for a field. Paired limits stay ordered even while dragging a slider. */
 function limits(group: Group, key: string) {
-  const { visibility: v, hologram: h, shops: s } = scenery
+  const { visibility, hologram, shops } = scenery
   const [lo, hi, step] = ranges[group === 'model_scale' ? group : (key as keyof typeof ranges)]
   const min: Record<string, number> = {
-    facade_end: v.trim_end,
-    model_end: h.fade_end,
-    max_brightness: s.min_brightness,
-    fade_end: h.fade_start + 1,
+    facade_end: visibility.trim_end,
+    model_end: hologram.fade_end,
+    max_brightness: shops.min_brightness,
+    fade_end: hologram.fade_start + 1,
   }
   const max: Record<string, number> = {
-    trim_end: v.facade_end,
+    trim_end: visibility.facade_end,
     phone_fraction: Number((1 - scenery.street.umbrella_fraction).toFixed(2)),
     umbrella_fraction: Number((1 - scenery.street.phone_fraction).toFixed(2)),
-    min_brightness: s.max_brightness,
-    fade_start: h.fade_end - 1,
-    fade_end: v.model_end,
+    min_brightness: shops.max_brightness,
+    fade_start: hologram.fade_end - 1,
+    fade_end: visibility.model_end,
   }
   return { min: Math.max(lo, min[key] ?? lo), max: Math.min(hi, max[key] ?? hi), step }
 }
 
+/** Display label for a field key. */
+function fieldLabel(key: string) {
+  return labels[key] ?? key[0].toUpperCase() + key.slice(1).replaceAll('_', ' ')
+}
+
+/** City clock as HH:MM for a traffic time in seconds. */
+function cityClock(cityTime: number) {
+  const minute =
+    Math.floor((cityLife.start_hour + night(cityTime) * cityLife.night_hours) * 60) % 1440
+  return [Math.floor(minute / 60), minute % 60].map((n) => String(n).padStart(2, '0')).join(':')
+}
+
+/**
+ * Fill `container` with a readout of the people and vehicles nearest `eye`,
+ * with buttons to step through them.
+ */
+function showCityLife(container: HTMLElement, traffic: MotorTraffic, eye: Vector3) {
+  const area = pedestrianArea(eye.x, eye.z)
+  const clock = cityClock(traffic.cityTime)
+  const foot = traffic.foot
+  const actors = [...foot.walkers, ...traffic.cars, ...traffic.parked].sort(
+    (a, b) => eye.distanceToSquared(a.p) - eye.distanceToSquared(b.p),
+  )
+  let index = 0
+  const label = document.createElement('output')
+
+  const describe = () => {
+    const actor = actors[index]
+    if (!actor) {
+      label.textContent = 'No nearby people or vehicles'
+      return
+    }
+    // Pedestrians have a role; vehicles follow lane keys of the form 'from/direction'.
+    const route =
+      'role' in actor
+        ? [actor.from, ...actor.path.slice().reverse()].map(
+            (p) => Math.round(p.x) + ', ' + Math.round(p.z),
+          )
+        : [
+            actor.lane.key,
+            ...(actor.parked || actor.free
+              ? []
+              : [actor.next.key, ...actor.itinerary.slice().reverse()]),
+          ].map((key) => {
+            const [from, direction] = key.split('/')
+            return from + ' ' + laneDirections[Number(direction)]
+          })
+    const detail =
+      'role' in actor
+        ? actor.role +
+          ' → ' +
+          actor.intention +
+          (actor.rest ? ' · ' + Math.ceil(actor.rest) + ' s' : '')
+        : actor.kind +
+          (foot.driverAway(actor)
+            ? ' · driver away'
+            : ' · ' + (foot.loads.get(actor)?.length ?? 0) + ' aboard')
+    label.textContent = [
+      clock + ' · ' + area + ' · demand ' + activity(area, traffic.cityTime).toFixed(2) + '×',
+      foot.walkers.filter((w) => !w.indoors).length +
+        ' outside · ' +
+        foot.walkers.filter((w) => w.indoors).length +
+        ' inside · ' +
+        traffic.cars.length +
+        ' vehicles',
+      detail + ' · ' + eye.distanceTo(actor.p).toFixed(1) + ' m',
+      '#' + actor.id + ' · ' + actor.status,
+      'Route (m)  ' + route.join(' → '),
+    ].join('\n')
+  }
+
+  container.replaceChildren(label)
+  for (const offset of [-1, 1]) {
+    const step = document.createElement('button')
+    step.disabled = actors.length < 2
+    step.textContent = offset === 1 ? 'Next person or car' : 'Previous'
+    step.onclick = () => {
+      index = (index + offset + actors.length) % actors.length
+      describe()
+    }
+    container.append(step)
+  }
+  describe()
+}
+
+/**
+ * Create the scenery editor dialog. `changed` runs after each edit with the
+ * group and key, or with no arguments after a reset. `close` runs when the
+ * player leaves the editor.
+ */
 export function createSceneryPanel(
   changed: (group?: Group, key?: string) => void,
   close: () => void,
@@ -161,42 +274,43 @@ export function createSceneryPanel(
     </div>
     <small>Changes last until reload. Export to keep a copy.</small>`
   document.body.append(dialog)
-  const toggle = dialog.querySelector<HTMLButtonElement>('.sc-preview')!
+
+  // Full view hides the controls so the scene can be inspected.
+  const fullViewToggle = dialog.querySelector<HTMLButtonElement>('.sc-preview')!
   function fullView(active: boolean) {
     dialog.classList.toggle('full-view', active)
-    toggle.textContent = active ? 'Show controls' : 'Full view'
+    fullViewToggle.textContent = active ? 'Show controls' : 'Full view'
   }
-  toggle.onclick = () => fullView(!dialog.classList.contains('full-view'))
+  fullViewToggle.onclick = () => fullView(!dialog.classList.contains('full-view'))
+
   const fields = dialog.querySelector<HTMLElement>('.sc-fields')!
-  const view = dialog.querySelector('select')!
-  for (const label of Object.keys(views)) view.add(new Option(label, label))
+  const camera = dialog.querySelector('select')!
+  for (const label of Object.keys(views)) camera.add(new Option(label, label))
+
+  // Landmark shortcuts and the current camera location.
   const places = dialog.querySelector<HTMLElement>('.sc-places')!
   const location = places.querySelector('output')!
   const destinations = places.querySelector('div')!
-  const buttons = new Map<string, HTMLButtonElement>()
+  const destinationButtons = new Map<string, HTMLButtonElement>()
   function showPlace(x: number, z: number) {
     location.textContent =
       quarters[quarter(x, z)] + ' · Camera at ' + Math.round(x) + ', ' + Math.round(z) + ' m'
-    for (const [name, button] of buttons)
-      button.setAttribute('aria-pressed', String(view.value === name))
+    for (const [name, button] of destinationButtons)
+      button.setAttribute('aria-pressed', String(camera.value === name))
   }
   function jump(name: string) {
-    view.value = name
-    view.dispatchEvent(new Event('change'))
+    camera.value = name
+    camera.dispatchEvent(new Event('change'))
   }
-  for (const [label, names] of [
-    ['River islands', monuments],
-    ['Public spaces', spaces],
-    ['Skyline', crowns],
-  ] as const) {
-    const h = document.createElement('h4')
-    h.textContent = label
-    destinations.append(h)
+  for (const [label, names] of destinationGroups) {
+    const heading = document.createElement('h4')
+    heading.textContent = label
+    destinations.append(heading)
     for (const name of names) {
       const button = document.createElement('button')
       button.textContent = name
       button.onclick = () => jump(name)
-      buttons.set(name, button)
+      destinationButtons.set(name, button)
       destinations.append(button)
     }
   }
@@ -204,19 +318,23 @@ export function createSceneryPanel(
   home.textContent = 'Return to current camera'
   home.onclick = () => jump('')
   places.append(home)
+
+  /** Ground position [x, z] of the player's camera when the editor opened. */
   let origin = [0, 0]
   let group: Group = 'visibility'
+  /** A separate game positioned at the selected preview camera. */
   let preview: Game | undefined
-  view.onchange = () => {
-    if (!view.value) return showPlace(origin[0], origin[1])
+  camera.onchange = () => {
+    if (!camera.value) return showPlace(origin[0], origin[1])
     preview ??= new Game(0)
-    const [x, y, z, yaw, pitch] = views[view.value as keyof typeof views]
+    const [x, y, z, yaw, pitch] = views[camera.value as keyof typeof views]
     preview.p.set(x, y - preview.eyeHeight, z)
     preview.yaw = yaw
     preview.pitch = pitch
     preview.world.update(preview.p)
     showPlace(x, z)
   }
+
   const nav = dialog.querySelector('nav')!
   for (const [key, label] of Object.entries(groups)) {
     const button = document.createElement('button')
@@ -227,6 +345,92 @@ export function createSceneryPanel(
     }
     nav.append(button)
   }
+
+  /** Append swatches for a colour or colour list field. */
+  function colorField(
+    row: HTMLElement,
+    key: string,
+    name: string,
+    values: Values,
+    markModified: () => void,
+  ) {
+    const value = values[key] as string | string[]
+    row.className += ' sc-colors'
+    const swatches = document.createElement('div')
+    row.append(swatches)
+    const colors = typeof value === 'string' ? [value] : value
+    colors.forEach((color, i) => {
+      const input = document.createElement('input')
+      input.type = 'color'
+      input.id = 'sc-' + key + (i ? '-' + i : '')
+      const caption =
+        key === 'quarter_colors' ? quarters[i] : colors.length > 1 ? name + ' ' + (i + 1) : name
+      input.setAttribute('aria-label', caption)
+      input.title = caption
+      input.value = color
+      input.oninput = () => {
+        if (Array.isArray(value)) value[i] = input.value
+        else values[key] = input.value
+        markModified()
+        changed(group, key)
+      }
+      swatches.append(input)
+    })
+  }
+
+  /**
+   * Append a number box and slider for a numeric field. Returns a function
+   * that refreshes both from the current value and limits; `syncAll`
+   * refreshes every numeric field, since limits can depend on each other.
+   */
+  function numberField(
+    row: HTMLElement,
+    key: string,
+    name: string,
+    values: Values,
+    markModified: () => void,
+    syncAll: () => void,
+  ) {
+    const slider = document.createElement('input'),
+      number = document.createElement('input')
+    slider.type = 'range'
+    slider.setAttribute('aria-label', name + ' slider')
+    number.type = 'number'
+    number.id = 'sc-' + key
+    row.append(number, slider)
+
+    for (const input of [number, slider])
+      input.oninput = () => {
+        if (!input.validity.valid || !Number.isFinite(input.valueAsNumber)) return
+        values[key] = input.valueAsNumber
+        markModified()
+        syncAll()
+        changed(group, key)
+      }
+    number.onblur = () => {
+      number.value = String(values[key])
+    }
+    number.onkeydown = (event) => {
+      if (event.key === 'Enter') number.blur()
+    }
+
+    return () => {
+      const { min, max, step } = limits(group, key)
+      for (const input of [number, slider]) {
+        input.min = String(min)
+        input.max = String(max)
+        input.step = String(step)
+        // Leave a number box alone while it is being typed in.
+        if (input !== number || document.activeElement !== number) input.value = String(values[key])
+      }
+      slider.style.setProperty(
+        '--fill',
+        (100 * (Number(values[key]) - min)) / (max - min || 1) + '%',
+      )
+    }
+  }
+
+  /** Rebuild the fields for the selected group. */
   function render() {
     for (const button of nav.children)
       button.setAttribute('aria-pressed', String(button.textContent === groups[group]))
@@ -235,11 +439,15 @@ export function createSceneryPanel(
     heading.textContent = groups[group]
     fields.replaceChildren(heading, places, fields.querySelector('.sc-life')!)
     fields.scrollTop = 0
-    const values: Record<string, number | string | string[]> = scenery[group]
-    const original: Record<string, number | string | string[]> = defaults[group]
+
+    const values: Values = scenery[group]
+    const original: Values = defaults[group]
     const sync: Array<() => void> = []
+    const syncAll = () => {
+      for (const apply of sync) apply()
+    }
     for (const [key, value] of Object.entries(values)) {
-      const name = labels[key] ?? key[0].toUpperCase() + key.slice(1).replaceAll('_', ' ')
+      const name = fieldLabel(key)
       const row = document.createElement('div')
       const title = document.createElement('label')
       title.textContent = name
@@ -247,74 +455,19 @@ export function createSceneryPanel(
       row.title = group + '.' + key
       row.append(title)
       fields.append(row)
-      function update() {
+      const markModified = () => {
         row.classList.toggle(
           'modified',
           JSON.stringify(values[key]) !== JSON.stringify(original[key]),
         )
       }
-      update()
-      if (typeof value !== 'number') {
-        row.className += ' sc-colors'
-        const swatches = document.createElement('div')
-        row.append(swatches)
-        const colors = typeof value === 'string' ? [value] : value
-        colors.forEach((color, i) => {
-          const input = document.createElement('input')
-          input.type = 'color'
-          input.id = title.htmlFor + (i ? '-' + i : '')
-          const caption =
-            key === 'quarter_colors' ? quarters[i] : colors.length > 1 ? name + ' ' + (i + 1) : name
-          input.setAttribute('aria-label', caption)
-          input.title = caption
-          input.value = color
-          input.oninput = () => {
-            if (Array.isArray(value)) value[i] = input.value
-            else values[key] = input.value
-            update()
-            changed(group, key)
-          }
-          swatches.append(input)
-        })
-        continue
-      }
-      const slider = document.createElement('input'),
-        number = document.createElement('input')
-      slider.type = 'range'
-      slider.setAttribute('aria-label', name + ' slider')
-      number.type = 'number'
-      number.id = title.htmlFor
-      row.append(number, slider)
-      sync.push(() => {
-        const { min, max, step } = limits(group, key)
-        for (const el of [number, slider]) {
-          el.min = String(min)
-          el.max = String(max)
-          el.step = String(step)
-          if (el !== number || document.activeElement !== number) el.value = String(values[key])
-        }
-        slider.style.setProperty(
-          '--fill',
-          (100 * (Number(values[key]) - min)) / (max - min || 1) + '%',
-        )
-      })
-      for (const input of [number, slider])
-        input.oninput = () => {
-          if (!input.validity.valid || !Number.isFinite(input.valueAsNumber)) return
-          values[key] = input.valueAsNumber
-          update()
-          for (const apply of sync) apply()
-          changed(group, key)
-        }
-      number.onblur = () => {
-        number.value = String(values[key])
-      }
-      number.onkeydown = (e) => {
-        if (e.key === 'Enter') number.blur()
-      }
+      markModified()
+      if (typeof value !== 'number') colorField(row, key, name, values, markModified)
+      else sync.push(numberField(row, key, name, values, markModified, syncAll))
     }
-    for (const apply of sync) apply()
+    syncAll()
   }
+
   function reset(all: boolean) {
     for (const key of Object.keys(groups) as Group[]) {
       if (all || group === key) Object.assign(scenery[key], structuredClone(defaults[key]))
@@ -328,9 +481,8 @@ export function createSceneryPanel(
     changed()
     render()
   }
-  dialog.querySelector<HTMLButtonElement>('.sc-reset')!.onclick = () => reset(false)
-  dialog.querySelector<HTMLButtonElement>('.sc-all')!.onclick = () => reset(true)
-  dialog.querySelector<HTMLButtonElement>('.sc-export')!.onclick = () => {
+
+  function exportJson() {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(
       new Blob([JSON.stringify(scenery, null, 2) + '\n'], { type: 'application/json' }),
@@ -339,87 +491,32 @@ export function createSceneryPanel(
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
+
+  dialog.querySelector<HTMLButtonElement>('.sc-reset')!.onclick = () => reset(false)
+  dialog.querySelector<HTMLButtonElement>('.sc-all')!.onclick = () => reset(true)
+  dialog.querySelector<HTMLButtonElement>('.sc-export')!.onclick = exportJson
   dialog.querySelector<HTMLButtonElement>('.sc-close')!.onclick = close
-  dialog.oncancel = (e) => {
-    e.preventDefault()
+  dialog.oncancel = (event) => {
+    event.preventDefault()
     close()
   }
+
   return {
+    /** Whether the editor dialog is showing. */
     get open() {
       return dialog.open
     },
+    /** The game to draw instead of the session while a preview camera is selected. */
     get preview() {
-      return view.value ? preview : undefined
+      return camera.value ? preview : undefined
     },
+    /** Open the editor at the player's camera `eye`, describing nearby `traffic`. */
     show(traffic: MotorTraffic, eye: Vector3) {
       fullView(false)
       origin = [eye.x, eye.z]
-      view.value = ''
+      camera.value = ''
       showPlace(eye.x, eye.z)
-      const life = dialog.querySelector<HTMLElement>('.sc-life div')!
-      const area = pedestrianArea(eye.x, eye.z)
-      const minute =
-        Math.floor((cityLife.start_hour + night(traffic.cityTime) * cityLife.night_hours) * 60) %
-        1440
-      const clock = [Math.floor(minute / 60), minute % 60]
-        .map((n) => String(n).padStart(2, '0'))
-        .join(':')
-      const foot = traffic.foot
-      const actors = [...foot.walkers, ...traffic.cars, ...traffic.parked].sort(
-        (a, b) => eye.distanceToSquared(a.p) - eye.distanceToSquared(b.p),
-      )
-      let index = 0
-      const label = document.createElement('output')
-      const update = () => {
-        const a = actors[index]
-        if (!a) {
-          label.textContent = 'No nearby people or vehicles'
-          return
-        }
-        const route =
-          'role' in a
-            ? [a.from, ...a.path.slice().reverse()].map(
-                (p) => Math.round(p.x) + ', ' + Math.round(p.z),
-              )
-            : [
-                a.lane.key,
-                ...(a.parked || a.free ? [] : [a.next.key, ...a.itinerary.slice().reverse()]),
-              ].map((key) => {
-                const [from, dir] = key.split('/')
-                return from + ' ' + ['E', 'S', 'W', 'N'][Number(dir)]
-              })
-        const detail =
-          'role' in a
-            ? a.role + ' → ' + a.intention + (a.rest ? ' · ' + Math.ceil(a.rest) + ' s' : '')
-            : a.kind +
-              (foot.driverAway(a)
-                ? ' · driver away'
-                : ' · ' + (foot.loads.get(a)?.length ?? 0) + ' aboard')
-        label.textContent = [
-          clock + ' · ' + area + ' · demand ' + activity(area, traffic.cityTime).toFixed(2) + '×',
-          foot.walkers.filter((w) => !w.indoors).length +
-            ' outside · ' +
-            foot.walkers.filter((w) => w.indoors).length +
-            ' inside · ' +
-            traffic.cars.length +
-            ' vehicles',
-          detail + ' · ' + eye.distanceTo(a.p).toFixed(1) + ' m',
-          '#' + a.id + ' · ' + a.status,
-          'Route (m)  ' + route.join(' → '),
-        ].join('\n')
-      }
-      life.replaceChildren(label)
-      for (const n of [-1, 1]) {
-        const b = document.createElement('button')
-        b.disabled = actors.length < 2
-        b.textContent = n === 1 ? 'Next person or car' : 'Previous'
-        b.onclick = () => {
-          index = (index + n + actors.length) % actors.length
-          update()
-        }
-        life.append(b)
-      }
-      update()
+      showCityLife(dialog.querySelector<HTMLElement>('.sc-life div')!, traffic, eye)
       render()
       dialog.showModal()
     },

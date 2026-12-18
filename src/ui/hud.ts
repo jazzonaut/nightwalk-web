@@ -1,22 +1,70 @@
+// In-game heads-up display: score and popups, fuel and alert meters, mode
+// banner, vehicle and transit readouts, contextual key hints and FPS.
+// Elements are looked up once; text only changes when its value changes.
+
 import type { Platform } from '../core/transit.ts'
 import { timestep, type Game } from '../core/game.ts'
 import { floorNames } from '../core/skywalks.ts'
-import { hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
 import { core, gameplay, roadTraffic, controlSettings, scenery } from '../core/config.ts'
 import { isGarageVehicle } from '../core/motor.ts'
+import { hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
 
-const el = (id: string) => document.getElementById(id)!
-const hud = el('hud'),
-  score = el('score'),
-  popups = el('popups'),
-  fps = el('fps'),
-  mode = el('mode')
+type Focus = ReturnType<Game['street']['focus']>
+
+const byId = (id: string) => document.getElementById(id)!
+
+const hud = byId('hud'),
+  score = byId('score'),
+  popups = byId('popups'),
+  fps = byId('fps'),
+  mode = byId('mode'),
+  hint = byId('hint'),
+  points = byId('points'),
+  combo = byId('combo'),
+  fuelPanel = byId('fuel'),
+  fuelValue = byId('fuel-value'),
+  alertPanel = byId('alert'),
+  objective = byId('objective'),
+  gear = byId('gear'),
+  reticle = byId('reticle'),
+  notice = byId('notice')
+
+const board = byId('transit')
+const boardHeading = board.querySelector('strong')!
+const boardArrival = board.querySelector('span')!
+
+/** Arrows for eight compass sectors, clockwise from straight ahead. */
+const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']
+
+/** Number of blocks in each segmented meter. */
+const meterSegments = 8
+
+/** Most score popups kept on screen at once. */
+const maxPopups = 12
+
+/** Seconds the mode banner stays fully visible before fading over one second. */
+const modeBannerSeconds = 4
+
+/** Seconds over which consecutive score losses merge into one popup. */
+const lossMergeSeconds = 0.25
+
+const kmPerMile = 1.609344
+
+const numberFormat = new Intl.NumberFormat('en-US')
+
+/** Set text only when it changes, to avoid needless layout work. */
 function text(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value
 }
-const hint = el('hint')
+
 let lastHint = '',
   lastLabel = ''
+
+/**
+ * Show a hint template as groups of text and keycaps. A bullet separates
+ * groups so each key wraps with its label. Rebuilds only when the template
+ * or the bound key labels change.
+ */
 function showHint(template: string) {
   const label = expandHint(template)
   if (template === lastHint && label === lastLabel) return
@@ -26,6 +74,7 @@ function showHint(template: string) {
   if (!template) return
   for (const part of template.split('•')) {
     const group = document.createElement('span')
+    // Odd parts of the split are action placeholder names.
     for (const [i, value] of part
       .trim()
       .split(/\{(\w+)\}/)
@@ -42,51 +91,59 @@ function showHint(template: string) {
     hint.append(group)
   }
 }
-const board = el('transit')
-const heading = board.querySelector('strong')!
-const arrival = board.querySelector('span')!
-function bearing(g: Game, p: { x: number; z: number }) {
-  const angle = Math.atan2(p.x - g.p.x, g.p.z - p.z) + g.yaw
-  return ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8]
+
+/** Arrow pointing from the player's view towards a point on the ground plane. */
+function bearing(game: Game, point: { x: number; z: number }) {
+  const angle = Math.atan2(point.x - game.p.x, game.p.z - point.z) + game.yaw
+  return arrows[((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8]
 }
-function publicTransport(g: Game, lookedAt?: Platform) {
-  const street = g.street
+
+/**
+ * Update the transit board for the current shuttle, bus or nearby stop and
+ * return the matching hint template, or '' when there is none.
+ */
+function publicTransport(game: Game, lookedAt?: Platform) {
+  const street = game.street
   const { air, publicBus: bus, waiting } = street
-  const local = street.nearbyStop(g.p)
-  const guide = street.guide(g.p)
+  const local = street.nearbyStop(game.p)
+  const guide = street.guide(game.p)
   const stop = guide ?? local ?? lookedAt
   const near = local && stop?.id === local.id
-  board.hidden = !!(g.bird || g.pov || (!air && !bus && (!stop || street.seat || street.sky)))
+  board.hidden = !!(game.bird || game.pov || (!air && !bus && (!stop || street.seat || street.sky)))
   if (board.hidden) return ''
+
   const line = air ? 'A02' : bus ? 'N07' : stop!.line
   const accent = line === 'A02' ? scenery.fleet.shuttle_route_color : scenery.fleet.bus_route_color
   if (board.style.getPropertyValue('--route') !== accent) board.style.setProperty('--route', accent)
+
   if (air) {
-    text(heading, 'A02  ·  ' + air.stops[air.index].heading + 'bound')
+    text(boardHeading, 'A02  ·  ' + air.stops[air.index].heading + 'bound')
     text(
-      arrival,
+      boardArrival,
       air.at
         ? 'Departs in ' + Math.ceil(roadTraffic.dwell_seconds - air.clock) + ' s'
         : 'Landing in ' + Math.ceil(air.eta(air.next)) + ' s',
     )
     return hintTemplate(air.at ? 'leave_shuttle' : 'shuttle_arrival')
   }
+
   if (bus) {
     const at = street.busAt(bus),
       next = street.nextBusStop(bus)
-    text(heading, 'N07  ·  ' + (bus.lane.Z > 0 ? 'South' : 'North') + 'bound')
+    text(boardHeading, 'N07  ·  ' + (bus.lane.Z > 0 ? 'South' : 'North') + 'bound')
     text(
-      arrival,
+      boardArrival,
       at
         ? 'Doors open  ·  ' + Math.ceil(bus.dwell) + ' s'
         : (street.stopRequested ? 'Stop requested' : 'Next stop') +
-            (next ? '  ·  ' + Math.round(next.p.distanceTo(g.p)) + ' m' : ''),
+            (next ? '  ·  ' + Math.round(next.p.distanceTo(game.p)) + ' m' : ''),
     )
     const status = drivingHint(
       at ? 'alight' : street.stopRequested ? 'cancel_stop' : 'request_stop',
     )
     return hintTemplate('bus', { status })
   }
+
   if (!stop) return ''
   const shuttle = street.shuttle(stop),
     incoming = street.bus(stop)
@@ -98,10 +155,12 @@ function publicTransport(g: Game, lookedAt?: Platform) {
       : incoming
         ? 'Bus  ' + Math.round(incoming.p.distanceTo(stop.p)) + ' m away'
         : 'Awaiting dispatch'
-  text(heading, line + '  ·  ' + stop.heading + 'bound')
+  text(boardHeading, line + '  ·  ' + stop.heading + 'bound')
   text(
-    arrival,
-    (near ? '' : bearing(g, stop.kerb) + ' ' + Math.ceil(stop.kerb.distanceTo(g.p)) + ' m   ·   ') +
+    boardArrival,
+    (near
+      ? ''
+      : bearing(game, stop.kerb) + ' ' + Math.ceil(stop.kerb.distanceTo(game.p)) + ' m   ·   ') +
       info,
   )
   if (near) {
@@ -113,15 +172,21 @@ function publicTransport(g: Game, lookedAt?: Platform) {
   return hintTemplate('approach_stop', { line })
 }
 
+/**
+ * Turn the element `id` into an accessible segmented meter. Returns a setter
+ * taking a 0 to 1 value and whether the meter should pulse.
+ */
 function indicator(id: string) {
-  const bar = el(id)
+  const bar = byId(id)
   bar.className = 'segments'
   bar.setAttribute('role', 'meter')
   bar.setAttribute('aria-valuemin', '0')
-  bar.setAttribute('aria-valuemax', '8')
-  const blocks = Array.from({ length: 8 }, () => bar.appendChild(document.createElement('i')))
+  bar.setAttribute('aria-valuemax', String(meterSegments))
+  const blocks = Array.from({ length: meterSegments }, () =>
+    bar.appendChild(document.createElement('i')),
+  )
   return (value: number, pulse: boolean) => {
-    const count = Math.round(value * 8)
+    const count = Math.round(value * meterSegments)
     if (bar.getAttribute('aria-valuenow') !== String(count)) {
       bar.setAttribute('aria-valuenow', String(count))
       blocks.forEach((block, i) => block.classList.toggle('lit', i < count))
@@ -129,187 +194,234 @@ function indicator(id: string) {
     bar.classList.toggle('pulse', pulse)
   }
 }
-const fuel = indicator('power'),
-  alert = indicator('danger'),
-  exposure = indicator('exposure')
-const format = new Intl.NumberFormat('en-US')
+
+const fuelMeter = indicator('power'),
+  alertMeter = indicator('danger'),
+  exposureMeter = indicator('exposure')
+
+/** Float a score change near the counter. Removed when its animation ends. */
 function popup(delta: number) {
   const label = document.createElement('b')
-  label.textContent = (delta > 0 ? '+' : '') + format.format(delta)
+  label.textContent = (delta > 0 ? '+' : '') + numberFormat.format(delta)
   label.className = delta < 0 ? 'loss' : ''
   label.style.left = 124 + Math.random() * 24 + 'px'
   label.style.top = 52 + Math.random() * 16 + 'px'
   popups.append(label)
-  if (popups.childElementCount > 12) popups.firstElementChild!.remove()
+  if (popups.childElementCount > maxPopups) popups.firstElementChild!.remove()
   label.onanimationend = (event) => {
     if (event.animationName === 'float') label.remove()
   }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => label.remove(), 3000)
 }
+
+// State that resets whenever a new Game starts.
 let lastGame: Game | undefined,
+  /** Score currently shown by the counting animation. */
   displayed = 0,
+  /** Score the counter is moving towards. */
   target = 0,
+  /** Accumulated loss waiting to be shown as one popup. */
   loss = 0,
-  until = 0,
-  previous = 'Walk',
+  /** Game time at which the accumulated loss is shown. */
+  lossUntil = 0,
+  previousMode = 'Walk',
   modeUntil = 0
 let frames = 0,
-  start = 0,
+  fpsStart = 0,
   lastTime = 0
-function toolHint(g: Game, fallback: string) {
-  if (g.flyby || g.rotating || g.ride || g.vertical.riding) return fallback
-  if (g.tool === 'Zipline') {
-    if (g.hoveredCable) return 'Right click Remove cable'
-    if (!g.anchor) return 'Click Set first anchor'
-    const { point, normal, range } = g.toolTarget()
+
+/** Hint for the equipped tool, or `fallback` when no tool hint applies. */
+function toolHint(game: Game, fallback: string) {
+  if (game.flyby || game.rotating || game.ride || game.vertical.riding) return fallback
+  if (game.tool === 'Zipline') {
+    if (game.hoveredCable) return 'Right click Remove cable'
+    if (!game.anchor) return 'Click Set first anchor'
+    const { point, normal, range } = game.toolTarget()
     const length = normal.lengthSq()
-      ? g.anchor.point.distanceTo(point).toFixed(1) + ' / ' + range + ' m'
+      ? game.anchor.point.distanceTo(point).toFixed(1) + ' / ' + range + ' m'
       : 'Max ' + range + ' m'
     return 'Click Set second anchor • ' + length + ' • Right click Cancel'
   }
-  if (g.tool === 'Prism') return 'Click Place prism on a surface or beam'
-  if (g.tool === 'Decoy')
-    return g.hoveredDecoy ? 'Right click Recall decoy' : 'Hold click on a surface to charge'
+  if (game.tool === 'Prism') return 'Click Place prism on a surface or beam'
+  if (game.tool === 'Decoy')
+    return game.hoveredDecoy ? 'Right click Recall decoy' : 'Hold click on a surface to charge'
   return fallback
 }
-export function updateHud(g: Game, showFps: boolean, now: number) {
-  if (g !== lastGame) {
-    lastGame = g
-    popups.replaceChildren()
-    displayed = target = loss = modeUntil = frames = lastTime = 0
-    start = now
-    previous = 'Walk'
-    mode.textContent = ''
-    fps.textContent = 'FPS: --'
-  }
-  hud.hidden = g.immersive || !!g.flyby
-  fps.hidden = !showFps
+
+/** Clear popups and counters when a new Game starts. */
+function resetForGame(game: Game, now: number) {
+  lastGame = game
+  popups.replaceChildren()
+  displayed = target = loss = modeUntil = frames = lastTime = 0
+  fpsStart = now
+  previousMode = 'Walk'
+  mode.textContent = ''
+  fps.textContent = 'FPS: --'
+}
+
+/** Average frames per second over roughly one-second windows. */
+function updateFps(now: number) {
   // Ignore the menu interval and the first GPU upload when starting or resuming.
-  if (frames === 0 || now - start > 1500) {
-    start = now
+  if (frames === 0 || now - fpsStart > 1500) {
+    fpsStart = now
     frames = 0
   }
   frames++
-  if (now - start >= 1000) {
-    text(fps, 'FPS: ' + Math.round((frames * 1000) / (now - start)))
-    start = now
+  if (now - fpsStart >= 1000) {
+    text(fps, 'FPS: ' + Math.round((frames * 1000) / (now - fpsStart)))
+    fpsStart = now
     frames = 0
   }
-  const scored = !!g.difficulty.reward
-  el('points').hidden = !scored
-  if (scored) {
-    const delta = g.score - target
-    target = g.score
-    if (delta > 0) popup(delta)
-    if (delta < 0) {
-      loss += delta
-      until = g.time + 0.25
-    }
-    if (loss && g.time >= until) {
-      popup(loss)
-      loss = 0
-    }
-    // Apply Godot's tenth-of-the-gap count at the simulation rate.
-    for (let n = Math.round((g.time - lastTime) / timestep); n > 0 && displayed !== target; n--) {
-      const diff = target - displayed
-      displayed +=
-        Math.sign(diff) * Math.min(Math.abs(diff), Math.max(1, Math.floor(Math.abs(diff) / 10)))
-    }
-    text(score, format.format(displayed))
-    text(el('combo'), g.combo > 1 ? '×' + g.combo.toFixed(1) : '')
-  } else text(score, '')
-  lastTime = g.time
-  const power = g.energy / gameplay.energy.max_energy
-  el('fuel').hidden = !g.flight && power >= 1
-  text(el('fuel-value'), Math.round(power * 100) + '%')
-  fuel(power, power > 0 && power <= 0.33)
-  const r = g.mode
-  el('alert').hidden = !r || (r.alert <= 0.01 && r.exposure <= 0.01)
-  if (r) {
-    alert(r.alert, r.alert >= 0.7)
-    exposure(r.exposure, r.exposure > 0)
+}
+
+/** Score counter, combo and popups. Hidden in modes without rewards. */
+function updateScore(game: Game) {
+  const scored = !!game.difficulty.reward
+  points.hidden = !scored
+  if (!scored) {
+    text(score, '')
+    return
   }
-  const sky = g.street.sky
-  const view = sky
-    ? sky.piloting
-      ? 'Piloting'
-      : sky.craft.phase === 'hover'
-        ? 'Hovering'
-        : 'Passenger'
-    : g.street.air
-      ? 'Air shuttle'
-      : g.street.seat
-        ? g.street.seat.drive
-          ? 'Driving'
-          : 'Passenger'
-        : g.bird
-          ? "Bird's Eye"
-          : g.pov
-            ? 'Prism POV'
-            : g.ride
-              ? 'Riding'
-              : g.flight
-                ? 'Flight'
-                : 'Walk'
-  if (previous !== view) {
-    previous = view
-    modeUntil = g.time + 4
-    text(mode, 'Mode: ' + view)
+
+  const delta = game.score - target
+  target = game.score
+  if (delta > 0) popup(delta)
+  if (delta < 0) {
+    loss += delta
+    lossUntil = game.time + lossMergeSeconds
   }
-  mode.style.opacity = String(Math.max(0, Math.min(1, modeUntil - g.time)))
-  const { seat, goal, deadline, courier, race } = g.street
-  const turn = seat?.car.indicator
-  const damage = seat ? Math.ceil(seat.car.damage * 100) : 0
-  const arrow = goal ? bearing(g, goal) : ''
-  const objective = goal
+  if (loss && game.time >= lossUntil) {
+    popup(loss)
+    loss = 0
+  }
+
+  // Apply Godot's tenth-of-the-gap count at the simulation rate.
+  for (let n = Math.round((game.time - lastTime) / timestep); n > 0 && displayed !== target; n--) {
+    const gap = target - displayed
+    displayed +=
+      Math.sign(gap) * Math.min(Math.abs(gap), Math.max(1, Math.floor(Math.abs(gap) / 10)))
+  }
+  text(score, numberFormat.format(displayed))
+  text(combo, game.combo > 1 ? '×' + game.combo.toFixed(1) : '')
+}
+
+/** Jetpack fuel and, in Resonance mode, the alert and exposure meters. */
+function updateMeters(game: Game) {
+  const power = game.energy / gameplay.energy.max_energy
+  fuelPanel.hidden = !game.flight && power >= 1
+  text(fuelValue, Math.round(power * 100) + '%')
+  fuelMeter(power, power > 0 && power <= 0.33)
+
+  const resonance = game.mode
+  alertPanel.hidden = !resonance || (resonance.alert <= 0.01 && resonance.exposure <= 0.01)
+  if (resonance) {
+    alertMeter(resonance.alert, resonance.alert >= 0.7)
+    exposureMeter(resonance.exposure, resonance.exposure > 0)
+  }
+}
+
+/** Display name of the current movement or vehicle mode. */
+function modeName(game: Game) {
+  const { sky, air, seat } = game.street
+  if (sky) return sky.piloting ? 'Piloting' : sky.craft.phase === 'hover' ? 'Hovering' : 'Passenger'
+  if (air) return 'Air shuttle'
+  if (seat) return seat.drive ? 'Driving' : 'Passenger'
+  if (game.bird) return "Bird's Eye"
+  if (game.pov) return 'Prism POV'
+  if (game.ride) return 'Riding'
+  if (game.flight) return 'Flight'
+  return 'Walk'
+}
+
+/** Show the mode banner when the mode changes, then fade it out. */
+function updateModeBanner(game: Game) {
+  const name = modeName(game)
+  if (previousMode !== name) {
+    previousMode = name
+    modeUntil = game.time + modeBannerSeconds
+    text(mode, 'Mode: ' + name)
+  }
+  mode.style.opacity = String(Math.max(0, Math.min(1, modeUntil - game.time)))
+}
+
+/** Courier or race target with bearing, distance and remaining time. */
+function updateObjective(game: Game) {
+  const { goal, deadline, courier, race } = game.street
+  const description = goal
     ? (courier ? 'Courier' : 'Gates ' + race.length) +
       '  ' +
-      arrow +
+      bearing(game, goal) +
       ' ' +
-      Math.ceil(goal.distanceTo(g.p)) +
+      Math.ceil(goal.distanceTo(game.p)) +
       ' m  ' +
-      Math.ceil(deadline - g.time) +
+      Math.ceil(deadline - game.time) +
       ' s'
     : ''
-  const raceHint = race.length && g.flight ? ' · ' + drivingHint('race_land') : ''
-  text(el('objective'), objective + raceHint)
-  const speedLabel = (mps: number) =>
-    Math.round((Math.abs(mps) * 3.6) / (core.ui.speed_in_mph ? 1.609344 : 1)) +
+  const raceHint = race.length && game.flight ? ' · ' + drivingHint('race_land') : ''
+  text(objective, description + raceHint)
+}
+
+/** Speed in the preferred unit, with trailing spacing for the gear readout. */
+function speedLabel(metresPerSecond: number) {
+  return (
+    Math.round((Math.abs(metresPerSecond) * 3.6) / (core.ui.speed_in_mph ? kmPerMile : 1)) +
     (core.ui.speed_in_mph ? ' mph  ' : ' km/h  ')
-  text(
-    el('gear'),
-    sky
-      ? sky.craft.profile.toUpperCase() +
-          '   ' +
-          speedLabel(sky.craft.speed) +
-          Math.round(sky.craft.roof - sky.craft.height / 2) +
-          ' m'
-      : seat
-        ? (seat.car.kind === 'drift' && seat.car.free
-            ? 'DRIFT ' + Math.round(seat.car.free.driftCharge * 100) + '%'
-            : seat.car.kind.toUpperCase()) +
-          '   ' +
-          (seat.car.step < 0 ? 'R ' : '') +
-          speedLabel(seat.car.step / timestep) +
-          (seat.car.free
-            ? 'Condition ' + (100 - damage) + '%' + (damage ? ' · reduced power' : '')
-            : turn === 3
-              ? '←'
-              : turn === 1
-                ? '→'
-                : '↑')
-        : g.tool,
   )
-  const focus = core.ui.vehicle_hints ? g.street.focus(g) : undefined
-  const routeHint = publicTransport(g, focus && 'stop' in focus ? focus.stop : undefined)
-  let transit = routeHint
-  if (sky) transit = hintTemplate(sky.piloting ? 'pilot' : 'sky_ride')
-  else if (focus && 'craft' in focus && (focus.inRange || !g.street.nearbyStop(g.p)))
-    transit = hintTemplate(focus.inRange ? 'board' : 'approach', {
+}
+
+/** Vehicle readout: skycraft profile, car kind, speed and condition, or the equipped tool. */
+function updateGear(game: Game) {
+  const { sky, seat } = game.street
+  if (sky) {
+    const craft = sky.craft
+    text(
+      gear,
+      craft.profile.toUpperCase() +
+        '   ' +
+        speedLabel(craft.speed) +
+        Math.round(craft.roof - craft.height / 2) +
+        ' m',
+    )
+    return
+  }
+  if (!seat) {
+    text(gear, game.tool)
+    return
+  }
+
+  const car = seat.car
+  const damage = Math.ceil(car.damage * 100)
+  const turn = car.indicator
+  text(
+    gear,
+    (car.kind === 'drift' && car.free
+      ? 'DRIFT ' + Math.round(car.free.driftCharge * 100) + '%'
+      : car.kind.toUpperCase()) +
+      '   ' +
+      (car.step < 0 ? 'R ' : '') +
+      speedLabel(car.step / timestep) +
+      (car.free
+        ? 'Condition ' + (100 - damage) + '%' + (damage ? ' · reduced power' : '')
+        : turn === 3
+          ? '←'
+          : turn === 1
+            ? '→'
+            : '↑'),
+  )
+}
+
+/** Hint for the current or focused vehicle, falling back to `routeHint`. */
+function vehicleHint(game: Game, focus: Focus, routeHint: string) {
+  const { sky, seat } = game.street
+  if (sky) return hintTemplate(sky.piloting ? 'pilot' : 'sky_ride')
+
+  if (focus && 'craft' in focus && (focus.inRange || !game.street.nearbyStop(game.p)))
+    return hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: focus.craft.profile + ' skycraft',
     })
-  else if (seat && !g.street.publicBus) {
-    transit = hintTemplate(
+
+  if (seat && !game.street.publicBus) {
+    let hint = hintTemplate(
       !seat.drive
         ? 'garage'
         : seat.car.motorwayRequested
@@ -325,77 +437,115 @@ export function updateHud(g: Game, showFps: boolean, now: number) {
               : 'drive',
     )
     const { kind, free } = seat.car
-    if (!seat.drive) transit = controlSettings.vehicles[kind] + '  •  ' + transit
-    if (seat.drive && free && (!free.overturned || !free.touching) && isGarageVehicle(kind)) {
-      transit = hintTemplate(kind) + '  •  ' + transit
-    }
-  } else if (focus && 'car' in focus && (focus.inRange || !g.street.nearbyStop(g.p))) {
-    transit = hintTemplate(focus.inRange ? 'board' : 'approach', {
+    if (!seat.drive) hint = controlSettings.vehicles[kind] + '  •  ' + hint
+    if (seat.drive && free && (!free.overturned || !free.touching) && isGarageVehicle(kind))
+      hint = hintTemplate(kind) + '  •  ' + hint
+    return hint
+  }
+
+  if (focus && 'car' in focus && (focus.inRange || !game.street.nearbyStop(game.p))) {
+    let hint = hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: controlSettings.vehicles[focus.car.kind],
     })
-    if (focus.car.kind !== 'bus') transit += '  •  ' + hintTemplate('garage_available')
-  } else if (focus && 'air' in focus && !routeHint) {
-    transit = hintTemplate('airborne')
+    if (focus.car.kind !== 'bus') hint += '  •  ' + hintTemplate('garage_available')
+    return hint
   }
-  if (!core.ui.vehicle_hints) transit = ''
-  const lift = g.vertical.nearby(g)
-  const canSit = !!g.seat
+
+  if (focus && 'air' in focus && !routeHint) return hintTemplate('airborne')
+  return routeHint
+}
+
+/** Hint for lifts, seats and on-foot movement, overriding `transit` when relevant. */
+function movementHint(
+  game: Game,
+  transit: string,
+  lift: ReturnType<Game['vertical']['nearby']>,
+  canSit: boolean,
+) {
   if (lift) {
-    const { s, c, inside, floor } = lift
-    const target =
-      g.vertical.selected === floor ? (floor + 1) % s.levels.length : g.vertical.selected
-    transit = c.moving
-      ? 'Lift · ' + Math.round(c.y) + ' m → ' + floorNames[c.target]
-      : c.door < 1
-        ? 'Doors opening'
-        : inside
-          ? '{floor} / Wheel   ' +
-            floorNames[target] +
-            ' · ' +
-            Math.round(s.levels[target]) +
-            ' m     •     {lift}   Travel'
-          : floor === c.floor
-            ? 'Lift open · Walk inside'
-            : '{lift}   Call lift · ' + floorNames[c.floor]
-  } else if (g.resting) transit = '{rest}   Stand'
-  else if (canSit) transit = '{rest}   Sit'
-  else if (!transit && g.flight && !g.bird && !g.street.aboard) transit = hintTemplate('flying')
-  else if (!transit && g.walkingOnly && !g.bird && !g.street.aboard)
-    transit = g.vertical.direction(g) + '    •    ' + hintTemplate('walking')
-  else if (
-    !transit &&
-    g.ground &&
-    !g.flight &&
-    !g.bird &&
-    !g.ride &&
-    !g.flyby &&
-    !g.street.aboard &&
-    g.time < core.ui.walking_hint_seconds
+    const { s: skywalk, c: car, inside, floor } = lift
+    const nextFloor =
+      game.vertical.selected === floor
+        ? (floor + 1) % skywalk.levels.length
+        : game.vertical.selected
+    if (car.moving) return 'Lift · ' + Math.round(car.y) + ' m → ' + floorNames[car.target]
+    if (car.door < 1) return 'Doors opening'
+    if (inside)
+      return (
+        '{floor} / Wheel   ' +
+        floorNames[nextFloor] +
+        ' · ' +
+        Math.round(skywalk.levels[nextFloor]) +
+        ' m     •     {lift}   Travel'
+      )
+    return floor === car.floor
+      ? 'Lift open · Walk inside'
+      : '{lift}   Call lift · ' + floorNames[car.floor]
+  }
+  if (game.resting) return '{rest}   Stand'
+  if (canSit) return '{rest}   Sit'
+  if (transit) return transit
+
+  const onFoot = !game.bird && !game.street.aboard
+  if (game.flight && onFoot) return hintTemplate('flying')
+  if (game.walkingOnly && onFoot)
+    return game.vertical.direction(game) + '    •    ' + hintTemplate('walking')
+  if (
+    game.ground &&
+    !game.flight &&
+    !game.ride &&
+    !game.flyby &&
+    onFoot &&
+    game.time < core.ui.walking_hint_seconds
   )
-    transit = hintTemplate('explore')
-  el('reticle').hidden = g.bird || (!g.tool && !g.pov && !focus)
-  text(el('notice'), g.time < g.until && !/^[+-]\d/.test(g.message) ? g.message : '')
-  showHint(
-    lift || g.resting || canSit
-      ? transit
-      : g.bird
-        ? ''
-        : g.street.aboard || g.street.waiting
-          ? transit
-          : g.charge
-            ? 'Charging ' + g.charge.toFixed(1)
-            : g.pov
-              ? '{interact}   Exit view     •     Wheel   Zoom'
-              : g.hovered
-                ? '{interact}   Aim prism' +
-                  (g.tool === 'Prism'
-                    ? '     •     Drag   Rotate     •     Right click   Remove'
-                    : '')
-                : g.nearby
-                  ? '{interact}   ' +
-                    (g.source?.id === g.nearby.id ? 'Cancel sync' : 'Activate beacon')
-                  : r?.vulnerable
-                    ? 'CORE OPEN   ' + r.contact.toFixed(1) + 's'
-                    : toolHint(g, transit),
-  )
+    return hintTemplate('explore')
+  return transit
+}
+
+/**
+ * Pick the hint for the most specific context, from lifts and seats down
+ * to beacons, tools and finally the movement hint.
+ */
+function contextHint(game: Game, transit: string, overrides: boolean) {
+  if (overrides) return transit
+  if (game.bird) return ''
+  if (game.street.aboard || game.street.waiting) return transit
+  if (game.charge) return 'Charging ' + game.charge.toFixed(1)
+  if (game.pov) return '{interact}   Exit view     •     Wheel   Zoom'
+  if (game.hovered)
+    return (
+      '{interact}   Aim prism' +
+      (game.tool === 'Prism' ? '     •     Drag   Rotate     •     Right click   Remove' : '')
+    )
+  if (game.nearby)
+    return (
+      '{interact}   ' + (game.source?.id === game.nearby.id ? 'Cancel sync' : 'Activate beacon')
+    )
+  if (game.mode?.vulnerable) return 'CORE OPEN   ' + game.mode.contact.toFixed(1) + 's'
+  return toolHint(game, transit)
+}
+
+/** Refresh the HUD for one frame of active play. `now` is the frame time in milliseconds. */
+export function updateHud(game: Game, showFps: boolean, now: number) {
+  if (game !== lastGame) resetForGame(game, now)
+  hud.hidden = game.immersive || !!game.flyby
+  fps.hidden = !showFps
+  updateFps(now)
+  updateScore(game)
+  lastTime = game.time
+  updateMeters(game)
+  updateModeBanner(game)
+  updateObjective(game)
+  updateGear(game)
+
+  const focus = core.ui.vehicle_hints ? game.street.focus(game) : undefined
+  const routeHint = publicTransport(game, focus && 'stop' in focus ? focus.stop : undefined)
+  const transit = core.ui.vehicle_hints ? vehicleHint(game, focus, routeHint) : ''
+  const lift = game.vertical.nearby(game)
+  const canSit = !!game.seat
+  const movement = movementHint(game, transit, lift, canSit)
+
+  reticle.hidden = game.bird || (!game.tool && !game.pov && !focus)
+  text(notice, game.time < game.until && !/^[+-]\d/.test(game.message) ? game.message : '')
+  showHint(contextHint(game, movement, !!(lift || game.resting || canSit)))
 }
