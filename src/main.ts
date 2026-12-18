@@ -1,38 +1,51 @@
+// Application entry point. Creates the persistent renderer and sound system,
+// owns menu transitions, pointer lock, input routing, the animation clock and
+// the active Game, and drives the loading screen and WebGL context recovery.
+//
+// Statement order below is significant: settings are applied before the
+// first Game is built, and listeners are registered in a fixed order.
+// tests/benchmark.mjs injects timing hooks by matching the simulation step
+// and the gameplay sound update in drawFrame as text; keep both intact.
+
 import { setPreset } from './render/presets.ts'
 import styles from './ui/style.css?inline'
 import { updateHud } from './ui/hud.ts'
 import type { createSceneryPanel } from './ui/scenery.ts'
 import { createMenus } from './ui/menus.ts'
-import { action, bindings, restoreBindings } from './ui/controls.ts'
+import { action } from './ui/controls.ts'
 import { Game } from './core/game.ts'
-import { defaults, normalizeSettings, applySettings } from './ui/preferences.ts'
+import { defaults, applySettings } from './ui/preferences.ts'
+import { loadPreferences, savePreferences } from './ui/saved-preferences.ts'
 import { presets, beacons } from './core/config.ts'
 import { View } from './render/view.ts'
 import { Sound } from './audio/sound.ts'
-import { restoreLevels } from './audio/levels.ts'
+
+// ---------------------------------------------------------------------------
+// Persistent page objects
+
 // Keep the startup screen independent of the main stylesheet request.
 const sheet = document.createElement('style')
 sheet.textContent = styles
 document.head.append(sheet)
-const el = (selector: string) => document.querySelector<HTMLElement>(selector)!
-const main = el('main'),
-  panel = el('#panel'),
-  hud = el('#hud'),
+
+const element = (selector: string) => document.querySelector<HTMLElement>(selector)!
+const main = element('main'),
+  panel = element('#panel'),
+  hud = element('#hud'),
   sound = new Sound()
 const view = new View(),
   canvas = view.renderer.domElement
 const recovery = document.querySelector<HTMLDialogElement>('#graphics-recovery')!
-const prefs = { ...defaults, bindings }
-try {
-  const saved = JSON.parse(localStorage.getItem('nightwalk') ?? '{}')
-  Object.assign(prefs, saved, restoreLevels(saved))
-  // Older saves used SFX for both movement and environmental sounds.
-  if (saved.ambienceVolume === undefined) prefs.ambienceVolume = prefs.sfxEnabled ? prefs.sfx : 0
-} catch {}
-normalizeSettings(prefs)
-if (!Number.isInteger(prefs.preset) || !presets[prefs.preset]) prefs.preset = 0
-restoreBindings(prefs.bindings)
-prefs.bindings = bindings
+
+/** Duration of the on-screen preset name, in milliseconds. */
+const presetLabelMs = 2000
+
+// ---------------------------------------------------------------------------
+// Preferences
+
+const prefs = loadPreferences()
+
+/** Push preferences into the config, renderer and post effects, then save. */
 function apply() {
   applySettings(prefs)
   prefs.msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
@@ -42,26 +55,44 @@ function apply() {
   setPreset(view, prefs.preset)
   save()
 }
+
 function save() {
-  try {
-    localStorage.setItem('nightwalk', JSON.stringify({ ...prefs, audioVersion: 2 }))
-  } catch {}
+  savePreferences(prefs)
 }
+
 apply()
 window.addEventListener('resize', () => {
   if (!recovery.open) apply()
 })
+
 // Browsers require a gesture before the title music can start.
 window.addEventListener('pointerdown', () => sound.start(prefs), { once: true })
 window.addEventListener('keydown', () => sound.start(prefs), { once: true })
+
+// ---------------------------------------------------------------------------
+// Session state
+
+/** The active game. Before New Game it is a placeholder for the title scene. */
 let game = new Game(),
+  /** Simulation is running and input goes to the game. */
   playing = false,
+  /** The city tour camera is active. */
   tour = false,
+  /** A started game exists, even while paused. */
   session = false,
+  /** Shader animation clock in seconds. */
   time = 0,
-  last = performance.now()
+  /** Timestamp of the previous animation frame in milliseconds. */
+  last = performance.now(),
+  /** Pending requestAnimationFrame handle. */
+  animation = 0
+
+// ---------------------------------------------------------------------------
+// Scenery editor (F2), loaded on first use
+
 let editor: ReturnType<typeof createSceneryPanel> | undefined
 let openingEditor = false
+
 async function openEditor() {
   if (openingEditor) return
   openingEditor = true
@@ -85,6 +116,8 @@ async function openEditor() {
     openingEditor = false
   }
 }
+
+/** Return to wherever the editor was opened from: tour, gameplay or a menu. */
 function closeEditor() {
   editor?.hide()
   if (tour) {
@@ -94,6 +127,9 @@ function closeEditor() {
   if (playing) resume()
   else main.hidden = false
 }
+
+// ---------------------------------------------------------------------------
+// Menus and session transitions
 
 const menu = createMenus(panel, prefs, defaults, {
   editScenery: openEditor,
@@ -116,6 +152,7 @@ const menu = createMenus(panel, prefs, defaults, {
   },
   inSession: () => session,
 })
+
 function resume() {
   playing = true
   tour = false
@@ -124,9 +161,11 @@ function resume() {
   sound.start(prefs)
   captureMouse()
 }
+
 function captureMouse() {
   canvas.requestPointerLock()?.catch(() => game.say('Click to capture mouse'))
 }
+
 function pause() {
   playing = false
   tour = false
@@ -134,57 +173,49 @@ function pause() {
   document.exitPointerLock()
   menu('pause')
 }
+
 function leaveTour() {
   tour = false
   game.world.update(game.p)
   if (!session) menu('title')
 }
+
+// ---------------------------------------------------------------------------
+// Input
+
 document.addEventListener('pointerlockchange', () => {
   if (!recovery.open && !editor?.open && playing && !document.pointerLockElement) pause()
 })
+
 window.addEventListener('blur', () => {
   if (playing && !editor?.open) pause()
 })
-window.addEventListener('keydown', (e) => {
-  if (recovery.open) return
-  if (e.code === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault()
-    if (!e.repeat) editor?.open ? closeEditor() : openEditor()
-    return
-  }
-  if (e.repeat) return
-  if (!editor?.open && /^Digit[0-9]$/.test(e.code)) {
-    if (e.altKey || e.ctrlKey || e.metaKey) return
-    e.preventDefault()
-    prefs.preset = (Number(e.code.slice(-1)) + 9) % 10
-    setPreset(view, prefs.preset)
-    save()
-    const label = el('#preset')
-    label.textContent = 'Preset: ' + presets[prefs.preset].name
-    label.getAnimations().forEach((a) => a.cancel())
-    label.classList.add('showing')
-    label.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], 2000).onfinish =
-      () => label.classList.remove('showing')
-    return
-  }
-  if (editor?.open) return
-  if (tour) {
-    leaveTour()
-    return
-  }
-  if (e.code === 'Escape') {
-    if (playing && game.pov) game.key('Escape')
-    else if (playing) pause()
-    else if (main.classList.contains('pause')) resume()
-    else menu(session ? 'pause' : 'title')
-    return
-  }
-  if (!playing) {
-    if (main.classList.contains('title') && action(e.code) === 'KeyN') menu('tour')
-    return
-  }
-  e.preventDefault()
-  const code = action(e.code)
+
+/** Select visual preset `index`, save it and briefly show its name. */
+function selectPreset(index: number) {
+  prefs.preset = index
+  setPreset(view, prefs.preset)
+  save()
+  const label = element('#preset')
+  label.textContent = 'Preset: ' + presets[prefs.preset].name
+  label.getAnimations().forEach((animation) => animation.cancel())
+  label.classList.add('showing')
+  label.animate(
+    [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }],
+    presetLabelMs,
+  ).onfinish = () => label.classList.remove('showing')
+}
+
+/** Escape releases prism view, pauses, resumes or returns to the previous menu. */
+function handleEscape() {
+  if (playing && game.pov) game.key('Escape')
+  else if (playing) pause()
+  else if (main.classList.contains('pause')) resume()
+  else menu(session ? 'pause' : 'title')
+}
+
+/** Route a bound action during play. The tour key hands the camera to the tour. */
+function handleGameKey(code: string) {
   if (code === 'KeyN') {
     tour = true
     hud.hidden = true
@@ -193,20 +224,63 @@ window.addEventListener('keydown', (e) => {
   }
   game.keys.add(code)
   game.key(code)
+}
+
+window.addEventListener('keydown', (event) => {
+  if (recovery.open) return
+  const modified = event.altKey || event.ctrlKey || event.metaKey
+
+  if (event.code === 'F2' && !modified) {
+    event.preventDefault()
+    if (!event.repeat) {
+      if (editor?.open) closeEditor()
+      else void openEditor()
+    }
+    return
+  }
+  if (event.repeat) return
+
+  // The number row selects presets 1-9 then 0, stored as indices 0-9.
+  if (!editor?.open && /^Digit[0-9]$/.test(event.code)) {
+    if (modified) return
+    event.preventDefault()
+    selectPreset((Number(event.code.slice(-1)) + 9) % 10)
+    return
+  }
+
+  if (editor?.open) return
+  if (tour) {
+    leaveTour()
+    return
+  }
+  if (event.code === 'Escape') {
+    handleEscape()
+    return
+  }
+  if (!playing) {
+    if (main.classList.contains('title') && action(event.code) === 'KeyN') menu('tour')
+    return
+  }
+  event.preventDefault()
+  handleGameKey(action(event.code))
 })
-window.addEventListener('keyup', (e) => game.keys.delete(action(e.code)))
-canvas.onmousemove = (e) => {
+
+window.addEventListener('keyup', (event) => game.keys.delete(action(event.code)))
+
+canvas.onmousemove = (event) => {
   if (recovery.open || editor?.open) return
-  if (playing && !tour && (document.pointerLockElement || e.buttons)) {
-    const scale =
-      game.pov || game.rotating ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
+  if (playing && !tour && (document.pointerLockElement || event.buttons)) {
+    // Prism view and prism rotation use their own unscaled sensitivity.
+    const aiming = game.pov || game.rotating
+    const scale = aiming ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
     game.look(
-      e.movementX * scale,
-      e.movementY * scale * (prefs.invertY && !game.pov && !game.rotating ? -1 : 1),
+      event.movementX * scale,
+      event.movementY * scale * (prefs.invertY && !aiming ? -1 : 1),
     )
   }
 }
-canvas.onmousedown = (e) => {
+
+canvas.onmousedown = (event) => {
   if (recovery.open || editor?.open) return
   if (tour) {
     leaveTour()
@@ -217,15 +291,25 @@ canvas.onmousedown = (e) => {
     canvas.requestPointerLock()?.catch(() => {})
     return
   }
-  game.click(e.button === 2)
+  game.click(event.button === 2)
 }
+
 window.onmouseup = () => game.release()
-canvas.oncontextmenu = (e) => e.preventDefault()
-canvas.onwheel = (e) => {
-  if (!recovery.open && !editor?.open && playing && !tour) game.wheel(Math.sign(e.deltaY))
+canvas.oncontextmenu = (event) => event.preventDefault()
+canvas.onwheel = (event) => {
+  if (!recovery.open && !editor?.open && playing && !tour) game.wheel(Math.sign(event.deltaY))
 }
-const boot = el('#boot'),
-  status = el('#boot span')
+
+// ---------------------------------------------------------------------------
+// Loading screen
+//
+// starting: first frame reveals the interactive title over the boot screen.
+// title:    second frame starts city preparation in the background.
+// preparing: textures load and shaders compile; the title stays usable.
+// ready:    the boot screen is removed and the city draws.
+
+const boot = element('#boot'),
+  status = element('#boot span')
 let loading: 'starting' | 'title' | 'preparing' | 'ready' = 'starting'
 const textures = view.city.texturesReady
 status.textContent = 'Loading city textures…'
@@ -233,6 +317,7 @@ view.city.textureManager.onProgress = (_, done, total) => {
   status.textContent =
     done === total ? 'Preparing lighting…' : 'Loading city textures · ' + done + ' / ' + total
 }
+
 async function prepare() {
   try {
     await Promise.all([textures, view.prepareCity(game, prefs.wet)])
@@ -245,9 +330,16 @@ async function prepare() {
   loading = 'ready'
   if (main.hidden) status.textContent = 'Entering the city…'
 }
+
+// ---------------------------------------------------------------------------
+// Frame loop
+
+/** Largest frame step in seconds, so a stalled tab does not jump the simulation. */
+const maxFrameSeconds = 0.1
+
 function frame(now: number) {
   if (recovery.open || view.renderer.getContext().isContextLost()) return
-  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
+  const dt = Math.max(0, Math.min(maxFrameSeconds, (now - last) / 1000))
   last = now
   if (loading !== 'ready') {
     time += dt
@@ -264,6 +356,8 @@ function frame(now: number) {
   }
   animation = requestAnimationFrame(frame)
 }
+
+/** Advance and draw one frame once the city is ready. */
 function drawFrame(now: number, dt: number) {
   if (editor?.open) {
     // Freeze gameplay and the tour camera while shaders keep animating.
@@ -277,13 +371,20 @@ function drawFrame(now: number, dt: number) {
     game.advance(dt)
     updateHud(game, prefs.showFps, now)
   }
+  // The clock pauses with a paused session but keeps running on the title.
   if (playing || !session || tour) time += dt
   if (session || tour)
     view.draw(game, session && !playing ? 0 : dt, time, tour ? 'tour' : 'game', prefs.wet)
   sound.update(game, playing && !tour, prefs, playing || tour ? view : undefined)
 }
+
+// ---------------------------------------------------------------------------
+// WebGL context loss
+//
 // Three.js registers its listeners first and recreates the renderer state on restore.
+
 recovery.oncancel = (event) => event.preventDefault()
+
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault()
   cancelAnimationFrame(animation)
@@ -291,11 +392,16 @@ canvas.addEventListener('webglcontextlost', (event) => {
   recovery.showModal()
   sound.update(game, false, prefs)
 })
+
 canvas.addEventListener('webglcontextrestored', () => {
   view.restoreGraphics(prefs.scale)
   last = performance.now()
   recovery.close()
   animation = requestAnimationFrame(frame)
 })
+
+// ---------------------------------------------------------------------------
+// Start
+
 menu('title')
-let animation = requestAnimationFrame(frame)
+animation = requestAnimationFrame(frame)

@@ -1,20 +1,44 @@
-/** Nightwalk SfxSynth. Round phase accumulators to match Godot's float oscillators. */
+// Port of the Godot SfxSynth one-shot cues. Phase accumulators round through
+// Math.fround to match Godot's single-precision oscillators, so the output
+// stays comparable with the reference PCM in tests/fixtures/audio.json.
+
+/** Output sample rate of every cue in Hz. */
 export const sampleRate = 44100
+
 const tau = Math.fround(2 * Math.PI)
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+/** Smooth 0 to 1 ease for an input already clamped to [0, 1]. */
+const smoothstep = (x: number) => x * x * (3 - 2 * x)
+
+/** Exponential decay that halves every `halfLife` seconds (0.693 ≈ ln 2). */
 const decay = (t: number, halfLife: number) => Math.exp((-0.693 * t) / halfLife)
+
+/** Advance a single-precision phase accumulator by one sample at `hz`. */
+const advance = (phase: number, hz: number) =>
+  Math.fround(phase + Math.fround((tau * hz) / sampleRate))
+
 const voices = {
-  Collectible: (rng: () => number) => pulse('Collectible', rng),
-  BeaconActivated: (rng: () => number) => pulse('BeaconActivated', rng),
-  BeaconSync: (rng: () => number) => pulse('BeaconSync', rng),
+  Collectible: (random: () => number) => pulse('Collectible', random),
+  BeaconActivated: (random: () => number) => pulse('BeaconActivated', random),
+  BeaconSync: (random: () => number) => pulse('BeaconSync', random),
   AnchorPlace,
   PrismPlace,
   CableCreated,
   FallPenalty,
 }
+
+/** Name of a synthesised sound-effect cue. */
 export type Cue = keyof typeof voices
+
+/** Every cue, in a stable order. */
 export const cues = Object.keys(voices) as Cue[]
+
+/**
+ * Render a cue as mono PCM at `sampleRate`, quantised to 16-bit steps.
+ * `random` supplies the pitch and noise variation (0 to 1).
+ */
 export function synthesize(cue: Cue, random = Math.random) {
   const samples = voices[cue](random)
   for (let i = 0; i < samples.length; i++)
@@ -41,6 +65,11 @@ const taps = {
     [1.14, 0.05, 150, 0.03],
   ],
 }
+
+/**
+ * Pickup and beacon cues: a soft sub-bass pulse with a breath of noise,
+ * pitched taps from `taps`, and a short high glow.
+ */
 function pulse(kind: keyof typeof taps, random: () => number) {
   const pickup = kind === 'Collectible',
     sync = kind === 'BeaconSync'
@@ -54,45 +83,53 @@ function pulse(kind: keyof typeof taps, random: () => number) {
   const sequence = taps[kind]
   const glowStart = pickup ? 0.28 : 0.46
   const glowLength = pickup ? 0.12 : sync ? 0.35 : 0.16
+
   let subPhase = 0,
     tapPhase = 0,
     glowPhase = 0,
     noise = 0,
     index = 0
+
   for (let i = 0; i < samples.length; i++) {
     const t = i / sampleRate
-    subPhase = Math.fround(subPhase + Math.fround((tau * frequency) / sampleRate))
+
+    subPhase = advance(subPhase, frequency)
     const sub =
       Math.sin(subPhase) * (pickup ? 0.35 : 0.38) * decay(t, pickup ? 0.32 : sync ? 0.75 : 0.45)
     noise = noise * 0.9 + (random() * 2 - 1) * 0.1
     const puff = noise * (pickup ? 0.08 : 0.06) * decay(t, pickup ? 0.18 : sync ? 0.45 : 0.25)
+
+    // Each tap bends slightly downward in pitch over its first 50-60 ms.
     if (index + 1 < sequence.length && t > sequence[index + 1][0]) index++
-    const row = sequence[index],
-      age = t - row[0]
+    const [tapStart, tapDuration, tapHz, tapAmplitude] = sequence[index]
+    const age = t - tapStart
     let tap = 0,
       glow = 0
-    if (age > 0 && t < row[0] + row[1]) {
+    if (age > 0 && t < tapStart + tapDuration) {
       const bend = pickup ? 0.04 : 0.03
-      const freq = lerp(row[2] * (1 + bend), row[2] * (1 - bend), age / (pickup ? 0.05 : 0.06))
-      tapPhase = Math.fround(tapPhase + Math.fround((tau * freq) / sampleRate))
+      const hz = lerp(tapHz * (1 + bend), tapHz * (1 - bend), age / (pickup ? 0.05 : 0.06))
+      tapPhase = advance(tapPhase, hz)
       tap =
-        Math.sin(tapPhase) * row[3] * decay(age, pickup ? 0.028 : 0.035) +
+        Math.sin(tapPhase) * tapAmplitude * decay(age, pickup ? 0.028 : 0.035) +
         (random() * 2 - 1) * (pickup ? 0.012 : 0.01) * decay(age, pickup ? 0.01 : 0.012)
     }
+
     if (t > glowStart && t < glowStart + glowLength) {
-      glowPhase = Math.fround(glowPhase + Math.fround((tau * (pickup ? 420 : 360)) / sampleRate))
+      glowPhase = advance(glowPhase, pickup ? 420 : 360)
       glow =
         Math.sin(glowPhase) *
         (pickup ? 0.035 : 0.03) *
         decay(t - glowStart, pickup ? 0.08 : sync ? 0.22 : 0.12)
     }
-    const u = Math.min(1, t / (pickup ? 0.08 : sync ? 0.25 : 0.1))
-    const attack = u * u * (3 - 2 * u)
+
+    const attack = smoothstep(Math.min(1, t / (pickup ? 0.08 : sync ? 0.25 : 0.1)))
     const tail = t > glowStart ? decay(t - glowStart, pickup ? 0.38 : sync ? 0.95 : 0.5) : 1
     samples[i] = ((sub + puff) * attack * tail + tap + glow) * 3.5
   }
   return samples
 }
+
+/** Zipline anchor placed: a magnetic lock impact and a delayed confirmation beep. */
 function AnchorPlace(random: () => number) {
   const duration = 0.25 + random() * 0.04
   const sampleCount = Math.floor(sampleRate * duration)
@@ -136,6 +173,7 @@ function AnchorPlace(random: () => number) {
   return samples
 }
 
+/** Prism placed: a soft thump, a gently falling confirm tone and a late shimmer. */
 function PrismPlace(random: () => number) {
   const duration = 0.68 + random() * 0.08
   const sampleCount = Math.floor(sampleRate * duration)
@@ -154,32 +192,30 @@ function PrismPlace(random: () => number) {
     const progress = i / sampleCount
 
     // Soft low thump (short, not punchy)
-    thumpPhase = Math.fround(thumpPhase + Math.fround((tau * thumpFreq) / sampleRate))
+    thumpPhase = advance(thumpPhase, thumpFreq)
     const thump = Math.sin(thumpPhase) * 0.2 * decay(t, 0.16)
 
     // Smooth confirm tone (gentle downward sweep)
     const toneFreq = lerp(toneStart, toneEnd, Math.sqrt(progress))
-    tonePhase = Math.fround(tonePhase + Math.fround((tau * toneFreq) / sampleRate))
+    tonePhase = advance(tonePhase, toneFreq)
     const tone = Math.sin(tonePhase) * 0.12 * decay(t, 0.28)
 
     // Light shimmer bed (subtle, late)
     let shimmer = 0
     if (t > 0.06) {
-      const st = t - 0.06
-      shimmerPhase = Math.fround(shimmerPhase + Math.fround((tau * 420) / sampleRate))
+      const shimmerAge = t - 0.06
+      shimmerPhase = advance(shimmerPhase, 420)
       const toneShimmer = Math.sin(shimmerPhase) * 0.01
       const noise = random() * 2 - 1
       const smoothNoise = prevNoise * 0.92 + noise * 0.08
       prevNoise = smoothNoise
       const noiseShimmer = smoothNoise * 0.01
-      shimmer = (toneShimmer + noiseShimmer) * decay(st, 0.18)
+      shimmer = (toneShimmer + noiseShimmer) * decay(shimmerAge, 0.18)
     }
 
     // Slow envelope for softer start/end
-    let attack = clamp(progress / 0.2, 0, 1)
-    attack = attack * attack * (3 - 2 * attack)
-    let tail = clamp((1 - progress) / 0.55, 0, 1)
-    tail = tail * tail * (3 - 2 * tail)
+    const attack = smoothstep(clamp(progress / 0.2, 0, 1))
+    const tail = smoothstep(clamp((1 - progress) / 0.55, 0, 1))
 
     samples[i] = (thump + tone + shimmer) * attack * tail * 1.45
   }
@@ -187,6 +223,7 @@ function PrismPlace(random: () => number) {
   return samples
 }
 
+/** Zipline created: a rising tone over a sub bass, then a lock hit halfway through. */
 function CableCreated(random: () => number) {
   const duration = 0.4
   const sampleCount = Math.floor(sampleRate * duration)
@@ -195,9 +232,9 @@ function CableCreated(random: () => number) {
   const baseFreq = 45 + random() * 10
 
   // Use phase accumulator for clean frequency changes
-  let phase1 = 0
-  let phase2 = 0
-  let phase3 = 0
+  let risePhase = 0
+  let subPhase = 0
+  let hitPhase = 0
 
   for (let i = 0; i < sampleCount; i++) {
     const progress = i / sampleCount
@@ -210,25 +247,25 @@ function CableCreated(random: () => number) {
 
     // Rising tone using phase accumulator (no clicks)
     const riseFreq = 60 + progress * 100
-    phase1 = Math.fround(phase1 + Math.fround((riseFreq / sampleRate) * tau))
-    let rise = Math.sin(phase1) * 0.35
+    risePhase = Math.fround(risePhase + Math.fround((riseFreq / sampleRate) * tau))
+    let rise = Math.sin(risePhase) * 0.35
     // Smooth envelope for rise - builds then decays
     const riseEnv = progress < 0.4 ? 0.5 + progress * 1.25 : decay((progress - 0.4) * 3, 0.08)
     rise *= riseEnv
 
     // Sub bass
-    phase2 = Math.fround(phase2 + Math.fround((baseFreq / sampleRate) * tau))
-    let sub = Math.sin(phase2) * 0.45
-    sub += Math.sin(phase2 * 2) * 0.2
+    subPhase = Math.fround(subPhase + Math.fround((baseFreq / sampleRate) * tau))
+    let sub = Math.sin(subPhase) * 0.45
+    sub += Math.sin(subPhase * 2) * 0.2
 
     // Lock hit at ~50%
     let hit = 0
     if (progress > 0.45) {
       const hitT = progress - 0.45
-      phase3 = Math.fround(phase3 + Math.fround((75 / sampleRate) * tau))
-      hit = Math.sin(phase3) * 0.5 * decay(hitT * 5, 0.04)
-      hit += Math.sin(phase3 * 2) * 0.25 * decay(hitT * 5, 0.03)
-      hit += Math.sin(phase3 * 4) * 0.1 * decay(hitT * 6, 0.02)
+      hitPhase = Math.fround(hitPhase + Math.fround((75 / sampleRate) * tau))
+      hit = Math.sin(hitPhase) * 0.5 * decay(hitT * 5, 0.04)
+      hit += Math.sin(hitPhase * 2) * 0.25 * decay(hitT * 5, 0.03)
+      hit += Math.sin(hitPhase * 4) * 0.1 * decay(hitT * 6, 0.02)
     }
 
     samples[i] = (rise + sub + hit) * masterEnv
@@ -237,15 +274,16 @@ function CableCreated(random: () => number) {
   return samples
 }
 
+/** Fall penalty: a deep thud with a low-mid body and a tiny noise crack. */
 function FallPenalty(random: () => number) {
   const duration = 0.32 + random() * 0.05
   const sampleCount = Math.floor(sampleRate * duration)
   const samples = new Float32Array(sampleCount)
 
   const baseFreq = 80 + random() * 15
-  let phase = 0
-  let phase2 = 0
-  let phaseSub = 0
+  let midPhase = 0
+  let detunedPhase = 0
+  let subPhase = 0
 
   for (let i = 0; i < sampleCount; i++) {
     const t = i / sampleRate
@@ -253,14 +291,14 @@ function FallPenalty(random: () => number) {
 
     // Deep impact thud
     const subFreq = 45 + 10 * (1 - progress)
-    phaseSub = Math.fround(phaseSub + Math.fround((tau * subFreq) / sampleRate))
-    const thud = Math.sin(phaseSub) * 0.7 * decay(t, 0.14)
+    subPhase = advance(subPhase, subFreq)
+    const thud = Math.sin(subPhase) * 0.7 * decay(t, 0.14)
 
     // Low-mid body (subtle, keeps it from being pure sub)
     const midFreq = baseFreq * (1.2 - progress * 0.4)
-    phase = Math.fround(phase + Math.fround((tau * midFreq) / sampleRate))
-    phase2 = Math.fround(phase2 + Math.fround((tau * (midFreq * 1.01)) / sampleRate))
-    let mid = Math.sin(phase) * 0.22 + Math.sin(phase2) * 0.12
+    midPhase = advance(midPhase, midFreq)
+    detunedPhase = advance(detunedPhase, midFreq * 1.01)
+    let mid = Math.sin(midPhase) * 0.22 + Math.sin(detunedPhase) * 0.12
     mid *= decay(t, 0.12)
 
     // Tiny click at start (not noisy)
@@ -271,10 +309,8 @@ function FallPenalty(random: () => number) {
     }
 
     // Fast decay envelope (deep hit)
-    let attack = clamp(progress / 0.03, 0, 1)
-    attack = attack * attack * (3 - 2 * attack)
-    let tail = clamp((1 - progress) / 0.75, 0, 1)
-    tail = tail * tail * (3 - 2 * tail)
+    const attack = smoothstep(clamp(progress / 0.03, 0, 1))
+    const tail = smoothstep(clamp((1 - progress) / 0.75, 0, 1))
 
     samples[i] = (thud + mid + crack) * attack * tail * 1.2
   }
