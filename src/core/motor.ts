@@ -2,7 +2,8 @@
 // player, reserves junctions, and plans and moves every lane-following car.
 // Motorway cars, pedestrians, cyclists and transit are delegated subsystems.
 
-import { Vector3 as V, MathUtils, Box3, Ray } from 'three'
+import { actions } from './actions.ts'
+import { Vector3 as V, MathUtils } from 'three'
 
 import { activity, drivePlan, neighbourhood } from './city-life.ts'
 import { worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
@@ -829,7 +830,7 @@ export class MotorTraffic {
       control?.car === v &&
       control.drive &&
       v.speed === 0 &&
-      !control.keys.has('KeyW') &&
+      !control.keys.has(actions.forward) &&
       lane.length - v.distanceAlong >= v.length / 2 - 0.001
     ) {
       this.releaseJunction(node.key, v)
@@ -968,9 +969,9 @@ export class MotorTraffic {
           ? roadTraffic.heavy_speed_fraction
           : 1)
     if (driver)
-      target = control.keys.has('KeyS')
+      target = control.keys.has(actions.back)
         ? 0
-        : control.keys.has('KeyW')
+        : control.keys.has(actions.forward)
           ? target
           : Math.max(0, v.speed - dt)
     plan.reset(v, target, dt)
@@ -999,7 +1000,7 @@ export class MotorTraffic {
     // Accelerate towards the target and step with the trapezoidal average speed.
     const backing =
       driver &&
-      control.keys.has('KeyS') &&
+      control.keys.has(actions.back) &&
       !v.turn &&
       !this.committed(v) &&
       v.changingAt === undefined &&
@@ -1251,20 +1252,5 @@ export class MotorTraffic {
         -dt * roadTraffic.steer_radians_per_second,
         dt * roadTraffic.steer_radians_per_second,
       )
-  }
-
-  /** Whether a van-height or taller vehicle blocks the segment from `origin` to `end`. */
-  occludes(origin: V, end: V) {
-    for (const v of [...this.cars, ...this.express.cars, ...this.parked]) {
-      if (v.height < roadTraffic.fleet.van[2]) continue
-      const local = v.local(origin),
-        direction = v.local(end).sub(local)
-      const hit = new Ray(local, direction.clone().normalize()).intersectBox(
-        new Box3(new V(-v.width / 2, 0, -v.length / 2), new V(v.width / 2, v.height, v.length / 2)),
-        new V(),
-      )
-      if (hit && hit.distanceToSquared(local) < direction.lengthSq()) return true
-    }
-    return false
   }
 }

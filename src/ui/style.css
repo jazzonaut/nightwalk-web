@@ -1,4 +1,6 @@
 @import './hud.css';
+@import './range.css';
+@import './action-wheel.css';
 @font-face {
   font-family: 'Noto Sans Variable';
   font-weight: 100 900;
@@ -162,6 +164,29 @@ main.new {
     linear-gradient(90deg, #050b17fa, #050b17e8 37%, transparent 88%),
     #070f1e url('./night-pier.webp') center/cover;
 }
+.briefing {
+  margin-top: 16px;
+  max-width: min(440px, 84vw);
+  padding: 24px;
+  background: #040c19de;
+  border-top: 2px solid var(--accent);
+}
+.briefing small:first-child {
+  color: var(--accent);
+  letter-spacing: 0.12em;
+}
+.briefing small:last-child {
+  border-top: 1px solid #8affe342;
+  margin-top: 16px;
+  padding-top: 12px;
+  line-height: 1.6;
+}
+.briefing h2 {
+  margin: 20px 0 10px;
+}
+.briefing p {
+  margin: 0 0 12px;
+}
 main.settings:not(.overlay) {
   background:
     linear-gradient(90deg, #050c1aeb 0%, #050c1ab8 55%, #050c1a40),
@@ -246,19 +271,52 @@ main:not(.settings) #panel {
 .pause h2 {
   margin-bottom: 24px;
 }
-.walking-keys {
-  margin-top: 24px;
+.session-actions {
   display: grid;
-  grid-template-columns: repeat(2, auto);
-  gap: 8px 14px;
-  text-align: left;
-  font-size: 13px;
-  color: #d6e5ee;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: min(85vw, 460px);
+  background: #071225e8;
+  border-top: 2px solid var(--accent);
+  padding: 16px;
+  margin-top: 16px;
 }
-.walking-keys kbd {
+.session-actions :is(strong, small) {
+  grid-column: 1 / -1;
+}
+.session-actions strong {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 14px;
+}
+.session-actions small {
+  color: var(--dim);
+  margin-bottom: 8px;
+}
+.session-actions button {
+  height: auto;
+  min-height: 44px;
+  padding: 8px;
+  text-align: left;
+  font-size: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.session-actions button svg {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.session-actions kbd {
   display: inline-block;
+  min-width: 24px;
   text-align: center;
-  min-width: 21px;
   padding: 2px;
   color: var(--accent);
   border: 1px solid #50828a;
@@ -581,6 +639,47 @@ p {
   font-size: 16px;
   line-height: 1.8;
 }
+/* Keep the contract actions in view even with both mode descriptions expanded. */
+@media (max-height: 860px), (max-width: 480px) {
+  main.new:not([hidden]) {
+    padding-block: 10px;
+  }
+  .new fieldset,
+  .new .launch {
+    margin-top: 10px;
+  }
+  .new fieldset div {
+    margin-top: 6px;
+  }
+  .new .briefing {
+    margin-top: 10px;
+    padding: 12px 16px;
+  }
+  .new .briefing h2 {
+    margin: 6px 0;
+    font-size: 22px;
+  }
+  .new .briefing small:last-child {
+    margin-top: 8px;
+    padding-top: 6px;
+    font-size: 12px;
+  }
+  .new p {
+    margin-top: 6px;
+    line-height: 1.35;
+  }
+}
+@media (max-height: 620px), (max-width: 480px) {
+  .new .briefing p + p,
+  .new .briefing small:last-child {
+    display: none;
+  }
+}
+@media (max-height: 460px) {
+  .new #panel:has(.briefing) > h2 {
+    display: none;
+  }
+}
 @media (max-height: 460px) {
   main.pause:not([hidden]) {
     padding-block: 8px;
@@ -593,11 +692,8 @@ p {
     height: clamp(32px, 12dvh, 42px);
     padding-block: 0;
   }
-  .pause .walking-keys {
-    margin-top: 12px;
-  }
 }
-@media (min-width: 600px) and (max-height: 400px) {
+@media (min-width: 850px) {
   main.pause #panel {
     display: grid;
     grid-template-columns: auto auto;
@@ -606,7 +702,7 @@ p {
   .pause h2 {
     grid-column: 1/-1;
   }
-  .pause .walking-keys {
+  .pause .session-actions {
     grid-column: 2;
     grid-row: 2/7;
     align-self: center;
@@ -698,6 +794,10 @@ p {
   }
 }
 @media (max-width: 480px) {
+  .new .launch button:first-child {
+    width: auto;
+    min-width: 112px;
+  }
   .new fieldset div {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -8,12 +8,12 @@
 
 ## Start playing
 
-Use a desktop browser with WebGL 2, a keyboard and a mouse. Choose **New game → Silence → Observer → Start game** to learn the routes without spending points. Click the game to capture the mouse and press **Esc** to pause. For a hands-free flight through the streets, choose **City tour** on the title screen.
+Use a desktop browser with WebGL 2, a keyboard and a mouse. Silence is the default mode. Choose **New game → Silence → Observer → Start game** to learn the routes without spending points. Click the game to capture the mouse and press **Esc** to pause. For a hands-free flight through the streets, choose **City tour** on the title screen.
 
 - **Explore on foot.** Head towards the first pink pickup to reach the night market. Watch commuters queue for the bus, walk into an open shop or follow the river past piers and bridges. The city seed determines each neighbourhood’s colours, public spaces and rooftop landmarks.
 - **Ride or pilot.** Press **T** to find the N07 bus or A02 air shuttle. For a flight of your own, use **Tab** to reach a low drifter, aim at it and press **F** to board, then **G** to pilot.
 - **Take a street challenge.** Press **C** for a courier job or **R** to race through six checkpoints. You can switch between walking, flying and riding along the way.
-- **Try Resonance.** Pickups attract Seekers. Charge a decoy to draw them away or duck behind a bus. When the Warden’s core turns orange, keep a beam on it for four seconds.
+- **Play Blacklist.** Select **New game → Blacklist → Deploy** for [Blue Hour](docs/blacklist.md#playing-stage-4b--deployment). Scout with binoculars, distract the patrol and choose a rooftop. Training includes the shooting range, counter-sniper duel and surveillance watch.
 
 ## Your first rooftop
 
@@ -29,35 +29,35 @@ Use a desktop browser with WebGL 2, a keyboard and a mouse. Choose **New game �
 
 The spotlight shines while equipped. To change bindings, open **Settings → Controls**.
 
-| Default input       | Action                                                                           |
-| ------------------- | -------------------------------------------------------------------------------- |
-| Mouse, WASD, Shift  | Look, move and sprint                                                            |
-| Space               | Jump, hold for thrust, detach from a cable or transfer to another                |
-| Tab, mouse, W       | Toggle flight, aim up or down and fly forward                                    |
-| Q, wheel            | Toggle overhead view and zoom. Q or Tab returns to walking                       |
-| Wheel               | Cycle empty hands → Spotlight → Prism → Zipline → Decoy (Resonance only)         |
-| Left click          | Place a prism or cable anchor, drag a prism to rotate, or hold to charge a decoy |
-| Right click         | Remove the targeted cable, editable prism or decoy, or cancel a pending anchor   |
-| E                   | Start or cancel a sync near a beacon, aim a prism or leave its view              |
-| Wheel in prism view | Zoom                                                                             |
-| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof              |
-| T                   | Find the N07 bus, the A02 shuttle or a connection at a stop                      |
-| G                   | Take the wheel or return to passenger mode in an open lane                       |
-| W, S                | Accelerate or brake while driving. S reverses immediately at rest                |
-| A, D                | Steer on the road or roll in the air                                             |
-| Q while driving     | Apply the handbrake                                                              |
-| Shift while driving | Hold for progressively stronger Nitro                                            |
-| Space while driving | Jump with all four wheels loaded                                                 |
-| Q + Space           | High jump for flips                                                              |
-| Q + W / S in air    | Pitch forward / backward                                                         |
-| Q + A / D in air    | Fast barrel roll                                                                 |
-| E while driving     | Right a stopped, overturned vehicle                                              |
-| Shift+G             | Start guided driving as a passenger                                              |
-| M                   | Request or cancel a motorway ramp                                                |
-| C, R                | Start a courier job or checkpoint race. Press either again to cancel             |
-| N                   | Enter the street tour. Any key returns                                           |
-| 1–9, 0              | Switch visual preset and save the choice                                         |
-| Escape              | Pause or release the pointer                                                     |
+| Default input       | Action                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Mouse, WASD, Shift  | Look, move and sprint                                                                                       |
+| Space               | Jump, hold for thrust, detach from a cable or transfer to another                                           |
+| Tab, mouse, W       | Toggle flight, aim up or down and fly forward                                                               |
+| Q, wheel            | Toggle overhead view and zoom. Q or Tab returns to walking                                                  |
+| Wheel               | Cycle empty hands → Spotlight → Prism → Zipline in Silence. In Blacklist, cycle gear or zoom raised optics. |
+| Left click          | Place a prism or cable anchor, drag a prism to rotate, or hold to charge a Blacklist decoy                  |
+| Right click         | Remove the targeted cable, editable prism or decoy, or cancel a pending anchor                              |
+| E                   | Start or cancel a sync near a beacon, aim a prism or leave its view                                         |
+| Wheel in prism view | Zoom                                                                                                        |
+| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof                                         |
+| T                   | Find the N07 bus, the A02 shuttle or a connection at a stop                                                 |
+| G                   | Take the wheel or return to passenger mode in an open lane                                                  |
+| W, S                | Accelerate or brake while driving. S reverses immediately at rest                                           |
+| A, D                | Steer on the road or roll in the air                                                                        |
+| Q while driving     | Apply the handbrake                                                                                         |
+| Shift while driving | Hold for progressively stronger Nitro                                                                       |
+| Space while driving | Jump with all four wheels loaded                                                                            |
+| Q + Space           | High jump for flips                                                                                         |
+| Q + W / S in air    | Pitch forward / backward                                                                                    |
+| Q + A / D in air    | Fast barrel roll                                                                                            |
+| E while driving     | Right a stopped, overturned vehicle                                                                         |
+| Shift+G             | Start guided driving as a passenger                                                                         |
+| M                   | Request or cancel a motorway ramp                                                                           |
+| C, R                | Start a courier job or checkpoint race. Press either again to cancel                                        |
+| N                   | Enter the street tour. Any key returns                                                                      |
+| 1–9, 0              | Switch visual preset and save the choice                                                                    |
+| Escape              | Pause or release the pointer                                                                                |
 
 ### Skycraft and public transport
 
@@ -82,11 +82,11 @@ The condition percentage next to your speed drops after hard impacts. Look for d
 
 To hand control back, line up with an open lane and press **G**. Press **F** to climb onto the roof and let the car brake to a stop. As a passenger, **Shift+G** starts guided driving. Use **A/D** to choose turns and **Shift+A/D** to change lanes on avenues. **M** requests a ramp from an open lane and switches to guided driving. You can also steer directly onto a ramp to stay in free driving. Once back on a city street, switch to passenger mode and press **G** again to steer freely.
 
-Step onto a roof and jump to a different vehicle within four seconds for a chain bonus. Gold parcels pay once when you land or board. Press **C** to mark a delivery, then catch it before its timer or travel allowance runs out. Press **R** to race through six cyan gates in order on foot, by jetpack or in traffic. Switch off flight to score a gate. In Resonance, a high-sided van, bus or truck can hide you from a Seeker.
+Step onto a roof and jump to a different vehicle within four seconds for a chain bonus. Gold parcels pay once when you land or board. Press **C** to mark a delivery, then catch it before its timer or travel allowance runs out. Press **R** to race through six cyan gates in order on foot, by jetpack or in traffic. Switch off flight to score a gate.
 
 ## Interface
 
-The upper left shows your score and combo on scored difficulties. The fuel gauge appears during flight or while jetpack fuel is below full. In Resonance, orange and red bars appear when alert or exposure rises. **Settings → Gameplay** lets you show FPS, adjust mouse sensitivity or compare both mode descriptions. **Reset all** restores browser defaults including key bindings.
+The upper left shows your score and combo on scored difficulties. The fuel gauge appears during flight or while jetpack fuel is below full. **Settings → Gameplay** lets you show FPS, adjust mouse sensitivity or compare both mode descriptions. **Reset all** restores browser defaults including key bindings.
 
 Use **Jump to section** on wider screens to find a group in Settings. On smaller screens, scroll within the selected tab. Preferences are saved in this browser.
 
@@ -147,7 +147,7 @@ Pushes to `main` run the tests and production build, then publish `dist/` throug
 - [Systems and configuration](docs/systems.md) covers the gameplay rules, JSON files and tuning units.
 - [Architecture and port decisions](docs/architecture.md) describes the simulation, rendering pipeline, browser adaptations and known differences.
 - [Verification](docs/verification.md) includes test commands, capture locations and manual checks.
-- [Browser screenshots](docs/screenshots.md) shows the city, traversal, prism camera and Warden.
+- [Browser screenshots](docs/screenshots.md) shows the city, traversal, prism camera and mode selection.
 
 Run `pnpm test` for the simulation tests, `pnpm build` for strict type checking and the release bundle, and `pnpm format` to format source and docs. Browser checks use Playwright with locally installed Chrome.
 

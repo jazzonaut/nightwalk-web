@@ -1,6 +1,7 @@
 // Player locomotion: walking, flight, jetpack, zipline riding and the swept collision that
 // resolves the body against buildings, vehicles, trains, decks and interiors.
 
+import { actions } from './actions.ts'
 import { Euler, MathUtils, Vector3 } from 'three'
 
 import { gameplay, physics, scenery, tools, worldgen } from './config.ts'
@@ -125,11 +126,11 @@ function ride(game: Game, line: Vector3[], dt: number, forward: number, run: boo
   game.ground = false
 }
 
-/** Advances player movement by `dt` seconds from the held keys, then charges flight costs. */
+/** Advance movement by `dt` seconds. Return whether directional input is active. */
 export function move(game: Game, dt: number) {
-  const forward = held(game, 'KeyW') - held(game, 'KeyS'),
-    right = held(game, 'KeyD') - held(game, 'KeyA'),
-    run = game.keys.has('ShiftLeft') || game.keys.has('ShiftRight')
+  const forward = held(game, actions.forward) - held(game, actions.back),
+    right = held(game, actions.right) - held(game, actions.left),
+    run = game.keys.has(actions.run) || game.keys.has('ShiftRight')
   const vel = game.velocity
   game.cooldown -= dt
   if (!game.flight && !game.riddenCable && !game.detaching)
@@ -163,6 +164,8 @@ export function move(game: Game, dt: number) {
               ? movement.run_speed
               : movement.walk_speed,
         )
+        // Keep scoped strafing proportional to the visible field of view.
+        if (game.range?.deployment) wish.divideScalar(game.range.zoom)
         if (game.ground && !game.flight && game.position.y < -worldgen.waterways.water_drop_m)
           wish.multiplyScalar(worldgen.waterways.wading_speed_fraction)
         vel.x += clamp(wish.x - vel.x, -rate, rate)
@@ -172,7 +175,7 @@ export function move(game: Game, dt: number) {
         if (game.flight) vel.y += clamp(wish.y - vel.y, -rate, rate)
         else if (game.ground) {
           if (game.jumpPressed) vel.y = physics.jump.force
-        } else if (!game.walkingOnly && held(game, 'Space') && game.energy > 0) {
+        } else if (!game.walkingOnly && held(game, actions.jump) && game.energy > 0) {
           vel.y = Math.min(jetpack.max_vertical_speed, vel.y + jetpack.ascend_force * dt)
           game.energy = Math.max(
             0,
@@ -182,7 +185,7 @@ export function move(game: Game, dt: number) {
           vel.y -=
             movement.gravity *
             dt *
-            (!game.walkingOnly && held(game, 'Space') ? jetpack.hover_gravity_scale : 1)
+            (!game.walkingOnly && held(game, actions.jump) ? jetpack.hover_gravity_scale : 1)
       }
     }
     collide(game, dt)
@@ -195,11 +198,12 @@ export function move(game: Game, dt: number) {
     game.flightDrain -= cost
     game.score = Math.max(0, game.score - cost)
   } else game.flightDrain = 0
-  if (!held(game, 'Space') && vel.y >= 0)
+  if (!held(game, actions.jump) && vel.y >= 0)
     game.energy = Math.min(
       gameplay.energy.max_energy,
       game.energy + dt * gameplay.energy.regen_rate,
     )
+  return active
 }
 
 /**
@@ -240,6 +244,7 @@ function collide(game: Game, dt: number) {
   // Gather contacts: nearby structure, the open room's interior in place of its block, lifts
   // and stairs, obstacles in sweep range, aircraft and the passing train.
   const close: Contact[] = [...game.world.near]
+  if (game.range?.deployment) close.push(...game.range.deployment.panels)
   const room = game.room
   if (room?.passable) {
     const blockIndex = close.indexOf(room.block)
@@ -392,8 +397,9 @@ function collide(game: Game, dt: number) {
 
   // Landed: record climbed roofs and charge for hard falls.
   if (roof && !game.flight) game.climbed.add(roof)
+  if (game.range?.deployment && !grounded) game.range.health.land(game, -vel.y)
   const excess = -vel.y - fallDamage.velocity_threshold * game.difficulty.ceiling
-  if (!grounded && excess > 0 && !game.flight && game.difficulty.damage) {
+  if (!game.range && !grounded && excess > 0 && !game.flight && game.difficulty.damage) {
     game.cues.push('FallPenalty')
     game.combo = 1
     game.award(

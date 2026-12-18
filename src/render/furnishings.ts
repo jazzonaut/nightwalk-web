@@ -303,6 +303,7 @@ export class Furnishings {
   private lastEye = new T.Vector3(Infinity, 0, 0)
   /** Cell map the placements were built from. */
   private cells?: World['cells']
+  private reservedRoofs?: ReadonlySet<string>
 
   constructor(
     scene: T.Scene,
@@ -428,9 +429,10 @@ export class Furnishings {
    * Rebuild placements when the world's cells change, then refill each
    * batch with the placements within reach once the eye has moved far enough.
    */
-  update(world: World, eye: T.Vector3) {
+  update(world: World, eye: T.Vector3, reservedRoofs?: ReadonlySet<string>) {
     const { model_end: modelEnd, model_step: modelStep } = visibility
-    if (this.cells !== world.cells) {
+    if (this.cells !== world.cells || this.reservedRoofs !== reservedRoofs) {
+      this.reservedRoofs = reservedRoofs
       this.cells = world.cells
       this.placeModels(world)
       this.lastEye.x = Infinity
@@ -498,7 +500,12 @@ export class Furnishings {
           depth = max.z - min.z
         kerbProps(cell.blocks[i], put)
         // Sections are contiguous. Only the top one has an unobstructed roof.
-        if (cell.blocks[i + 1]?.id === id || Math.min(width, depth) < 9) continue
+        if (
+          this.reservedRoofs?.has(id) ||
+          cell.blocks[i + 1]?.id === id ||
+          Math.min(width, depth) < 9
+        )
+          continue
         const yaw = ((seed % 4) * Math.PI) / 2
         // Leave the pavilion's benches and front opening clear of plant.
         const terrace = refuges(cell).some((refuge) => refuge.roof && refuge.seed === seed)

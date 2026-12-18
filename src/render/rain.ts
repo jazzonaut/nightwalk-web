@@ -80,13 +80,16 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
           tint: { value: new T.Color(weather.rain_color) },
           opacity: { value: weather.rain_alpha },
           pixelHeight: { value: 1 },
+          slow: { value: 0 },
+          wake: { value: new T.Vector4() },
         },
         vertexShader: `
  attribute vec4 emit;
  attribute vec3 motion;
  uniform float time,radius,height,lifetime,pixelHeight;
  uniform vec3 wind,refuge;
- uniform vec4 cover;
+ uniform vec4 cover,wake;
+ uniform float slow;
  uniform float coverHeight;
  uniform vec2 dropSize;
  varying float alpha;
@@ -95,12 +98,21 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
     vec3 p=vec3(emit.x*2.*radius,height+emit.y,emit.z*2.*radius)+age*(motion+.5*wind*age);
     p.xz=mod(p.xz-cameraPosition.xz+radius,2.*radius)-radius+cameraPosition.xz;
     p.y+=cameraPosition.y;
+    if(wake.w>0.){
+      vec3 local=p-wake.xyz;
+      vec3 axis=-vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
+      float ahead=dot(axis,local);
+      vec3 radial=local-axis*ahead;
+      float ripple=1.-smoothstep(0.,wake.w,length(radial));
+      p+=radial/max(length(radial),.001)*ripple*wake.w*(1.-smoothstep(0.,wake.w*3.,ahead));
+    }
     vec3 velocity=normalize(motion+wind*age);
     vec4 center=viewMatrix*vec4(p,1.);
     float pixel=max(.0001,-2.*center.z/(pixelHeight*projectionMatrix[1][1]));
     vec2 direction=(mat3(viewMatrix)*velocity).xy;
     vec2 side=normalize(vec2(-direction.y,direction.x)+vec2(.00001));
-    center.xy+=position.y*direction*dropSize.y+position.x*side*max(pixel,2.*dropSize.x);
+    float streak=mix(dropSize.y,2.*dropSize.x,slow);
+    center.xy+=position.y*direction*streak+position.x*side*max(pixel,2.*dropSize.x);
     float d=length(center.xyz);
     alpha=min(1.,2.*dropSize.x/pixel)*smoothstep(.35,1.4,d)*(1.-smoothstep(radius*.7,radius,d));
     if(p.y<coverHeight&&all(lessThan(abs(p.xz-cover.xy),cover.zw)))alpha=0.;

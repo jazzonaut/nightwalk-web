@@ -78,7 +78,6 @@ export class Ziplines {
   draw(game: Game, camera: T.Camera, playing: boolean, lights: ObjectLights) {
     this.spans.count = this.anchors.count = this.preview.count = 0
     const selected = game.hoveredCable
-
     for (const line of game.cables) {
       const highlight = line === selected
       this.anchor(line[0], highlight, lights)

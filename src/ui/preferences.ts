@@ -10,16 +10,20 @@ import {
   settingsMenu,
   supportedSamples,
 } from '../core/config.ts'
+import { defaultMode, gameModes, type ModeId } from '../core/game-modes.ts'
 import { bindings } from './controls.ts'
 
 /**
  * Default preferences, taken from the JSON config at startup. Volumes and
- * fractions are 0 to 1; `mode` is 0 (Silence) or 1 (Resonance) and `preset`
+ * fractions are 0 to 1; `mode` is a stable mode ID and `preset`
  * indexes data/presets.json.
  */
 export const defaults = {
   bindings: { ...bindings },
   showFps: core.ui.show_fps,
+  cameraBob: core.ui.camera_bob,
+  bulletRain: core.graphics.bullet_rain_effects,
+  bulletAudio: audio.sfx.thread.enabled,
   showModes: core.ui.show_mode_cards,
   musicEnabled: audio.music.enabled,
   sfxEnabled: audio.sfx.enabled,
@@ -65,7 +69,7 @@ export const defaults = {
   ambience: audio.sfx.extra_ambience,
   spatial: audio.sfx.spatial_ambience,
   loop: audio.music.loop_enabled,
-  mode: 0,
+  mode: defaultMode as ModeId,
   preset: 0,
 }
 
@@ -124,7 +128,8 @@ export function dependencies(item: Setting) {
  * Throws a RangeError when the menu configuration itself is invalid.
  */
 export function normalizeSettings(prefs: Preferences) {
-  if (prefs.mode !== 0 && prefs.mode !== 1) prefs.mode = defaults.mode
+  if (typeof prefs.mode !== 'string' || !Object.hasOwn(gameModes, prefs.mode))
+    prefs.mode = defaults.mode
   for (const section of sections)
     for (const item of section.items) {
       const { key } = item
@@ -169,6 +174,9 @@ export function applySettings(prefs: Preferences) {
   core.graphics.ground_mist_enabled = prefs.mist
   core.graphics.street_haze_enabled = prefs.haze
   core.graphics.speed_effects = prefs.speedEffects
+  core.ui.camera_bob = prefs.cameraBob
+  core.graphics.bullet_rain_effects = prefs.bulletRain
+  audio.sfx.thread.enabled = prefs.bulletAudio
   core.ui.vehicle_hints = prefs.vehicleHints
   core.ui.parcel_markers = prefs.parcelMarkers
   core.ui.speed_in_mph = prefs.mph

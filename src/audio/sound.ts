@@ -9,6 +9,7 @@ import type { View } from '../render/view.ts'
 import { Atmosphere, rainDrops } from './atmosphere.ts'
 import { sfxGain, protectPeaks } from './levels.ts'
 import motionUrl from './motion.js?url&no-inline'
+import { ThreadSound } from './thread.ts'
 import { Music } from './music.ts'
 import { Soundscape } from './soundscape.ts'
 import type { Cue } from './synth.ts'
@@ -68,6 +69,7 @@ type Mix = {
  */
 export class Sound {
   private music = new Music()
+  private thread?: ThreadSound
   private ctx?: AudioContext
   /** Effects bus: cues, footsteps, tones and motion voices. */
   private effectsBus?: GainNode
@@ -270,7 +272,10 @@ export class Sound {
    * camera's surroundings should be audible (gameplay, tour or editor).
    */
   update(game: Game, playing: boolean, mix: Mix, view?: View) {
-    this.music.update(mix.musicEnabled === false ? 0 : mix.music, mix.loop)
+    const range = playing && sfx.thread.enabled ? game.range : undefined
+    const wet = Math.max(range?.tension ?? 0, range?.deployment?.pressure ?? 0)
+    const duck = 1 - wet * sfx.thread.duck
+    this.music.update(mix.musicEnabled === false ? 0 : mix.music * duck, mix.loop)
     const level = mix.sfxEnabled === false ? 0 : sfxGain(mix.sfx)
     const ctx = this.ctx
     if (!ctx) {
@@ -284,14 +289,21 @@ export class Sound {
     game.cues.length = 0
 
     const now = ctx.currentTime
-    const ambientLevel = sfxGain(mix.ambienceVolume)
+    if (wet > 0.001 && level) this.thread ??= new ThreadSound(ctx, this.effectsBus!)
+    this.thread?.update(range, now)
+    const ambientLevel = (sfxGain(mix.ambienceVolume) * Math.round(duck * rainSteps)) / rainSteps
     if (this.ambientLevel !== ambientLevel) {
       this.ambientLevel = ambientLevel
       this.ambienceBus!.gain.setTargetAtTime(ambientLevel, now, levelSmoothing)
     }
     if (mix.spatial && view && ambientLevel && !this.streets)
       this.streets = new Soundscape(ctx, this.ambienceBus!)
-    this.streets?.update(mix.spatial && ambientLevel ? view : undefined)
+    const drone = game.range?.deployment?.drone
+    this.streets?.update(
+      mix.spatial && ambientLevel ? view : undefined,
+      now,
+      drone?.down ? undefined : drone?.origin,
+    )
     if (this.level !== level) {
       this.level = level
       this.effectsBus!.gain.setTargetAtTime(level, now, levelSmoothing)

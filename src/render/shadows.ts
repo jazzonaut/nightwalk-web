@@ -119,14 +119,25 @@ export class CityShadows {
     camera.position.applyQuaternion(camera.quaternion)
     camera.updateMatrixWorld()
     uniforms.lightVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.project(renderer, scene, camera, this.target)
+    uniforms.cityDepth.value = this.target.depthTexture
+    this.version = version
+  }
+
+  /** Draw the same opaque casters from a moving light or the cached sky camera. */
+  project(
+    renderer: T.WebGLRenderer,
+    scene: T.Scene,
+    camera: T.Camera,
+    target: T.WebGLRenderTarget,
+  ) {
+    camera.layers.set(shadowLayer)
     const previousTarget = renderer.getRenderTarget(),
       previousOverride = scene.overrideMaterial
     try {
       scene.overrideMaterial = this.depth
-      renderer.setRenderTarget(this.target)
+      renderer.setRenderTarget(target)
       renderer.render(scene, camera)
-      uniforms.cityDepth.value = this.target.depthTexture
-      this.version = version
     } finally {
       scene.overrideMaterial = previousOverride
       renderer.setRenderTarget(previousTarget)

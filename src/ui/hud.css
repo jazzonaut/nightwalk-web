@@ -75,34 +75,16 @@
 .pulse .lit {
   animation: warn 1.05s ease-in-out infinite;
 }
-#danger.pulse .lit {
-  animation-duration: 1.57s;
-}
 @keyframes warn {
   50% {
     opacity: 0.4;
   }
 }
-#alert {
-  margin-top: 2px;
-  color: #ff991ab3;
-  font-size: 14px;
-}
-#alert span {
-  color: #ff3333b3;
-}
-#alert .segments {
-  margin: 4px 0;
-  color: #f33;
-}
-#alert #danger {
-  color: #ff991a;
-}
 #objective {
   margin-top: 5px;
   color: white;
 }
-#gear {
+#gear:not(:empty) {
   margin-top: 8px;
 }
 #fps {
@@ -137,13 +119,15 @@
   display: none;
 }
 
+#hud:has(.equipment:not([hidden])) #hud-bottom,
 #fuel:not([hidden]) ~ #hud-bottom {
   inset-inline: calc(var(--inset) + clamp(168px, 15vw, 248px));
 }
 @media (max-width: 800px) {
+  #hud:has(.equipment:not([hidden])) #hud-bottom,
   #fuel:not([hidden]) ~ #hud-bottom {
     inset-inline: 12px;
-    bottom: calc(var(--inset) + 48px);
+    bottom: calc(max(8vmin, 46px) + 34px);
   }
 }
 #hint {
@@ -202,15 +186,48 @@
   letter-spacing: 0.055em;
   margin-right: 12px;
 }
-#reticle {
+.aim {
+  position: absolute;
   left: 50%;
   top: 50%;
-  width: 4px;
-  height: 4px;
   transform: translate(-50%, -50%);
-  background: white;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
-  box-shadow: 0 0 5px cyan;
+  background: var(--accent);
+  box-shadow: 0 0 4px #04101a;
+}
+#range-hud:not(.utility) .aim {
+  background: #ff583f;
+  box-shadow:
+    0 0 1px 1px #2f0806,
+    0 0 5px red;
+}
+/* Open sights leave a clear gap around the same optical centre as the scope. */
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  transform: translate(-50%, -50%);
+  stroke: #e6fffa;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 1px #010711) drop-shadow(0 1px 1px #010711);
+}
+.focus-only .crosshair,
+#range-hud:is(.scoped, .tracking, .observing) .crosshair {
+  display: none;
+}
+.equipment {
+  position: absolute;
+  bottom: max(8vmin, 46px);
+  right: 4vmin;
+  padding: 0.38em 0.75em;
+  background: #050c1abf;
+  border-right: 2px solid currentColor;
+  font: 600 clamp(11px, 1.1vw, 14px) monospace;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
 }
 #popups b {
   position: absolute;

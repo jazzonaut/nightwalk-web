@@ -1,6 +1,7 @@
 // Player seat on the roof of an aircraft: rides along with the autopilot or,
 // when piloting, flies the craft manually against the city's collision boxes.
 
+import { actions } from './actions.ts'
 import { MathUtils } from 'three'
 
 import { physics, roadTraffic, skycraft } from './config.ts'
@@ -148,20 +149,20 @@ export class SkySeat {
       keys = game.keys
     const thrust = pilot.acceleration_mps2 * dt
     const speed =
-      skycraft[craft.profile].speed * (keys.has('ShiftLeft') ? pilot.boost_multiplier : 1)
+      skycraft[craft.profile].speed * (keys.has(actions.run) ? pilot.boost_multiplier : 1)
 
     this.forward += MathUtils.clamp(
-      keyAxis(keys, 'KeyW', 'KeyS') * speed - this.forward,
+      keyAxis(keys, actions.forward, actions.back) * speed - this.forward,
       -thrust,
       thrust,
     )
     this.vertical += MathUtils.clamp(
-      keyAxis(keys, 'Space', 'KeyQ') * pilot.vertical_speed_mps - this.vertical,
+      keyAxis(keys, actions.jump, actions.overhead) * pilot.vertical_speed_mps - this.vertical,
       -thrust,
       thrust,
     )
 
-    const turn = keyAxis(keys, 'KeyA', 'KeyD') * pilot.turn_radians_per_second * dt
+    const turn = keyAxis(keys, actions.left, actions.right) * pilot.turn_radians_per_second * dt
     if (turn) {
       craft.yaw += turn
       if (blocked(game, craft)) craft.yaw = craft.lastYaw

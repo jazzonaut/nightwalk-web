@@ -3,37 +3,8 @@
 
 import { controlSettings as settings, canBind } from '../core/config.ts'
 
-/** Name of an action in data/controls.json. */
-type Action = keyof typeof settings.bindings
-
-/**
- * Stable action IDs per action. Game input and older saves use these IDs.
- * The physical keys are independent, including when two defaults exchange places.
- */
-const actions: Record<Action, string> = {
-  rest: 'KeyX',
-  immersive: 'KeyH',
-  stride: 'KeyJ',
-  forward: 'KeyW',
-  back: 'KeyS',
-  left: 'KeyA',
-  right: 'KeyD',
-  jump: 'Space',
-  run: 'ShiftLeft',
-  flight: 'Tab',
-  overhead: 'KeyQ',
-  city_tour: 'KeyN',
-  interact: 'KeyE',
-  transit: 'KeyT',
-  board: 'KeyF',
-  drive: 'KeyG',
-  motorway: 'KeyM',
-  courier: 'KeyC',
-  lift: 'KeyL',
-  floor: 'KeyK',
-  grounded: 'KeyV',
-  race: 'KeyR',
-}
+import { actions, missionBindings, type Action } from '../core/actions.ts'
+export { actions }
 
 const entries = Object.entries(settings.bindings) as [Action, { key: string; label: string }][]
 
@@ -81,7 +52,10 @@ export function hintTemplate(id: keyof typeof settings.hints, values: Record<str
 
 /** Key label for a hint placeholder such as `board`. `pause` is always Esc. */
 export function hintKey(token: string) {
-  return token === 'pause' ? 'Esc' : keyName(actions[token as Action])
+  const binding = Object.hasOwn(missionBindings, token)
+    ? missionBindings[token as keyof typeof missionBindings]
+    : (token as Action)
+  return token === 'pause' ? 'Esc' : keyName(actions[binding])
 }
 
 /** Replace every action placeholder in `template` with its key label. */

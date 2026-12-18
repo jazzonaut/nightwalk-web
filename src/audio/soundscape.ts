@@ -1,7 +1,7 @@
 // Spatial street ambience. Each layer is a generated loop panned towards the
 // nearest source of its kind (trains, vents, stalls, traffic, crowds, water).
 
-import { audio, scenery, roadTraffic } from '../core/config.ts'
+import { audio, scenery, roadTraffic, blueHour } from '../core/config.ts'
 import { lineAt, linePhase } from '../core/rail.ts'
 import { Rng } from '../core/seed.ts'
 import { banksAt, pairAt, waterY } from '../core/waterways.ts'
@@ -194,7 +194,7 @@ export class Soundscape {
    * at most `updateRate` times per second. Without a view, fade every layer out.
    * `when` is the audio time in seconds.
    */
-  update(view?: View, when = this.ctx.currentTime) {
+  update(view?: View, when = this.ctx.currentTime, drone?: Point) {
     if (when < this.next) return
     this.next = when + 1 / updateRate
     if (!view) {
@@ -214,7 +214,13 @@ export class Soundscape {
     for (const [i, list] of sources.entries()) {
       const kind = layers[i]
       const radius =
-        kind === 'train' ? env.train_range : kind === 'horn' ? env.harbour_range : env.audible_range
+        kind === 'rotor' && drone
+          ? blueHour.drone.rotor_range_m
+          : kind === 'train'
+            ? env.train_range
+            : kind === 'horn'
+              ? env.harbour_range
+              : env.audible_range
 
       // Offset to the nearest source within range.
       let dx = 0,
@@ -222,7 +228,7 @@ export class Soundscape {
         dz = 0,
         nearestSq = radius * radius
       let speedRatio = 0
-      for (const p of list) {
+      for (const p of kind === 'rotor' && drone ? [drone] : list) {
         const ox = p.x - x,
           oy = p.y - y,
           oz = p.z - z

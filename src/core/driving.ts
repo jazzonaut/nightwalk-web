@@ -1,6 +1,7 @@
 // Manual driving: the player's free-steering car model on top of the rigid-body
 // suspension, plus helpers to look ahead and rejoin the lane network.
 
+import { actions } from './actions.ts'
 import { MathUtils, Vector3 as V } from 'three'
 
 import { roadTraffic, physics } from './config.ts'
@@ -169,8 +170,8 @@ export class FreeDrive extends Suspension {
     if (v.kind === 'lowrider' && this.ready) {
       this.hopping = true
       this.pump(
-        Number(keys.has('KeyA')) - Number(keys.has('KeyD')),
-        Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
+        Number(keys.has(actions.left)) - Number(keys.has(actions.right)),
+        Number(keys.has(actions.forward)) - Number(keys.has(actions.back)),
       )
     }
     if (v.kind === 'monster' && !this.touching)
@@ -196,16 +197,17 @@ export class FreeDrive extends Suspension {
 
     // Read the controls. Q selects the hydraulic valve bank on a lowrider:
     // A/D select a side, S the rear axle. Otherwise Q is the handbrake.
-    const input = Number(!!keys?.has('KeyA')) - Number(!!keys?.has('KeyD'))
-    const hydraulics = v.kind === 'lowrider' && keys?.has('KeyQ') && input !== 0 && this.touching
-    const throttle = keys?.has('KeyW'),
-      brake = !hydraulics && keys?.has('KeyS'),
-      hand = !hydraulics && keys?.has('KeyQ'),
-      boost = keys?.has('ShiftLeft') && !brake && !hand
+    const input = Number(!!keys?.has(actions.left)) - Number(!!keys?.has(actions.right))
+    const hydraulics =
+      v.kind === 'lowrider' && keys?.has(actions.overhead) && input !== 0 && this.touching
+    const throttle = keys?.has(actions.forward),
+      brake = !hydraulics && keys?.has(actions.back),
+      hand = !hydraulics && keys?.has(actions.overhead),
+      boost = keys?.has(actions.run) && !brake && !hand
     const flip = hand ? Number(!!throttle) - Number(!!brake) : 0
-    this.liftedWheel = hydraulics ? (keys?.has('KeyS') ? 0 : 2) + Number(input > 0) : -1
+    this.liftedWheel = hydraulics ? (keys?.has(actions.back) ? 0 : 2) + Number(input > 0) : -1
     if (this.touching) this.secondJump = this.hopping = false
-    this.pitchTarget = keys?.has('KeyE')
+    this.pitchTarget = keys?.has(actions.interact)
       ? driving.superbike_pitch_rad * (Number(!!brake) - Number(!!throttle))
       : 0
     this.steering = approach(this.steering, traction ? input : 0, dt / driving.steer_seconds)

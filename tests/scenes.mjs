@@ -15,14 +15,15 @@ try {
   await page.evaluate(async () => {
     const { Game } = await import('/src/core/game.ts')
     const { View } = await import('/src/render/view.ts')
-    const g = new Game(0, true),
+    const city = new Game(0),
+      mission = new Game(0, 'deployment'),
       view = new View()
     view.resize(1)
-    const origin = g.world.sites.find((q) => q.id === '0/-1/1')
-    g.position.copy(origin.p)
-    g.position.z += 4
-    g.yaw = 0
-    g.pitch = -0.2
+    const origin = city.world.sites.find((q) => q.id === '0/-1/1')
+    city.position.copy(origin.p)
+    city.position.z += 4
+    city.yaw = 0
+    city.pitch = -0.2
     const zip = new Game(0)
     zip.position.set(0, 6.3, 24)
     zip.tool = 'Zipline'
@@ -52,23 +53,22 @@ try {
       return [anchors.count, preview.count, spans.count, !!zip.hoveredCable]
     }
     window.scene = (kind) => {
+      const g = kind === 'decoy' ? mission : city
       if (kind === 'decoy') {
         g.tool = 'Decoy'
-        g.mode.ping(origin.p.clone().set(origin.p.x + 1.8, origin.p.y + 0.1, origin.p.z), true)
+        g.pitch = -0.55
+        g.range.deployment.lure(g.preview().point, g.time)
       }
       if (kind === 'pov') {
         g.position.copy(origin.p)
         g.key('KeyE')
         g.look(0, -0.5)
       }
-      if (kind === 'warden') {
-        g.endSync()
-        g.pitch = 1.46
-        for (let i = 0; i < 12; i++) g.mode.ping(g.position)
-      }
+
+      if (kind === 'exit') g.endSync()
       g.tick(0.01)
       view.draw(g, 0.016, 4, 'game', true)
-      if (kind === 'pov' || kind === 'warden') {
+      if (kind === 'pov' || kind === 'exit') {
         const start = view.camera.position.clone()
         for (let i = 0; i < 20; i++) g.tick(1 / 60)
         view.draw(g, 0.016, 4, 'game', true)
@@ -90,7 +90,8 @@ try {
       return { dark, lit }
     }
   })
-  for (const name of ['beacon', 'decoy', 'pov', 'warden']) {
+  // A session change resets the camera blend. Test entry and exit on consecutive city frames.
+  for (const name of ['beacon', 'pov', 'exit', 'decoy']) {
     const { dark, lit } = await page.evaluate((n) => window.scene(n), name)
     assert.ok(dark > 4500 && lit > 30, name + ' contrast ' + dark + ' / ' + lit)
     await page.screenshot({ path: 'artifacts/' + name + '.jpg', quality: 92 })

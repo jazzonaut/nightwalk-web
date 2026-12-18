@@ -182,8 +182,9 @@ try {
   await click('Graphics')
   await click('Back')
   await capture('pause')
-  assert.match(await page.locator('.walking-keys').innerText(), /V Walking only/)
-  assert.match(await page.locator('.walking-keys').innerText(), /T Camera bob/)
+  assert.match(await page.locator('.session-actions').innerText(), /L Find lift/)
+  assert.doesNotMatch(await page.locator('.session-actions').innerText(), /Camera bob/i)
+  assert.match(await page.locator('.session-actions').innerText(), /J Transit guide/)
   const resume = await page.getByRole('button', { name: 'Resume' }).boundingBox()
   assert.ok(resume.x + resume.width < page.viewportSize().width / 2)
   assert.ok(resume.height >= 44)
@@ -204,7 +205,7 @@ try {
     await page.getByRole('button', { name: 'Observer' }).getAttribute('aria-pressed'),
     'true',
   )
-  await click('Resonance')
+  await click('Silence')
   await click('Start game')
   await page.waitForSelector('#hud')
   assert.ok(await page.locator('#points').isHidden())
@@ -213,7 +214,6 @@ try {
   await page.locator('#hud').waitFor({ state: 'hidden', timeout: 3000 })
   await page.keyboard.press('h')
   await page.locator('#hud').waitFor({ timeout: 3000 })
-  assert.equal(await page.locator('#alert').isVisible(), false)
   await page.keyboard.press('j')
   await page.waitForFunction(
     () =>
@@ -224,14 +224,24 @@ try {
   )
   await page.keyboard.press('j')
   await page.keyboard.press('j')
-  await page.keyboard.down('i')
-  await page.waitForSelector('#alert', { timeout: 12000 })
-  await page.keyboard.up('i')
-  await capture('resonance')
+  await capture('silence')
   assert.equal(await page.locator('#score').textContent(), '')
-  for (const tool of ['Spotlight', 'Prism', 'Zipline', 'Decoy', '']) {
+  for (const tool of ['Spotlight', 'Prism', 'Zipline', '']) {
     await page.mouse.wheel(0, 50)
-    await page.waitForFunction((name) => document.querySelector('#gear').textContent === name, tool)
+    await page.waitForFunction(
+      (name) => document.querySelector('#hud .equipment').textContent === name,
+      tool,
+    )
+    const badge = page.locator('#hud .equipment')
+    assert.equal(await badge.isVisible(), !!tool)
+    assert.equal(await page.locator('#hud .crosshair').isVisible(), !!tool)
+    assert.equal(await page.locator('#gear').textContent(), '')
+    if (tool) {
+      const box = await badge.boundingBox()
+      const hint = await page.locator('#hint').boundingBox()
+      assert.ok(box.x > 760 && box.y > 400)
+      assert.ok(hint.x + hint.width <= box.x || hint.y + hint.height <= box.y)
+    }
   }
   await page.keyboard.press('Escape')
   await page.keyboard.press('0')

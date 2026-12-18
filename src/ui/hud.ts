@@ -1,7 +1,9 @@
-// In-game heads-up display: score and popups, fuel and alert meters, mode
+// In-game heads-up display: score and popups, fuel meter, mode
 // banner, vehicle and transit readouts, contextual key hints and FPS.
 // Elements are looked up once; text only changes when its value changes.
 
+import { createEquipment, utilityHint } from './equipment.ts'
+import { clickAction } from '../core/interactions.ts'
 import type { Platform } from '../core/transit.ts'
 import { timestep, type Game } from '../core/game.ts'
 import { floorNames } from '../core/skywalks.ts'
@@ -23,10 +25,9 @@ const hud = byId('hud'),
   combo = byId('combo'),
   fuelPanel = byId('fuel'),
   fuelValue = byId('fuel-value'),
-  alertPanel = byId('alert'),
   objective = byId('objective'),
   gear = byId('gear'),
-  reticle = byId('reticle'),
+  updateEquipment = createEquipment(hud),
   notice = byId('notice')
 
 const board = byId('transit')
@@ -201,9 +202,7 @@ function indicator(id: string) {
   }
 }
 
-const fuelMeter = indicator('power'),
-  alertMeter = indicator('danger'),
-  exposureMeter = indicator('exposure')
+const fuelMeter = indicator('power')
 
 /** Float a score change near the counter. Removed when its animation ends. */
 function popup(delta: number) {
@@ -238,20 +237,8 @@ let frames = 0,
 
 /** Hint for the equipped tool, or `fallback` when no tool hint applies. */
 function toolHint(game: Game, fallback: string) {
-  if (game.flyby || game.rotating || game.riddenCable || game.vertical.riding) return fallback
-  if (game.tool === 'Zipline') {
-    if (game.hoveredCable) return 'Right click Remove cable'
-    if (!game.anchor) return 'Click Set first anchor'
-    const { point, normal, range } = game.toolTarget()
-    const length = normal.lengthSq()
-      ? game.anchor.point.distanceTo(point).toFixed(1) + ' / ' + range + ' m'
-      : 'Max ' + range + ' m'
-    return 'Click Set second anchor • ' + length + ' • Right click Cancel'
-  }
-  if (game.tool === 'Prism') return 'Click Place prism on a surface or beam'
-  if (game.tool === 'Decoy')
-    return game.hoveredDecoy ? 'Right click Recall decoy' : 'Hold click on a surface to charge'
-  return fallback
+  if (game.flyby || game.rotating || game.vertical.riding) return fallback
+  return utilityHint(game) || fallback
 }
 
 /** Clear popups and counters when a new Game starts. */
@@ -311,19 +298,12 @@ function updateScore(game: Game) {
   text(combo, game.combo > 1 ? '×' + game.combo.toFixed(1) : '')
 }
 
-/** Jetpack fuel and, in Resonance mode, the alert and exposure meters. */
+/** Jetpack fuel as a fraction of capacity. */
 function updateMeters(game: Game) {
   const power = game.energy / gameplay.energy.max_energy
   fuelPanel.hidden = !game.flight && power >= 1
   text(fuelValue, Math.round(power * 100) + '%')
   fuelMeter(power, power > 0 && power <= 0.33)
-
-  const resonance = game.mode
-  alertPanel.hidden = !resonance || (resonance.alert <= 0.01 && resonance.exposure <= 0.01)
-  if (resonance) {
-    alertMeter(resonance.alert, resonance.alert >= 0.7)
-    exposureMeter(resonance.exposure, resonance.exposure > 0)
-  }
 }
 
 /** Display name of the current movement or vehicle mode. */
@@ -375,7 +355,7 @@ function speedLabel(metresPerSecond: number) {
   )
 }
 
-/** Vehicle readout: skycraft profile, car kind, speed and condition, or the equipped tool. */
+/** Vehicle readout: skycraft profile, car kind, speed and condition. */
 function updateGear(game: Game) {
   const { sky, seat } = game.street
   if (sky) {
@@ -391,7 +371,7 @@ function updateGear(game: Game) {
     return
   }
   if (!seat) {
-    text(gear, game.tool)
+    text(gear, '')
     return
   }
 
@@ -516,18 +496,19 @@ function contextHint(game: Game, transit: string, overrides: boolean) {
   if (overrides) return transit
   if (game.overheadView) return ''
   if (game.street.aboard || game.street.waiting) return transit
-  if (game.charge) return 'Charging ' + game.charge.toFixed(1)
+
   if (game.viewPrism) return '{interact}   Exit view     •     Wheel   Zoom'
   if (game.hovered)
     return (
       '{interact}   Aim prism' +
       (game.tool === 'Prism' ? '     •     Drag   Rotate     •     Right click   Remove' : '')
     )
-  if (game.nearby)
+  if (game.nearby) {
+    if (game.tool === 'Zipline' && (game.riddenCable || game.hoveredCable)) return utilityHint(game)
     return (
       '{interact}   ' + (game.source?.id === game.nearby.id ? 'Cancel sync' : 'Activate beacon')
     )
-  if (game.mode?.vulnerable) return 'CORE OPEN   ' + game.mode.contact.toFixed(1) + 's'
+  }
   return toolHint(game, transit)
 }
 
@@ -551,7 +532,12 @@ export function updateHud(game: Game, showFps: boolean, now: number) {
   const canSit = !!game.seat
   const movement = movementHint(game, transit, lift, canSit)
 
-  reticle.hidden = game.overheadView || (!game.tool && !game.viewPrism && !focus)
+  updateEquipment(game, !!(game.viewPrism || focus))
   text(notice, game.time < game.messageUntil && !/^[+-]\d/.test(game.message) ? game.message : '')
-  showHint(contextHint(game, movement, !!(lift || game.resting || canSit)))
+  let prompt = contextHint(game, movement, !!(lift || game.resting || canSit))
+  if (!game.tool && !game.street.aboard && prompt.startsWith('{')) {
+    const command = clickAction(game, false)
+    if (command && prompt.startsWith('{' + command + '}')) prompt = 'Click / ' + prompt
+  }
+  showHint(prompt)
 }

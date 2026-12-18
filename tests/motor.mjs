@@ -47,13 +47,13 @@ try {
     g.position.copy(parked.p).add({ x: 0, y: 0, z: parked.lane.X * 2 })
     aim(parked.p.clone().setY(parked.p.y + parked.height / 2))
     const parkingHint = read()
-    g.key('KeyF')
+    g.click()
     const garage = [read()]
     for (let i = 0; i < 7; i++) {
       g.key('KeyE')
       garage.push(read())
     }
-    g.key('KeyF')
+    g.click(true)
     const car = g.street.traffic.cars.find((v) => v.kind === 'coupe')
     g.position.copy(car.p).add({ x: 4, y: 0, z: 0 })
     aim(car.p.clone().setY(car.roof / 2))
@@ -66,7 +66,7 @@ try {
     g.key('KeyE')
     const movingPreview = read()
     for (let i = 0; i < 6; i++) g.key('KeyE')
-    g.key('KeyG')
+    g.click()
     const drive = read()
     car.damage = 1
     g.street.race = [g.position.clone()]
@@ -119,7 +119,7 @@ try {
   assert.match(prompts.damaged, /km\/h.*Condition 0%.*reduced power/)
   assert.match(prompts.gates, /Gates 1/)
   assert.match(prompts.stop, /A02/)
-  assert.match(prompts.parkingHint, /F +Board coupe.*Board to open garage/)
+  assert.match(prompts.parkingHint, /Click \/ F +Board coupe.*Actions/)
   assert.deepEqual(
     prompts.garage.map((h) => h.split('E Next vehicle')[0].trim()),
     [
@@ -133,17 +133,17 @@ try {
       'coupe',
     ],
   )
-  for (const hint of prompts.garage) assert.match(hint, /E +Next vehicle.*G +Drive/)
+  for (const hint of prompts.garage) assert.match(hint, /E +Next vehicle.*Click +Drive/)
   assert.match(prompts.near, /F +Board coupe/)
   assert.doesNotMatch(prompts.away, /Board/)
-  assert.match(prompts.ride, /E +Next vehicle.*G +Drive/)
+  assert.match(prompts.ride, /E +Next vehicle.*Click +Drive/)
   assert.match(prompts.movingPreview, /Drift coupe.*E +Next vehicle/)
-  assert.match(prompts.drive, /Brake.*reverse.*Steer.*Shift +Nitro.*Q +Handbrake.*Space +Jump/)
+  assert.match(prompts.drive, /WASD.*Drive.*Shift +Nitro.*Q +Handbrake.*Space +Jump/)
   assert.deepEqual(
-    prompts.keycaps.filter(([action]) => ['board', 'drive', 'jump'].includes(action)),
+    prompts.keycaps.filter(([action]) => ['run', 'overhead', 'jump'].includes(action)),
     [
-      ['board', 'F'],
-      ['drive', 'G'],
+      ['run', 'Shift'],
+      ['overhead', 'Q'],
       ['jump', 'Space'],
     ],
   )

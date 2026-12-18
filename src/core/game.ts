@@ -1,15 +1,20 @@
 // The player's game state: fixed-step simulation, input handling, tools (spotlight, prisms,
 // ziplines, decoys), scoring and the per-tick update of every subsystem the player drives.
 
+import { opening, type Contract } from './contracts.ts'
+import { clickAction } from './interactions.ts'
+import { actions } from './actions.ts'
 import { Euler, Line3, MathUtils, Ray, Vector3 } from 'three'
 
 import type { Cue } from '../audio/synth.ts'
-import { audio, beacons, difficulties, gameplay, physics, tools, worldgen } from './config.ts'
+import type { Blacklist } from './blacklist.ts'
+import { audio, beacons, core, difficulties, gameplay, physics, tools, worldgen } from './config.ts'
 import { updateRoom, type Room } from './interior.ts'
 import { move } from './movement.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
 import { nearestRefuge, seatAt } from './refuges.ts'
-import { Resonance } from './resonance.ts'
+import { gameModes, modeForSession, sessions, type SessionId } from './game-modes.ts'
+
 import {
   blocked,
   cable,
@@ -21,6 +26,7 @@ import {
 } from './routing.ts'
 import { VerticalTravel } from './skywalks.ts'
 import { StreetPlay } from './street-play.ts'
+import { loadouts, toolRegistry, type Tool } from './tool-registry.ts'
 import { AirTraffic } from './traffic.ts'
 import { World, pickup, type Site } from './world.ts'
 
@@ -49,8 +55,8 @@ const COLLECT_WINDOW_Z_M = 4
 const COLLECT_CENTRE_HEIGHT_M = 1.8
 const COLLECT_RADIUS_M = 2
 
-/** Largest distance in metres from the aim ray at which a decoy or cable can be selected. */
-const DECOY_PICK_RADIUS_M = 1.2
+/** Largest distance in metres from the aim ray at which a cable can be selected. */
+
 const CABLE_PICK_RADIUS_M = 0.4
 
 /** Minimum spacing in metres between placed prisms. */
@@ -73,11 +79,6 @@ const LANDING_FULL_FALL_MPS = 10
 /** Rate at which the prism view field of view eases towards the zoom target, per second. */
 const PRISM_ZOOM_RATE = 10
 
-const baseTools = ['', 'Spotlight', 'Prism', 'Zipline'] as const
-const resonanceTools = [...baseTools, 'Decoy'] as const
-
-type Tool = (typeof resonanceTools)[number]
-
 /** Scratch centre of the collectible pickup sphere, reused every tick. */
 const collectorCentre = new Vector3()
 
@@ -86,10 +87,97 @@ const collectorCentre = new Vector3()
  * `advance` runs the fixed-step simulation; the UI calls `key`, `click`, `look` and `wheel`.
  */
 export class Game {
+  range?: Blacklist
+  private activeSession: SessionId = 'city'
+
+  /** Current session, including training exercises within a mode. */
+  get session() {
+    return this.activeSession
+  }
+
+  /** Parent mode for the live session, independent of menu preferences. */
+  get mode() {
+    return modeForSession(this.session)
+  }
+
+  private startSession(id: SessionId) {
+    if (id !== 'city') {
+      this.endSync()
+      this.prisms.length = 0
+      this.completed.length = 0
+    }
+    this.activeSession = id
+    if (!gameModes[this.mode].playerFlight) {
+      this.flight = false
+      this.thrustTime = 0
+      this.velocity.setScalar(0)
+    }
+    this.range = undefined
+    this.range = sessions[id].start(this)
+    this.tool = this.availableTools[0]
+  }
+
+  /** One-based job number within this Blacklist run. */
+  contract = 1
+  /** Run seed changes only on a fresh run. */
+  runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
+  assignment: Contract = opening()
+
+  /** Escalate security and awards through the existing profiles, preserving the chosen cable rules. */
+  get contractLevel() {
+    const start = difficulties.indexOf(this.difficulty)
+    return difficulties[Math.min(difficulties.length - 1, start + this.contract - 1)]
+  }
+
+  /** Advance a banked job, retry an active job, or begin a new run after defeat. */
+  startDeployment() {
+    const previous = this.range?.deployment
+    if (previous?.phase === 'success') {
+      this.assignment = previous.next!
+      this.contract++
+    } else if (!previous || previous.phase === 'failure') {
+      if (previous) this.runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
+      this.assignment = opening()
+      this.contract = 1
+      this.score = 0
+    }
+    this.clearInput()
+    this.cues.length = 0
+    this.cooldown = this.landing = this.bob = this.footEase = 0
+
+    this.anchor = undefined
+    this.messageUntil = 0
+    this.cables.length = 0
+    this.lastCable = this.riddenCable = undefined
+    this.jumpPressed = this.detaching = false
+    this.energy = gameplay.energy.max_energy
+    this.startSession('deployment')
+    this.renderOffset.setScalar(0)
+  }
+
+  /** Begin Blue Hour with optics only, no live ammunition or movement. */
+  startSurveillance() {
+    this.startSession('surveillance')
+  }
+
+  /** Enter a training session from a fresh game. */
+  startRange(opposed = false) {
+    this.startSession(opposed ? 'duel' : 'practice')
+  }
+
   vertical = new VerticalTravel()
 
-  /** When set, flight and the jetpack are disabled. */
-  walkingOnly = false
+  private walkingPreference = false
+
+  /** Free flight requires both mode permission and the player opting into powered travel. */
+  get canFly() {
+    return gameModes[this.mode].playerFlight && !this.walkingPreference
+  }
+
+  /** Live deployments allow fuel-limited thrust even with free flight locked. */
+  get walkingOnly() {
+    return this.session !== 'deployment' && !this.canFly
+  }
 
   street = new StreetPlay()
 
@@ -146,7 +234,16 @@ export class Game {
 
   energy = gameplay.energy.max_energy
 
-  flight = false
+  private flying = false
+
+  /** Player flight is independent of the guided bullet camera. */
+  get flight() {
+    return this.flying
+  }
+
+  set flight(enabled: boolean) {
+    this.flying = enabled && this.canFly
+  }
 
   /** True while the overhead camera is active. */
   get overheadView() {
@@ -167,27 +264,49 @@ export class Game {
 
   difficulty = difficulties[1]
 
-  /** Resonance mode state, present only in resonance games. */
-  mode?: Resonance
+  private selectedTool: Tool = loadouts.city[0]
 
-  tool: Tool = ''
+  /** The current session's allowed equipment, in selection order. */
+  get availableTools() {
+    return sessions[this.session].tools
+  }
+
+  /** Shared switch guard for menu choices, wheel cycling and direct selection. */
+  canEquip(next: Tool) {
+    return (
+      next !== this.selectedTool &&
+      this.availableTools.includes(next) &&
+      (this.range?.canSwitchTool ?? true)
+    )
+  }
+
+  /** Shared slot for city tools and Blacklist equipment. Ignore unavailable switches. */
+  get tool() {
+    return this.selectedTool
+  }
+
+  set tool(next: Tool) {
+    if (!this.canEquip(next)) return
+    this.release()
+    this.anchor = undefined
+    if (this.range?.deployment) {
+      if (toolRegistry[next].wheel !== 'optics') {
+        this.range.overclock = false
+        this.range.scoped = false
+        this.range.zoom = 1
+      }
+    }
+    this.selectedTool = next
+    toolRegistry[next].equip?.(this)
+  }
 
   /** Prism being turned with the mouse. */
   rotating?: Prism
-
-  /** Where the decoy charge started, reset when the aim drifts. */
-  private chargePoint?: Vector3
 
   /** Whether the spotlight is shining. */
   get light() {
     return this.tool === 'Spotlight' && !this.viewPrism && !this.overheadView
   }
-
-  /** Mouse held down to charge a decoy. */
-  held = false
-
-  /** Seconds the current decoy has been charging. */
-  charge = 0
 
   /** First zipline anchor, awaiting its partner. */
   anchor?: { point: Vector3; normal: Vector3 }
@@ -257,9 +376,6 @@ export class Game {
   /** Hides the HUD. */
   immersive = false
 
-  /** Whether the walking camera bobs and dips. */
-  walkingMotion = true
-
   /** Game time of the last footstep. */
   lastStep = -Infinity
 
@@ -272,14 +388,15 @@ export class Game {
   /** Landing dip in metres, decaying after a fall. */
   private landing = 0
 
-  /** Walking bob weight from 0 (still) to 1 (walking). */
-  private stride = 0
+  // Freeze the last signed offset in metres on release so the step cannot oscillate while stopping.
+  private bob = 0
+  private stopping = 0
 
   /**
    * @param level index into `difficulties`
-   * @param resonance whether to start a resonance game
+   * @param session registered game or training session
    */
-  constructor(level = 1, resonance = false) {
+  constructor(level = 1, session: SessionId = 'city') {
     this.world = new World()
     this.street.traffic.world = this.world
     const [x, z, yaw, pitch] = worldgen.waterways.spawn
@@ -287,8 +404,8 @@ export class Game {
     this.yaw = yaw
     this.pitch = pitch
     this.difficulty = difficulties[level]
-    if (resonance) this.mode = new Resonance()
     this.world.update(this.position)
+    this.startSession(session)
   }
 
   /** The bench or refuge seat within reach, or undefined when the player cannot sit. */
@@ -312,24 +429,15 @@ export class Game {
   /** Vertical walking camera offset in metres: stride bob, landing dip and step smoothing. */
   get walkOffset() {
     if (
-      !this.walkingMotion ||
+      !core.ui.camera_bob ||
       this.vertical.riding ||
       this.resting ||
       this.street.aboard ||
       !this.ground
     )
       return 0
-    return (
-      gameplay.on_foot.bob_m *
-        this.stride *
-        Math.sin((Math.PI * 2 * (this.time - this.lastStepOrStart)) / this.stepInterval) -
-      this.landing +
-      this.footEase
-    )
-  }
-
-  private get lastStepOrStart() {
-    return Number.isFinite(this.lastStep) ? this.lastStep : 0
+    const weight = 1 - MathUtils.smoothstep(this.stopping, 0, gameplay.on_foot.bob_stop_s)
+    return this.bob * weight - this.landing + this.footEase
   }
 
   /** Seconds between footsteps at the current speed. */
@@ -341,13 +449,27 @@ export class Game {
     )
   }
 
+  private updateThrust(dt: number) {
+    this.thrustTime =
+      !this.walkingOnly &&
+      !this.overheadView &&
+      !this.viewPrism &&
+      !this.flight &&
+      !this.ground &&
+      !this.riddenCable &&
+      this.keys.has(actions.jump) &&
+      this.energy > 0
+        ? this.thrustTime + dt
+        : 0
+  }
+
   /** Moves the player on foot and updates footstep, bob and landing state. */
   private walk(dt: number) {
     if (this.resting && !this.seat) this.resting = undefined
     const grounded = this.ground,
       fallSpeed = -this.velocity.y
     const oldY = this.position.y
-    if (!this.resting) move(this, dt)
+    const moving = !this.resting && move(this, dt)
 
     // Smooth only small grounded transitions. Keep actual collision contacts on the treads
     // and clamp the visual lag to a single step.
@@ -369,9 +491,7 @@ export class Game {
       !this.riddenCable &&
       !this.resting &&
       this.velocity.length() > 1
-    const decay = Math.exp(-dt / gameplay.on_foot.settle_seconds)
-    this.stride = walking ? 1 : this.stride * decay
-    this.landing *= decay
+    this.landing *= Math.exp(-dt / gameplay.on_foot.settle_seconds)
 
     const landed = !grounded && this.ground && fallSpeed > LANDING_MIN_FALL_MPS
     if (landed)
@@ -380,13 +500,23 @@ export class Game {
       this.lastStep = this.time
       this.footprint.copy(this.position)
     }
+
+    if (walking && moving) {
+      this.stopping = 0
+      this.bob =
+        gameplay.on_foot.bob_m *
+        Math.sin((Math.PI * 2 * (this.time - this.lastStep)) / this.stepInterval)
+    } else this.stopping = Math.min(gameplay.on_foot.bob_stop_s, this.stopping + dt)
   }
 
   /** Camera eye position. Allocates; prefer caching in hot loops. */
   get eye() {
     if (this.resting)
       return this.resting.clone().add(new Vector3(0, gameplay.on_foot.seated_eye_m, 0))
-    return this.viewPrism?.p.clone() ?? this.position.clone().add(new Vector3(0, this.eyeHeight, 0))
+    return (
+      this.viewPrism?.p.clone() ??
+      this.position.clone().add(new Vector3(0, this.eyeHeight - (this.range?.duel?.drop ?? 0), 0))
+    )
   }
 
   /** Unit view direction. Allocates; prefer caching in hot loops. */
@@ -412,21 +542,9 @@ export class Game {
     return nearest
   }
 
-  /** Nearest visible decoy under the crosshair while holding the decoy tool. */
-  get hoveredDecoy() {
-    if (this.tool !== 'Decoy' || !this.mode || this.viewPrism || !this.mode.pings.length) return
-    const ray = new Ray(this.eye, this.dir)
-    let reach = this.world.hit(ray.origin, ray.direction, tools.decoy.range).distanceTo(ray.origin)
-    let selected: Resonance['pings'][number] | undefined
-    for (const ping of this.mode.pings) {
-      if (!ping.lure || ray.distanceToPoint(ping.p) > DECOY_PICK_RADIUS_M) continue
-      const distance = ray.origin.distanceTo(ping.p)
-      if (distance <= reach) {
-        reach = distance
-        selected = ping
-      }
-    }
-    return selected
+  /** Active decoys in the current contract. */
+  get decoys() {
+    return this.range?.deployment?.decoys
   }
 
   /** Visible prism under the crosshair. */
@@ -496,7 +614,7 @@ export class Game {
 
   /** A base price scaled by difficulty. */
   private cost(base: number) {
-    return Math.trunc(base * this.difficulty.cost)
+    return this.mode === 'blacklist' ? 0 : Math.trunc(base * this.difficulty.cost)
   }
 
   /** Spends the scaled price of `cost`, or says why not. Returns whether it was paid. */
@@ -512,6 +630,11 @@ export class Game {
 
   /** Applies a mouse look delta in radians to the active prism, overhead camera or player. */
   look(dx: number, dy: number) {
+    if (this.range) {
+      if (this.range.tracking) return this.range.steer(dx, dy)
+      dx /= this.range.zoom
+      dy /= this.range.zoom
+    }
     if (this.street.aboard) return
     const lens = this.viewPrism ?? this.rotating
     if (lens) {
@@ -526,9 +649,21 @@ export class Game {
     this.pitch = clamp(this.pitch - dy, -pitchLimit, pitchLimit)
   }
 
-  /** Mouse wheel: lift floor, prism zoom, overhead zoom or tool cycling, in that priority. */
+  /** Raised optics and single-tool sessions zoom. Lowered equipment cycles in registry order. */
   wheel(step: number) {
-    if (this.vertical.riding || (step && this.vertical.select(this, Math.sign(step)))) return
+    if (this.range?.deployment?.phase === 'success') return this.range.deployment.select(step)
+    const options = this.availableTools
+    if (
+      this.range &&
+      toolRegistry[this.tool].wheel === 'optics' &&
+      (this.range.scoped || options.length === 1)
+    )
+      return this.range.wheel(step)
+    if (
+      !this.range &&
+      (this.vertical.riding || (step && this.vertical.select(this, Math.sign(step))))
+    )
+      return
     if (this.street.aboard) return
     if (this.viewPrism)
       this.zoom = clamp(
@@ -538,31 +673,36 @@ export class Game {
       )
     else if (this.overheadView) this.camera.zoom(step)
     else {
-      const options: readonly Tool[] = this.mode ? resonanceTools : baseTools
       this.tool = options[(options.indexOf(this.tool) + step + options.length) % options.length]
-      this.anchor = undefined
-      this.release()
     }
   }
 
   /** Handles a key press by `KeyboardEvent.code`. An empty code only stands up a seated player. */
   key(key: string) {
+    if (this.range?.deployment && this.range.canUseTool) {
+      if (key === actions.jump) return this.jumpOrSwitchCable()
+      if (key === actions.interact && this.tool === 'Zipline') {
+        this.transferCable()
+        return
+      }
+    }
+    if (this.range) return this.range.key(this, key)
     // Toggles that work in every state.
-    if (key === 'KeyH') {
+    if (key === actions.immersive) {
       this.immersive = !this.immersive
       return
     }
     if (this.vertical.riding) return
-    if (key === 'KeyK') {
+    if (key === actions.floor) {
       this.vertical.select(this, 1)
       return
     }
-    if (key === 'KeyL') {
+    if (key === actions.lift) {
       this.vertical.use(this)
       return
     }
     if (
-      key === 'KeyV' &&
+      key === actions.grounded &&
       !this.street.aboard &&
       !this.overheadView &&
       !this.viewPrism &&
@@ -572,25 +712,19 @@ export class Game {
         this.say('Land to change walking mode')
         return
       }
-      this.walkingOnly = !this.walkingOnly
+      this.walkingPreference = !this.walkingPreference
       this.say(
         this.walkingOnly ? 'Walking only · Flight and jetpack off' : 'Flight and jetpack available',
       )
       return
     }
-    if (key === 'KeyJ') {
-      this.walkingMotion = !this.walkingMotion
-      this.say(this.walkingMotion ? 'Walking motion on' : 'Walking motion off')
-      return
-    }
-
     // Sitting: any key stands up; KeyX only stands.
     if (this.resting) {
       if (!key) return
       this.resting = undefined
-      if (key === 'KeyX') return
+      if (key === actions.rest) return
     }
-    if (key === 'KeyX') {
+    if (key === actions.rest) {
       this.sitDown()
       return
     }
@@ -601,13 +735,13 @@ export class Game {
       return
     }
     if (this.viewPrism) {
-      if (key === 'KeyE' || key === 'Escape') this.viewPrism = undefined
+      if (key === actions.interact || key === 'Escape') this.viewPrism = undefined
       return
     }
     if (!this.overheadView && this.street.key(this, key)) return
 
     // Camera and movement modes.
-    if (key === 'KeyQ' || (this.overheadView && key === 'Tab')) {
+    if (key === actions.overhead || (this.overheadView && key === actions.flight)) {
       if (this.overheadView && !this.camera.overhead) return
       this.flight = false
       this.riddenCable = undefined
@@ -617,16 +751,16 @@ export class Game {
       return
     }
     if (this.overheadView) return
-    if (key === 'Tab') {
-      if (this.walkingOnly) {
+    if (key === actions.flight) {
+      if (!this.canFly) {
         this.say('Walking only')
         return
       }
       this.flight = !this.flight
       this.riddenCable = undefined
     }
-    if (key === 'Space' && !this.flight) this.jumpOrSwitchCable()
-    if (key === 'KeyE') this.interact()
+    if (key === actions.jump && !this.flight) this.jumpOrSwitchCable()
+    if (key === actions.interact) this.interact()
   }
 
   /** Sits on the nearest bench or refuge seat, facing out. */
@@ -668,7 +802,7 @@ export class Game {
     this.detaching = true
   }
 
-  /** KeyE: look through a prism, switch cable, or start or end a beacon link. */
+  /** Transfer to a prism or cable, or start or end a beacon link. */
   private interact() {
     const site = this.nearby
     const lens = this.hovered
@@ -712,13 +846,8 @@ export class Game {
   }
 
   /** Raycasts the current tool's reach. `range` is in metres; `d` is the view direction. */
-  toolTarget() {
-    const range =
-      this.tool === 'Zipline'
-        ? zipline.max_distance * this.difficulty.range
-        : this.tool === 'Prism'
-          ? beacons.prism.max_placement_distance
-          : tools.decoy.range
+  toolTarget(tool: Tool = this.tool) {
+    const range = toolRegistry[tool].reach?.(this) ?? 0
     const eye = this.eye,
       direction = this.dir,
       normal = new Vector3()
@@ -746,6 +875,20 @@ export class Game {
               ? 'Too close to another prism'
               : ''
       return { ...placement, path: [], normal, obstructed: false, valid: !reason, reason, range }
+    }
+
+    if (this.tool === 'Decoy' && this.range?.deployment) {
+      const arc = this.range.deployment.arc.trace(this)
+      return {
+        point: arc.landing,
+        normal,
+        path: [],
+        valid: !!arc.last,
+        reason: arc.last ? '' : 'Aim lower',
+        range,
+        obstructed: false,
+        direction: d,
+      }
     }
 
     const surface = normal.lengthSq() > 0
@@ -787,6 +930,7 @@ export class Game {
 
   /** Drops held keys, pending cues and any in-progress tool action, e.g. on pause. */
   clearInput() {
+    this.range?.clearSteering()
     this.keys.clear()
     this.cues.length = 0
     this.thrustTime = 0
@@ -795,34 +939,20 @@ export class Game {
     this.release()
   }
 
-  /** Ends any held mouse action: decoy charge or prism rotation. */
+  /** End a held prism rotation. */
   release() {
-    this.held = false
     this.rotating = undefined
-    this.chargePoint = undefined
-    this.charge = 0
   }
 
   /** Uses the current tool. `right` removes or cancels instead of placing. */
   click(right = false) {
-    if (
-      this.vertical.riding ||
-      this.resting ||
-      this.street.aboard ||
-      this.overheadView ||
-      this.flyby
-    )
-      return
-    if (this.viewPrism) {
-      if (right) this.viewPrism = undefined
-      return
-    }
-    if (this.tool === 'Zipline') this.clickZipline(right)
-    else if (this.tool === 'Prism') this.clickPrism(right)
-    else if (this.mode && this.tool === 'Decoy') this.clickDecoy(this.mode, right)
+    const command = clickAction(this, right)
+    if (command === 'tool') toolRegistry[this.tool].use(this, right)
+    else if (command) this.key(actions[command])
   }
 
-  private clickZipline(right: boolean) {
+  /** Place or remove a cable through the registered zipline tool. */
+  clickZipline(right: boolean) {
     const line = this.hoveredCable
     if (right) {
       if (line) {
@@ -844,7 +974,8 @@ export class Game {
     }
   }
 
-  private clickPrism(right: boolean) {
+  /** Place, rotate or remove the prism under the pointer. */
+  clickPrism(right: boolean) {
     const lens = this.hovered
     if (lens) {
       if (right) {
@@ -862,18 +993,6 @@ export class Game {
     }
   }
 
-  private clickDecoy(mode: Resonance, right: boolean) {
-    const ping = this.hoveredDecoy
-    if (right) {
-      this.release()
-      if (ping) mode.pings.splice(mode.pings.indexOf(ping), 1)
-    } else if (!ping) {
-      this.held = true
-      const { reason } = this.preview()
-      if (reason) this.say(reason)
-    }
-  }
-
   private transferCable() {
     const next = this.findCable(zipline.transfer_distance, true)
     if (!next) return false
@@ -883,10 +1002,10 @@ export class Game {
 
   /**
    * Nearest cable within `range` metres of the eye, excluding the one being ridden and, unless
-   * `aimed`, the one just left. With `aimed`, only the hovered cable qualifies. On success it
+   * `aimed`, the one just left. With `aimed`, only the hovered cable qualifies. Unless previewing it
    * sets `rideIndex` to the closest point, zeroes `rideSpeed` and resets the attach animation.
    */
-  findCable(range: number, aimed = false) {
+  findCable(range: number, aimed = false, preview = false) {
     if (!this.cables.length) return
     const eye = this.eye
     const aim = aimed ? this.hoveredCable : undefined
@@ -903,6 +1022,7 @@ export class Game {
         const distance = segment.at(t, point).distanceTo(eye)
         if (distance >= range) continue
         range = distance
+        if (preview) return line
         this.rideIndex = i + t
         best = line
         this.rideSpeed = 0
@@ -935,6 +1055,8 @@ export class Game {
 
   /** Advances the whole session by one fixed step of `dt` seconds. */
   tick(dt: number) {
+    const realSeconds = dt
+    if (this.range) dt *= this.range.scale
     this.time += dt
     this.railTime += dt
     this.comboDelay -= dt
@@ -952,6 +1074,17 @@ export class Game {
     this.aircraft.update(this.position, dt, this.world, this.street.sky?.craft)
     this.street.sky?.advance(this, dt)
     this.camera.update(dt)
+    if (this.range) {
+      const deployment = this.range.deployment
+      if (deployment && deployment.phase === 'active' && !this.range.tracking) {
+        this.world.update(this.position)
+        this.walk(dt)
+        this.updateThrust(dt)
+        this.jumpPressed = this.detaching = false
+        deployment.onFoot(this)
+      } else this.thrustTime = 0
+      return this.range.tick(this, dt, realSeconds)
+    }
     if (this.viewPrism)
       this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, PRISM_ZOOM_RATE * dt))
 
@@ -963,17 +1096,7 @@ export class Game {
       this.street.update(this)
       this.camera.updateFov(dt, this.flight ? this.velocity.length() : 0)
     }
-    this.thrustTime =
-      !this.walkingOnly &&
-      !this.overheadView &&
-      !this.viewPrism &&
-      !this.flight &&
-      !this.ground &&
-      !this.riddenCable &&
-      this.keys.has('Space') &&
-      this.energy > 0
-        ? this.thrustTime + dt
-        : 0
+    this.updateThrust(dt)
     this.jumpPressed = false
     this.detaching = false
 
@@ -981,18 +1104,6 @@ export class Game {
     this.world.update(this.viewPrism?.p ?? this.position)
     this.collectNearby()
     if (this.source) this.advanceLink(this.source)
-    if (this.mode) {
-      if (this.held && this.tool === 'Decoy' && !this.viewPrism && !this.overheadView)
-        this.chargeDecoy(this.mode, dt)
-      this.mode.tick(
-        dt,
-        this.position,
-        this.world,
-        this.beam,
-        (n) => this.award(n),
-        this.street.traffic,
-      )
-    }
   }
 
   /** Picks up collectibles touching the player. Higher plots score more. */
@@ -1015,7 +1126,6 @@ export class Game {
         this.cues.push('Collectible')
         this.collected.add(site.id)
         this.bursts.push({ site, start: this.time })
-        this.mode?.ping(position)
         this.award(
           site.p.y
             ? gameplay.collectibles.base_points +
@@ -1053,22 +1163,5 @@ export class Game {
     this.flyby = this.beam
     this.progress = 0
     this.endSync()
-  }
-
-  /** Charges a decoy while the aim holds steady, dropping it once fully charged. */
-  private chargeDecoy(mode: Resonance, dt: number) {
-    const { point, valid } = this.preview()
-    if (
-      !valid ||
-      (this.chargePoint && this.chargePoint.distanceTo(point) > tools.decoy.aim_tolerance)
-    )
-      this.charge = 0
-    this.chargePoint = valid ? point : undefined
-    if (valid) this.charge += dt
-    if (this.charge >= tools.decoy.charge_time) {
-      mode.ping(point, true)
-      this.say('Decoy active')
-      this.release()
-    }
   }
 }

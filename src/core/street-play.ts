@@ -2,6 +2,7 @@
 // shuttles and aircraft, taking the wheel, courier and race runs, and the
 // player's collisions with vehicle bodies.
 
+import { actions } from './actions.ts'
 import { Box3, Ray, Vector3 as V } from 'three'
 
 import { roadTraffic, physics } from './config.ts'
@@ -221,12 +222,12 @@ export class StreetPlay {
   /** Handle transit keys: alighting, stop requests, line guide and queueing. */
   private passengerKey(g: Game, key: string, aimed?: Motor) {
     if (this.air) {
-      if (key === 'KeyF' && this.air.at) this.alight(g, this.air.at)
-      else if (key === 'KeyF') g.say('Exit on arrival')
+      if (key === actions.board && this.air.at) this.alight(g, this.air.at)
+      else if (key === actions.board) g.say('Exit on arrival')
       return true
     }
     if (this.seat) {
-      if (this.publicBus && key === 'KeyE') {
+      if (this.publicBus && key === actions.interact) {
         const stop = this.busAt(this.publicBus)
         if (stop) this.alight(g, stop)
         else this.stopRequested = !this.stopRequested
@@ -234,7 +235,7 @@ export class StreetPlay {
       }
       return false
     }
-    if (key === 'KeyT') {
+    if (key === actions.transit) {
       // Cycle the guide: N07, A02, off. Starts at A02 when standing at an N07 stop,
       // so that cycle skips N07.
       this.waiting = undefined
@@ -250,7 +251,7 @@ export class StreetPlay {
         g.say('No local ' + this.selectedLine + ' service')
       return true
     }
-    if (key !== 'KeyF') return false
+    if (key !== actions.board) return false
     if (this.waiting) {
       this.waiting = undefined
       g.say('Left the queue')
@@ -269,6 +270,16 @@ export class StreetPlay {
       g.say('Waiting for ' + stop.line)
     }
     return true
+  }
+
+  /** Offer click-to-board only for a visible target, platform or active queue. */
+  canBoard(g: Game) {
+    const focus = this.focus(g)
+    return !!(
+      this.waiting ||
+      (focus && 'inRange' in focus && focus.inRange && ('car' in focus || 'craft' in focus)) ||
+      this.nearbyStop(g.position)
+    )
   }
 
   /** Pick the nearest solid body under the crosshair, unless a world surface is nearer. */
@@ -375,12 +386,11 @@ export class StreetPlay {
     g.award(contract ? roadTraffic.delivery_points : roadTraffic.surf_points)
     g.say(contract ? 'Courier intercepted' : 'Parcel collected')
     g.cues.push('Collectible')
-    g.mode?.ping(v.p.clone())
   }
 
   /** Handle a key press. Returns whether street play consumed it. */
   key(g: Game, key: string) {
-    const focus = key === 'KeyF' || key === 'KeyR' ? this.focus(g) : undefined
+    const focus = key === actions.board || key === actions.race ? this.focus(g) : undefined
     const aimed = focus && 'car' in focus && focus.inRange ? focus.car : undefined
     if (this.sky) {
       this.skySeatKey(g, this.sky, key)
@@ -388,20 +398,22 @@ export class StreetPlay {
     }
 
     const craft =
-      key === 'KeyF' && !this.aboard && !this.waiting ? this.craftToBoard(g, focus) : undefined
+      key === actions.board && !this.aboard && !this.waiting
+        ? this.craftToBoard(g, focus)
+        : undefined
     if (craft) {
       this.boardCraft(g, craft)
       return true
     }
 
     if (this.passengerKey(g, key, aimed)) return true
-    if (key === 'KeyF') {
+    if (key === actions.board) {
       this.toggleRoofSeat(g, focus, aimed)
       return true
     }
-    if (key === 'KeyC' || key === 'KeyR') {
+    if (key === actions.courier || key === actions.race) {
       if (this.goal) this.cancelRun(g)
-      else if (key === 'KeyC') this.startCourier(g)
+      else if (key === actions.courier) this.startCourier(g)
       else this.startRace(g, aimed)
       return true
     }
@@ -412,8 +424,8 @@ export class StreetPlay {
 
   /** G toggles piloting, F steps off onto the roof. */
   private skySeatKey(g: Game, sky: SkySeat, key: string) {
-    if (key === 'KeyG') sky.toggle()
-    if (key === 'KeyF') {
+    if (key === actions.drive) sky.toggle()
+    if (key === actions.board) {
       sky.craft.hover()
       this.sky = undefined
       g.say('On the roof')
@@ -516,14 +528,14 @@ export class StreetPlay {
   /** Keys while seated on or driving a car. */
   private seatKey(g: Game, seat: Controls, key: string) {
     const v = seat.car
-    if (!seat.drive && key === 'KeyE') {
+    if (!seat.drive && key === actions.interact) {
       v.cycleGarage()
       return
     }
 
     // G toggles driving. Shift+G keeps the car on its lane (guided).
-    if (key === 'KeyG') {
-      const guided = g.keys.has('ShiftLeft')
+    if (key === actions.drive) {
+      const guided = g.keys.has(actions.run)
       if ((v.parked && guided) || (v.free && (seat.drive || guided) && !rejoin(v, this.traffic))) {
         g.say('Line up with an open traffic lane first')
         return
@@ -537,28 +549,28 @@ export class StreetPlay {
       v.served = true
     }
 
-    if (seat.drive && key === 'KeyM') {
+    if (seat.drive && key === actions.motorway) {
       this.toggleMotorway(g, v)
       return
     }
 
     if (v.free) {
-      if (seat.drive && key === 'Space') v.free.jump(v, g.keys.has('KeyQ'))
-      if (seat.drive && key === 'KeyE' && v.free.overturned && v.free.touching) {
+      if (seat.drive && key === actions.jump) v.free.jump(v, g.keys.has(actions.overhead))
+      if (seat.drive && key === actions.interact && v.free.overturned && v.free.touching) {
         g.say(v.free.setUpright(v) ? 'Back on wheels' : 'Wait for the car to stop')
-      } else if (seat.drive && key === 'KeyE') v.free.special(v, g.keys)
+      } else if (seat.drive && key === actions.interact) v.free.special(v, g.keys)
       return
     }
 
     if (v.journey) {
-      if (seat.drive && (key === 'KeyA' || key === 'KeyD')) {
+      if (seat.drive && (key === actions.left || key === actions.right)) {
         v.motorwayRequested = false
-        v.journey.pass = key === 'KeyA'
+        v.journey.pass = key === actions.left
       }
       return
     }
 
-    if (seat.drive && (key === 'KeyA' || key === 'KeyD')) this.laneKey(g, v, key)
+    if (seat.drive && (key === actions.left || key === actions.right)) this.laneKey(g, v, key)
   }
 
   /** M requests (or cancels) the next motorway entrance or ramp. */
@@ -583,18 +595,18 @@ export class StreetPlay {
   }
 
   /** A/D turn at the next junction; with Shift they request a lane change. */
-  private laneKey(g: Game, v: Motor, key: 'KeyA' | 'KeyD') {
-    if (g.keys.has('ShiftLeft')) {
+  private laneKey(g: Game, v: Motor, key: typeof actions.left | typeof actions.right) {
+    if (g.keys.has(actions.run)) {
       if (!this.traffic.canChangeLane(v)) g.say('No room to change lanes here')
       else {
-        const inner = key === 'KeyA'
+        const inner = key === actions.left
         v.requestedInner = v.inner === inner ? undefined : inner
         g.say(v.requestedInner === undefined ? 'Already in lane' : 'Waiting for a gap')
       }
       return
     }
     v.requestedInner = undefined
-    this.steering = key === 'KeyA' ? 3 : 1
+    this.steering = key === actions.left ? 3 : 1
     if (!this.setTurn(v)) {
       this.steering = 0
       g.say('Turn unavailable here')

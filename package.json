@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test:loading": "node tests/loading.mjs",
     "test:context-loss": "node tests/context-loss.mjs",
+    "test:blacklist": "node tests/blacklist.mjs && node tests/duel.mjs && node tests/blue-hour.mjs && node tests/deployment.mjs && node tests/action-wheel.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:menus": "node tests/menus.mjs",
     "test:scenery": "node tests/scenery.mjs",

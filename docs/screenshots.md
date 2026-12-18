@@ -67,7 +67,7 @@ Captured at 1280 × 720 in Godot and Chrome. The animated background is at a dif
 | ![Godot new](media/godot-new.jpg)           | ![Browser new](media/new.jpg)           |
 | ![Godot settings](media/godot-settings.jpg) | ![Browser settings](media/settings.jpg) |
 
-[Expanded mode cards](media/modes.jpg) · [Paused](media/pause.jpg) · [Resonance meters](media/resonance.jpg)
+[Expanded mode cards](media/modes.jpg) · [Paused](media/pause.jpg)
 
 [Compare the earlier city layouts with Godot](media/layout.jpg). The two browser columns use identical locations and camera angles. The reference views come from the supplied Godot gallery and use different camera positions.
 
@@ -118,4 +118,3 @@ These are frames from the Three.js build in Chrome. The close-ups use seeded tes
 ![City tour](media/tour.jpg)
 ![Beacon](media/beacon.jpg)
 ![Prism view](media/pov.jpg)
-![Warden vulnerability](media/warden.jpg)

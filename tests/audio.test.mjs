@@ -4,7 +4,7 @@ import { cues, synthesize } from '../src/audio/synth.ts'
 import ref from './fixtures/audio.json' with { type: 'json' }
 import { Game } from '../src/core/game.ts'
 
-test('44.1 kHz synth matches C# PCM lengths and 100 ms RMS envelopes', () => {
+test('44.1 kHz synth matches reference PCM lengths and 100 ms RMS envelopes', () => {
   for (const cue of cues) {
     const pcm = synthesize(cue, () => 0.375)
     const [length, ...levels] = ref[cue]
@@ -14,6 +14,16 @@ test('44.1 kHz synth matches C# PCM lengths and 100 ms RMS envelopes', () => {
       const rms = Math.sqrt(window.reduce((n, v) => n + v * v, 0) / window.length)
       assert.ok(Math.abs(rms - level) < 0.0001, cue + ' ' + i + ' ' + rms + ' vs ' + level)
     }
+  }
+})
+
+test('range cues are finite, audible and decay', () => {
+  for (const cue of ['Rifle', 'Confirm', 'Clatter', 'Deflect']) {
+    assert.ok(cues.includes(cue))
+    const pcm = synthesize(cue, () => 0.375)
+    assert.ok(pcm.every(Number.isFinite))
+    assert.ok(pcm.some((v) => Math.abs(v) > 0.1))
+    assert.ok(pcm.slice(-100).every((v) => Math.abs(v) < 0.05))
   }
 })
 
@@ -59,6 +69,9 @@ test('music keeps the quiet range and leaves room for effects', () => {
 })
 
 test('invalid music headroom and weather envelopes are rejected', () => {
+  const invalid = structuredClone(audio)
+  invalid.sfx.thread.beat_s = Infinity
+  assert.throws(() => validateAudio(invalid), RangeError)
   const bad = structuredClone(audio)
   bad.music.max_gain = bad.music.midpoint_gain
   assert.throws(() => validateAudio(bad), RangeError)

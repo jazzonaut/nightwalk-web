@@ -1,6 +1,6 @@
 # Systems and configuration
 
-The ten files under `data/` are browser defaults derived from the original TOML. TypeScript infers their shape through JSON imports. Vite rebuilds affected modules in development. Rebuild the production bundle after edits. Saved settings take precedence over the corresponding defaults. Use **Settings → Reset All** to restore defaults and key bindings.
+The files under `data/` define the browser defaults. TypeScript infers their shape through JSON imports. Vite rebuilds affected modules in development. Rebuild the production bundle after edits. Saved settings take precedence over the corresponding defaults. Use **Settings → Reset All** to restore defaults and key bindings.
 
 | File           | Main controls                                                                                   |
 | -------------- | ----------------------------------------------------------------------------------------------- |
@@ -8,7 +8,9 @@ The ten files under `data/` are browser defaults derived from the original TOML.
 | gameplay.json  | Energy, fall threshold, combo, pickup values, overhead limits, tour and flyby speed             |
 | tools.json     | Spotlight cone, cable costs, spans, sag, ride speed, transfers and decoy timing                 |
 | beacons.json   | Frequencies, activation distance, snap radius, prism placement, zoom, beam range and reward     |
-| resonance.json | Alert, detection, Warden, Seekers, decoys and repel                                             |
+| blacklist.json | Rifle, ballistics, optics and slow motion                                                       |
+| blue-hour.json | Terrace routines, reconnaissance and rooftop routes                                             |
+| duel.json      | Training rival, cover, perception and timing                                                    |
 | worldgen.json  | Seed, streaming, roads, clusters, facades, windows, neon, lamps, manholes and wetness           |
 | core.json      | Render scale, tone mapping, fog, bloom, rain and lightning                                      |
 | aliveness.json | Road adjacency, lane animation, trail colors, silhouette density and blur                       |
@@ -19,7 +21,7 @@ Use positive distances and time intervals. Skycraft density is a percentage of t
 
 ## Interface
 
-The `ui` section in core.json controls the initial FPS display and mode cards. The HUD follows the original eight-block meters, with a pulse below one-third fuel, at 70% alert or higher and at positive exposure. Both Resonance meters hide when both values are at or below 1%. Mode announcements stay up for three seconds and fade over one second. Score changes animate at simulation speed. Consecutive losses within 250 ms share a popup to avoid flooding the screen during flight.
+The `ui` section in core.json controls the initial FPS display and mode cards. The eight-block fuel meter pulses below one-third fuel. Mode announcements stay up for three seconds and fade over one second. Score changes animate at simulation speed. Consecutive losses within 250 ms share a popup to avoid flooding the screen during flight.
 
 ## Audio
 
@@ -52,7 +54,7 @@ The decoy preview diameter is capped by `tools.decoy.dot_max_screen_fraction` as
 
 Rejected placements show the reason. The cable readout measures the straight span between anchors, before sag. The maximum span is `zipline.max_distance` multiplied by the difficulty's range factor.
 
-Start empty-handed. Scroll down for Spotlight, Prism, Zipline and, in Resonance, Decoy. Scroll up to reverse the order. The spotlight illuminates a 20° cone up to 100 m while equipped. Changing tools cancels a pending anchor, rotation or decoy charge.
+In Silence, start empty-handed. Scroll down for Spotlight, Prism and Zipline. Scroll up to reverse the order. The spotlight illuminates a 20° cone up to 100 m while equipped. Changing tools cancels a pending anchor, rotation or decoy charge.
 
 ### Cables
 
@@ -70,8 +72,8 @@ With Prism equipped, click a surface within 50 m. The lens floats 3 m above a ro
 
 Press E near the source while looking away from a prism to cancel. Loose prisms remain editable. Only lenses carrying a completed link lock in place. Each outgoing ray travels up to 150 m and snaps within 2 m. Match the source frequency to complete a route. Explorer pays 200 plus the integer beam distance plus 10 per unused prism. Beams connect at pyramid tips. The active frequency tints prism glass and edges. Glass opacity drops from 40% to 15% in prism view. Completed routes stay illuminated with dimmed endpoints. Their sky markers disappear and the endpoints leave the pool of available targets. A key skips the flyby.
 
-## Resonance
+## Blacklist
 
-Each pickup adds 0.08 alert and creates a noise ping. Alert decays by 0.02 per second after three quiet seconds. At 0.30 the Warden appears and dispatches Seekers. Break sight behind a building or hold the decoy tool steady on a surface within 50 m for two seconds. An orange ring and pillar pulse for eight seconds. Right-click a highlighted decoy to recall it. Exposure rises under sustained scans. Score drains in proportion to exposure. Full exposure costs 500 points and adds 0.2 alert, with a reset threshold before another penalty.
+Select Blacklist to deploy on the [Blue Hour contract](blacklist.md#playing-stage-4b--deployment) or choose a training session. The live loadout includes Rifle, Binoculars, Spotlight, Prism, Zipline and Decoy. Training provides equipment for each exercise.
 
-Cross 0.80 alert to expose the orange core for ten seconds. Aim a beam through the core for four seconds to earn 500 points, lower alert by 0.5 and start a twenty-second calm interval. Interrupted contact decays over time.
+Hold the decoy tool steady on a surface within 50 m for two seconds. A nearby patrol guard turns towards the lure. Right-click its marker to recall it. Under `tools.decoy`, `duration_s` is a positive lifetime in simulated seconds and `max_active` is a positive integer. Placing a third lure with the default capacity of two replaces the oldest.

@@ -4,9 +4,10 @@
 
 import * as T from 'three'
 
+import { throwSegments } from '../core/distraction.ts'
 import type { Game } from '../core/game.ts'
 import type { Prism } from '../core/routing.ts'
-import { gameplay, beacons, resonance, tools } from '../core/config.ts'
+import { gameplay, beacons, tools } from '../core/config.ts'
 import { pickup, type Site } from '../core/world.ts'
 import { Batch } from './batch.ts'
 import {
@@ -32,6 +33,7 @@ const collectibles = gameplay.collectibles
 const frequencyColors = beaconConfig.frequencies.map((hex) => new T.Color(hex))
 const gemGlow = new T.Color(collectibles.glow_color)
 const gemOutline = new T.Color(collectibles.edge_color)
+const signal = new T.Color(tools.decoy.dot_color)
 const white = new T.Color(1, 1, 1)
 
 /** Returns a new colour scaled by `factor`; the source colour is left untouched. */
@@ -73,7 +75,11 @@ export class Objects {
   private cage: Batch
   private dot: Batch
   private marker: Batch
-  private pillar: Batch
+  private trail: Batch
+  private device: Batch
+  private readonly scale = new V()
+  private readonly tint = new T.Color()
+  private readonly ripple = new V()
   private preview: Batch
   private beamSegments: Batch
   private joints: Batch
@@ -147,10 +153,15 @@ export class Objects {
       depthWrite: false,
       blending: T.AdditiveBlending,
     })
-    const decoyCapacity = resonance.counterplay.max_active_decoys
+    const decoyCapacity = tools.decoy.max_active
     this.dot = batch(new T.SphereGeometry(tools.decoy.dot_radius, 12, 8), 1)
-    this.marker = batch(new T.TorusGeometry(0.9, 0.1, 8, 32), decoyCapacity, additive)
-    this.pillar = batch(new T.CylinderGeometry(0.05, 0.1, 5, 8), decoyCapacity, additive)
+    this.marker = batch(
+      new T.TorusGeometry(1, 0.014, 6, 48).rotateX(Math.PI / 2),
+      decoyCapacity,
+      additive,
+    )
+    this.trail = batch(new T.SphereGeometry(1, 6, 4), throwSegments, additive)
+    this.device = batch(new T.IcosahedronGeometry(tools.decoy.dot_radius / 3), decoyCapacity + 1)
     this.beamSegments = batch(new T.CylinderGeometry(1, 1, 1, 12), 2048, additive)
     this.joints = batch(new T.SphereGeometry(1, 8, 6), 1024, additive)
     this.bolts = batch(new T.CylinderGeometry(1, 1, 1, 4, 1, true), 1024, additive)
@@ -290,7 +301,7 @@ export class Objects {
     const next = new Set<string>()
     for (const site of game.world.markers) this.beacon(site, game, next, true)
     for (const site of game.world.sites) {
-      if (!playing) continue
+      if (!playing || game.range) continue
       if (site.frequency >= 0) {
         this.beacon(site, game, next)
         continue
@@ -359,54 +370,65 @@ export class Objects {
       }
     }
 
-    // Resonance mode: decoy placement preview and active decoy lures.
-    if (game.mode) {
-      const hover = game.hoveredDecoy
-      const orange = new T.Color(tools.decoy.dot_color)
-      if (
+    const run = game.range?.deployment
+    if (run) {
+      const cfg = tools.decoy
+      const { arc, thrown } = run
+      if (thrown) this.device.put(thrown.position, unitScale, signal)
+      else if (
         playing &&
-        !game.overheadView &&
-        !game.flyby &&
+        run.phase === 'active' &&
         !game.viewPrism &&
         game.tool === 'Decoy' &&
-        !hover
+        arc.trace(game).last
       ) {
-        const { point, valid } = game.preview()
-        if (valid) {
-          // Use the visible FOV before overscan. The sphere's silhouette subtends
-          // a half angle of asin(radius / distance).
-          const { dot_radius: radius, dot_max_screen_fraction: fraction } = tools.decoy
-          const distance = point.distanceTo(camera.position)
-          const halfAngle = Math.atan(
-            fraction * Math.tan(T.MathUtils.degToRad(game.camera.fov) / 2),
+        const color = run.audible ? signal : white
+        const halfAngle = Math.atan(
+          cfg.dot_max_screen_fraction * Math.tan(T.MathUtils.degToRad(game.camera.fov) / 2),
+        )
+        const cap = Math.sin(halfAngle)
+        const distance = arc.landing.distanceTo(camera.position)
+        const scale = Math.min(1, (distance * cap) / cfg.dot_radius)
+        // Hide contacts still within the hand-to-eye offset, including a wall at arm's length.
+        const clearance = Math.max(cfg.release_drop_m, cfg.dot_radius)
+        const visibility = T.MathUtils.smoothstep(
+          Math.min(distance, arc.landing.distanceTo(arc.points[0])),
+          clearance,
+          clearance + cfg.dot_radius,
+        )
+        if (visibility > 0)
+          this.dot.put(
+            arc.landing,
+            this.scale.setScalar(scale),
+            this.tint.copy(color).multiplyScalar(cfg.dot_emission * visibility * scale),
           )
-          const scale = Math.min(1, (distance * Math.sin(halfAngle)) / radius)
-          const visibility = T.MathUtils.smoothstep(distance, radius, 2 * radius)
-          if (visibility > 0) {
-            this.dot.put(
-              point,
-              new V().setScalar(scale),
-              gain(orange, tools.decoy.dot_emission * visibility * scale),
-            )
-            this.lights.add(point, orange, visibility * scale, 2)
-          }
+        // A travelling highlight shows the direction of the throw.
+        for (let i = 1; i < arc.last; i++) {
+          const p = arc.points[i]
+          const radius = Math.min(cfg.dot_radius, cap * p.distanceTo(camera.position)) / 4
+          const phase = (game.time / cfg.pulse_s - i / arc.last) * Math.PI * 2
+          this.trail.put(
+            p,
+            this.scale.setScalar(radius),
+            this.tint.copy(color).multiplyScalar(1 + Math.cos(phase) * 0.65),
+          )
         }
       }
-      for (const ping of game.mode.pings) {
-        if (!ping.lure) continue
-        const age = resonance.counterplay.decoy_duration - ping.life
-        // Fades out over the decoy's life with a 4 Hz pulse.
-        const energy =
-          ((2 * ping.life) / resonance.counterplay.decoy_duration) *
-          (0.7 + 0.3 * Math.sin(age * Math.PI * 8))
-        const color = ping === hover ? new T.Color('#ffcc4d') : orange
-        const tint = gain(color, energy)
-        this.marker.put(ping.p, unitScale, tint)
-        this.pillar.put(ping.p.clone().addScaledVector(up, 2.5), unitScale, tint)
-        this.lights.add(ping.p.clone().add(up), color, energy, 5)
+      for (const decoy of run.decoys) {
+        const age = cfg.duration_s - decoy.life
+        const pulse = (age / cfg.pulse_s) % 1
+        this.device.put(decoy.p, unitScale, signal)
+        this.ripple.copy(decoy.p)
+        this.ripple.y += cfg.dot_radius / 3
+        this.marker.put(
+          this.ripple,
+          this.scale.setScalar(pulse * cfg.ripple_m),
+          this.tint
+            .copy(signal)
+            .multiplyScalar((1 - pulse) * Math.min(1, decoy.life / cfg.pulse_s)),
+        )
       }
     }
-
     this.ziplines.draw(game, camera, playing, this.lights)
     this.lights.finish()
     for (const batch of this.batches) batch.flush()

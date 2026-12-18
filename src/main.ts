@@ -7,10 +7,14 @@
 // tests/benchmark.mjs injects timing hooks by matching the simulation step
 // and the gameplay sound update in drawFrame as text; keep both intact.
 
+import { actions } from './core/actions.ts'
 import { setPreset } from './render/presets.ts'
 import styles from './ui/style.css?inline'
+import { rangeHud, updateRange } from './ui/range.ts'
 import { updateHud } from './ui/hud.ts'
 import type { createSceneryPanel } from './ui/scenery.ts'
+import { createActionWheel } from './ui/action-wheel.ts'
+import { sessionActions } from './ui/session-actions.ts'
 import { createMenus } from './ui/menus.ts'
 import { action } from './ui/controls.ts'
 import { Game } from './core/game.ts'
@@ -131,19 +135,22 @@ function closeEditor() {
 // ---------------------------------------------------------------------------
 // Menus and session transitions
 
+const wheel = createActionWheel(resume)
 const menu = createMenus(panel, prefs, defaults, {
   editScenery: openEditor,
   samples: view.antiAlias.supported,
   apply,
+  shortcuts: () => sessionActions(game, resume),
+  prepareTerrace: () => view.prepareTerrace(),
   resume,
-  start(level) {
-    game = new Game(level, !!prefs.mode)
+  start(level, activity) {
+    game = new Game(level, activity)
     session = true
     resume()
   },
   quit() {
     session = false
-    game = new Game(1, false)
+    game = new Game()
   },
   tour() {
     tour = true
@@ -167,6 +174,7 @@ function captureMouse() {
 }
 
 function pause() {
+  wheel.dialog.close()
   playing = false
   tour = false
   game.clearInput()
@@ -188,7 +196,7 @@ document.addEventListener('pointerlockchange', () => {
 })
 
 window.addEventListener('blur', () => {
-  if (playing && !editor?.open) pause()
+  if ((playing || wheel.dialog.open) && !editor?.open) pause()
 })
 
 /** Select visual preset `index`, save it and briefly show its name. */
@@ -216,7 +224,11 @@ function handleEscape() {
 
 /** Route a bound action during play. The tour key hands the camera to the tour. */
 function handleGameKey(code: string) {
-  if (code === 'KeyN') {
+  if (game.range) {
+    if (game.range.duel || game.range.deployment) game.keys.add(code)
+    return game.key(code)
+  }
+  if (code === actions.city_tour) {
     tour = true
     hud.hidden = true
     game.clearInput()
@@ -228,6 +240,13 @@ function handleGameKey(code: string) {
 
 window.addEventListener('keydown', (event) => {
   if (recovery.open) return
+  if (wheel.dialog.open) {
+    if (event.code === 'Escape') {
+      event.preventDefault()
+      pause()
+    }
+    return
+  }
   const modified = event.altKey || event.ctrlKey || event.metaKey
 
   if (event.code === 'F2' && !modified) {
@@ -258,7 +277,7 @@ window.addEventListener('keydown', (event) => {
     return
   }
   if (!playing) {
-    if (main.classList.contains('title') && action(event.code) === 'KeyN') menu('tour')
+    if (main.classList.contains('title') && action(event.code) === actions.city_tour) menu('tour')
     return
   }
   event.preventDefault()
@@ -291,7 +310,15 @@ canvas.onmousedown = (event) => {
     canvas.requestPointerLock()?.catch(() => {})
     return
   }
-  game.click(event.button === 2)
+  if (event.button === 1) {
+    event.preventDefault()
+    playing = false
+    game.clearInput()
+    hud.hidden = true
+    rangeHud.hidden = true
+    document.exitPointerLock()
+    wheel.open(game)
+  } else if (event.button === 0 || event.button === 2) game.click(event.button === 2)
 }
 
 window.onmouseup = () => game.release()
@@ -359,6 +386,7 @@ function frame(now: number) {
 
 /** Advance and draw one frame once the city is ready. */
 function drawFrame(now: number, dt: number) {
+  rangeHud.hidden = !(playing && !tour && game.range && !editor?.open)
   if (editor?.open) {
     // Freeze gameplay and the tour camera while shaders keep animating.
     time += dt
@@ -367,14 +395,19 @@ function drawFrame(now: number, dt: number) {
     sound.update(game, false, prefs, view)
     return
   }
+  let worldSeconds = dt
   if (playing && !tour) {
+    const before = game.time
     game.advance(dt)
-    updateHud(game, prefs.showFps, now)
+    // Consume the same simulated seconds across cuts, including a flight ending mid-frame.
+    if (game.range) worldSeconds = game.time - before
+    if (!game.range) updateHud(game, prefs.showFps, now)
   }
   // The clock pauses with a paused session but keeps running on the title.
-  if (playing || !session || tour) time += dt
+  if (playing || !session || tour) time += worldSeconds
   if (session || tour)
-    view.draw(game, session && !playing ? 0 : dt, time, tour ? 'tour' : 'game', prefs.wet)
+    view.draw(game, session && !playing ? 0 : worldSeconds, time, tour ? 'tour' : 'game', prefs.wet)
+  if (playing && !tour && game.range) updateRange(game.range, game, view.camera)
   sound.update(game, playing && !tour, prefs, playing || tour ? view : undefined)
 }
 

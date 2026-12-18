@@ -1,12 +1,8 @@
-/**
- * Per-frame effects outside the static city: puzzle objects, the Warden and
- * its seekers, air traffic and shuttles (with interpolated poses), building
- * activity highlights and rain.
- */
-
+// Dynamic city effects, Blacklist impacts and interpolated air traffic.
 import * as T from 'three'
 
-import { gameplay, resonance, roadTraffic, scenery } from '../core/config.ts'
+import { blacklist, roadTraffic, scenery } from '../core/config.ts'
+import type { RivalRifle } from '../core/rival-rifle.ts'
 import type { Game } from '../core/game.ts'
 import { AirTraffic, type RenderedFlight } from '../core/traffic.ts'
 import type { Shuttle } from '../core/transit.ts'
@@ -26,29 +22,7 @@ const bright = (color: string, power = 3) => new T.Color(color.slice(0, 7)).mult
 const cyan = bright('#00faff')
 const red = bright('#ff2244')
 
-/** Dark shards between the lit ones in the Warden's cluster. */
-const darkShard = bright('#132038', 1)
-
-const shardScale = new V(20, 35, 19)
-const ringScale = new V().setScalar(2)
-
-/** Seeker rings lie flat, a quarter turn about X. */
-const ringTilt = new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), 1.57)
-
-/** Length in metres of the cone that points each seeker along its aim. */
-const seekerConeLength = 30
-
-/** Base radius in metres of the seeker's aiming cone. */
-const seekerConeRadius = 10
-
-// Scratch objects reused every frame.
-const spin = new T.Quaternion()
-const spinAngles = new T.Euler()
-const coreScale = new V()
-const shardOffset = new V()
-const shardPosition = new V()
-const aim = new V()
-const coneStart = new V()
+const impactScale = new V()
 
 /** Draws dynamic effects and the interpolated air fleet each frame. */
 export class Effects {
@@ -66,16 +40,7 @@ export class Effects {
   activity: Aliveness
   private tourTraffic = new AirTraffic()
 
-  /** Seeker aiming cones. */
-  private readonly cones: Batch
-  /** Tetrahedral shards orbiting the Warden. */
-  private readonly shards: Batch
-  /** Octahedral Warden cores. */
-  private readonly cores: Batch
-  /** Seeker rings. */
-  private readonly rings: Batch
-  /** All four, for the per-frame reset and upload. */
-  private readonly batches: Batch[]
+  private readonly impacts: Batch
 
   rain = new Rain()
 
@@ -83,33 +48,32 @@ export class Effects {
     this.fleet = new SkycraftRenderer(scene, city.atmosphere)
     this.activity = new Aliveness(scene)
     this.objects = new Objects(scene, city.objectLights)
-    // Creation order sets the scene order, so keep cones, shards, cores, rings.
-    this.cones = new Batch(scene, new T.ConeGeometry(1, 1, 20), 0.16)
-    this.shards = new Batch(scene, new T.TetrahedronGeometry())
-    this.cores = new Batch(scene, new T.OctahedronGeometry())
-    this.rings = new Batch(scene, new T.TorusGeometry(1, 0.07, 6, 24))
-    this.batches = [this.cones, this.shards, this.cores, this.rings]
-    // Add fixed-light faceted shading to the Warden core, its shards and the seeker cones.
-    for (const mesh of [this.cones, this.shards, this.cores]) {
-      const material = mesh.material as T.MeshBasicMaterial
-      material.onBeforeCompile = (shader) => {
-        shader.vertexShader =
-          'varying float facet;\n' +
-          shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
+    this.impacts = new Batch(scene, new T.OctahedronGeometry(), 1, 4)
+    // One impact per rifle, with fixed-light faceted shading.
+    const material = this.impacts.material as T.MeshBasicMaterial
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying float facet;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
           facet=.23+.77*abs(dot(normalize(mat3(instanceMatrix)*normal),normalize(vec3(.2,.7,-.6))));`,
-          )
-        shader.fragmentShader =
-          'varying float facet;\n' +
-          shader.fragmentShader.replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
+        )
+      shader.fragmentShader =
+        'varying float facet;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
           diffuseColor.rgb*=facet;`,
-          )
-      }
+        )
     }
     scene.add(this.rain)
+  }
+
+  private drawStrike(rifle: RivalRifle) {
+    if (!rifle.strikeTime) return
+    const radius = (blacklist.impact_radius_m * rifle.strikeTime) / blacklist.impact_s
+    this.impacts.put(rifle.strike, impactScale.setScalar(radius), red)
   }
 
   /**
@@ -128,9 +92,27 @@ export class Effects {
     tour = false,
     foot = game.street.traffic.foot,
   ) {
-    for (const batch of this.batches) batch.count = 0
-    this.objects.draw(game, camera, t, playing)
-    this.drawWarden(game, t)
+    this.impacts.count = 0
+    this.objects.draw(
+      game,
+      camera,
+      t,
+      playing && (!game.range || game.range.deployment?.phase === 'active'),
+    )
+    const duel = game.range?.duel
+    const snipers = game.range?.deployment?.snipers
+    if (snipers) for (const sniper of snipers) this.drawStrike(sniper)
+    if (duel) this.drawStrike(duel)
+    const guards = game.range?.deployment?.guards
+    if (guards) for (const guard of guards) this.drawStrike(guard)
+    if (game.range?.impactTime) {
+      const radius = (blacklist.impact_radius_m * game.range.impactTime) / blacklist.impact_s
+      this.impacts.put(
+        game.range.impact,
+        impactScale.setScalar(radius),
+        game.range.hit ? cyan : red,
+      )
+    }
     this.traffic = tour ? this.tourTraffic : game.aircraft
     if (tour || game.flyby) this.traffic.update(camera.position, dt, game.world)
 
@@ -155,45 +137,7 @@ export class Effects {
 
     this.fleet.update(this.flights, camera, mirror, t)
     this.activity.update(game, t)
-    for (const batch of this.batches) batch.flush()
-  }
-
-  /** The Warden's core, its orbiting shards and each seeker's ring and aiming cone. */
-  private drawWarden(game: Game, t: number) {
-    const mode = game.mode
-    if (!mode?.warden) return
-    const { cones, shards, cores, rings } = this
-    const collectibles = gameplay.collectibles
-    const pink = bright(collectibles.glow_color, collectibles.glow_intensity * 0.28)
-    spin.setFromEuler(
-      spinAngles.set(t * 0.3, t * T.MathUtils.degToRad(collectibles.spin_speed), 0.25),
-    )
-    const warden = resonance.warden,
-      center = mode.warden,
-      color = mode.vulnerable ? bright(warden.vulnerable_color) : cyan
-    cores.put(
-      center,
-      coreScale.setScalar(warden.scale * warden.core_hit_radius_fraction),
-      color,
-      spin,
-    )
-    for (let i = 0; i < warden.shard_count; i++) {
-      const angle = i * 2.4 + t * 0.13
-      shardOffset.set(Math.sin(angle), Math.sin(i * 8 + t * 0.4) * 0.55, Math.cos(angle))
-      shardPosition.copy(center).addScaledVector(shardOffset, warden.scale * warden.cluster_radius)
-      // Every sixth shard carries the Warden's colour.
-      shards.put(shardPosition, shardScale, i % 6 ? darkShard : color, spin)
-    }
-    for (const unit of mode.seekers) {
-      rings.put(unit.p, ringScale, pink, ringTilt)
-      aim.copy(unit.aim).sub(unit.p).normalize()
-      cones.link(
-        coneStart.copy(unit.p).addScaledVector(aim, seekerConeLength),
-        unit.p,
-        seekerConeRadius,
-        red,
-      )
-    }
+    this.impacts.flush()
   }
 
   /** A reusable interpolated pose for `shuttle`, with door opening and seat occupancy. */

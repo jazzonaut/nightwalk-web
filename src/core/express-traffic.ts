@@ -1,6 +1,7 @@
 // Motorway traffic: cars following motorway edges with overtaking, ramp merges
 // and hand-over to and from the surface street network at the slip roads.
 
+import { actions } from './actions.ts'
 import { Vector3 as V, MathUtils } from 'three'
 
 import { roadTraffic } from './config.ts'
@@ -273,8 +274,9 @@ export class ExpressTraffic {
       )
     speed *= 1 - clamp(traffic.rain, 0, 1) * (1 - roadTraffic.wet_speed_fraction)
     if (driver) {
-      if (control.keys.has('KeyS')) speed = 0
-      else if (!control.keys.has('KeyW')) speed = Math.min(speed, Math.max(0, v.speed - dt))
+      if (control.keys.has(actions.back)) speed = 0
+      else if (!control.keys.has(actions.forward))
+        speed = Math.min(speed, Math.max(0, v.speed - dt))
     }
 
     // Follow the car ahead, note blocked passing lanes and yield at merges.

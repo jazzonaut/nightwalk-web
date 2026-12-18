@@ -1,5 +1,6 @@
 // Display-space post-processing, after the HDR and anti-aliasing passes.
 uniform sampler2D tDiffuse;
+uniform bool nightVision;
 uniform vec2 crop;
 uniform vec3 shadowTint, highlightTint, vignetteColor;
 uniform float mutedNeon,grading, contrast, saturation, chromatic;
@@ -10,6 +11,7 @@ varying vec2 vUv;
 vec3 sampleScene(vec2 uv) {
     return texture2D(tDiffuse,(uv-.5)*crop+.5).rgb;
 }
+// TIME_LENS
 float grain(vec2 p) {
     vec3 h=fract(p.xyx*.1031);
     h+=dot(h,h.yzx+33.33);
@@ -54,6 +56,13 @@ void main(){
     if(speed>.5){
         float lines=sin(atan(-offset.y,offset.x)*60.+time*5.)*.5+.5;
         color+=lines*lines*lines*smoothstep(.2,.7,radius)*.3*(speed-.5);
+    }
+    if(dilation.x+dilation.y+dilation.z>.001)color=timeLens(color);
+    if(nightVision){
+        // Lift low light with a square-root response and retain some colour for clothing IDs.
+        float light=sqrt(max(0.,luminance(color)));
+        vec3 phosphor=vec3(.56,1.,.87)*light;
+        color=mix(phosphor,color,.32)+vec3(.01,.035,.026);
     }
     gl_FragColor=vec4(clamp(color,0.,1.),1.);
 }

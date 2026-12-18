@@ -1,0 +1,215 @@
+{
+  "sites": [
+    {
+      "type": "street",
+      "deck_m": [-178.75, 0.6, 178.75],
+      "start_m": [-211.8, 41.89639663696289, 258.5],
+      "exit_m": [-211.8, 41.89639663696289, 273.5],
+      "posts_m": [[-76.25, 87.5, 206.36216893825843]],
+      "name": "Low Signal"
+    },
+    {
+      "type": "roof",
+      "deck_m": [78.83, 62.184346771240236, 209.00264476006822],
+      "start_m": [107, 79.0151138305664, 358.68],
+      "exit_m": [122, 79.0151138305664, 358.68],
+      "posts_m": [
+        [23.32, 75.91262817382812, 277.8],
+        [207.5, 113.75, 253.3]
+      ],
+      "name": "Zenith",
+      "cabinet_m": [121.75, 79.0151138305664, 357.65]
+    },
+    {
+      "type": "street",
+      "deck_m": [250.5, 0.6, 26.75],
+      "start_m": [220.2, 61.228240966796875, 106],
+      "exit_m": [220.2, 61.228240966796875, 121],
+      "posts_m": [
+        [115.75, 69.67147064208984, 85.8],
+        [137.5, 102.5, 73.05],
+        [265.24, 78.0576400756836, 85.8]
+      ],
+      "name": "Night Market"
+    },
+    {
+      "type": "roof",
+      "deck_m": [265.24, 78.65764007568359, 77.25],
+      "start_m": [204.25215816497803, 98.75, 176.6381115913391],
+      "exit_m": [219.25215816497803, 98.75, 176.6381115913391],
+      "posts_m": [
+        [137.5, 102.5, 124.34539370536804],
+        [269.66, 127.19940185546875, 125.3]
+      ],
+      "name": "Glass Halo",
+      "cabinet_m": [219.75, 98.75, 175.6]
+    },
+    {
+      "type": "roof",
+      "deck_m": [354.75, 54.75055084228516, 269.25],
+      "start_m": [408, 97.35539245605469, 345.5435377457179],
+      "exit_m": [408, 97.35539245605469, 360.5435377457179],
+      "posts_m": [
+        [343.625, 98.75, 302.2021408557892],
+        [363.32, 98.75, 304.3]
+      ],
+      "name": "Twin Spires"
+    },
+    {
+      "type": "roof",
+      "deck_m": [23.32, 76.51262817382812, 269.25],
+      "start_m": [30.18, 96.25775909423828, 335.5],
+      "exit_m": [30.18, 96.25775909423828, 350.5],
+      "posts_m": [[-70.23, 98.75, 304.3]],
+      "name": "Afterglow"
+    },
+    {
+      "name": "Tide House",
+      "type": "island",
+      "deck_m": [208, 15.707432814170309, -187.6659440537526],
+      "start_m": [204.31669425964355, 113.75, -60.75],
+      "exit_m": [219.31669425964355, 113.75, -60.75],
+      "posts_m": []
+    }
+  ],
+  "profiles": [
+    {
+      "name": "Elias Mercer",
+      "role": "Executive",
+      "tint": "#ffffff",
+      "pace": 1,
+      "pause": 1,
+      "window_chance": 0.5,
+      "routine": "meeting"
+    },
+    {
+      "name": "Jonas Vale",
+      "role": "Courier",
+      "tint": "#85dfff",
+      "pace": 1.55,
+      "pause": 0.44,
+      "window_chance": 0.16,
+      "routine": "express"
+    },
+    {
+      "name": "Silas Reed",
+      "role": "Paranoid",
+      "tint": "#adbdff",
+      "pace": 1.24,
+      "pause": 0.66,
+      "window_chance": 0.92,
+      "routine": "vigilant"
+    },
+    {
+      "name": "Luca Marin",
+      "role": "Socialite",
+      "tint": "#ffcd85",
+      "pace": 0.85,
+      "pause": 1.45,
+      "window_chance": 0.18,
+      "routine": "meeting"
+    },
+    {
+      "name": "Anton Voss",
+      "role": "Operative",
+      "tint": "#a1ffcf",
+      "pace": 1.34,
+      "pause": 0.82,
+      "window_chance": 0.68,
+      "routine": "vigilant"
+    }
+  ],
+  "tiers": [
+    {
+      "from": 2,
+      "guards_min": 1,
+      "guards_max": 2,
+      "snipers_min": 0,
+      "snipers_max": 1,
+      "drone_chance": 0.45
+    },
+    {
+      "from": 3,
+      "guards_min": 2,
+      "guards_max": 3,
+      "snipers_min": 1,
+      "snipers_max": 1,
+      "drone_chance": 0.7
+    },
+    {
+      "from": 6,
+      "guards_min": 2,
+      "guards_max": 3,
+      "snipers_min": 1,
+      "snipers_max": 2,
+      "drone_chance": 0.85
+    },
+    {
+      "from": 11,
+      "guards_min": 3,
+      "guards_max": 3,
+      "snipers_min": 2,
+      "snipers_max": 2,
+      "drone_chance": 1
+    }
+  ],
+  "streak_step": 0.05,
+  "streak_cap": 1.5,
+  "drone_altitude_m": 28,
+  "leaderboard_size": 5,
+  "replay_s": 3.4,
+  "cabinet_size_m": [3.6, 2.5, 0.74],
+  "given_names": [
+    "Jonas",
+    "Silas",
+    "Anton",
+    "Luca",
+    "Felix",
+    "Tomas",
+    "Ezra",
+    "Leon",
+    "Roman",
+    "Dario",
+    "Arno",
+    "Emil",
+    "Ivo",
+    "Nico",
+    "Marcel",
+    "Andre",
+    "Pavel"
+  ],
+  "surnames": [
+    "Vale",
+    "Reed",
+    "Voss",
+    "Marin",
+    "Holt",
+    "Novak",
+    "Weiss",
+    "Ward",
+    "Kline",
+    "Rook",
+    "Pierce",
+    "Kim",
+    "Arden",
+    "Quinn",
+    "Vega",
+    "Park",
+    "Grant",
+    "Reyes",
+    "Chan",
+    "Gray",
+    "Moreau",
+    "Silva",
+    "Mori",
+    "West",
+    "Finch",
+    "Cole",
+    "Shaw",
+    "Costa",
+    "Lane",
+    "Winter",
+    "Song",
+    "Bell"
+  ]
+}

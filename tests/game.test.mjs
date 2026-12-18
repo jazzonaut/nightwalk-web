@@ -5,7 +5,6 @@ import { Game } from '../src/core/game.ts'
 import { World, generate, pickup } from '../src/core/world.ts'
 import { route, cable, blocked, crystal } from '../src/core/routing.ts'
 import { AirTraffic } from '../src/core/traffic.ts'
-import { Resonance } from '../src/core/resonance.ts'
 import { tools } from '../src/core/config.ts'
 const sourceRoof = (game) => game.world.sites.find((q) => q.id === '0/-1/1')
 const targetRoof = (game) => game.world.sites.find((q) => q.id === '4/-7/4')
@@ -184,28 +183,6 @@ test('obstruction stops a beam and a loop terminates', () => {
   w.cells.set('0,0', { blocks: [{ box: new Box3(new V(4, 0, 0), new V(6, 4, 1)) }], sites: [] })
   assert.equal(route(w, source, [a, b]).used.size, 1)
 })
-test('Warden dispatch, scanning, lure, exposed core, reward and calm', () => {
-  const mode = new Resonance(),
-    w = new World(),
-    p = new V()
-  let score = 1000
-  const tick = (beam = []) => mode.tick(0.05, p, w, beam, (n) => (score += n))
-  for (let i = 0; i < 10; i++) mode.ping(p)
-  for (let i = 0; i < 400; i++) tick()
-  assert.ok(mode.warden)
-  assert.ok(mode.seekers.length)
-  assert.ok(score < 1000)
-  mode.ping(new V(40, 0, 0), true)
-  tick()
-  assert.ok(mode.seekers[0].aim.x > 30)
-  mode.alert = 0.95
-  mode.locked = false
-  const before = score
-  for (let i = 0; i < 86; i++) tick([new V(0, 400, 0), new V(0, 500, 0)])
-  assert.ok(mode.calm > 0)
-  assert.ok(score > before)
-  assert.equal(mode.seekers.length, 0)
-})
 test('traffic retains pool and cycles through landing and takeoff', () => {
   const traffic = new AirTraffic(),
     w = new World(),
@@ -259,20 +236,20 @@ test('oblique wall placement uses the surface normal', () => {
   assert.equal(point.z, 11.5)
   assert.equal(point.x, hit.x)
 })
-test('decoy needs steady surface aim and can be recalled', () => {
-  const g = new Game(0, true)
+test('one click throws along the preview and only impact draws attention', () => {
+  const g = new Game(0, 'deployment')
   g.wheel(-1)
-  g.position.set(0, 0, 0)
-  g.pitch = 0.4
-  g.yaw = 0
+  g.pitch = -0.45
+  const landing = g.preview().point.clone()
   g.click()
-  for (let i = 0; i < 130; i++) g.tick(1 / 60)
-  assert.equal(g.charge, 0)
-  g.pitch = -0.3
-  for (let i = 0; i < 130; i++) g.tick(1 / 60)
-  assert.ok(g.mode.pings.some((p) => p.lure))
-  g.click(true)
-  assert.ok(!g.mode.pings.some((p) => p.lure))
+  assert.ok(g.range.deployment.thrown)
+  assert.equal(g.decoys.length, 0)
+  g.pitch = 0.4
+  g.preview()
+  g.wheel(1)
+  for (let i = 0; i < 600 && !g.decoys.length; i++) g.tick(1 / 60)
+  assert.deepEqual(g.decoys[0].p, landing)
+  assert.equal(g.range.deployment.thrown, undefined)
 })
 test('two surface clicks create a paid cable and cancel removes it', () => {
   const game = new Game()
@@ -340,12 +317,12 @@ test('cancel leaves an editable lens and the zipline tool removes only the targe
 })
 
 test('rejected tools explain the target and keep pending anchors and points', () => {
-  const g = new Game(1, true)
+  const g = new Game(1)
   g.score = 100
   g.position.set(0, 0, 0)
   g.yaw = 0
   g.pitch = 0.4
-  for (const tool of ['Decoy', 'Prism', 'Zipline']) {
+  for (const tool of ['Prism', 'Zipline']) {
     g.tool = tool
     g.click()
     assert.match(g.message, /Aim at .*within 50 m/)

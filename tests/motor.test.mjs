@@ -255,13 +255,10 @@ test('boarding, driving, roof travel, jump and moving cargo rewards', () => {
   }
   assert.ok(!street.goal && g.score > score)
 })
-test('large vehicles occlude a segment and streaming preserves occupied routes across chunks', () => {
+test('streaming preserves occupied routes across chunks', () => {
   const t = new MotorTraffic()
   t.stream(new V())
   const bus = t.cars.find((v) => v.kind === 'bus')
-  const p = bus.p.clone().add(new V(-4, 1, 0))
-  assert.ok(t.occludes(p, p.clone().add(new V(8, 0, 0))))
-  assert.ok(!t.occludes(p, p.clone().add(new V(0.5, 0, 0))))
   t.stream(new V(-67, 0, 38))
   assert.ok(t.cars.includes(bus))
 })

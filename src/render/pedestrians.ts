@@ -5,7 +5,8 @@
  */
 import * as T from 'three'
 
-import { roadTraffic, scenery } from '../core/config.ts'
+import type { Blacklist } from '../core/blacklist.ts'
+import { blacklist, roadTraffic, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { regular, regulars, walkingModel, type Regular } from '../core/wardrobe.ts'
 import { Batch, uploadInstances } from './batch.ts'
@@ -211,7 +212,8 @@ void main(){
  #ifdef CLEANER
  fadeDetail(state.g);
  #elif defined(WALKER)
- fadeDetail(activityEnd);
+ // A negative wardrobe index reserves the range subject at optical distances.
+ if(state.b>=0.)fadeDetail(activityEnd);
  #else
  #if defined(CYCLIST)||defined(FARCYCLE)
  fadeDetail(${roadTraffic.fade_end.toFixed(2)});
@@ -320,6 +322,12 @@ void main(){
  if(part==6.)col=vec3(3.4,3.1,2.8);
  if(part==7.)col=vec3(2.,.036,.012);
  #endif
+ #endif
+ #ifdef WALKER
+ if(state.b<0.) {
+ float jacket=smoothstep(.55,.6,local.y)*(1.-smoothstep(1.38,1.44,local.y));
+ col=col*1.6+vec3(.96,.105,.025)*jacket*(.4+.4*max(0.,normalize(N).y));
+ }
  #endif
  gl_FragColor=vec4(fog(col),1.);
 }`
@@ -510,6 +518,27 @@ export class Pedestrians {
       return
     this.putWalker(model, p, rotation, scale, reach, lift, variant, look, time, gesture)
     if (kit) this.putWalker(kit, p, rotation, scale, reach, lift, variant, look, time, gesture)
+  }
+
+  private targetRotation = new T.Quaternion()
+  private up = new T.Vector3(0, 1, 0)
+
+  /** Keep the commuter rig at human scale along the range's east-west patrol. */
+  rangeTarget(range: Blacklist) {
+    const phase = ((range.elapsed * range.patrolSpeed) / blacklist.stride_m) * 2 * Math.PI
+    this.targetRotation.setFromAxisAngle(this.up, (range.heading * Math.PI) / 2)
+    this.putWalker(
+      this.commuter,
+      range.target,
+      this.targetRotation,
+      unit,
+      (blacklist.stride_m / (2 * Math.PI)) * Math.sin(phase),
+      Math.cos(phase),
+      -1,
+      0,
+      range.elapsed,
+      0,
+    )
   }
 
   /** Append one walking instance, with its attention attribute (look, bob, gesture). */

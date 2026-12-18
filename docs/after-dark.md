@@ -12,10 +12,9 @@ Take the avenue west from the start and look along the south-facing shopfronts f
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | X       | Sit in the nearer booth, or stand up. Walking also gets you up.                                                                           |
 | H       | Hide or restore the HUD. The simulation and objectives continue.                                                                          |
-| J       | Switch walking bob and landing motion off or on for this game.                                                                            |
 | F2      | Open the scenery editor. **After dark** controls surface wear, lamp colour variation, service fittings, rooftop tanks and event settings. |
 
-The three new keys can be rebound in Settings → Controls. Enable ambience and rain for the acoustic transition. **Clean** is a dry preset.
+Rebind X and H in Settings → Controls. Camera bob starts on. Turn it off in Settings → Gameplay → Camera to steady the view while walking and landing. Enable ambience and rain for the acoustic transition. **Clean** is a dry preset.
 
 ## What to look for
 

@@ -25,6 +25,13 @@
     "ambience_volume": 0.5,
     "extra_ambience": true,
     "spatial_ambience": true,
+    "thread": {
+      "enabled": true,
+      "beat_s": 1.08,
+      "pulse_gain": 0.115,
+      "air_gain": 0.16,
+      "duck": 0.64
+    },
     "player": {
       "jetpack_delay": 0.12,
       "jetpack_fade_in": 0.18,

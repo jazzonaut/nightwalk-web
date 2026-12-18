@@ -297,9 +297,30 @@
           "hint": "Reverse vertical mouse movement when looking around"
         },
         {
+          "key": "cameraBob",
+          "title": "Camera bob",
+          "hint": "Add a gentle sway while walking and a dip when landing"
+        },
+        {
           "key": "flightFov",
           "title": "Flight field of view",
           "hint": "Widen your view as flight speed increases"
+        }
+      ]
+    },
+    {
+      "tab": "Gameplay",
+      "heading": "Blacklist",
+      "items": [
+        {
+          "key": "bulletRain",
+          "title": "Bullet rain effects",
+          "hint": "Show rain bending around the bullet and refracting near the camera"
+        },
+        {
+          "key": "bulletAudio",
+          "title": "Bullet time audio",
+          "hint": "Add heartbeat and rushing air and soften music and ambience during slow motion and bullet flight"
         }
       ]
     },

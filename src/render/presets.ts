@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 
 import { core, presets } from '../core/config.ts'
 
+import timeLens from './shaders/overclock.glsl?raw'
 import fragmentShader from './shaders/preset.glsl?raw'
 import type { View } from './view.ts'
 
@@ -19,6 +20,9 @@ export function gradingPass() {
       tDiffuse: { value: null },
       time: { value: 0 },
       speed: { value: 0 },
+      nightVision: { value: false },
+      dilation: { value: new T.Vector4() },
+      optics: { value: new T.Vector2() },
       shadowTint: { value: new T.Color() },
       highlightTint: { value: new T.Color() },
       vignetteColor: { value: new T.Color() },
@@ -32,7 +36,7 @@ export function gradingPass() {
       filmGrain: { value: 0 },
     },
     vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader,
+    fragmentShader: fragmentShader.replace('// TIME_LENS', timeLens),
   })
 }
 

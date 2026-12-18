@@ -11,6 +11,9 @@ import { TexturePass } from 'three/addons/postprocessing/TexturePass.js'
 
 import { core, supportedSamples } from '../core/config.ts'
 
+import { Searchlight } from './searchlight.ts'
+import type { CityShadows } from './shadows.ts'
+import type { Deployment } from '../core/deployment.ts'
 import contact from './shaders/contact.glsl?raw'
 
 // Subpixel offsets from the first eight samples of the Halton (2,3) sequence.
@@ -50,6 +53,8 @@ export class AntiAlias {
   private previous = historyTarget()
   private next = historyTarget()
   private temporal = false
+  private lamp?: Searchlight
+  private lit = false
 
   // Near/far depth terms and the vertical focal length in pixels, for the contact shader.
   private contactProjection = new T.Vector3()
@@ -125,7 +130,7 @@ export class AntiAlias {
   /**
    * Choose the nearest supported MSAA count to `request` and enable FXAA and
    * TAA. Returns the sample count in use. Depth is resolved only when TAA or
-   * contact shadows need it.
+   * contact shadows or the live searchlight need it.
    */
   configure(request: number, fxaa: boolean, taa: boolean) {
     this.fxaa.enabled = fxaa
@@ -135,7 +140,7 @@ export class AntiAlias {
     this.input.material.uniforms.contactStrength.value = shadows.enabled
       ? shadows.contact_strength
       : 0
-    const depth = taa || (shadows.enabled && shadows.contact_strength > 0)
+    const depth = this.lit || taa || (shadows.enabled && shadows.contact_strength > 0)
     this.temporal = taa
     if (samples !== this.target.samples || !!this.target.depthTexture !== depth) {
       this.target.dispose()
@@ -150,6 +155,27 @@ export class AntiAlias {
     }
     this.resize(width, height)
     return samples
+  }
+
+  /** Only the live contract needs a shadowed searchlight and resolved scene depth. */
+  illuminate(
+    renderer: T.WebGLRenderer,
+    scene: T.Scene,
+    camera: T.PerspectiveCamera,
+    shadows: CityShadows,
+    rain: number,
+    run?: Deployment,
+  ) {
+    if (!!run !== this.lit) {
+      this.lit = !!run
+      if (run) this.lamp ??= new Searchlight()
+      const material = this.input.material
+      if (this.lamp) Object.assign(material.uniforms, this.lamp.uniforms)
+      material.fragmentShader = run ? this.lamp!.shader + contact : contact
+      material.needsUpdate = true
+      this.configure(this.target.samples, this.fxaa.enabled, this.temporal)
+    }
+    if (run) this.lamp!.update(renderer, scene, camera, shadows, rain, run)
   }
 
   /** Discard the temporal history, for example after a cut or resize. */

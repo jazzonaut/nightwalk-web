@@ -14,6 +14,7 @@ try {
   await page.goto('http://localhost:5181/fixture.html')
   await page.evaluate(async () => {
     const { Sound } = await import('/src/audio/sound.ts')
+    window.expectedCues = (await import('/src/audio/synth.ts')).cues
     const { Game } = await import('/src/core/game.ts')
     const sound = (window.sound = new Sound()),
       g = (window.g = new Game()),
@@ -41,7 +42,11 @@ try {
   await page.click('button')
   await page.waitForFunction(
     () =>
-      sound.jet && sound.wind && sound.buffers.size === 7 && sound.music.current.currentTime > 0,
+      sound.jet &&
+      sound.wind &&
+      sound.buffers.size === expectedCues.length &&
+      expectedCues.every((cue) => sound.buffers.has(cue)) &&
+      sound.music.current.currentTime > 0,
     null,
     { timeout: 5000 },
   )
@@ -54,6 +59,28 @@ try {
         peak() === 0,
     ),
   )
+  // The time mix ducks the music and adds a heartbeat. Disabling the mix leaves no tail.
+  await page.evaluate(() => {
+    g.startRange()
+    g.key('KeyQ')
+    for (let i = 0; i < 60; i++) g.tick(1 / 60)
+    update()
+  })
+  await page.waitForFunction(() => peak() > 0.015 && sound.music.current.volume < 0.01, null, {
+    timeout: 2500,
+  })
+  await page.evaluate(() => {
+    g.key('KeyG')
+    update()
+  })
+  await page.waitForFunction(
+    () => peak() < 0.0001 && Math.abs(sound.music.current.volume - 0.02) < 1e-9,
+    null,
+    { timeout: 2500 },
+  )
+  await page.evaluate(() => {
+    g.range = undefined
+  })
   for (const kind of ['pickup', 'jet', 'wind']) {
     await page.evaluate((kind) => {
       if (kind === 'pickup') g.cues.push('Collectible')

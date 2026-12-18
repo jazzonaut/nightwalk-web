@@ -1,0 +1,127 @@
+/* Contextual action wheel, scaled as a single dial with a clear outer margin. */
+.action-wheel {
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: none;
+  overflow: visible;
+  max-width: none;
+  max-height: none;
+}
+.action-wheel::backdrop {
+  background: radial-gradient(circle, #010817b8, #040a1873);
+}
+.action-wheel .dial {
+  position: relative;
+  width: min(86vmin, 560px);
+  aspect-ratio: 1;
+  container-type: inline-size;
+  user-select: none;
+}
+.action-wheel.compact .dial {
+  width: min(72vmin, 440px);
+}
+.action-wheel.compact .choices button {
+  width: 25%;
+  font-size: clamp(11px, 3.3cqw, 15px);
+}
+.dial > svg {
+  width: 100%;
+  filter: drop-shadow(0 10px 26px #020919aa);
+}
+.dial g path {
+  fill: #09172bef;
+  stroke: #345066;
+  stroke-width: 1;
+  cursor: pointer;
+  transition: fill 0.12s;
+}
+.dial g path.lit {
+  fill: #125154;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.action-wheel .dial button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.4em;
+  background: transparent;
+  padding: 0;
+  border: none;
+  color: #e2eefb;
+  font-size: clamp(10px, 2.8cqw, 16px);
+  width: 22%;
+  height: 16%;
+  font-weight: 550;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.dial button svg {
+  width: 5cqw;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.action-wheel .dial button.lit {
+  color: white;
+  text-shadow: 0 0 12px #8affe388;
+}
+.action-wheel .dial .hub {
+  left: 50%;
+  top: 50%;
+  height: 37%;
+  width: 37%;
+  border-radius: 50%;
+  background: radial-gradient(#13243c, #051022ed);
+  border: 1px solid #8affe370;
+}
+.action-wheel .dial .hub:hover,
+.action-wheel .dial .hub:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.dial .hub small,
+.dial .hub kbd {
+  font: 600 2.3cqw/1.2 monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  max-width: 90%;
+}
+.dial .hub b {
+  font-size: 3.6cqw;
+  font-weight: 550;
+}
+.dial .hub kbd {
+  min-height: 1.2em;
+}
+.dial .hub kbd:not(:empty)::before {
+  content: 'Key ';
+  color: var(--dim);
+}
+.wheel-help {
+  position: absolute;
+  width: 96vw;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: clamp(10px, 1.8vmin, 14px);
+  color: #d0e1ed;
+  text-shadow: 0 1px 4px #020816;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .action-wheel[open] .dial {
+    animation: wheel-in 0.14s ease-out;
+  }
+  @keyframes wheel-in {
+    from {
+      opacity: 0;
+      scale: 0.95;
+    }
+  }
+}

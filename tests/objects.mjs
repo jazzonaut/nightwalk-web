@@ -19,7 +19,8 @@ try {
       view = new View()
     view.resize(1)
     window.decoyCheck = () => {
-      const game = new Game(0, true)
+      const game = new Game(0, 'deployment')
+      game.world.update(g.position)
       game.tool = 'Decoy'
       game.yaw = -Math.PI / 2
       game.pitch = 0

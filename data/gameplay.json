@@ -9,6 +9,7 @@
     "seat_reach_m": 1.65,
     "seated_eye_m": 1.24,
     "bob_m": 0.024,
+    "bob_stop_s": 0.12,
     "landing_m": 0.065,
     "settle_seconds": 0.28
   },

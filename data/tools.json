@@ -14,13 +14,13 @@
     "min_cable_length": 5.0,
     "highlight_distance": 50.0,
     "highlight_color": "#FF8800",
-    "preview_dot_radius": 0.4,
+    "preview_dot_radius": 0.32,
     "preview_emission": 2,
     "valid_placement_color": "#00FF88",
     "obstructed_placement_color": "#FF8800",
     "invalid_placement_color": "#FF4444",
-    "anchor_radius": 0.4,
-    "anchor_height": 1,
+    "anchor_radius": 0.32,
+    "anchor_height": 0.8,
     "anchor_color": "#00DADA",
     "anchor_emission": 3,
     "anchor_light_energy": 1.5,
@@ -43,12 +43,17 @@
     "detach_cooldown": 2.0
   },
   "decoy": {
+    "duration_s": 8,
+    "max_active": 2,
     "range": 50.0,
-    "charge_time": 2.0,
-    "aim_tolerance": 1.5,
+    "speed_mps": 33,
+    "loft": 0.36,
+    "release_drop_m": 0.38,
+    "ripple_m": 1.6,
+    "pulse_s": 1.2,
     "dot_radius": 0.25,
     "dot_max_screen_fraction": 0.035,
-    "dot_color": "#FF8020",
+    "dot_color": "#74e6cf",
     "dot_emission": 8
   }
 }

@@ -2,6 +2,7 @@
   "ui": {
     "default_difficulty": 0,
     "show_fps": false,
+    "camera_bob": true,
     "show_mode_cards": false,
     "vehicle_hints": true,
     "walking_hint_seconds": 14,
@@ -17,6 +18,7 @@
     "street_haze_enabled": true,
     "ground_mist_enabled": true,
     "speed_effects": true,
+    "bullet_rain_effects": true,
     "reflection_scale": 0.6,
     "reflection_fade_altitude": [40, 65],
     "overscan_fraction": 0.06,

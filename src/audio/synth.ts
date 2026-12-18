@@ -27,6 +27,37 @@ const voices = {
   PrismPlace,
   CableCreated,
   FallPenalty,
+  DistantRifle: (random: () => number) =>
+    rangeSound(random, 1.15, 57, true).map((sample) => sample * 0.48),
+  Down: (random: () => number) => rangeSound(random, 0.65, 63),
+  Whiz: (random: () => number) => rangeSound(random, 0.31, 1850),
+  Rifle: (random: () => number) => rangeSound(random, 1.35, 88, true),
+  Confirm: (random: () => number) => rangeSound(random, 0.26, 1260),
+  Clatter: (random: () => number) => rangeSound(random, 0.32, 840),
+  Deflect: (random: () => number) => rangeSound(random, 0.18, 540),
+}
+
+// A descending pressure pulse, filtered noise and two quieter facade echoes.
+function rangeSound(random: () => number, duration: number, hz: number, report = false) {
+  const pcm = new Float32Array(Math.round(sampleRate * duration))
+  let low = 0
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / sampleRate
+    const noise = random() * 2 - 1
+    low += (noise - low) * 0.12
+    const pulse = Math.sin(2 * Math.PI * hz * (t + 0.009 * (1 - Math.exp(-t * 100))))
+    pcm[i] = report
+      ? noise * 0.76 * decay(t, 0.012) +
+        pulse * 0.62 * decay(t, 0.044) +
+        low * 0.9 * decay(t, 0.155)
+      : (0.17 * pulse + 0.22 * noise) * decay(t, duration * 0.13)
+  }
+  if (report)
+    for (const delay of [0.095, 0.236]) {
+      const offset = Math.round(sampleRate * delay)
+      for (let i = pcm.length - 1; i >= offset; i--) pcm[i] += pcm[i - offset] * 0.22
+    }
+  return pcm
 }
 
 /** Name of a synthesised sound-effect cue. */

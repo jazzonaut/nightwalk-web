@@ -52,17 +52,34 @@
       "key": "KeyG",
       "label": "Drive / ride / pilot"
     },
-    "motorway": { "key": "KeyM", "label": "Take next ramp" },
+    "motorway": {
+      "key": "KeyM",
+      "label": "Take next ramp"
+    },
     "courier": {
       "key": "KeyC",
       "label": "Courier run"
     },
-    "rest": { "key": "KeyX", "label": "Sit / stand" },
-    "immersive": { "key": "KeyH", "label": "Hide / show HUD" },
-    "stride": { "key": "KeyJ", "label": "Toggle walking camera motion" },
-    "lift": { "key": "KeyL", "label": "Call / send lift" },
-    "floor": { "key": "KeyK", "label": "Select lift floor" },
-    "grounded": { "key": "KeyV", "label": "Toggle walking only" },
+    "rest": {
+      "key": "KeyX",
+      "label": "Sit / stand"
+    },
+    "immersive": {
+      "key": "KeyH",
+      "label": "Hide / show HUD"
+    },
+    "lift": {
+      "key": "KeyL",
+      "label": "Call / send lift"
+    },
+    "floor": {
+      "key": "KeyK",
+      "label": "Select lift floor"
+    },
+    "grounded": {
+      "key": "KeyV",
+      "label": "Toggle walking only"
+    },
     "race": {
       "key": "KeyR",
       "label": "Street race"
@@ -71,12 +88,20 @@
   "help_title": "Walking, lifts, driving & public transport",
   "help": [
     {
+      "title": "Quick actions",
+      "text": "Middle click for the action wheel. Click a wedge to act, or the centre to resume. Escape opens the pause menu. With empty hands, click a vehicle to board. Click again to drive or pilot. Right click to exit. On the N07, click to request a stop or get off."
+    },
+    {
+      "title": "Blacklist",
+      "text": "Right click to scope, scroll to zoom and click to fire. Choose Guide shots to steer with the mouse. Right click during flight to return. Hold {back} to duck in a duel."
+    },
+    {
       "title": "Skywalks",
       "text": "Press {lift} outdoors for a direction to the nearest lift. At the doors, use {lift} to call it. Inside, choose a floor with {floor} or the wheel and press {lift} to go. Try Skywalk for the bridge shops west of the start. {grounded} toggles walking only and shows directions without using flight or jet thrust."
     },
     {
       "title": "Walking",
-      "text": "Approach a skywalk bench or step into a café booth or roof pavilion and press {rest} to sit. Press again or walk to stand. Use {immersive} for a clear view and {stride} to toggle camera motion."
+      "text": "Approach a skywalk bench or step into a café booth or roof pavilion and press {rest} to sit. Press again or walk to stand. Use {immersive} for a clear view. Adjust camera bob in Gameplay settings."
     },
     {
       "title": "Motorways",
@@ -132,24 +157,30 @@
     "monowheel": "Monowheel"
   },
   "hints": {
-    "explore": "{forward}{left}{back}{right} Move  •  {flight} Fly  •  {pause} Pause",
+    "range": "Right click Scope  ·  Wheel Zoom  ·  Click Fire  ·  Middle click Actions",
+    "duel": "{left}/{right} Move  ·  Hold {back} Duck  ·  Click Fire  ·  Middle click Actions",
+    "range_focus": "{overclock} Overclock",
+    "range_thread": "{thread} Thread",
+    "range_ride": "Mouse Steer  ·  Right click Return  ·  Middle click Actions",
+    "range_passive": "{steering} Enable steering  ·  Right click Return",
+    "explore": "{forward}{left}{back}{right} Move  •  {flight} Fly  •  {pause} / Middle click Actions",
     "race_land": "{flight} Stop flying to count gates",
     "flying": "{forward} Fly forward  •  {flight} Stop flying",
     "walking": "{grounded} Exit walking only",
     "board": "{board}  Board {vehicle}",
     "approach": "Move closer to board the {vehicle}",
-    "sky_ride": "{board}  Exit to roof   •   {drive}  Pilot",
-    "pilot": "{board}  Exit to roof   •   {drive}  Hover   •   {forward}/{back}  Speed   •   {left}/{right}  Turn   •   {jump}  Climb   •   {overhead}  Descend   •   {run}  Boost",
+    "sky_ride": "Click Pilot  •  Right click Exit to roof",
+    "pilot": "{forward}{left}{back}{right} Fly  •  {jump} Climb  •  {overhead} Descend  •  Middle click Actions",
     "express": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Lane   •   {motorway}  Next ramp",
     "queued": "{board}  Exit to roof   •   {drive}  Ride   •   {motorway}  Cancel ramp   •   {forward}/{back}  Speed",
     "recover": "{board}  Exit to roof   •   {interact}  Right car when stopped",
     "air_roll": "{left}/{right}  Roll in the air   •   {overhead}+{forward}/{back}  Flip",
-    "free": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}  Accelerate   •   {back}  Brake / reverse   •   {left}/{right}  Steer   •   {run}  Nitro   •   {overhead}  Handbrake   •   {jump}  Jump",
-    "drive": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Turn   •   {run}+{left}/{right}  Lane   •   {motorway}  Ramp",
+    "free": "{forward}{left}{back}{right} Drive  •  {run} Nitro  •  {overhead} Handbrake  •  {jump} Jump  •  Middle click Actions",
+    "drive": "{forward}{left}{back}{right} Drive  •  {run}+{left}/{right} Lane  •  Middle click Actions",
     "airborne": "A02 air shuttle   •   {transit}  Find a stop",
     "leave_shuttle": "{board}  Leave shuttle",
     "shuttle_arrival": "Automatic exit at the next platform",
-    "bus": "{board}  Exit to roof   •   {drive}  Drive   •   {interact}  {status}",
+    "bus": "Click {status}  •  Right click Exit to roof  •  Middle click Actions",
     "alight": "Get off at stop",
     "request_stop": "Request stop",
     "cancel_stop": "Cancel stop",
@@ -161,13 +192,14 @@
     "find_shuttle": "{transit}  Find air shuttle",
     "hide_guide": "{transit}  Hide guide",
     "approach_stop": "Approach the {line} stop   •   {board}  Board there   •   {transit}  Routes",
-    "garage_available": "Board to open garage",
-    "garage": "{interact} Next vehicle  •  {drive} Drive  •  {board} Exit",
+    "garage_available": "Middle click Actions",
+    "garage": "{interact} Next vehicle  •  Click Drive  •  Right click Exit",
     "drift": "{overhead} Slide to charge  •  {run} Spend drift boost",
     "superbike": "Hold {interact} + {forward} Wheelie  •  {interact} + {back} Stoppie",
     "lowrider": "{interact} Hop + direction  •  {overhead}+{left}/{right} Lift one wheel  •  Add {back} for rear",
     "rocket": "Hold {run} in the air for thrust  •  {jump} Launch",
     "monster": "{jump} High jump  •  {interact} Slam down onto traffic",
-    "monowheel": "{jump} Jump  •  Tap again in midair to bounce"
+    "monowheel": "{jump} Jump  •  Tap again in midair to bounce",
+    "range_end": "{restart} Restart  ·  Middle click Actions"
   }
 }

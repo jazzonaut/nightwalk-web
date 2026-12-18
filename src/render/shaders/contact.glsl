@@ -32,5 +32,8 @@ void main(){
             color*=1.-contactStrength*diffuse*min(.78,dark*.34)*smoothstep(3.,10.,width);
         }
     }
+    #ifdef SEARCHLIGHT
+    color+=searchlight(vUv,distanceAt(vUv),color);
+    #endif
     gl_FragColor=vec4(color,1.);
 }

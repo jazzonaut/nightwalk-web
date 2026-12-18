@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, timestep } from '../src/core/game.ts'
-import { scenery, gameplay, validateAfterDark } from '../src/core/config.ts'
+import { core, scenery, gameplay, validateAfterDark } from '../src/core/config.ts'
 import { nearestRefuge, covered, seatAt, booth } from '../src/core/refuges.ts'
 import { celebrationAge } from '../src/render/celebrations.ts'
 import { Vector3 as V } from 'three'
@@ -36,9 +36,39 @@ test('walking motion follows footfalls and can be disabled without stopping move
   for (let i = 0; i < 65; i++) g.tick(timestep)
   assert.ok(Number.isFinite(g.lastStep))
   assert.ok(Math.abs(g.walkOffset) > 0)
-  g.key('KeyJ')
-  assert.equal(g.walkOffset, 0)
+  const before = g.position.clone()
+  assert.equal(core.ui.camera_bob, true)
+  try {
+    core.ui.camera_bob = false
+    g.tick(timestep)
+    assert.equal(g.walkOffset, 0)
+    assert.ok(g.position.distanceTo(before) > 0)
+  } finally {
+    core.ui.camera_bob = true
+  }
 })
+test('releasing movement settles the camera without another oscillation, even while coasting', () => {
+  for (const sprint of [false, true]) {
+    const game = new Game(0, 'deployment')
+    game.keys.add('KeyW')
+    if (sprint) game.keys.add('ShiftLeft')
+    for (let i = 0; i < 18; i++) game.tick(timestep)
+    const initial = game.walkOffset
+    assert.ok(Math.abs(initial) > 0)
+    game.keys.clear()
+    let previous = 1
+    for (let i = 0; i < Math.ceil(gameplay.on_foot.bob_stop_s / timestep); i++) {
+      game.tick(timestep)
+      const fraction = game.walkOffset / initial
+      assert.ok(fraction >= 0 && fraction <= previous)
+      previous = fraction
+    }
+    assert.equal(game.walkOffset, 0)
+    game.tick(timestep)
+    assert.equal(game.walkOffset, 0)
+  }
+})
+
 test('celebrations survive time jumps and reject bad event ranges', () => {
   const time = 845.04
   const phase = celebrationAge(633228642, time)
@@ -54,6 +84,10 @@ test('celebrations survive time jumps and reject bad event ranges', () => {
   ]) {
     assert.throws(() => validateAfterDark({ ...scenery.after_dark, ...bad }), RangeError)
   }
+  assert.throws(
+    () => validateAfterDark(undefined, { ...gameplay.on_foot, bob_stop_s: 0 }),
+    RangeError,
+  )
   assert.throws(
     () => validateAfterDark(undefined, { ...gameplay.on_foot, settle_seconds: 0 }),
     RangeError,
