@@ -20,8 +20,8 @@ const { fall_damage: fallDamage } = gameplay
 const MAX_HOLD_FRACTION = 0.49
 
 /**
- * Travel angle in radians above which powered riding is scaled by climb efficiency. The angle
- * is `asin(-tangent.y) * input`, so it is positive when moving downhill along the cable.
+ * Climb angle in radians above which powered riding is scaled by climb efficiency. The angle
+ * is `asin(tangent.y) * input`, so it is positive when moving uphill along the cable.
  */
 const STEEP_CLIMB_RADIANS = 0.1
 
@@ -87,17 +87,18 @@ function ride(game: Game, line: Vector3[], dt: number, forward: number, run: boo
       }
     } else {
       if (input) {
-        const angle = Math.asin(-tangent.y) * input
+        // Powered riding climbs at climb speed, slower on steep pitches, and slides downhill.
+        const climbAngle = Math.asin(tangent.y) * input
         const efficiency = Math.max(
           zipline.min_climb_efficiency,
-          1 - (Math.abs(angle) * 2) / Math.PI,
+          1 - (Math.abs(climbAngle) * 2) / Math.PI,
         )
         const speed =
-          angle > STEEP_CLIMB_RADIANS
+          climbAngle > STEEP_CLIMB_RADIANS
             ? zipline.climb_speed * boost * efficiency
-            : angle > 0
-              ? maxSpeed
-              : zipline.climb_speed * boost
+            : climbAngle > 0
+              ? zipline.climb_speed * boost
+              : maxSpeed
         const step = zipline.climb_acceleration * dt
         game.rideSpeed += clamp(input * speed - game.rideSpeed, -step, step)
       } else {

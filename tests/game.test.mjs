@@ -6,6 +6,7 @@ import { World, generate, pickup } from '../src/core/world.ts'
 import { route, cable, blocked, crystal } from '../src/core/routing.ts'
 import { AirTraffic } from '../src/core/traffic.ts'
 import { Resonance } from '../src/core/resonance.ts'
+import { tools } from '../src/core/config.ts'
 const sourceRoof = (game) => game.world.sites.find((q) => q.id === '0/-1/1')
 const targetRoof = (game) => game.world.sites.find((q) => q.id === '4/-7/4')
 const advance = (g, n) => {
@@ -91,6 +92,28 @@ test('zipline rejects obstructed path, attaches and detaches', () => {
   g.key('Space')
   assert.equal(g.riddenCable, undefined)
   assert.ok(g.velocity.y > 0)
+})
+test('powered zipline riding slides fast downhill and slows on steep climbs', () => {
+  const { zipline } = tools
+  // Ride from the attaching anchor for two simulated seconds and return the final speed.
+  const ride = (from, to) => {
+    const g = new Game(),
+      line = cable(from, to)
+    g.cables = [line]
+    g.position.set(from.x, from.y - 2, from.z)
+    advance(g, 1)
+    assert.equal(g.riddenCable, line)
+    const towards = new V().subVectors(to, from)
+    g.yaw = Math.atan2(-towards.x, -towards.z)
+    g.keys.add('KeyW')
+    advance(g, 200)
+    return Math.abs(g.rideSpeed)
+  }
+  // A 16 m rise over 40 m climbs from the first anchor despite the cable sag.
+  const downhill = ride(new V(0, 24, 0), new V(40, 8, 0))
+  const steepClimb = ride(new V(0, 8, 0), new V(40, 24, 0))
+  assert.ok(downhill > zipline.climb_speed * 1.5, 'downhill ' + downhill)
+  assert.ok(steepClimb > 0 && steepClimb < zipline.climb_speed - 0.1, 'steep climb ' + steepClimb)
 })
 test('activation charges once, POV only aims and zooms, drag edits and removal does not refund', () => {
   const g = new Game()
