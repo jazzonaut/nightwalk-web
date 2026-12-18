@@ -50,11 +50,11 @@ export function bayCentre(a: Road, b: Road) {
 /** Whether a portal frame at coordinate `along` clears both the junctions and the bus stops. */
 export function portalFits(along: number) {
   const road = nearestRoad(along)
+  // Clear of the junction and its sidewalks (NaN-safe, so written positively).
+  if (!(Math.abs(along - road.position) > road.half + roads.sidewalk_width + pierBase)) return false
+  // Clear of the bus bay on the block towards `along`.
   const neighbour = nearestRoad(nextRoad(road.position, Math.sign(along - road.position)))
-  return (
-    Math.abs(along - road.position) > road.half + roads.sidewalk_width + pierBase &&
-    Math.abs(along - bayCentre(road, neighbour)) > stopHalf + pierBase + roads.curb_width
-  )
+  return Math.abs(along - bayCentre(road, neighbour)) > stopHalf + pierBase + roads.curb_width
 }
 
 /** Throw if the motorway envelope, traffic spacing or streaming distance is invalid. */
@@ -233,7 +233,8 @@ function railSolids(out: Contact[], cell: Cell) {
     z0 = cell.j * chunkSize,
     rail = lineAt(x0 + chunkSize / 2),
     height = scenery.blocks.rail_height
-  if (rail < x0 || rail >= x0 + chunkSize) return
+  // Written positively so a cell without grid coordinates (NaN) adds nothing.
+  if (!(rail >= x0 && rail < x0 + chunkSize)) return
   out.push(solid(rail, height - 0.8, z0 + chunkSize / 2, 4.55, 1.6, chunkSize))
   const edge = roads.major_width / 2 + 0.45
   for (let z = z0; z < z0 + chunkSize; z += railSpan) {

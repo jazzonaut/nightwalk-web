@@ -4,7 +4,8 @@
 import { Vector3 as V, MathUtils } from 'three'
 
 import { roadTraffic } from './config.ts'
-import { Motor, privateCar, type MotorTraffic, type Controls } from './motor.ts'
+import { Motor, privateCar, type Controls } from './motor-vehicle.ts'
+import type { MotorTraffic } from './motor.ts'
 import { networkNear, type Edge } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { hash, Rng } from './seed.ts'
