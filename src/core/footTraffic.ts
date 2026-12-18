@@ -587,21 +587,29 @@ export class FootTraffic {
       this.exchanges.set(v, exchange)
     }
 
-    const e = exchange
-    e.elapsed += dt
-    const f = Math.min(1, e.elapsed / cityLife.exchange_seconds)
-    e.p.copy(e.start).lerp(door, e.boarding ? f : 1 - f)
-    e.yaw = Math.atan2(door.x - e.start.x, door.z - e.start.z) + (e.boarding ? 0 : Math.PI)
+    exchange.elapsed += dt
+    const f = Math.min(1, exchange.elapsed / cityLife.exchange_seconds)
+    exchange.p.copy(exchange.start).lerp(door, exchange.boarding ? f : 1 - f)
+    exchange.yaw =
+      Math.atan2(door.x - exchange.start.x, door.z - exchange.start.z) +
+      (exchange.boarding ? 0 : Math.PI)
     if (f < 1) return
     this.exchanges.delete(v)
-    if (e.boarding) {
-      e.slot.booked = false
-      load.push(e.passenger)
+    if (exchange.boarding) {
+      exchange.slot.booked = false
+      load.push(exchange.passenger)
       this.loads.set(v, load)
       this.boarded++
     } else {
-      const w = new Walker(e.passenger.id, e.slot, time, rain, e.passenger, time)
-      e.slot.booked = true
+      const w = new Walker(
+        exchange.passenger.id,
+        exchange.slot,
+        time,
+        rain,
+        exchange.passenger,
+        time,
+      )
+      exchange.slot.booked = true
       this.walkers.push(w)
       this.alighted++
     }

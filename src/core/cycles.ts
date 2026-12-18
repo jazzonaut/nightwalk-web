@@ -358,16 +358,16 @@ function passingPoint(link: CycleLink, s: number, pass: Pass, out: { x: number; 
  */
 function tryPass(
   link: CycleLink,
-  r: Rider,
+  rider: Rider,
   p: Vector3,
   walkers: Walker[],
   player?: Vector3,
   blocks?: Obstacles,
 ) {
-  const dx = Math.sin(r.yaw),
-    dz = Math.cos(r.yaw)
-  const ahead = (p.x - r.x) * dx + (p.z - r.z) * dz
-  const side = (p.x - r.x) * dz - (p.z - r.z) * dx
+  const dx = Math.sin(rider.yaw),
+    dz = Math.cos(rider.yaw)
+  const ahead = (p.x - rider.x) * dx + (p.z - rider.z) * dz
+  const side = (p.x - rider.x) * dz - (p.z - rider.z) * dx
   if (ahead < 1 || ahead > 4) return
   const first = side > 0 ? -1 : 1
   // A shopper at the edge of the track often needs only a small
@@ -378,11 +378,11 @@ function tryPass(
     first * cityLife.cycle_pass_m,
     -first * cityLife.cycle_pass_m,
   ]) {
-    const pass = { start: r.travel, span: 2 * ahead, offset, dx, dz }
+    const pass = { start: rider.travel, span: 2 * ahead, offset, dx, dz }
     const q = { x: 0, z: 0 }
     let safe = true
     for (let i = 1; i <= 32; i++) {
-      passingPoint(link, r.travel + (pass.span * i) / 32, pass, q)
+      passingPoint(link, rider.travel + (pass.span * i) / 32, pass, q)
       if (
         q.x < link.minX ||
         q.x > link.maxX ||
@@ -483,79 +483,84 @@ export class CycleTraffic {
     walkers: Walker[],
     player?: Vector3,
   ) {
-    const r = riders[i]
-    let bend = angleDelta(headingAt(link, r.travel + bendLookahead) - r.yaw)
-    if (r.pass) {
-      passingPoint(link, r.travel + 1.12, r.pass, front)
-      bend = angleDelta(Math.atan2(front.x - r.x, front.z - r.z) - r.yaw)
+    const rider = riders[i]
+    let bend = angleDelta(headingAt(link, rider.travel + bendLookahead) - rider.yaw)
+    if (rider.pass) {
+      passingPoint(link, rider.travel + 1.12, rider.pass, front)
+      bend = angleDelta(Math.atan2(front.x - rider.x, front.z - rider.z) - rider.yaw)
     }
-    let target = (cruiseSpeed() * (0.84 + 0.27 * r.variant)) / (1 + Math.abs(bend))
+    let target = (cruiseSpeed() * (0.84 + 0.27 * rider.variant)) / (1 + Math.abs(bend))
 
     // Free distance to the rider ahead, then to anyone in the way.
     yielding.room = Infinity
     yielding.obstacle = undefined
     if (riders.length > 1) {
       const leader = riders[(i + 1) % riders.length]
-      yielding.room = MathUtils.euclideanModulo(leader.travel - r.travel, link.length) - followGap
+      yielding.room =
+        MathUtils.euclideanModulo(leader.travel - rider.travel, link.length) - followGap
     }
-    const dx = Math.sin(r.yaw),
-      dz = Math.cos(r.yaw)
-    if (player && Math.abs(player.y - sidewalkTop) < 2) yieldTo(link, r, dx, dz, player)
+    const dx = Math.sin(rider.yaw),
+      dz = Math.cos(rider.yaw)
+    if (player && Math.abs(player.y - sidewalkTop) < 2) yieldTo(link, rider, dx, dz, player)
     const range = scenery.visibility.model_end + 2 * chunkSize
-    if (Math.abs(r.x - this.anchor.x) < range && Math.abs(r.z - this.anchor.z) < range)
-      for (const w of this.nearby.around(r, walkerReach))
-        if (Math.abs(w.p.x - r.x) < walkerReach && Math.abs(w.p.z - r.z) < walkerReach)
-          yieldTo(link, r, dx, dz, w.p, w)
+    if (Math.abs(rider.x - this.anchor.x) < range && Math.abs(rider.z - this.anchor.z) < range)
+      for (const w of this.nearby.around(rider, walkerReach))
+        if (Math.abs(w.p.x - rider.x) < walkerReach && Math.abs(w.p.z - rider.z) < walkerReach)
+          yieldTo(link, rider, dx, dz, w.p, w)
     let room = yielding.room
     const obstacle = yielding.obstacle
 
     // Wait for moving pedestrians. Only commit to a bypass once
     // the complete swept path fits between the kerb and the buildings.
-    if (obstacle && !r.pass && room < sideGap) {
-      r.blocked += dt
-      if (r.blocked >= cityLife.obstruction_seconds * (obstacle === player ? 2 : 1)) {
-        r.pass = tryPass(link, r, obstacle, walkers, player, this.obstacles)
-        r.blocked = 0
+    if (obstacle && !rider.pass && room < sideGap) {
+      rider.blocked += dt
+      if (rider.blocked >= cityLife.obstruction_seconds * (obstacle === player ? 2 : 1)) {
+        rider.pass = tryPass(link, rider, obstacle, walkers, player, this.obstacles)
+        rider.blocked = 0
       }
-    } else r.blocked = 0
-    if (r.pass) target = Math.min(target, scenery.street.walking_speed)
+    } else rider.blocked = 0
+    if (rider.pass) target = Math.min(target, scenery.street.walking_speed)
     room = Math.max(0, room)
     target = Math.min(
       target,
       Math.sqrt(2 * roadTraffic.braking * room),
       room / roadTraffic.headway_seconds,
     )
-    r.speed += MathUtils.clamp(
-      target - r.speed,
+    rider.speed += MathUtils.clamp(
+      target - rider.speed,
       -roadTraffic.braking * dt,
       roadTraffic.acceleration * dt,
     )
 
     // Limit speed along the steered path, including lateral travel.
-    const slope = r.pass
-      ? ((r.pass.offset * Math.PI) / r.pass.span) *
-        Math.sin((2 * Math.PI * (r.travel - r.pass.start)) / r.pass.span)
+    const slope = rider.pass
+      ? ((rider.pass.offset * Math.PI) / rider.pass.span) *
+        Math.sin((2 * Math.PI * (rider.travel - rider.pass.start)) / rider.pass.span)
       : 0
-    r.travel += Math.min(room, (r.speed * dt) / Math.sqrt(1 + slope * slope))
-    const x = r.x,
-      z = r.z
-    if (r.pass) {
-      const pass = r.pass
-      passingPoint(link, r.travel, pass, r)
-      passingPoint(link, r.travel + halfWheelbase, pass, front)
-      passingPoint(link, r.travel - halfWheelbase, pass, rear)
+    rider.travel += Math.min(room, (rider.speed * dt) / Math.sqrt(1 + slope * slope))
+    const x = rider.x,
+      z = rider.z
+    if (rider.pass) {
+      const pass = rider.pass
+      passingPoint(link, rider.travel, pass, rider)
+      passingPoint(link, rider.travel + halfWheelbase, pass, front)
+      passingPoint(link, rider.travel - halfWheelbase, pass, rear)
       const heading = Math.atan2(front.x - rear.x, front.z - rear.z)
-      r.yaw += angleDelta(heading - r.yaw) * Math.min(1, dt * 8)
-      if (r.travel >= pass.start + pass.span) r.pass = undefined
+      rider.yaw += angleDelta(heading - rider.yaw) * Math.min(1, dt * 8)
+      if (rider.travel >= pass.start + pass.span) rider.pass = undefined
     } else {
-      pointAt(link, r.travel, r)
-      r.yaw = headingAt(link, r.travel)
+      pointAt(link, rider.travel, rider)
+      rider.yaw = headingAt(link, rider.travel)
     }
-    r.wheelDistance += Math.hypot(r.x - x, r.z - z)
+    rider.wheelDistance += Math.hypot(rider.x - x, rider.z - z)
     // Lean into the bend: curvature (bend / lookahead) times v² over g.
-    r.lean = MathUtils.damp(
-      r.lean,
-      -MathUtils.clamp((bend * r.speed * r.speed) / (9.81 * bendLookahead), -maxLean, maxLean),
+    rider.lean = MathUtils.damp(
+      rider.lean,
+      -MathUtils.clamp(
+        (bend * rider.speed * rider.speed) / (9.81 * bendLookahead),
+        -maxLean,
+        maxLean,
+      ),
       5,
       dt,
     )
@@ -567,26 +572,35 @@ export class CycleTraffic {
  * walker's sideways drift is predicted to the moment the rider reaches it.
  * Only stopped bodies become an `obstacle` worth passing.
  */
-function yieldTo(link: CycleLink, r: Rider, dx: number, dz: number, p: Vector3, walker?: Walker) {
-  const x = p.x - r.x,
-    z = p.z - r.z
+function yieldTo(
+  link: CycleLink,
+  rider: Rider,
+  dx: number,
+  dz: number,
+  p: Vector3,
+  walker?: Walker,
+) {
+  const x = p.x - rider.x,
+    z = p.z - rider.z
   const ahead = x * dx + z * dz
   if (ahead <= 0 || ahead >= reactionRange) return
   const lateral = x * dz - z * dx
   const prediction = walker
-    ? walker.speed * Math.sin(walker.yaw - r.yaw) * Math.min(1, ahead / Math.max(1, r.speed))
+    ? walker.speed *
+      Math.sin(walker.yaw - rider.yaw) *
+      Math.min(1, ahead / Math.max(1, rider.speed))
     : 0
   if (
     Math.min(lateral, lateral + prediction) > sideGap ||
     Math.max(lateral, lateral + prediction) < -sideGap
   )
     return
-  if (r.pass) {
+  if (rider.pass) {
     // A waiting pedestrian can step away during the manoeuvre.
     // Check the remaining arc instead of braking for its tangent.
     let conflict = false
     for (let j = 1; j <= 8; j++) {
-      passingPoint(link, r.travel + (j * stopGap) / 8, r.pass, front)
+      passingPoint(link, rider.travel + (j * stopGap) / 8, rider.pass, front)
       if (Math.hypot(front.x - p.x, front.z - p.z) < sideGap) {
         conflict = true
         break

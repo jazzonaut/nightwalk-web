@@ -146,13 +146,14 @@ function planRoute(
     }
     for (const e of p.edges) {
       if (p === start && e.to === blocked) continue
-      const c =
+      // Kerb waits count as walking distance. Turning straight back costs a block.
+      const routeCost =
         cost.get(p)! +
         e.length +
         (e.cross ? street.curb_wait_seconds * street.walking_speed : 0) +
         (p === start && e.to === previous ? roads.minor_spacing : 0)
-      if (c < (cost.get(e.to) ?? Infinity)) {
-        cost.set(e.to, c)
+      if (routeCost < (cost.get(e.to) ?? Infinity)) {
+        cost.set(e.to, routeCost)
         parent.set(e.to, p)
         fringe.add(e.to)
       }
