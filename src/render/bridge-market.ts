@@ -7,7 +7,7 @@ import { MathUtils, Color, Quaternion, Vector3 as V } from 'three'
 import { scenery } from '../core/config.ts'
 import { arcade, hall, rise, type Station } from '../core/skywalks.ts'
 import type { Pedestrians } from './pedestrians.ts'
-import { iron, wood, type StreetKit } from './streetKit.ts'
+import { iron, wood, type StreetKit } from './street-kit.ts'
 
 const red = new Color('#982d34')
 const indigo = new Color('#39436e')

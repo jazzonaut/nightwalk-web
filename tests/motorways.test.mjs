@@ -10,9 +10,9 @@ import {
   motorwayHeight,
   motorwayContacts,
 } from '../src/core/motorways.ts'
-import { laneHalf, laneWidth, passingCenter, outsideCenter } from '../src/core/streetPlan.ts'
+import { laneHalf, laneWidth, passingCenter, outsideCenter } from '../src/core/street-plan.ts'
 import { rejoin } from '../src/core/driving.ts'
-import { sample } from '../src/core/expressTraffic.ts'
+import { sample } from '../src/core/express-traffic.ts'
 import { generate, World } from '../src/core/world.ts'
 import { clear, footways } from '../src/core/reservations.ts'
 import { fixtures, pierBase, pierOffset, supports, portalFits } from '../src/core/viaduct.ts'

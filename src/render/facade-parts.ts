@@ -1,6 +1,6 @@
 // Instanced facade detail around the physical eye: window surrounds, window boxes, shop eaves,
 // brackets, street notices, corner columns, fan guards and balcony brackets. Placement follows
-// the wall shader's window grid; meshes come from facadeModels.ts.
+// the wall shader's window grid; meshes come from facade-models.ts.
 
 import * as T from 'three'
 
@@ -24,7 +24,7 @@ import {
   hoopRadius,
   balconyBrace,
   windowBox,
-} from './facadeModels.ts'
+} from './facade-models.ts'
 import { balconySlabHeight } from './relief.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 

@@ -10,7 +10,7 @@ import {
   pierOffset,
   pierHalfWidth,
 } from '../src/render/harbour.ts'
-import { ferryModel, finishId } from '../src/render/ferryModel.ts'
+import { ferryModel, finishId } from '../src/render/ferry-model.ts'
 import { banksAt, waterY } from '../src/core/waterways.ts'
 import { landform } from '../src/core/terrain.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'

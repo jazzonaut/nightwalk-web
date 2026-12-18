@@ -355,7 +355,7 @@ try {
         ground,
         pavement.plots,
       ])[0].point.y
-    const { laneHalf, onStreet } = await import('/src/core/streetPlan.ts')
+    const { laneHalf, onStreet } = await import('/src/core/street-plan.ts')
     // Compare both hands of each bend, plus the two pedestrian links
     // of the same junction. The ray includes the instanced curb geometry.
     for (const [x, z] of [

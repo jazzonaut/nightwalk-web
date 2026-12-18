@@ -1,6 +1,6 @@
 // River landmark and public space surfaces. The paint attribute carries an RGB colour
 // and, in alpha, a finish index (see the negative paints in metalwork.ts and
-// publicSpaces.ts). Prepended by RiverLandmarks with the shared helpers and riverEnd.
+// public-spaces.ts). Prepended by RiverLandmarks with the shared helpers and riverEnd.
 varying vec3 N,metres;
 flat in vec4 coating;
 uniform float squareEnd,squareLight;

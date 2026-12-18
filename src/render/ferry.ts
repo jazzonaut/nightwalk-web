@@ -6,7 +6,7 @@ import * as T from 'three'
 import fade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 
-import { ferryModel, finishId } from './ferryModel.ts'
+import { ferryModel, finishId } from './ferry-model.ts'
 
 /** Hull lettering atlas: the line name on the top half and the destination board below. */
 function paintwork() {

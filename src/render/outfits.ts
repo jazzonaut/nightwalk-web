@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
-import { Model } from './nightModels.ts'
+import { Model } from './night-models.ts'
 import type { Regular } from '../core/wardrobe.ts'
 
 const V = T.Vector3

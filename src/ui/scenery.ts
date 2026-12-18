@@ -4,7 +4,7 @@
 
 import type { Vector3 } from 'three'
 import './scenery.css'
-import { activity, pedestrianArea, night } from '../core/cityLife.ts'
+import { activity, pedestrianArea, night } from '../core/city-life.ts'
 import { cityLife, scenery, sceneryEditor } from '../core/config.ts'
 import { Game } from '../core/game.ts'
 import type { MotorTraffic } from '../core/motor.ts'

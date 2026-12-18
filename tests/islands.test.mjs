@@ -7,7 +7,7 @@ import {
   scatterIsland,
   validateIslandDetail,
   outcrop,
-} from '../src/render/islandGround.ts'
+} from '../src/render/island-ground.ts'
 
 test('island controls stay inside bounded placement ranges', () => {
   const settings = scenery.islands

@@ -12,8 +12,8 @@ import type { Craft } from '../core/traffic.ts'
 import { banksAt, pairAt } from '../core/waterways.ts'
 
 import { Batch } from './batch.ts'
-import { stackHeight, stackZ } from './ferryModel.ts'
-import { iron, StreetKit, V } from './streetKit.ts'
+import { stackHeight, stackZ } from './ferry-model.ts'
+import { iron, StreetKit, V } from './street-kit.ts'
 import noise from './shaders/noise.glsl?raw'
 
 const warm = new T.Color(0.14, 0.082, 0.039),

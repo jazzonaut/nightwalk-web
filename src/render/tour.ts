@@ -4,7 +4,7 @@ import { CatmullRomCurve3, PerspectiveCamera, Vector3 as V } from 'three'
 
 import { gameplay } from '../core/config.ts'
 import { nearestRoad, nextRoad } from '../core/roads.ts'
-import { dryJunction, east, junction, north, south, west } from '../core/streetPlan.ts'
+import { dryJunction, east, junction, north, south, west } from '../core/street-plan.ts'
 import { random } from '../core/world.ts'
 
 const settings = gameplay.screensaver

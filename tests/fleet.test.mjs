@@ -53,7 +53,7 @@ test('street and rooftop gear touch the surface at both scale extremes and retra
 })
 
 test('taxi jets, wakes and downwash respond to flight phase and idle power', async () => {
-  const { DriveEffects } = await import('../src/render/driveEffects.ts')
+  const { DriveEffects } = await import('../src/render/drive-effects.ts')
   const { Quaternion, Vector3 } = await import('three')
   const effects = new DriveEffects()
   const p = new Vector3(0, 3, 0)

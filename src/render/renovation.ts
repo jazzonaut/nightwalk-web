@@ -4,7 +4,7 @@
 import { Color } from 'three'
 
 import type { Block } from '../core/buildings.ts'
-import { StreetKit, V, amber, concrete, iron, net } from './streetKit.ts'
+import { StreetKit, V, amber, concrete, iron, net } from './street-kit.ts'
 
 export { renovating } from '../core/obstacles.ts'
 

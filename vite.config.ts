@@ -14,7 +14,7 @@ export default defineConfig({
             { name: 'three-core', test: /three[\\/]build[\\/]three\.core/ },
             { name: 'webgl', test: /three[\\/]build[\\/]three\.module/ },
             { name: 'simulation', test: /src[\\/]core[\\/]/ },
-            { name: 'street-models', test: /[\\/](motorModels|nightModels)\.ts$/ },
+            { name: 'street-models', test: /[\\/](motor-models|night-models)\.ts$/ },
           ],
         },
       },

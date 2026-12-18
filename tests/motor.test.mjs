@@ -5,7 +5,7 @@ import { deckProfile } from '../src/core/terrain.ts'
 import { Game } from '../src/core/game.ts'
 import { garage, isGarageVehicle, Motor, MotorTraffic, validateTraffic } from '../src/core/motor.ts'
 import { aspect, Network, Turn } from '../src/core/lanes.ts'
-import { onStreet, junction } from '../src/core/streetPlan.ts'
+import { onStreet, junction } from '../src/core/street-plan.ts'
 import { roadTraffic as c } from '../src/core/config.ts'
 const dt = 1 / 60
 test('all garage builds appear in moving street and motorway traffic', () => {

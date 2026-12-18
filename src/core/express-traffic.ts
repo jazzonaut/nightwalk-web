@@ -9,7 +9,7 @@ import type { MotorTraffic } from './motor.ts'
 import { networkNear, type Edge } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { hash, Rng } from './seed.ts'
-import { outsideCenter, passingCenter } from './streetPlan.ts'
+import { outsideCenter, passingCenter } from './street-plan.ts'
 
 const { clamp, lerp } = MathUtils
 

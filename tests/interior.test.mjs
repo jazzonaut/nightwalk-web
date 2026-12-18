@@ -5,7 +5,7 @@ import { Room, validateInterior, jamb, taskPose, windowRoom } from '../src/core/
 import { physics, worldgen, scenery } from '../src/core/config.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { refuges, booth } from '../src/core/refuges.ts'
-import { shopPower } from '../src/core/shopHours.ts'
+import { shopPower } from '../src/core/shop-hours.ts'
 
 const dt = 1 / 60
 function tick(g, n) {

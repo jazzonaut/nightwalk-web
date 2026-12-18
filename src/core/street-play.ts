@@ -9,7 +9,7 @@ import { rejoin, nearestLane } from './driving.ts'
 import type { Game } from './game.ts'
 import { roadHeight, type Lane } from './lanes.ts'
 import { MotorTraffic, type Motor, type Controls } from './motor.ts'
-import { SkySeat } from './skySeat.ts'
+import { SkySeat } from './sky-seat.ts'
 import type { Craft } from './traffic.ts'
 import type { Platform, Shuttle } from './transit.ts'
 

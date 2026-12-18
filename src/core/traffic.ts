@@ -5,11 +5,11 @@ import { MathUtils, Vector3 as V } from 'three'
 
 import { skycraft, worldgen } from './config.ts'
 import { Destinations, type Destination, type Profile } from './destinations.ts'
-import { landing as landingGear } from './flightHeight.ts'
+import { landing as landingGear } from './flight-height.ts'
 import { lineAt } from './rail.ts'
 import { nearestRoad, nextRoad } from './roads.ts'
 import { arcade, hall, rise } from './skywalks.ts'
-import { approachClearance } from './streetPlan.ts'
+import { approachClearance } from './street-plan.ts'
 import { bridgeSolids } from './viaduct.ts'
 import { random, type World } from './world.ts'
 

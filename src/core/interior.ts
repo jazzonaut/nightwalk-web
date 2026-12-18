@@ -5,13 +5,13 @@
 import { MathUtils, Vector3 } from 'three'
 
 import type { Block } from './buildings.ts'
-import { night, type Entrance, type Venue } from './cityLife.ts'
+import { night, type Entrance, type Venue } from './city-life.ts'
 import { physics, scenery, worldgen } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
-import type { Walker } from './footTraffic.ts'
+import type { Walker } from './foot-traffic.ts'
 import type { Game } from './game.ts'
 import { fraction, hash } from './seed.ts'
-import { shopPower } from './shopHours.ts'
+import { shopPower } from './shop-hours.ts'
 import { solid, type Contact } from './viaduct.ts'
 
 const roomSettings = worldgen.buildings.interior

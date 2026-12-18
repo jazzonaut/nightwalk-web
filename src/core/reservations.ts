@@ -6,7 +6,7 @@ import { roadTraffic, worldgen } from './config.ts'
 import { oldEnd } from './motorways.ts'
 import { lineAt, railSpan } from './rail.ts'
 import { chunkSize, roadsBetween } from './roads.ts'
-import { laneHalf } from './streetPlan.ts'
+import { laneHalf } from './street-plan.ts'
 import { bayCentre, pierBase, pierOffset, stopHalf, supports } from './viaduct.ts'
 
 export type Cell = ReturnType<typeof generate>

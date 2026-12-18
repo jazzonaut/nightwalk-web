@@ -8,7 +8,7 @@ import { sidewalkTop } from '../core/crosswalks.ts'
 import { booth, type Refuge } from '../core/refuges.ts'
 import { cafeIndex } from './lettering.ts'
 import { pavilion } from './quarter.ts'
-import { StreetKit, amber, cafeTags, iron, teal, wood } from './streetKit.ts'
+import { StreetKit, amber, cafeTags, iron, teal, wood } from './street-kit.ts'
 
 /** Canopy underside height, thickness and café sign height, in metres. */
 const canopyY = booth.height,

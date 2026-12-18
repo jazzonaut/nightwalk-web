@@ -4,7 +4,7 @@
 
 import { Vector3 } from 'three'
 
-import { night } from './cityLife.ts'
+import { night } from './city-life.ts'
 import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
@@ -15,7 +15,7 @@ import type { Motor } from './motor.ts'
 import type { Obstacles } from './obstacles.ts'
 import { chunkSize } from './roads.ts'
 import { fraction, hash } from './seed.ts'
-import { shopPower } from './shopHours.ts'
+import { shopPower } from './shop-hours.ts'
 import type { Shuttle, StreetStop } from './transit.ts'
 import type { World } from './world.ts'
 

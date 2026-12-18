@@ -7,7 +7,7 @@ import type { Cue } from '../audio/synth.ts'
 import { audio, beacons, difficulties, gameplay, physics, tools, worldgen } from './config.ts'
 import { updateRoom, type Room } from './interior.ts'
 import { move } from './movement.ts'
-import { PlayerCamera, eyeHeight } from './playerCamera.ts'
+import { PlayerCamera, eyeHeight } from './player-camera.ts'
 import { nearestRefuge, seatAt } from './refuges.ts'
 import { Resonance } from './resonance.ts'
 import {
@@ -20,7 +20,7 @@ import {
   type Prism,
 } from './routing.ts'
 import { VerticalTravel } from './skywalks.ts'
-import { StreetPlay } from './streetPlay.ts'
+import { StreetPlay } from './street-play.ts'
 import { Traffic } from './traffic.ts'
 import { World, pickup, type Site } from './world.ts'
 

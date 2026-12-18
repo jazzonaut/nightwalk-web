@@ -6,11 +6,11 @@ import { MathUtils, Vector3 } from 'three'
 
 import { scenery, roadTraffic, worldgen, cityLife } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
-import { Nearby, validateCrowd, type Walker } from './footTraffic.ts'
+import { Nearby, validateCrowd, type Walker } from './foot-traffic.ts'
 import type { Obstacles } from './obstacles.ts'
 import { roadsBetween, chunkSize } from './roads.ts'
 import { hash, fraction } from './seed.ts'
-import { localLinks, laneHalf } from './streetPlan.ts'
+import { localLinks, laneHalf } from './street-plan.ts'
 import type { StreetStop } from './transit.ts'
 import { touchesChannel } from './waterways.ts'
 

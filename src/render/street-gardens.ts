@@ -5,9 +5,9 @@ import { Color } from 'three'
 
 import { scenery, worldgen } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
-import { localLinks, approachClearance } from '../core/streetPlan.ts'
+import { localLinks, approachClearance } from '../core/street-plan.ts'
 import { sidewalkTop } from './pavement.ts'
-import { StreetKit, iron, amber, wood, concrete, V } from './streetKit.ts'
+import { StreetKit, iron, amber, wood, concrete, V } from './street-kit.ts'
 
 const brass = new Color('#a97343'),
   jade = new Color('#31615b'),

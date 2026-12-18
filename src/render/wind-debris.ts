@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { core, scenery, worldgen } from '../core/config.ts'
 import { roadsBetween } from '../core/roads.ts'
 import { hash, Rng } from '../core/seed.ts'
-import { laneHalf, onStreet, onTable } from '../core/streetPlan.ts'
+import { laneHalf, onStreet, onTable } from '../core/street-plan.ts'
 import { touchesChannel } from '../core/waterways.ts'
 
 const street = scenery.street

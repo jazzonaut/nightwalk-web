@@ -8,7 +8,7 @@ import { sidewalkTop } from './crosswalks.ts'
 import { Lane, Network } from './lanes.ts'
 import { nextRoad } from './roads.ts'
 import { hash } from './seed.ts'
-import { approachClearance } from './streetPlan.ts'
+import { approachClearance } from './street-plan.ts'
 import type { Flight } from './traffic.ts'
 import { touchesChannel } from './waterways.ts'
 

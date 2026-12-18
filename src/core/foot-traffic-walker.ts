@@ -4,7 +4,7 @@
 
 import { MathUtils, Vector3 } from 'three'
 
-import { activity, night, trainPulse } from './cityLife.ts'
+import { activity, night, trainPulse } from './city-life.ts'
 import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { kerbSetback, sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
@@ -19,7 +19,7 @@ import { aspect } from './lanes.ts'
 import type { Motor } from './motor.ts'
 import type { Obstacles } from './obstacles.ts'
 import { fraction, hash } from './seed.ts'
-import { shopPower } from './shopHours.ts'
+import { shopPower } from './shop-hours.ts'
 import { regular } from './wardrobe.ts'
 
 const { roads } = worldgen

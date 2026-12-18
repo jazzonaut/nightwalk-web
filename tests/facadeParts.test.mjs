@@ -8,8 +8,8 @@ import {
   frameModel,
   frameRange,
   windowBox,
-} from '../src/render/facadeModels.ts'
-import { windows, FacadeParts } from '../src/render/facadeParts.ts'
+} from '../src/render/facade-models.ts'
+import { windows, FacadeParts } from '../src/render/facade-parts.ts'
 
 const f = worldgen.facades
 const block = { seed: 0, box: new Box3(new Vector3(-6, 0, -4), new Vector3(6, 28, 4)) }

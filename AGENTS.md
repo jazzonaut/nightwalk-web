@@ -10,6 +10,12 @@ This is a Three.js and TypeScript game. Start with [architecture](docs/architect
 - Derive squared distances, padding and shader constants from the same inputs as the CPU. Keep mathematical identities, buffer layout, asset topology and fixed algorithm coefficients in code. Name or explain non-obvious constants.
 - Preserve current defaults when moving settings. Test invalid combinations that can break streaming, produce invalid shaders or stall generation.
 
+## Code style
+
+- Name source files in kebab-case (`foot-traffic-walker.ts`). Keep `src/core/` for rules, `src/render/` for GPU work, `src/audio/` for sound and `src/ui/` for DOM. Put textures in `src/render/textures/`, models in `src/render/models/` and GLSL in `src/render/shaders/`.
+- Start each module with a short comment saying what it owns. Give exported functions, classes and types a doc comment with units and invariants. Separate declarations and the phases of long functions with blank lines.
+- Use descriptive names outside tight math. Split long functions into named steps that run in the original order, and reuse scratch objects instead of allocating per frame.
+
 ## Simulation and rendering
 
 - Keep `src/core/` usable from Node without a browser or WebGL. Keep visual decoration in `src/render/`. Preserve seeded draw order, site IDs, collisions and puzzle routes when changing scenery.

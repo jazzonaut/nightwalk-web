@@ -5,7 +5,7 @@ import { Color } from 'three'
 
 import { waterY } from '../core/waterways.ts'
 import { landing, pierOffset, pierHalfWidth, type Route } from './harbour.ts'
-import { StreetKit, amber, teal, iron, concrete, wood, signPier, V } from './streetKit.ts'
+import { StreetKit, amber, teal, iron, concrete, wood, signPier, V } from './street-kit.ts'
 
 const hazard = new Color('#ff9033'),
   rope = new Color('#c5ae80'),

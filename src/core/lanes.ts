@@ -19,7 +19,7 @@ import {
   south,
   west,
   north,
-} from './streetPlan.ts'
+} from './street-plan.ts'
 import { deckAt } from './terrain.ts'
 
 const roads = worldgen.roads

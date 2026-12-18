@@ -6,7 +6,7 @@ import * as T from 'three'
 
 import { Room, jamb, lintel, type Fitting } from '../core/interior.ts'
 import { fraction } from '../core/seed.ts'
-import { atlasTile, type InteriorArt } from './interiorArt.ts'
+import { atlasTile, type InteriorArt } from './interior-art.ts'
 import type { Batch } from './batch.ts'
 
 /** Instance pools filled by RoomBuilder. All but `art` and `glass` share the room shader. */

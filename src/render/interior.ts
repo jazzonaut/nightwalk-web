@@ -9,7 +9,7 @@ import { Room } from '../core/interior.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { scenery } from '../core/config.ts'
 import { Batch } from './batch.ts'
-import { InteriorArt } from './interiorArt.ts'
+import { InteriorArt } from './interior-art.ts'
 import { RoomBuilder, shops, type RoomPools } from './interior-room.ts'
 
 /** Most fittings whose floor contact shadows the room shader can draw. */

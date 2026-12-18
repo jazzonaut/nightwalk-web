@@ -16,7 +16,7 @@ import {
   east,
   west,
   crossingDepth,
-} from './streetPlan.ts'
+} from './street-plan.ts'
 import { touchesChannel, pairAt, crossingHalf } from './waterways.ts'
 
 const { roads, road_markings: paint } = worldgen

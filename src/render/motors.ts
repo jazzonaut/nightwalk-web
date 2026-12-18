@@ -11,10 +11,10 @@ import { timestep, type Game } from '../core/game.ts'
 import { aspect, directions } from '../core/lanes.ts'
 import { garage, type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
 import { fraction } from '../core/seed.ts'
-import { laneHalf } from '../core/streetPlan.ts'
+import { laneHalf } from '../core/street-plan.ts'
 import { Batch, uploadInstances } from './batch.ts'
 import { loadCourier } from './courier.ts'
-import { GarageEffects } from './garageEffects.ts'
+import { GarageEffects } from './garage-effects.ts'
 import {
   cyclist,
   stopSign,
@@ -26,8 +26,8 @@ import {
   bayMark,
   worksModel,
   robot,
-} from './motorModels.ts'
-import { commuter, Model } from './nightModels.ts'
+} from './motor-models.ts'
+import { commuter, Model } from './night-models.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { shadowShader } from './shadows.ts'
 import fade from './shaders/detail-fade.glsl?raw'
@@ -35,7 +35,7 @@ import finish from './shaders/finish.glsl?raw'
 import passengers from './shaders/passengers.glsl?raw'
 import glass from './shaders/vehicle-glass.glsl?raw'
 import lampShader from './shaders/vehicle-lamps.glsl?raw'
-import { TyreSpray } from './tyreSpray.ts'
+import { TyreSpray } from './tyre-spray.ts'
 import type { CameraVolumes } from './visibility.ts'
 
 const V = T.Vector3

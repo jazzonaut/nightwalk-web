@@ -1,4 +1,4 @@
-import { nightShift, truckZ } from '../src/render/nightShift.ts'
+import { nightShift, truckZ } from '../src/render/night-shift.ts'
 import { worldgen } from '../src/core/config.ts'
 import { sidewalkTop } from '../src/render/pavement.ts'
 import { test } from 'node:test'
@@ -11,7 +11,7 @@ import {
   parcel,
   tableware,
   commuter,
-} from '../src/render/nightModels.ts'
+} from '../src/render/night-models.ts'
 
 // A luminous strip flush with its backing can flicker without exceeding the HDR limit.
 // Find axis-aligned rectangular faces in the merged, indexed models.

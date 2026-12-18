@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { core, scenery, validateWindDebris } from '../src/core/config.ts'
-import { debrisPaths, WindDebris } from '../src/render/windDebris.ts'
-import { onStreet, onTable } from '../src/core/streetPlan.ts'
+import { debrisPaths, WindDebris } from '../src/render/wind-debris.ts'
+import { onStreet, onTable } from '../src/core/street-plan.ts'
 import { touchesChannel } from '../src/core/waterways.ts'
 import { Scene, Vector3 } from 'three'
 

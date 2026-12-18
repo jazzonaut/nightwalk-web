@@ -5,7 +5,7 @@ import { Game } from '../src/core/game.ts'
 import { crystal } from '../src/core/routing.ts'
 import { frame, solids } from '../src/render/crystals.ts'
 import { gameplay, beacons } from '../src/core/config.ts'
-import { ObjectLights } from '../src/render/objectLights.ts'
+import { ObjectLights } from '../src/render/object-lights.ts'
 import { Color } from 'three'
 
 test('wire cages follow the actual polyhedron edges, excluding coplanar diagonals', () => {

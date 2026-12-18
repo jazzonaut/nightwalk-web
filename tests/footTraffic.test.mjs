@@ -10,7 +10,7 @@ import {
   footways,
   safeToCross,
   validateCrowd,
-} from '../src/core/footTraffic.ts'
+} from '../src/core/foot-traffic.ts'
 import { cycleLinks, cycles } from '../src/core/cycles.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { scenery, roadTraffic, worldgen } from '../src/core/config.ts'

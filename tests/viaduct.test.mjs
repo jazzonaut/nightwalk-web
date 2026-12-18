@@ -5,7 +5,7 @@ import { Game } from '../src/core/game.ts'
 import { World, generate } from '../src/core/world.ts'
 import { physics, worldgen } from '../src/core/config.ts'
 import { Traffic } from '../src/core/traffic.ts'
-import { landing } from '../src/core/flightHeight.ts'
+import { landing } from '../src/core/flight-height.ts'
 import {
   fixtures,
   markets,

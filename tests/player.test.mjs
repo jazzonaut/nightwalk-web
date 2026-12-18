@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Euler, MathUtils, Vector3 } from 'three'
 import { physics, scenery } from '../src/core/config.ts'
-import { commuter } from '../src/render/nightModels.ts'
+import { commuter } from '../src/render/night-models.ts'
 import { Game } from '../src/core/game.ts'
 import { cable } from '../src/core/routing.ts'
 import trace from './fixtures/player.json' with { type: 'json' }

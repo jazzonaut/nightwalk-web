@@ -8,7 +8,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { worldgen } from '../core/config.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { workerX, workerZ } from '../core/obstacles.ts'
-import { Model } from './nightModels.ts'
+import { Model } from './night-models.ts'
 
 const rubber = 0x171b26,
   steel = 0x63768a,

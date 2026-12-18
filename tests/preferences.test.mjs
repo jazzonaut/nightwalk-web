@@ -9,7 +9,7 @@ import {
   sections,
 } from '../src/ui/preferences.ts'
 import { core, physics, roadTraffic, scenery, settingsMenu } from '../src/core/config.ts'
-import { PlayerCamera } from '../src/core/playerCamera.ts'
+import { PlayerCamera } from '../src/core/player-camera.ts'
 import { MotorTraffic } from '../src/core/motor.ts'
 import { layerVolume } from '../src/audio/soundscape.ts'
 

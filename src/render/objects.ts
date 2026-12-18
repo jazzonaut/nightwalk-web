@@ -17,7 +17,7 @@ import {
   pickupMaterial,
   glassMaterial,
 } from './crystals.ts'
-import type { ObjectLights } from './objectLights.ts'
+import type { ObjectLights } from './object-lights.ts'
 import { plasma } from './plasma.ts'
 import { Ziplines } from './ziplines.ts'
 

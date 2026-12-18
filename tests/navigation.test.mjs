@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { Game } from '../src/core/game.ts'
-import { Walker } from '../src/core/footTraffic.ts'
+import { Walker } from '../src/core/foot-traffic.ts'
 import { Network } from '../src/core/lanes.ts'
 import { Obstacles } from '../src/core/obstacles.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
-import { drivePlan, validateLife } from '../src/core/cityLife.ts'
+import { drivePlan, validateLife } from '../src/core/city-life.ts'
 import { cityLife } from '../src/core/config.ts'
 
 const dt = 1 / 60

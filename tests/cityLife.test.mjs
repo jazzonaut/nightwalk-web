@@ -11,7 +11,7 @@ import {
   neighbourhood,
   validateLife,
   trainPulse,
-} from '../src/core/cityLife.ts'
+} from '../src/core/city-life.ts'
 import {
   harbour,
   jetty,
@@ -22,7 +22,7 @@ import {
   pierHalfWidth,
   pierOffset,
 } from '../src/render/harbour.ts'
-import { Walker } from '../src/core/footTraffic.ts'
+import { Walker } from '../src/core/foot-traffic.ts'
 
 test('the night wraps smoothly and station demand tracks passing trains', () => {
   const cycle = scenery.blocks.night_cycle_seconds

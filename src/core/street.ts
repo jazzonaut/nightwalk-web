@@ -5,7 +5,7 @@ import { worldgen } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import { roadsBetween, nearestRoad, chunkSize } from './roads.ts'
 import { hash, fraction } from './seed.ts'
-import { onStreet, onTable } from './streetPlan.ts'
+import { onStreet, onTable } from './street-plan.ts'
 
 type Point = { x: number; z: number }
 

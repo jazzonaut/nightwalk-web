@@ -10,7 +10,7 @@ import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './
 import { lineAt, railSpan } from './rail.ts'
 import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
 import { lampHead } from './street.ts'
-import { laneHalf, approachClearance } from './streetPlan.ts'
+import { laneHalf, approachClearance } from './street-plan.ts'
 import { deckProfile } from './terrain.ts'
 import { banksAt, pairAt, crossingHalf, touchesChannel } from './waterways.ts'
 

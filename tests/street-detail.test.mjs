@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { refineProp } from '../src/render/refineProp.ts'
-import { platformModel, signalModel } from '../src/render/motorModels.ts'
+import { refineProp } from '../src/render/refine-prop.ts'
+import { platformModel, signalModel } from '../src/render/motor-models.ts'
 
 test('street detail splits rounded edges without opening seams or changing the footprint', () => {
   const g = new T.SphereGeometry(1, 10, 6)

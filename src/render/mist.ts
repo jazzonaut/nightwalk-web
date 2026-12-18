@@ -10,7 +10,7 @@ import { fraction, hash } from '../core/seed.ts'
 import type { World } from '../core/world.ts'
 
 import { uploadInstances } from './batch.ts'
-import { displayLightShader } from './objectLights.ts'
+import { displayLightShader } from './object-lights.ts'
 import type { Vent } from './relief.ts'
 import noise from './shaders/noise.glsl?raw'
 

@@ -6,7 +6,7 @@ import * as T from 'three'
 import { scenery, worldgen } from '../core/config.ts'
 import { oldEnd } from '../core/motorways.ts'
 import { chunkSize } from '../core/roads.ts'
-import { laneWidth, laneHalf } from '../core/streetPlan.ts'
+import { laneWidth, laneHalf } from '../core/street-plan.ts'
 import {
   cord,
   markets,

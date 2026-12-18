@@ -18,8 +18,8 @@ import {
   monsterTruckHardware,
   pilot,
   wheelArch,
-} from './customMotors.ts'
-import { Model } from './nightModels.ts'
+} from './custom-motors.ts'
+import { Model } from './night-models.ts'
 
 const V = T.Vector3
 

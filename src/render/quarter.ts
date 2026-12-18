@@ -10,7 +10,7 @@ import { sidewalkTop } from '../core/crosswalks.ts'
 import { booth, type Refuge } from '../core/refuges.ts'
 import { fraction } from '../core/seed.ts'
 import { district } from './districts.ts'
-import { type StreetKit, amber, iron, wood } from './streetKit.ts'
+import { type StreetKit, amber, iron, wood } from './street-kit.ts'
 
 const brass = new Color(0.63, 0.27, 0.075)
 const copper = new Color('#99573b'),

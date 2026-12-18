@@ -5,7 +5,7 @@ import { Vector3 as V, MathUtils } from 'three'
 
 import { roadTraffic, cityLife } from './config.ts'
 import type { FreeDrive } from './driving.ts'
-import type { Journey } from './expressTraffic.ts'
+import type { Journey } from './express-traffic.ts'
 import { Lane, Network, Turn, roadHeight } from './lanes.ts'
 import { hash, Rng, fraction } from './seed.ts'
 import { busStop } from './transit.ts'

@@ -3,7 +3,7 @@
 // the shoreline without generating its neighbours.
 
 import { worldgen } from './config.ts'
-import { eyeHeight } from './playerCamera.ts'
+import { eyeHeight } from './player-camera.ts'
 import { chunkSize } from './roads.ts'
 import { hash, Rng } from './seed.ts'
 

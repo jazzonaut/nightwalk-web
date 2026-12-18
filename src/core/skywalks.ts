@@ -9,7 +9,7 @@ import type { Game } from './game.ts'
 import { lineAt } from './rail.ts'
 import { chunkSize } from './roads.ts'
 import { hash } from './seed.ts'
-import { localLinks } from './streetPlan.ts'
+import { localLinks } from './street-plan.ts'
 import { solid, type Contact } from './viaduct.ts'
 import type { World } from './world.ts'
 

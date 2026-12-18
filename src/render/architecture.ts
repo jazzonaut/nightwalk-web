@@ -6,7 +6,7 @@
 import * as T from 'three'
 
 import type { Block } from '../core/buildings.ts'
-import { shopCode, shopBay } from '../core/cityLife.ts'
+import { shopCode, shopBay } from '../core/city-life.ts'
 import { worldgen, scenery } from '../core/config.ts'
 import { frontage, type Frontage } from '../core/frontage.ts'
 import { boothFront } from '../core/refuges.ts'
@@ -16,8 +16,8 @@ import { markets } from '../core/viaduct.ts'
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
 import { localTint } from './districts.ts'
-import { frameRange } from './facadeModels.ts'
-import { FacadeParts, hasDivider } from './facadeParts.ts'
+import { frameRange } from './facade-models.ts'
+import { FacadeParts, hasDivider } from './facade-parts.ts'
 import { recordBranch } from './lettering.ts'
 import { relief, reliefPalette, type Vent } from './relief.ts'
 import { castCityShadow } from './shadows.ts'
@@ -181,7 +181,7 @@ function addTakeawayCounter(trim: FaceTrim, center: number, colors: Palette) {
 /**
  * Ground-floor shopfronts on all four faces: workshop doors, projecting rain hoods,
  * illuminated lips, recessed bay dividers, address boards, retail displays, record shops,
- * takeaway counters and hanging signs. Face ids match facadeParts.ts and shopfront().
+ * takeaway counters and hanging signs. Face ids match facade-parts.ts and shopfront().
  */
 function addShopfronts(
   block: Block,

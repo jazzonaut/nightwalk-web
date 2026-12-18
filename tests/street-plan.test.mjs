@@ -22,7 +22,7 @@ import {
   landings,
   crossingDepth,
   ramp,
-} from '../src/core/streetPlan.ts'
+} from '../src/core/street-plan.ts'
 
 test('road links agree across chunk boundaries and reserve both banks', () => {
   const lines = roadsBetween(-1100, 1100)

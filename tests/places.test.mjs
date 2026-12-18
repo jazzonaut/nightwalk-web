@@ -13,8 +13,8 @@ import {
   crowns,
   skylineStyle,
 } from '../src/core/places.ts'
-import { riverModel } from '../src/render/riverModels.ts'
-import { courtModel } from '../src/render/publicSpaces.ts'
+import { riverModel } from '../src/render/river-models.ts'
+import { courtModel } from '../src/render/public-spaces.ts'
 import { World } from '../src/core/world.ts'
 import { marketLot } from '../src/core/viaduct.ts'
 import { civicPlots, landmarks } from '../src/render/hierarchy.ts'

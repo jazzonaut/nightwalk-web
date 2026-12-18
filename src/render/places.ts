@@ -5,7 +5,7 @@
 import { MathUtils, Vector3 as V } from 'three'
 
 import { scenery, worldgen } from '../core/config.ts'
-import { localLinks } from '../core/streetPlan.ts'
+import { localLinks } from '../core/street-plan.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { hash, fraction } from '../core/seed.ts'
 import type { World } from '../core/world.ts'

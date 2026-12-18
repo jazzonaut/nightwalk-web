@@ -24,7 +24,7 @@ import {
   east,
   north,
   south,
-} from '../core/streetPlan.ts'
+} from '../core/street-plan.ts'
 import { deckProfile } from '../core/terrain.ts'
 import { crossingHalf, pairAt } from '../core/waterways.ts'
 import type { World } from '../core/world.ts'

@@ -4,13 +4,13 @@
 
 import { Vector3 as V, MathUtils, Box3, Ray } from 'three'
 
-import { activity, drivePlan, neighbourhood } from './cityLife.ts'
+import { activity, drivePlan, neighbourhood } from './city-life.ts'
 import { worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
 import { crossings, walkAt, type Walk } from './crosswalks.ts'
 import { CycleTraffic } from './cycles.ts'
 import { FreeDrive, clearanceAhead } from './driving.ts'
-import { ExpressTraffic, exitHold } from './expressTraffic.ts'
-import { FootTraffic } from './footTraffic.ts'
+import { ExpressTraffic, exitHold } from './express-traffic.ts'
+import { FootTraffic } from './foot-traffic.ts'
 import { aspect, Lane, Network, Turn, roadHeight, type Node } from './lanes.ts'
 import {
   Motor,
@@ -24,7 +24,7 @@ import {
 import { Obstacles } from './obstacles.ts'
 import { roadsBetween, chunkSize } from './roads.ts'
 import { hash, Rng, fraction } from './seed.ts'
-import { approachClearance } from './streetPlan.ts'
+import { approachClearance } from './street-plan.ts'
 import { Transit, busPlatform, busStop, platform, type StreetStop } from './transit.ts'
 import { touchesChannel } from './waterways.ts'
 import type { World } from './world.ts'

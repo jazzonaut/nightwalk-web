@@ -8,7 +8,7 @@ import {
   robot,
   vehicleBody,
   bodyStyles,
-} from '../src/render/motorModels.ts'
+} from '../src/render/motor-models.ts'
 
 test('fleet wheels turn about their own axles and touch road level', () => {
   for (const kind of [...Object.keys(roadTraffic.fleet), ...bodyStyles]) {

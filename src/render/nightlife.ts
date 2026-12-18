@@ -7,7 +7,7 @@
 import * as T from 'three'
 
 import { scenery, worldgen } from '../core/config.ts'
-import type { FootTraffic, Walker } from '../core/footTraffic.ts'
+import type { FootTraffic, Walker } from '../core/foot-traffic.ts'
 import { taskPose, type Room } from '../core/interior.ts'
 import { cleanerX, workerX, workerZ } from '../core/obstacles.ts'
 import type { World } from '../core/world.ts'
@@ -23,8 +23,8 @@ import {
   dock,
   garden,
   parcel,
-} from './nightModels.ts'
-import { nightShift, shutterLip, truckX, truckZ } from './nightShift.ts'
+} from './night-models.ts'
+import { nightShift, shutterLip, truckX, truckZ } from './night-shift.ts'
 import { sidewalkTop } from './pavement.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { places, courierAt, walkAt, type Places } from './places.ts'

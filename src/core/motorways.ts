@@ -8,7 +8,7 @@ import { worldgen } from './config.ts'
 import { Network, roadHeight, type Lane } from './lanes.ts'
 import { chunkSize, nearestRoad } from './roads.ts'
 import { hash, Rng } from './seed.ts'
-import { outsideCenter } from './streetPlan.ts'
+import { outsideCenter } from './street-plan.ts'
 import { pierOffset, pierBase, portalFits, section, solid, type Contact } from './viaduct.ts'
 import { touchesChannel } from './waterways.ts'
 

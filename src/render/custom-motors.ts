@@ -5,7 +5,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import type { Model } from './nightModels.ts'
+import type { Model } from './night-models.ts'
 
 /**
  * Part tags written to the `joint` vertex attribute. The vehicle shader in motors.ts

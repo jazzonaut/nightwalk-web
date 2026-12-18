@@ -9,7 +9,7 @@ import { ceiling } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { hash, systemRandom } from './seed.ts'
 import { chunkRoads } from './street.ts'
-import { onStreet, onTable, streetOffset } from './streetPlan.ts'
+import { onStreet, onTable, streetOffset } from './street-plan.ts'
 import { touchesChannel } from './waterways.ts'
 import type { World } from './world.ts'
 

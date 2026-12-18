@@ -1,12 +1,12 @@
 // Merged meshes for facade detail: window surrounds, shop brackets and eaves, street notices,
 // corner columns, fan guards, balcony brackets and planted window boxes. Each model is built
-// once in local metres (z out of the wall) and instanced by facadeParts.ts.
+// once in local metres (z out of the wall) and instanced by facade-parts.ts.
 
 import * as T from 'three'
 
 import { core, worldgen, scenery } from '../core/config.ts'
 import { Rng } from '../core/seed.ts'
-import { Model } from './nightModels.ts'
+import { Model } from './night-models.ts'
 
 const V = T.Vector3
 const facades = worldgen.facades

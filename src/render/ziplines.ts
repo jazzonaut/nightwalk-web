@@ -5,7 +5,7 @@ import * as T from 'three'
 import { tools } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 import { Batch } from './batch.ts'
-import type { ObjectLights } from './objectLights.ts'
+import type { ObjectLights } from './object-lights.ts'
 import cableFragment from './shaders/zipline.glsl?raw'
 
 const zipline = tools.zipline

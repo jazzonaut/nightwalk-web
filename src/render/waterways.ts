@@ -12,7 +12,7 @@ import { bankSample, banksAt, bridgeDistance, crossingHalf, pairAt } from '../co
 import { Batch, uploadInstances } from './batch.ts'
 import { bridgeSide, bridgeStyle, portals, quayInterval } from './crossings.ts'
 import { pavementVertex, sidewalkTop } from './pavement.ts'
-import { RiverTerrain } from './riverTerrain.ts'
+import { RiverTerrain } from './river-terrain.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import fade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'

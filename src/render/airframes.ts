@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { scenery } from '../core/config.ts'
 import type { Profile } from '../core/destinations.ts'
 
-export { foldedDepth, landing } from '../core/flightHeight.ts'
+export { foldedDepth, landing } from '../core/flight-height.ts'
 
 /** Airframe names in model-index order. `identity().model` indexes this list. */
 export const models = ['Crown', 'Lantern', 'Comet', 'Northline', 'Needle'] as const
