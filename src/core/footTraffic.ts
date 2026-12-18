@@ -64,6 +64,7 @@ export function validateCrowd(s = street) {
   ))
     throw RangeError('Invalid street crowd settings')
 }
+
 validateCrowd()
 
 /** A transit rider. Only the lightweight routine is kept while aboard. */

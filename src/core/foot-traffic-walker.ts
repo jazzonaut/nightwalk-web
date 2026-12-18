@@ -6,11 +6,10 @@ import { MathUtils, Vector3 } from 'three'
 
 import { activity, night, trainPulse } from './cityLife.ts'
 import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
-import { sidewalkTop } from './crosswalks.ts'
+import { kerbSetback, sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
 import {
   distance,
-  kerbSetback,
   type KerbCrossing,
   type Visit,
   type WalkEdge,

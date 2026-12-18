@@ -6,7 +6,7 @@ import { MathUtils, Vector3 } from 'three'
 
 import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { address, pedestrianArea, type Area, type Entrance, type Venue } from './cityLife.ts'
-import { crossings, kioskAt, shelterAt, type Walk } from './crosswalks.ts'
+import { crossings, kerbSetback, kioskAt, shelterAt, type Walk } from './crosswalks.ts'
 import { Node } from './lanes.ts'
 import type { Obstacles } from './obstacles.ts'
 import { chunkSize, nearestRoad, roadsBetween, spans } from './roads.ts'
@@ -19,9 +19,6 @@ import type { World } from './world.ts'
 
 const { roads } = worldgen
 const { street } = scenery
-
-/** Distance from the kerb to the walking line and to crossing endpoints, in metres. */
-export const kerbSetback = 1.4
 
 /** Clearance radius used when projecting free waypoints out of obstacles, in metres. */
 const projectionRadius = 0.65
