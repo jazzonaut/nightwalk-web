@@ -51,10 +51,13 @@ try {
   await page.locator('#hud').waitFor()
   await page.locator('#power .lit').first().waitFor({ state: 'attached' })
   assert.ok(await page.locator('#points').isHidden())
-  props.resolve()
-  await page.waitForFunction(() =>
-    performance.getEntriesByType('resource').some((r) => r.name.endsWith('.glb')),
+  // Dev mode loads hundreds of modules, which overflows the 250-entry resource timing buffer,
+  // so wait for the model response itself.
+  const model = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('.glb'),
   )
+  props.resolve()
+  await model
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
