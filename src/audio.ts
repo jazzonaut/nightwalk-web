@@ -1,16 +1,48 @@
+// Game sound mixer. Drains Game.cues into one-shot effects, drives the
+// continuous jetpack and wind voices, footsteps, rain and ambience, and
+// forwards music settings to the Music player.
+
 import { audio, gameplay, presets } from './core/config.ts'
 import type { Game } from './core/game.ts'
 import { Rng } from './core/seed.ts'
-import { Music } from './audio/music.ts'
-import { sfxGain, protectPeaks } from './audio/levels.ts'
-import { Atmosphere, rainDrops } from './audio/atmosphere.ts'
-import { Soundscape } from './audio/soundscape.ts'
 import type { View } from './render/view.ts'
-import type { Cue } from './audio/synth.ts'
+import { Atmosphere, rainDrops } from './audio/atmosphere.ts'
+import { sfxGain, protectPeaks } from './audio/levels.ts'
 import motionUrl from './audio/motion.js?url&no-inline'
+import { Music } from './audio/music.ts'
+import { Soundscape } from './audio/soundscape.ts'
+import type { Cue } from './audio/synth.ts'
 
 const { sfx } = audio
 const { player } = sfx
+
+/** Sample rate of cue buffers and the generated noise bed in Hz. */
+const bufferRate = 44100
+
+/** Length of the looping stereo noise bed in seconds. */
+const noiseSeconds = 4
+
+/** Time constant in seconds for master level changes. */
+const levelSmoothing = 0.015
+
+/** Rain gain is quantised to steps of 1 / rainSteps to limit automation events. */
+const rainSteps = 32
+
+/** Footstep surface pitch in Hz under cover, at street level and on raised ground. */
+const shelteredStepHz = 89
+const streetStepHz = 72
+const raisedStepHz = 122
+
+/** Player height in metres below which footsteps use the street surface. */
+const streetLevelHeight = 1
+
+/** Player speed in metres per second above which footsteps use the run pitch. */
+const runSpeed = 8
+
+/** A recorded step older than this many seconds is not played. */
+const stepWindow = 0.1
+
+/** The subset of player preferences that the mixer reads. Volumes are 0 to 1. */
 type Mix = {
   musicEnabled?: boolean
   sfxEnabled?: boolean
@@ -24,81 +56,119 @@ type Mix = {
   preset?: number
 }
 
+/**
+ * Owns the AudioContext and every effects node. Nodes are created lazily on
+ * the first gesture and on first use, and parameters change only when their
+ * quantised targets change so per-frame updates schedule few events.
+ *
+ * Graph: effects `bus` and ambience `environment` sum into a limiter
+ * (protectPeaks) before the destination. Rain, city hum, gusts and thunder
+ * share the `extras` gain under `environment`. Spatial street layers feed
+ * `environment` directly.
+ */
 export class Sound {
   private music = new Music()
   private ctx?: AudioContext
+  /** Effects bus: cues, footsteps, tones and motion voices. */
   private bus?: GainNode
+  /** Ambience bus: extras and spatial street layers. */
   private environment?: GainNode
   private ambientLevel = -1
+  /** Worker that synthesises cue variations. */
   private bank?: Worker
+  /** The next buffer to play for each cue. */
   private buffers = new Map<Cue, AudioBuffer>()
+  /** Cues requested before their buffer arrived. */
   private pending = new Set<Cue>()
+  /** Cue sources still playing, stopped when the game changes. */
   private active = new Set<AudioBufferSourceNode>()
   private jet?: AudioWorkletNode
   private wind?: AudioWorkletNode
+  /** Last applied effects gain, or -1 before the first update. */
   private level = -1
+  /** Whether the extras layer is currently faded in. */
   private extraEnabled = false
   private stepNoise?: AudioBuffer
   private rainFilter?: BiquadFilterNode
   private rainNoise?: GainNode
   private noiseLevel = -1
   private underCover = false
+  /** Last applied quantised rain strength, or -1 to force an update. */
   private raining = 0
   private streets?: Soundscape
   private lastJet = 0
   private lastWind = 0
+  /** Gain for rain and atmosphere, faded with the ambience setting. */
   private extras?: GainNode
   private atmosphere?: Atmosphere
   private rain?: GainNode
   private liftArrivals = 0
+  /** Game time of the last footstep played. */
   private lastStep = 0
+  /** Whether the player was on the ground in the previous update. */
   private grounded = false
+  /** The game whose cues and counters this mixer is tracking. */
   private session?: Game
 
+  /**
+   * Start or resume audio. Browsers require a user gesture, so call this
+   * from input handlers. Creates the effects graph on the first call.
+   */
   start(mix: Mix) {
     this.music.start(mix.musicEnabled === false ? 0 : mix.music, mix.loop)
     if (!sfx.enabled) return
-    if (!this.ctx) {
-      const ctx = (this.ctx = new AudioContext())
-      const bus = (this.bus = ctx.createGain())
-      bus.gain.value = mix.sfxEnabled === false ? 0 : sfxGain(mix.sfx)
-      this.environment = ctx.createGain()
-      this.environment.gain.value = sfxGain(mix.ambienceVolume)
-      const output = ctx.createGain()
-      bus.connect(output)
-      this.environment.connect(output)
-      protectPeaks(ctx, output).connect(ctx.destination)
-      this.bank = new Worker(new URL('./audio/bank.worker.ts', import.meta.url), { type: 'module' })
-      this.bank.onmessage = ({ data }: { data: { cue: Cue; pcm: Float32Array<ArrayBuffer> } }) => {
-        const buffer = ctx.createBuffer(1, data.pcm.length, 44100)
-        buffer.copyToChannel(data.pcm, 0)
-        this.buffers.set(data.cue, buffer)
-        if (this.pending.delete(data.cue)) this.play(data.cue)
-      }
-      if (ctx.audioWorklet)
-        void ctx.audioWorklet
-          .addModule(motionUrl)
-          .then(() => {
-            const voice = (jet: boolean, attack: number, release: number) => {
-              const node = new AudioWorkletNode(ctx, 'nightwalk-motion', {
-                numberOfInputs: 0,
-                numberOfOutputs: 1,
-                outputChannelCount: [1],
-                processorOptions: { jet, attack, release },
-              })
-              return node
-            }
-            this.jet = voice(true, player.jetpack_fade_in, player.jetpack_fade_out)
-            this.jet.connect(bus)
-            this.wind = voice(false, 0, player.wind_fade_out)
-            const windGain = ctx.createGain()
-            windGain.gain.value = sfx.environment.wind_gain
-            this.wind.connect(windGain).connect(bus)
-          })
-          .catch((error) => console.warn('Motion audio unavailable', error))
-    }
-    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    if (!this.ctx) this.createGraph(mix)
+    if (this.ctx!.state === 'suspended') void this.ctx!.resume()
   }
+
+  /** Build the master buses, the cue worker and the motion voices. */
+  private createGraph(mix: Mix) {
+    const ctx = (this.ctx = new AudioContext())
+    const bus = (this.bus = ctx.createGain())
+    bus.gain.value = mix.sfxEnabled === false ? 0 : sfxGain(mix.sfx)
+    this.environment = ctx.createGain()
+    this.environment.gain.value = sfxGain(mix.ambienceVolume)
+    const output = ctx.createGain()
+    bus.connect(output)
+    this.environment.connect(output)
+    protectPeaks(ctx, output).connect(ctx.destination)
+
+    this.bank = new Worker(new URL('./audio/bank.worker.ts', import.meta.url), { type: 'module' })
+    this.bank.onmessage = ({ data }: { data: { cue: Cue; pcm: Float32Array<ArrayBuffer> } }) => {
+      const buffer = ctx.createBuffer(1, data.pcm.length, bufferRate)
+      buffer.copyToChannel(data.pcm, 0)
+      this.buffers.set(data.cue, buffer)
+      if (this.pending.delete(data.cue)) this.play(data.cue)
+    }
+
+    if (ctx.audioWorklet)
+      void ctx.audioWorklet
+        .addModule(motionUrl)
+        .then(() => this.createMotionVoices(ctx, bus))
+        .catch((error) => console.warn('Motion audio unavailable', error))
+  }
+
+  /** Create the jetpack and falling-wind worklet voices once the module loads. */
+  private createMotionVoices(ctx: AudioContext, bus: GainNode) {
+    const voice = (jet: boolean, attack: number, release: number) =>
+      new AudioWorkletNode(ctx, 'nightwalk-motion', {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        processorOptions: { jet, attack, release },
+      })
+    this.jet = voice(true, player.jetpack_fade_in, player.jetpack_fade_out)
+    this.jet.connect(bus)
+    this.wind = voice(false, 0, player.wind_fade_out)
+    const windGain = ctx.createGain()
+    windGain.gain.value = sfx.environment.wind_gain
+    this.wind.connect(windGain).connect(bus)
+  }
+
+  /**
+   * Play the prepared buffer for `cue` and ask the worker for a fresh
+   * variation. A cue without a buffer yet plays when it arrives.
+   */
   private play(cue: Cue) {
     const buffer = this.buffers.get(cue)
     if (!buffer) {
@@ -113,19 +183,24 @@ export class Sound {
     source.start()
     this.bank!.postMessage(cue)
   }
+
+  /** Build the rain wash, rain drops and atmosphere under a silent `extras` gain. */
   private ambience(ctx: AudioContext) {
     const extras = (this.extras = ctx.createGain())
     extras.gain.value = 0
     extras.connect(this.environment!)
-    const buffer = ctx.createBuffer(2, 44100 * 4, 44100)
+
+    // A deterministic stereo noise bed shared by rain, footsteps and atmosphere.
+    const buffer = ctx.createBuffer(2, bufferRate * noiseSeconds, bufferRate)
     const rng = new Rng(1103)
     for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
       const samples = buffer.getChannelData(channel)
       for (let i = 0; i < samples.length; i++) samples[i] = (rng.double() - 0.5) * 0.065
     }
+    this.stepNoise = buffer
+
     const noise = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter()
-    this.stepNoise = buffer
     noise.buffer = buffer
     noise.loop = true
     this.rain = ctx.createGain()
@@ -139,9 +214,14 @@ export class Sound {
     noise.connect(this.rainNoise).connect(filter).connect(this.rain).connect(extras)
     rainDrops(ctx, filter)
     noise.start()
+
     this.atmosphere = new Atmosphere(ctx, buffer, extras)
   }
-  // A short heel impact, then a longer filtered noise tail on wet ground.
+
+  /**
+   * One footstep: a short heel impact, then a longer filtered noise tail on
+   * wet ground. `frequency` is the surface pitch in Hz, `wet` 0 to 1.
+   */
   private step(frequency: number, wet: number) {
     const ctx = this.ctx!,
       now = ctx.currentTime
@@ -152,20 +232,26 @@ export class Sound {
       filter = ctx.createBiquadFilter(),
       gain = ctx.createGain()
     source.buffer = this.stepNoise!
+
     filter.type = 'bandpass'
     filter.frequency.setValueAtTime(contact * 4, now)
     const length = 0.1 + 0.045 * wet
     filter.frequency.exponentialRampToValueAtTime(contact * 2, now + 0.028)
     filter.frequency.exponentialRampToValueAtTime(contact * 6 + wet * 650, now + length)
+
     const impact = player.footstep_volume * (3.6 + Math.random())
     gain.gain.setValueAtTime(0, now)
     gain.gain.linearRampToValueAtTime(impact, now + 0.006)
     gain.gain.exponentialRampToValueAtTime(impact * 0.3, now + 0.035)
     gain.gain.linearRampToValueAtTime(impact * (0.38 + wet * 0.16), now + 0.05)
     gain.gain.exponentialRampToValueAtTime(impact * 0.001, now + length)
+
     source.connect(filter).connect(gain).connect(this.bus!)
+    // Start at a random point in the noise bed so consecutive steps differ.
     source.start(now, Math.random() * (source.buffer.duration - length), length)
   }
+
+  /** A decaying sine blip: `freq` in Hz, `duration` in seconds, linear `volume`. */
   private tone(freq: number, duration: number, volume: number) {
     const ctx = this.ctx!,
       osc = ctx.createOscillator(),
@@ -177,49 +263,43 @@ export class Sound {
     osc.start()
     osc.stop(ctx.currentTime + duration)
   }
-  update(g: Game, playing: boolean, mix: Mix, view?: View) {
+
+  /**
+   * Per-frame update after the simulation step. Always drains `game.cues`.
+   * `playing` is true only during active gameplay. Pass `view` when the
+   * camera's surroundings should be audible (gameplay, tour or editor).
+   */
+  update(game: Game, playing: boolean, mix: Mix, view?: View) {
     this.music.update(mix.musicEnabled === false ? 0 : mix.music, mix.loop)
     const level = mix.sfxEnabled === false ? 0 : sfxGain(mix.sfx)
     const ctx = this.ctx
     if (!ctx) {
-      g.cues.length = 0
+      game.cues.length = 0
       return
     }
-    if (this.session !== g) {
-      for (const source of this.active) source.stop()
-      this.session = g
-      this.pending.clear()
-      this.liftArrivals = g.vertical.arrivals
-      this.lastStep = 0
-      this.grounded = false
-    }
+
+    if (this.session !== game) this.followGame(game)
     if (!playing) this.pending.clear()
-    if (playing && level) for (const cue of g.cues) this.play(cue)
-    g.cues.length = 0
+    if (playing && level) for (const cue of game.cues) this.play(cue)
+    game.cues.length = 0
+
     const now = ctx.currentTime
     const ambientLevel = sfxGain(mix.ambienceVolume)
     if (this.ambientLevel !== ambientLevel) {
       this.ambientLevel = ambientLevel
-      this.environment!.gain.setTargetAtTime(ambientLevel, now, 0.015)
+      this.environment!.gain.setTargetAtTime(ambientLevel, now, levelSmoothing)
     }
     if (mix.spatial && view && ambientLevel && !this.streets)
       this.streets = new Soundscape(ctx, this.environment!)
     this.streets?.update(mix.spatial && ambientLevel ? view : undefined)
     if (this.level !== level) {
       this.level = level
-      this.bus!.gain.setTargetAtTime(level, now, 0.015)
+      this.bus!.gain.setTargetAtTime(level, now, levelSmoothing)
     }
-    const moving = playing && !g.bird && !g.pov && !g.flyby && !g.flight && !g.ride
-    const thrust =
-      moving && g.thrustTime >= player.jetpack_delay
-        ? 0.3 + (0.7 * g.energy) / gameplay.energy.max_energy
-        : 0
-    const wind =
-      moving && -g.velocity.y > player.wind_threshold
-        ? Math.min(1, -g.velocity.y / player.wind_full_speed)
-        : 0
-    if (this.jet && this.lastJet !== thrust) this.jet.port.postMessage((this.lastJet = thrust))
-    if (this.wind && this.lastWind !== wind) this.wind.port.postMessage((this.lastWind = wind))
+
+    const moving = playing && !game.bird && !game.pov && !game.flyby && !game.flight && !game.ride
+    this.updateMotionVoices(game, moving)
+
     const enabled = mix.ambience && !!ambientLevel && (playing || !!view)
     if ((enabled || (playing && level)) && !this.extras) this.ambience(ctx)
     if (!this.extras) return
@@ -229,6 +309,43 @@ export class Sound {
       this.extras.gain.setTargetAtTime(Number(enabled), now, 0.08)
     }
     if (!enabled && !playing) return
+
+    const raining = this.updateRain(mix, view, now)
+    const audible = playing && !!level
+    this.updateLiftChime(game, audible)
+    if (moving && level) this.updatePlayerSounds(game, raining)
+    this.grounded = game.ground
+  }
+
+  /** Reset per-game state and stop the previous game's cues. */
+  private followGame(game: Game) {
+    for (const source of this.active) source.stop()
+    this.session = game
+    this.pending.clear()
+    this.liftArrivals = game.vertical.arrivals
+    this.lastStep = 0
+    this.grounded = false
+  }
+
+  /** Post jetpack thrust and falling-wind strength (0 to 1) when they change. */
+  private updateMotionVoices(game: Game, moving: boolean) {
+    const thrust =
+      moving && game.thrustTime >= player.jetpack_delay
+        ? 0.3 + (0.7 * game.energy) / gameplay.energy.max_energy
+        : 0
+    const wind =
+      moving && -game.velocity.y > player.wind_threshold
+        ? Math.min(1, -game.velocity.y / player.wind_full_speed)
+        : 0
+    if (this.jet && this.lastJet !== thrust) this.jet.port.postMessage((this.lastJet = thrust))
+    if (this.wind && this.lastWind !== wind) this.wind.port.postMessage((this.lastWind = wind))
+  }
+
+  /**
+   * Follow the rain noise setting, shelter muffling and weather strength.
+   * Returns the quantised rain strength from 0 to 1.
+   */
+  private updateRain(mix: Mix, view: View | undefined, now: number) {
     if (this.noiseLevel !== sfx.environment.rain_noise_volume) {
       this.noiseLevel = sfx.environment.rain_noise_volume
       this.rainNoise!.gain.setTargetAtTime(this.noiseLevel, now, 0.04)
@@ -240,11 +357,12 @@ export class Sound {
         now,
         0.09,
       )
+      // Force the rain gain to be rescheduled with the new shelter gain.
       this.raining = -1
     }
     const raining =
       mix.rain && presets[mix.preset ?? 0].rain_intensity > 0
-        ? Math.round((view?.weather.rain ?? 1) * 32) / 32
+        ? Math.round((view?.weather.rain ?? 1) * rainSteps) / rainSteps
         : 0
     if (this.raining !== raining) {
       this.raining = raining
@@ -254,23 +372,36 @@ export class Sound {
         sfx.environment.rain_crossfade_duration / 4,
       )
     }
-    if (this.liftArrivals !== g.vertical.arrivals) {
-      this.liftArrivals = g.vertical.arrivals
-      if (playing && level) {
-        this.tone(659, 0.56, 0.055)
-        this.tone(988, 0.72, 0.027)
-      }
+    return raining
+  }
+
+  /** Chime once for each lift arrival while effects are audible. */
+  private updateLiftChime(game: Game, audible: boolean) {
+    if (this.liftArrivals === game.vertical.arrivals) return
+    this.liftArrivals = game.vertical.arrivals
+    if (audible) {
+      this.tone(659, 0.56, 0.055)
+      this.tone(988, 0.72, 0.027)
     }
-    if (moving && level) {
-      if (this.grounded && !g.ground && g.velocity.y > 0) this.tone(210, 0.16, 0.07)
-      const speed = g.velocity.length()
-      const pitch = speed > 8 ? player.run_pitch_multiplier : 1
-      if (!g.street.aboard && g.lastStep > this.lastStep && g.time - g.lastStep < 0.1) {
-        const surface = this.underCover ? 89 : g.p.y < 1 ? 72 : 122
-        this.step(surface * pitch, this.underCover ? 0 : raining)
-        this.lastStep = g.lastStep
-      }
+  }
+
+  /** Jump blip and footsteps while walking. `raining` wets the steps outdoors. */
+  private updatePlayerSounds(game: Game, raining: number) {
+    if (this.grounded && !game.ground && game.velocity.y > 0) this.tone(210, 0.16, 0.07)
+    const speed = game.velocity.length()
+    const pitch = speed > runSpeed ? player.run_pitch_multiplier : 1
+    if (
+      !game.street.aboard &&
+      game.lastStep > this.lastStep &&
+      game.time - game.lastStep < stepWindow
+    ) {
+      const surface = this.underCover
+        ? shelteredStepHz
+        : game.p.y < streetLevelHeight
+          ? streetStepHz
+          : raisedStepHz
+      this.step(surface * pitch, this.underCover ? 0 : raining)
+      this.lastStep = game.lastStep
     }
-    this.grounded = g.ground
   }
 }
