@@ -10,7 +10,10 @@ void main(){
     vec3 hdr=texture2D(tDiffuse,vUv).rgb;
     // A single invalid or extreme sample must not light up the blur pyramid.
     // Scale all channels together to preserve the hue of bright neon.
-    if(any(isnan(hdr))||any(isinf(hdr)))hdr=vec3(0.);
+    // Test the exponent bits rather than isnan/isinf: Direct3D compilers assume floats are
+    // never NaN and may remove isnan. An all-ones exponent means NaN or infinity.
+    const uint exponentMask=0x7f800000u;
+    if(any(equal(floatBitsToUint(hdr)&uvec3(exponentMask),uvec3(exponentMask))))hdr=vec3(0.);
     float peak=max(hdr.r,max(hdr.g,hdr.b));
     hdr*=peakLimit/max(peak,peakLimit);
     // Blend thin neon and window highlights through the threshold as their coverage changes.
