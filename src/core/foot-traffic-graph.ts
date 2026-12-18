@@ -85,6 +85,18 @@ const pointKey = (x: number, z: number) => Math.round(x * 100) + ',' + Math.roun
 const carriagewayHalf = (half: number) => (half === roads.major_width / 2 ? laneHalf : half)
 
 /**
+ * True when a north-south pavement line is the kerb of an arterial, where a cycle lane runs
+ * between the kerb and the traffic lanes. Both kerbs of every arterial qualify.
+ */
+function besideCycleLane(line: number) {
+  const road = nearestRoad(line)
+  return (
+    road.half === roads.major_width / 2 &&
+    Math.abs(Math.abs(line - road.position) - (laneHalf + kerbSetback)) < 1e-6
+  )
+}
+
+/**
  * A street fixture that the walking line bends around: a viaduct pier,
  * a bus shelter or a kiosk. `line` is the fixed coordinate of the pavement
  * it sits on and `at` its position along that pavement.
@@ -313,7 +325,7 @@ class FootwayBuilder {
           Math.abs(o.at - spot) < o.half + detourEase,
       )
       if (!obstructed) {
-        const wide = !runsAlongX && Math.abs(line) % roads.major_spacing === laneHalf + kerbSetback
+        const wide = !runsAlongX && besideCycleLane(line)
         const step = wide ? roads.bridge_footway_width + 1 : 1
         this.addDestination(
           p,
