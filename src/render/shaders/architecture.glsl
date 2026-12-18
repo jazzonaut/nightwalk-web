@@ -1,3 +1,5 @@
+// Tower wall helpers: shop fronts with their display bays and signs, district
+// trim colours and `strip`, an anti-aliased line of a given radius.
 uniform sampler2D flyers,broadsides,workshops;
 
 // Each row contains two 3:1 elevations. Mirror the coordinate frame on

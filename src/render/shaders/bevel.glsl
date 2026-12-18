@@ -1,3 +1,4 @@
+// Rounded-edge lighting for box geometry: bevelled normals and an edge highlight.
 uniform float bevelRadius;
 // Axis-aligned box faces. Bend the lighting normal towards the adjacent face,
 // reaching the shared bisector at the seam. Keep texture coordinates planar.

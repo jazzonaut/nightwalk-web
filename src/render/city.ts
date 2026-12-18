@@ -140,7 +140,8 @@ export class City {
   craftLights = new CraftLights()
   objectLights = new ObjectLights()
 
-  // Shop windows, then ramen counters and workshops, in pools separate from puzzle lights.
+  // Light pools kept apart from the puzzle lights: shop display spill here,
+  // street counters and workshops in `counters`.
   private displays = new ObjectLights()
 
   // Spill colours by display tile. Tile 2 (records) uses the branch palette instead.

@@ -1,3 +1,5 @@
+// Rivers and canals for the ground shader: bank and shore distances from the
+// bank table, and the water surface with boat wakes.
 #ifndef QUAY
 uniform sampler2D bankTable;
 uniform float mirrorFade,structureEnd;
