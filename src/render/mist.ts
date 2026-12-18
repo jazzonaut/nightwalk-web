@@ -1,17 +1,43 @@
+/**
+ * Rising steam from manholes, rooftop vents, cooler outlets and food stalls,
+ * drawn as camera-facing puffs animated entirely in the vertex shader.
+ */
+
+import * as T from 'three'
+
 import { core, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
-import { displayLightShader } from './objectLights.ts'
-import { uploadInstances } from './batch.ts'
-import noise from './shaders/noise.glsl?raw'
-import type { Vent } from './relief.ts'
-import * as T from 'three'
 import type { World } from '../core/world.ts'
 
+import { uploadInstances } from './batch.ts'
+import { displayLightShader } from './objectLights.ts'
+import type { Vent } from './relief.ts'
+import noise from './shaders/noise.glsl?raw'
+
+/** Puffs per source. The shader staggers them through one rise cycle. */
 const layers = 8
+
+/** Maximum distance in metres at which vent and stall steam draws. */
 const ventRange = 42
+
+/** The camera moves this far in metres before sources are gathered again. */
 const uploadStep = 8
+
+/** Manhole steam draws within this distance in metres, and only below this camera height. */
+const manholeRange = 110
+
+/** Seed salts that decide which vents and rooftop coolers steam. */
+const ventSalt = 831
+const coolerSalt = 832
+
+const cool = new T.Color('#39beff'),
+  warm = new T.Color('#ff7450')
+
+/** Instanced steam puffs. Rebuilds its source list on streaming or setting changes. */
 export class Mist {
+  /** Positions of the steaming vents, for the soundscape. */
   readonly outlets: T.Vector3[] = []
+
   private cells?: World['cells']
   private vents?: Vent[]
   private roofs?: T.Vector3[]
@@ -19,6 +45,7 @@ export class Mist {
   private chance = -1
   private center = new T.Vector3()
   time = { value: 0 }
+
   mesh = new T.InstancedMesh(
     new T.PlaneGeometry(),
     new T.ShaderMaterial({
@@ -96,86 +123,96 @@ void main(){
     }),
     512 * layers,
   )
+
+  /** `lights` is the city uniform table, for the shop display light spill. */
   constructor(scene: T.Scene, lights: Record<string, T.IUniform>) {
     for (const key of ['displayCount', 'displayPower', 'displayCenters'])
       this.mesh.material.uniforms[key] = lights[key]
     this.mesh.frustumCulled = false
     scene.add(this.mesh)
   }
+
+  /**
+   * Animate from the eye at time `t` in seconds. Gathers sources again when
+   * the inputs change or the eye has moved `uploadStep` metres.
+   */
   update(
-    p: T.Vector3,
+    eye: T.Vector3,
     t: number,
     world: World,
     vents: Vent[],
     roofs: T.Vector3[],
     stalls: T.Vector3[],
   ) {
-    const s = scenery.street
-    const u = this.mesh.material.uniforms
-    this.time.value = t * s.steam_speed
-    u.eye.value.copy(p)
-    u.roofEnd.value = Math.min(scenery.visibility.model_end, scenery.visibility.trim_end)
-    u.strength.value = s.steam_strength
-    u.range.value = Math.min(ventRange, scenery.visibility.trim_end)
-    this.mesh.visible = s.steam_strength > 0
+    const street = scenery.street
+    const uniforms = this.mesh.material.uniforms
+    this.time.value = t * street.steam_speed
+    uniforms.eye.value.copy(eye)
+    uniforms.roofEnd.value = Math.min(scenery.visibility.model_end, scenery.visibility.trim_end)
+    uniforms.strength.value = street.steam_strength
+    uniforms.range.value = Math.min(ventRange, scenery.visibility.trim_end)
+    this.mesh.visible = street.steam_strength > 0
     if (
       this.cells === world.cells &&
       this.vents === vents &&
       this.roofs === roofs &&
       this.stalls === stalls &&
-      this.chance === s.vent_chance &&
-      this.center.distanceToSquared(p) < uploadStep ** 2
+      this.chance === street.vent_chance &&
+      this.center.distanceToSquared(eye) < uploadStep ** 2
     )
       return
     this.cells = world.cells
     this.vents = vents
     this.roofs = roofs
     this.stalls = stalls
-    this.chance = s.vent_chance
-    this.center.copy(p)
-    const m = new T.Matrix4()
+    this.chance = street.vent_chance
+    this.center.copy(eye)
+    const matrix = new T.Matrix4()
     let count = 0
     this.outlets.length = 0
-    // The shader uses the first two columns for the exhaust direction and local colour.
+
+    // Pack one source into an instance matrix, repeated for each puff layer.
+    // The shader reads the exhaust direction (dx, dz) and colour from the first
+    // two columns, the kind (0 street or vent, 1 rooftop cooler, 2 stall) from
+    // element [2].x and the source position from the translation.
     const emit = (
       x: number,
       y: number,
       z: number,
       dx: number,
       dz: number,
-      c: T.Color,
+      color: T.Color,
       kind = 0,
     ) => {
-      m.set(dx, c.r, kind, x, 0, c.g, 0, y, dz, c.b, 1, z, 0, 0, 0, 1)
-      for (let k = 0; k < layers && count < this.mesh.instanceMatrix.count; k++)
-        this.mesh.setMatrixAt(count++, m)
+      matrix.set(dx, color.r, kind, x, 0, color.g, 0, y, dz, color.b, 1, z, 0, 0, 0, 1)
+      for (let layer = 0; layer < layers && count < this.mesh.instanceMatrix.count; layer++)
+        this.mesh.setMatrixAt(count++, matrix)
     }
-    const cool = new T.Color('#39beff'),
-      warm = new T.Color('#ff7450')
-    if (p.y < 110)
+
+    if (eye.y < manholeRange)
       for (const cell of world.cells.values())
         for (const { x, y, z, smoke } of cell.street!.covers) {
-          if (smoke && (x - p.x) ** 2 + (z - p.z) ** 2 < 110 ** 2)
+          if (smoke && (x - eye.x) ** 2 + (z - eye.z) ** 2 < manholeRange ** 2)
             emit(x, y, z, 0, 0, Math.sin(x + z) > 0 ? cool : warm)
         }
     for (const { x, y, z, dx, dz, light } of vents) {
-      if ((x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2 > (ventRange + uploadStep) ** 2) continue
-      if (fraction(hash(Math.round(x), Math.round(y), Math.round(z)), 831) < this.chance) {
+      if ((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 > (ventRange + uploadStep) ** 2)
+        continue
+      if (fraction(hash(Math.round(x), Math.round(y), Math.round(z)), ventSalt) < this.chance) {
         emit(x, y, z, dx, dz, light)
         this.outlets.push(new T.Vector3(x, y, z))
       }
     }
-    for (const pos of stalls) {
-      if (pos.distanceToSquared(p) < (ventRange + uploadStep) ** 2)
-        emit(pos.x, pos.y, pos.z, 0, 0, warm, 2)
+    for (const stall of stalls) {
+      if (stall.distanceToSquared(eye) < (ventRange + uploadStep) ** 2)
+        emit(stall.x, stall.y, stall.z, 0, 0, warm, 2)
     }
     // Cooler placements already account for terraces, model scale and streamed roofs.
-    for (const pos of roofs) {
-      if (pos.distanceToSquared(p) > (scenery.visibility.model_end + uploadStep) ** 2) continue
-      if (
-        fraction(hash(Math.round(pos.x), Math.round(pos.y), Math.round(pos.z)), 832) < this.chance
-      )
-        emit(pos.x, pos.y, pos.z, 0, 0, cool, 1)
+    for (const cooler of roofs) {
+      if (cooler.distanceToSquared(eye) > (scenery.visibility.model_end + uploadStep) ** 2) continue
+      const seed = hash(Math.round(cooler.x), Math.round(cooler.y), Math.round(cooler.z))
+      if (fraction(seed, coolerSalt) < this.chance)
+        emit(cooler.x, cooler.y, cooler.z, 0, 0, cool, 1)
     }
     this.mesh.count = count
     uploadInstances(this.mesh.instanceMatrix, count)

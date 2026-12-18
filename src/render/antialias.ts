@@ -1,12 +1,20 @@
+/**
+ * Scene anti-aliasing: an MSAA HDR target with optional depth, temporal
+ * accumulation with neighbourhood clamping, FXAA, and the screen-space
+ * contact shadow applied when the scene target enters the composer.
+ */
+
 import * as T from 'three'
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { TexturePass } from 'three/addons/postprocessing/TexturePass.js'
-import contact from './shaders/contact.glsl?raw'
+
 import { core, supportedSamples } from '../core/config.ts'
 
+import contact from './shaders/contact.glsl?raw'
+
 // Subpixel offsets from the first eight samples of the Halton (2,3) sequence.
-const offsets = [
+const jitterOffsets = [
   [0.5, 1 / 3],
   [0.25, 2 / 3],
   [0.75, 1 / 9],
@@ -16,23 +24,40 @@ const offsets = [
   [0.875, 5 / 9],
   [0.0625, 8 / 9],
 ]
+
 const hdr = { type: T.HalfFloatType }
-function history() {
+
+/** A colour-only HDR target for one frame of temporal history. */
+function historyTarget() {
   return new T.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false })
 }
 
+/**
+ * Renders the scene into the HDR target and resolves it for the composer.
+ * `input` starts the composer chain and `fxaa` runs after tone mapping.
+ */
 export class AntiAlias {
   fxaa = new FXAAPass()
   private target = new T.WebGLRenderTarget(1, 1, hdr)
+
+  /** First composer pass. Applies contact shadows to the resolved scene. */
   input = new TexturePass(this.target.texture)
+
+  /** MSAA sample counts supported for both the HDR colour and depth formats, including 0. */
   readonly supported: number[]
-  private previous = history()
-  private next = history()
+
+  // History ping-pong targets. `previous` is read while `next` is written.
+  private previous = historyTarget()
+  private next = historyTarget()
   private temporal = false
+
+  // Near/far depth terms and the vertical focal length in pixels, for the contact shader.
   private contactProjection = new T.Vector3()
-  private index = 0
-  private last = new T.Matrix4()
-  private current = new T.Matrix4()
+
+  private jitterIndex = 0
+  private previousViewProjection = new T.Matrix4()
+  private viewProjection = new T.Matrix4()
+
   private uniforms = {
     sceneColor: { value: this.target.texture },
     sceneDepth: { value: null as T.DepthTexture | null },
@@ -73,6 +98,7 @@ export class AntiAlias {
     }`,
     }),
   )
+
   constructor(renderer: T.WebGLRenderer) {
     // The scene is opaque. Inverse depth belongs to history alone.
     const shadows = core.graphics.city_shadows
@@ -87,11 +113,20 @@ export class AntiAlias {
     gl.getExtension('EXT_color_buffer_float')
     const samples = (format: number): Int32Array =>
       gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)
-    const colors = samples(gl.RGBA16F),
-      depth = samples(gl.DEPTH_COMPONENT24)
-    this.supported = [0, ...[2, 4, 8].filter((n) => colors.includes(n) && depth.includes(n))]
+    const colorSamples = samples(gl.RGBA16F),
+      depthSamples = samples(gl.DEPTH_COMPONENT24)
+    this.supported = [
+      0,
+      ...[2, 4, 8].filter((n) => colorSamples.includes(n) && depthSamples.includes(n)),
+    ]
     this.configure(core.graphics.msaa, core.graphics.fxaa, core.graphics.taa)
   }
+
+  /**
+   * Choose the nearest supported MSAA count to `request` and enable FXAA and
+   * TAA. Returns the sample count in use. Depth is resolved only when TAA or
+   * contact shadows need it.
+   */
   configure(request: number, fxaa: boolean, taa: boolean) {
     this.fxaa.enabled = fxaa
     const samples = supportedSamples(this.supported, request)
@@ -116,40 +151,55 @@ export class AntiAlias {
     this.resize(width, height)
     return samples
   }
+
+  /** Discard the temporal history, for example after a cut or resize. */
   reset() {
-    this.index = 0
+    this.jitterIndex = 0
     this.uniforms.valid.value = false
   }
-  resize(w: number, h: number) {
-    this.target.setSize(w, h)
-    for (const rt of [this.previous, this.next])
-      rt.setSize(this.temporal ? w : 1, this.temporal ? h : 1)
+
+  /** Resize the scene target in pixels. History targets shrink to 1x1 without TAA. */
+  resize(width: number, height: number) {
+    this.target.setSize(width, height)
+    for (const history of [this.previous, this.next])
+      history.setSize(this.temporal ? width : 1, this.temporal ? height : 1)
     this.reset()
   }
+
+  /** Offset the projection by this frame's subpixel jitter when TAA is on. */
   jitter(camera: T.PerspectiveCamera) {
     if (!this.temporal) return
-    const [x, y] = offsets[this.index++ % offsets.length]
+    const [x, y] = jitterOffsets[this.jitterIndex++ % jitterOffsets.length]
     camera.projectionMatrix.elements[8] += ((x - 0.5) * 2) / this.target.width
     camera.projectionMatrix.elements[9] += ((y - 0.5) * 2) / this.target.height
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
   }
+
+  /** Render the scene and, with TAA, blend it into the reprojected history. */
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
     renderer.setRenderTarget(this.target)
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
     this.input.map = this.target.texture
-    const p = camera.projectionMatrix.elements
-    this.contactProjection.set(p[14], p[10], p[5] * this.target.height * 0.5)
+    const projection = camera.projectionMatrix.elements
+    this.contactProjection.set(
+      projection[14],
+      projection[10],
+      projection[5] * this.target.height * 0.5,
+    )
     if (!this.temporal) return
-    this.current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    const u = this.uniforms
-    u.reproject.value.copy(this.current).invert().premultiply(this.last)
-    u.historyColor.value = this.previous.texture
+    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    const uniforms = this.uniforms
+    uniforms.reproject.value
+      .copy(this.viewProjection)
+      .invert()
+      .premultiply(this.previousViewProjection)
+    uniforms.historyColor.value = this.previous.texture
     renderer.setRenderTarget(this.next)
     this.resolve.render(renderer)
     renderer.setRenderTarget(null)
-    u.valid.value = true
-    this.last.copy(this.current)
+    uniforms.valid.value = true
+    this.previousViewProjection.copy(this.viewProjection)
     this.input.map = this.next.texture
     ;[this.previous, this.next] = [this.next, this.previous]
   }

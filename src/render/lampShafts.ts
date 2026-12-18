@@ -1,7 +1,14 @@
+/** Volumetric light cones below the streetlamps, ray-marched per pixel. */
+
 import * as T from 'three'
+
 import { scenery, worldgen } from '../core/config.ts'
+
 import { Batch } from './batch.ts'
 import type { CameraVolumes } from './visibility.ts'
+
+/** Cone width as a fraction of the lamp height. */
+const shaftWidth = 0.81
 
 // The box only bounds the pixels to shade. Integrate the widening beam
 // along each viewing ray in lamp-local space, including views from below.
@@ -9,6 +16,7 @@ export class LampShafts extends Batch {
   private bounds = new T.Sphere()
   private size = new T.Vector3()
   private amber = new T.Color(worldgen.street_lights.light_color)
+
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>) {
     super(
       scene,
@@ -73,17 +81,19 @@ export class LampShafts extends Batch {
     )
     this.name = 'Light shafts'
   }
+
+  /** One box per visible lamp head in `lamps`, from the ground up to the lamp. */
   update(eye: T.Vector3, lamps: T.Vector3[], view: CameraVolumes) {
     this.count = 0
     const end = scenery.visibility.facade_end
     if (scenery.street.lamp_shafts > 0)
       for (const lamp of lamps) {
-        const b = this.bounds
-        this.size.set(0.81 * lamp.y, lamp.y, 0.81 * lamp.y)
-        b.center.copy(lamp).y *= 0.5
-        b.radius = this.size.length() * 0.5
-        if (b.center.distanceToSquared(eye) < end * end && view.intersects(b))
-          this.put(b.center, this.size, this.amber)
+        const bounds = this.bounds
+        this.size.set(shaftWidth * lamp.y, lamp.y, shaftWidth * lamp.y)
+        bounds.center.copy(lamp).y *= 0.5
+        bounds.radius = this.size.length() * 0.5
+        if (bounds.center.distanceToSquared(eye) < end * end && view.intersects(bounds))
+          this.put(bounds.center, this.size, this.amber)
       }
     this.flush()
   }

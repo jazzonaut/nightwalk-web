@@ -1,49 +1,61 @@
-import { booth } from '../core/refuges.ts'
+/** GPU rain: seeded drops animated entirely in the vertex shader. */
+
 import * as T from 'three'
+
 import { core, presets } from '../core/config.ts'
+import { booth } from '../core/refuges.ts'
 import { random } from '../core/world.ts'
 
 /** Drops move in world space inside a wrapping volume. A single instanced
- * quad per drop gives subpixel coverage without platform-specific line widths. */
+ * quad per drop gives subpixel coverage without platform-specific line widths.
+ * The view sets the `cover`, `coverHeight` and `refuge` uniforms to keep rain
+ * out of the room, skywalk or booth around the camera. */
 export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
   constructor() {
-    const w = core.weather
+    const weather = core.weather
     const geometry = new T.InstancedBufferGeometry()
     const plane = new T.PlaneGeometry()
     geometry.setIndex(plane.index)
     geometry.setAttribute('position', plane.attributes.position)
     // Allocate the heaviest preset once. All lighter looks reuse the same seeded prefix.
-    const intensities = [w.rain_intensity, ...presets.map((p) => p.rain_intensity)]
+    const intensities = [weather.rain_intensity, ...presets.map((p) => p.rain_intensity)]
     if (
-      !Number.isSafeInteger(w.rain_particle_count) ||
-      w.rain_particle_count < 0 ||
+      !Number.isSafeInteger(weather.rain_particle_count) ||
+      weather.rain_particle_count < 0 ||
       !intensities.every((n) => Number.isFinite(n) && n >= 0) ||
-      !(w.rain_fall_speed > 0) ||
-      !(w.rain_spawn_height > 0) ||
-      !(w.rain_coverage_radius > 0)
+      !(weather.rain_fall_speed > 0) ||
+      !(weather.rain_spawn_height > 0) ||
+      !(weather.rain_coverage_radius > 0)
     )
       throw new RangeError('Invalid rain volume or preset intensity')
     const maxIntensity = Math.max(...intensities)
-    const count = Math.floor(w.rain_particle_count * maxIntensity)
-    geometry.instanceCount = Math.floor(w.rain_particle_count * w.rain_intensity)
-    const randomValue = random(83, 11)
+    const count = Math.floor(weather.rain_particle_count * maxIntensity)
+    geometry.instanceCount = Math.floor(weather.rain_particle_count * weather.rain_intensity)
+    const nextRandom = random(83, 11)
     const emit = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
     const motion = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3)
-    const wind = new T.Vector3(w.wind_x, -w.rain_fall_speed, w.wind_z)
+    const wind = new T.Vector3(weather.wind_x, -weather.rain_fall_speed, weather.wind_z)
     const axis = wind.clone().normalize()
     const right = new T.Vector3(1, 0, 0).cross(axis).normalize(),
-      up = axis.clone().cross(right)
+      up = axis.clone().cross(right),
+      velocity = new T.Vector3()
+
+    // Each drop: a spawn offset and age phase, then a velocity within the spread cone.
+    // Keep the order of random draws so every intensity shares the same prefix.
     for (let i = 0; i < count; i++) {
-      emit.setXYZW(i, randomValue() - 0.5, randomValue() - 0.5, randomValue() - 0.5, randomValue())
-      const angle = randomValue() * Math.PI * 2
-      const spread = Math.tan(T.MathUtils.degToRad(w.rain_spread_angle) * Math.sqrt(randomValue()))
-      const speed = w.rain_fall_speed * (1 + w.rain_velocity_variation * (2 * randomValue() - 1))
-      const v = axis
-        .clone()
+      emit.setXYZW(i, nextRandom() - 0.5, nextRandom() - 0.5, nextRandom() - 0.5, nextRandom())
+      const angle = nextRandom() * Math.PI * 2
+      const spread = Math.tan(
+        T.MathUtils.degToRad(weather.rain_spread_angle) * Math.sqrt(nextRandom()),
+      )
+      const speed =
+        weather.rain_fall_speed * (1 + weather.rain_velocity_variation * (2 * nextRandom() - 1))
+      velocity
+        .copy(axis)
         .addScaledVector(right, spread * Math.cos(angle))
         .addScaledVector(up, spread * Math.sin(angle))
         .setLength(speed)
-      motion.setXYZ(i, v.x, v.y, v.z)
+      motion.setXYZ(i, velocity.x, velocity.y, velocity.z)
     }
     geometry.setAttribute('emit', emit)
     geometry.setAttribute('motion', motion)
@@ -61,12 +73,12 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
           time: { value: 0 },
           flash: { value: 0 },
           wind: { value: wind },
-          height: { value: w.rain_spawn_height },
-          radius: { value: w.rain_coverage_radius },
-          lifetime: { value: (w.rain_spawn_height / w.rain_fall_speed) * 1.5 },
-          dropSize: { value: new T.Vector2(w.rain_drop_width, w.rain_drop_height) },
-          tint: { value: new T.Color(w.rain_color) },
-          opacity: { value: w.rain_alpha },
+          height: { value: weather.rain_spawn_height },
+          radius: { value: weather.rain_coverage_radius },
+          lifetime: { value: (weather.rain_spawn_height / weather.rain_fall_speed) * 1.5 },
+          dropSize: { value: new T.Vector2(weather.rain_drop_width, weather.rain_drop_height) },
+          tint: { value: new T.Color(weather.rain_color) },
+          opacity: { value: weather.rain_alpha },
           pixelHeight: { value: 1 },
         },
         vertexShader: `
@@ -105,8 +117,10 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
       }),
     )
     this.frustumCulled = false
-    this.visible = w.rain_enabled
+    this.visible = weather.rain_enabled
   }
+
+  /** Draw `intensity` times the configured particle count, up to the allocated maximum. */
   setIntensity(intensity: number) {
     const count = Math.floor(core.weather.rain_particle_count * intensity)
     if (
@@ -117,10 +131,12 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
       throw new RangeError('Invalid rain intensity')
     this.geometry.instanceCount = count
   }
-  update(time: number, flash: number, height: number) {
-    const u = this.material.uniforms
-    u.time.value = time
-    u.flash.value = flash
-    u.pixelHeight.value = height
+
+  /** `time` in seconds, lightning `flash` from 0 upwards and the render height in pixels. */
+  update(time: number, flash: number, pixelHeight: number) {
+    const uniforms = this.material.uniforms
+    uniforms.time.value = time
+    uniforms.flash.value = flash
+    uniforms.pixelHeight.value = pixelHeight
   }
 }

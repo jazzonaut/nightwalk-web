@@ -1,3 +1,5 @@
+// Screen-space contact shadows in creases, applied as the scene enters the composer.
+// projectionInfo holds projection[14], projection[10] and the vertical focal length in pixels.
 uniform sampler2D tDiffuse,sceneDepth;
 uniform vec3 projectionInfo;
 uniform float contactRadius,contactStrength;

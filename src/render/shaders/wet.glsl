@@ -1,3 +1,6 @@
+// Ground plane main(): wet asphalt and pavement, markings, puddles, rain impacts,
+// litter and the mirror reflection. City and waterways specialise it with the
+// SIDEWALK, QUAY and WATER defines.
 #if defined(SIDEWALK) && !defined(QUAY)
 varying float footway;
 varying float elevated;

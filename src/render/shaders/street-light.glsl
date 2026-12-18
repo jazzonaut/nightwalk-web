@@ -1,3 +1,4 @@
+// Streetlamp lighting. lampGrid stores the nearby lamp positions for each 16 m tile.
 uniform sampler2D lampGrid;
 uniform vec2 tileOrigin;
 

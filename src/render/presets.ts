@@ -1,9 +1,17 @@
+/**
+ * Selectable looks. Builds the display-space grading pass and applies a
+ * preset from data/presets.json to the renderer, city uniforms and bloom.
+ */
+
 import * as T from 'three'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+
 import { core, presets } from '../core/config.ts'
+
 import fragmentShader from './shaders/preset.glsl?raw'
 import type { View } from './view.ts'
 
+/** The final colour grading, vignette, grain and speed-line pass. */
 export function gradingPass() {
   return new ShaderPass({
     uniforms: {
@@ -28,39 +36,46 @@ export function gradingPass() {
   })
 }
 
+/**
+ * Apply preset `index`. Fog, ambient light and bloom scale relative to
+ * preset 0, the browser renderer's calibrated default.
+ */
 export function setPreset(view: View, index: number) {
-  const p = presets[index],
+  const preset = presets[index],
     base = presets[0],
-    gfx = core.graphics
-  view.renderer.toneMappingExposure = gfx.tonemap_exposure * (p.exposure_scale ?? 1)
-  const u = view.grade.uniforms
-  u.shadowTint.value.fromArray(p.shadow_tint)
-  u.highlightTint.value.fromArray(p.highlight_tint)
-  u.mutedNeon.value = view.city.uniforms.mutedNeon.value = T.MathUtils.clamp(
-    p.muted_neon_strength ?? gfx.muted_neon_strength,
+    graphics = core.graphics
+  view.renderer.toneMappingExposure = graphics.tonemap_exposure * (preset.exposure_scale ?? 1)
+
+  const grade = view.grade.uniforms
+  grade.shadowTint.value.fromArray(preset.shadow_tint)
+  grade.highlightTint.value.fromArray(preset.highlight_tint)
+  grade.mutedNeon.value = view.city.uniforms.mutedNeon.value = T.MathUtils.clamp(
+    preset.muted_neon_strength ?? graphics.muted_neon_strength,
     0,
     1,
   )
-  u.grading.value = gfx.color_grading_enabled ? p.color_grading_strength : 0
-  u.contrast.value = gfx.color_grading_enabled ? p.contrast : 1
-  u.saturation.value = gfx.color_grading_enabled ? p.saturation : 1
-  u.chromatic.value = gfx.chromatic_aberration_enabled ? p.chromatic_strength : -1
-  u.vignetteColor.value.fromArray(p.vignette_color)
-  u.softness.value = p.vignette_softness
-  u.vignette.value = gfx.vignette_enabled ? p.vignette_intensity : 0
-  u.filmGrain.value = gfx.film_grain_enabled ? p.film_grain_intensity : 0
+  grade.grading.value = graphics.color_grading_enabled ? preset.color_grading_strength : 0
+  grade.contrast.value = graphics.color_grading_enabled ? preset.contrast : 1
+  grade.saturation.value = graphics.color_grading_enabled ? preset.saturation : 1
+  // A negative strength disables the chromatic aberration branch in the shader.
+  grade.chromatic.value = graphics.chromatic_aberration_enabled ? preset.chromatic_strength : -1
+  grade.vignetteColor.value.fromArray(preset.vignette_color)
+  grade.softness.value = preset.vignette_softness
+  grade.vignette.value = graphics.vignette_enabled ? preset.vignette_intensity : 0
+  grade.filmGrain.value = graphics.film_grain_enabled ? preset.film_grain_intensity : 0
+
   // Scale relative to the browser renderer's calibrated default lighting.
-  const env = view.city.uniforms
-  env.fogTint.value.fromArray(p.fog_color).convertSRGBToLinear()
-  view.climate.fog = (gfx.fog_density * p.fog_density) / base.fog_density
+  const city = view.city.uniforms
+  city.fogTint.value.fromArray(preset.fog_color).convertSRGBToLinear()
+  view.climate.fog = (graphics.fog_density * preset.fog_density) / base.fog_density
   view.climate.volume =
-    (gfx.volumetric_fog_density * p.volumetric_fog_density) / base.volumetric_fog_density
-  env.ambientScale.value
-    .fromArray(p.ambient_color)
+    (graphics.volumetric_fog_density * preset.volumetric_fog_density) / base.volumetric_fog_density
+  city.ambientScale.value
+    .fromArray(preset.ambient_color)
     .divide(new T.Vector3().fromArray(base.ambient_color))
-    .multiplyScalar(p.ambient_energy / base.ambient_energy)
-  view.bloom.threshold = p.bloom_threshold
-  view.bloom.strength = (gfx.bloom_strength * p.bloom_intensity) / base.bloom_intensity
-  view.effects.rain.setIntensity(index === 0 ? core.weather.rain_intensity : p.rain_intensity)
+    .multiplyScalar(preset.ambient_energy / base.ambient_energy)
+  view.bloom.threshold = preset.bloom_threshold
+  view.bloom.strength = (graphics.bloom_strength * preset.bloom_intensity) / base.bloom_intensity
+  view.effects.rain.setIntensity(index === 0 ? core.weather.rain_intensity : preset.rain_intensity)
   view.aa.reset()
 }

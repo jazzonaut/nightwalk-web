@@ -1,3 +1,5 @@
+// Parallax interiors behind lit windows: apartment rooms with residents, shop
+// interiors with staff and display bays, and their reflections in the glass.
 uniform sampler2D shops,rooms,retail;
 uniform vec3 detailEye;
 uniform float residentCycleSeconds;

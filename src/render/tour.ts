@@ -1,28 +1,46 @@
-import { CatmullRomCurve3, Vector3 as V, PerspectiveCamera } from 'three'
-import { dryJunction, junction, north, east, south, west } from '../core/streetPlan.ts'
-import { nearestRoad, nextRoad } from '../core/roads.ts'
-import { random } from '../core/world.ts'
+/** The title-screen flight: a seeded random walk over the road grid. */
+
+import { CatmullRomCurve3, PerspectiveCamera, Vector3 as V } from 'three'
+
 import { gameplay } from '../core/config.ts'
-const cfg = gameplay.screensaver
+import { nearestRoad, nextRoad } from '../core/roads.ts'
+import { dryJunction, east, junction, north, south, west } from '../core/streetPlan.ts'
+import { random } from '../core/world.ts'
+
+const settings = gameplay.screensaver
+
+/** Initial cruising height in metres. */
+const startHeight = 18
+
+/** The camera aims this far in metres above the look-ahead point. */
+const aimLift = 1.5
 
 /** Advance a short spline window through intersections so the tour can run indefinitely. */
 export class Tour {
   curve = new CatmullRomCurve3()
   rand = random(17, 82)
+
+  /** Unit travel direction along a road axis. */
   dir = new V(0, 0, -1)
+
+  /** Position along `curve` from 0 to 1. */
   progress = 0
+
   constructor() {
-    this.curve.points = [new V(0, 18, nextRoad(0, 1)), new V(0, 18, 0)]
-    while (this.curve.points.length < cfg.waypoints_ahead) this.extend()
+    this.curve.points = [new V(0, startHeight, nextRoad(0, 1)), new V(0, startHeight, 0)]
+    while (this.curve.points.length < settings.waypoints_ahead) this.extend()
     this.progress = 1 / (this.curve.points.length - 1)
   }
+
+  /** Append the next intersection, turning or changing height at random. */
   extend() {
     const p = this.curve.points.at(-1)!.clone()
-    const col = nearestRoad(p.x),
+    const column = nearestRoad(p.x),
       row = nearestRoad(p.z)
-    const mask = junction(col, row)
-    const closed = dryJunction(col, row) & ~mask
-    const turn = this.rand() < cfg.turn_chance
+    // Direction bitmasks: roads open to traffic, and dry links closed as pedestrian streets.
+    const open = junction(column, row)
+    const closed = dryJunction(column, row) & ~open
+    const turn = this.rand() < settings.turn_chance
     const sign = turn && this.rand() < 0.5 ? -1 : 1
     const { x, z } = this.dir
     const forward = x ? (x > 0 ? east : west) : z > 0 ? south : north
@@ -31,27 +49,31 @@ export class Tour {
     // the through road or an open turn without doubling back.
     if (turn && !(closed & side)) this.dir.set(sign * z, 0, -sign * x)
     else if (closed & forward) {
-      const s = mask & side ? sign : -sign
-      this.dir.set(s * z, 0, -s * x)
+      const turnSign = open & side ? sign : -sign
+      this.dir.set(turnSign * z, 0, -turnSign * x)
     }
     if (this.dir.x) p.x = nextRoad(p.x, this.dir.x)
     else p.z = nextRoad(p.z, this.dir.z)
-    if (this.rand() < cfg.altitude_change_chance)
-      p.y = cfg.low_altitude_min + this.rand() * (cfg.low_altitude_max - cfg.low_altitude_min)
+    if (this.rand() < settings.altitude_change_chance)
+      p.y =
+        settings.low_altitude_min +
+        this.rand() * (settings.low_altitude_max - settings.low_altitude_min)
     this.curve.points.push(p)
   }
-  move(c: PerspectiveCamera, dt: number) {
+
+  /** Advance by `dt` seconds and place `camera` on the curve, looking ahead. */
+  move(camera: PerspectiveCamera, dt: number) {
     const span = 1 / (this.curve.points.length - 1)
     this.progress +=
-      (dt * cfg.base_speed * span) / this.curve.points[1].distanceTo(this.curve.points[2])
+      (dt * settings.base_speed * span) / this.curve.points[1].distanceTo(this.curve.points[2])
     if (this.progress >= span * 2) {
       this.progress -= span
       this.curve.points.shift()
       this.extend()
     }
-    c.position.copy(this.curve.getPoint(this.progress))
-    const aim = this.curve.getPoint(this.progress + cfg.look_ahead_t * 0.6)
-    aim.y += 1.5
-    c.lookAt(aim)
+    camera.position.copy(this.curve.getPoint(this.progress))
+    const aim = this.curve.getPoint(this.progress + settings.look_ahead_t * 0.6)
+    aim.y += aimLift
+    camera.lookAt(aim)
   }
 }

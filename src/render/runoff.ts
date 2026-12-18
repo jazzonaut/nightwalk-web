@@ -1,11 +1,20 @@
+/** Water falling from gutter spouts in the rain, as GPU-animated drops. */
+
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
 import { core } from '../core/config.ts'
+
 import { uploadInstances } from './batch.ts'
 
-// One instance per spout. The indexed planes share a four-vertex layout.
-// Each drop carries its launch phase through free fall and the rebound.
+/** Drops per spout. Each is one four-vertex quad in the merged geometry. */
 const drops = 32
+
+/**
+ * One instance per spout. The indexed planes share a four-vertex layout.
+ * Each drop carries its launch phase through free fall and the rebound.
+ * Instance matrix [0].x is the fall height and [1].y the fade end, in metres.
+ */
 export class Runoff extends T.InstancedMesh {
   constructor(parent: T.Object3D, uniforms: Record<string, T.IUniform>, capacity: number) {
     const quad = new T.PlaneGeometry()
@@ -81,6 +90,8 @@ export class Runoff extends T.InstancedMesh {
     this.count = 0
     parent.add(this)
   }
+
+  /** Upload the spouts written this frame and hide the mesh when there are none. */
   flush() {
     this.visible = this.count > 0
     uploadInstances(this.instanceMatrix, this.count)

@@ -1,16 +1,31 @@
+/**
+ * A cached orthographic shadow map of the static city, refreshed only when
+ * the camera moves a whole step or the wall instances change, plus the GLSL
+ * `skyExposure` lookup that every lit city surface shares.
+ */
+
 import * as T from 'three'
+
 import { core, worldgen } from '../core/config.ts'
 
 const settings = core.graphics.city_shadows
 const { resolution, span_m: span } = settings
+
 // Layer 1 is reserved for isolated lighting probes in the pavement checks.
-const layer = 2
+const shadowLayer = 2
+
+/** The map recentres after the eye moves this far in metres in light space. */
+const refreshStep = span / 8
+
+/** Add `mesh` to the shadow camera's layer. Use only for opaque, stationary instances. */
 export function castCityShadow(mesh: T.Mesh) {
-  mesh.layers.enable(layer)
+  mesh.layers.enable(shadowLayer)
 }
 
-// The shadow camera only sees opaque, stationary instances. Keep the normal
-// layer enabled for the main camera and the wet street reflection.
+/**
+ * The shadow camera only sees opaque, stationary instances. Keep the normal
+ * layer enabled for the main camera and the wet street reflection.
+ */
 export class CityShadows {
   private camera = new T.OrthographicCamera(
     -span / 2,
@@ -20,7 +35,11 @@ export class CityShadows {
     0,
     2 * (span + worldgen.buildings.max_height * worldgen.buildings.downtown_height_multiplier),
   )
+
   private target: T.WebGLRenderTarget
+
+  // Depth-only override. Copies each mesh's `scaleFactor` uniform so inflated
+  // props cast the same silhouette they draw.
   private depth = new T.ShaderMaterial({
     colorWrite: false,
     side: T.DoubleSide,
@@ -32,10 +51,18 @@ export class CityShadows {
       }`,
     fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
   })
+
+  // Snapped map centre and the eye, both in light space.
   private center = new T.Vector3()
   private local = new T.Vector3()
+
+  // Rotation from world to light space.
   private inverse = new T.Quaternion()
+
+  // Wall instance version the map was last rendered with.
   private version = -1
+
+  /** Uniforms read by `shadowShader`. Spread these into a material's table. */
   uniforms = {
     cityDepth: { value: null as T.DepthTexture | null },
     lightVP: { value: new T.Matrix4() },
@@ -43,6 +70,7 @@ export class CityShadows {
     shadowLight: { value: new T.Vector3().fromArray(settings.direction).normalize() },
     shadowStrength: { value: 0 },
   }
+
   constructor() {
     const depthTexture = new T.DepthTexture(resolution, resolution, T.UnsignedIntType)
     depthTexture.compareFunction = T.LessEqualCompare
@@ -56,46 +84,60 @@ export class CityShadows {
       this.depth.uniforms.scaleFactor.value = material.uniforms.scaleFactor?.value ?? 1
       this.depth.uniformsNeedUpdate = true
     }
-    this.camera.layers.set(layer)
+    this.camera.layers.set(shadowLayer)
     this.camera.position.copy(this.uniforms.shadowLight.value)
     this.camera.lookAt(0, 0, 0)
     this.inverse.copy(this.camera.quaternion).invert()
   }
+
+  /** Re-render on the next update, for example after a scenery or context change. */
   invalidate() {
     this.version = -1
   }
+
+  /**
+   * Re-render the map around `eye` when needed. `version` is the wall
+   * instance matrix version, so a rebuilt skyline forces a refresh.
+   */
   update(renderer: T.WebGLRenderer, scene: T.Scene, eye: T.Vector3, version: number) {
-    const u = this.uniforms
-    u.shadowStrength.value = settings.enabled ? settings.strength : 0
-    if (!u.shadowStrength.value) return
-    u.shadowEye.value.copy(eye)
+    const uniforms = this.uniforms
+    uniforms.shadowStrength.value = settings.enabled ? settings.strength : 0
+    if (!uniforms.shadowStrength.value) return
+    uniforms.shadowEye.value.copy(eye)
     // Move an integral number of texels in light space. Hysteresis avoids
     // repeated refreshes when the camera bobs across a cell boundary.
-    const step = span / 8
     const local = this.local.copy(eye).applyQuaternion(this.inverse)
-    if (version === this.version && local.distanceToSquared(this.center) < step * step) return
-    this.center.copy(local).divideScalar(step).round().multiplyScalar(step)
-    const c = this.camera
-    c.position.copy(this.center)
-    c.position.z += c.far / 2
-    c.position.applyQuaternion(c.quaternion)
-    c.updateMatrixWorld()
-    u.lightVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
-    const target = renderer.getRenderTarget(),
-      override = scene.overrideMaterial
+    if (
+      version === this.version &&
+      local.distanceToSquared(this.center) < refreshStep * refreshStep
+    )
+      return
+    this.center.copy(local).divideScalar(refreshStep).round().multiplyScalar(refreshStep)
+    const camera = this.camera
+    camera.position.copy(this.center)
+    camera.position.z += camera.far / 2
+    camera.position.applyQuaternion(camera.quaternion)
+    camera.updateMatrixWorld()
+    uniforms.lightVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    const previousTarget = renderer.getRenderTarget(),
+      previousOverride = scene.overrideMaterial
     try {
       scene.overrideMaterial = this.depth
       renderer.setRenderTarget(this.target)
-      renderer.render(scene, c)
-      u.cityDepth.value = this.target.depthTexture
+      renderer.render(scene, camera)
+      uniforms.cityDepth.value = this.target.depthTexture
       this.version = version
     } finally {
-      scene.overrideMaterial = override
-      renderer.setRenderTarget(target)
+      scene.overrideMaterial = previousOverride
+      renderer.setRenderTarget(previousTarget)
     }
   }
 }
 
+/**
+ * GLSL `skyExposure(point, normal)`: 1 in open sky, darker in the city's
+ * shadow and on faces turned from the light. Fades out before the map edge.
+ */
 export const shadowShader = `
 uniform highp sampler2DShadow cityDepth;
 uniform mat4 lightVP;

@@ -1,3 +1,5 @@
+// Bright pass for UnrealBloomPass: soft-knee threshold, peak clamp and a taper
+// that only affects the overscan border around the visible frame.
 uniform sampler2D tDiffuse;
 uniform float luminosityThreshold;
 uniform float peakLimit;
