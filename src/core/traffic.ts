@@ -1,20 +1,31 @@
-import { landing as suspension } from './flightHeight.ts'
-import { arcade, hall, rise } from './skywalks.ts'
-import { bridgeSolids } from './viaduct.ts'
-import { lineAt } from './rail.ts'
-import { MathUtils, Vector3 as V } from 'three'
-import { skycraft as cfg, worldgen } from './config.ts'
-import { approachClearance } from './streetPlan.ts'
-import { nearestRoad, nextRoad } from './roads.ts'
-import { random, type World } from './world.ts'
-import { Destinations, type Destination, type Profile } from './destinations.ts'
+// Air traffic: a recycled pool of express, commuter and drifter craft that fly
+// along the street grid, land on seeded destinations and lift over obstacles.
 
-const { pool, landing, turn } = cfg
+import { MathUtils, Vector3 as V } from 'three'
+
+import { skycraft, worldgen } from './config.ts'
+import { Destinations, type Destination, type Profile } from './destinations.ts'
+import { landing as landingGear } from './flightHeight.ts'
+import { lineAt } from './rail.ts'
+import { nearestRoad, nextRoad } from './roads.ts'
+import { arcade, hall, rise } from './skywalks.ts'
+import { approachClearance } from './streetPlan.ts'
+import { bridgeSolids } from './viaduct.ts'
+import { random, type World } from './world.ts'
+
+const { pool, landing, turn } = skycraft
 const profiles: Profile[] = ['express', 'commuter', 'drifter']
+
 type Phase = 'cruise' | 'approach' | 'land' | 'rest' | 'rise' | 'return' | 'hover'
 type Axis = 'x' | 'z'
+
+/** The horizontal axis perpendicular to `axis`. */
 const across = (axis: Axis) => (axis === 'x' ? 'z' : 'x')
+
+/** Sign that treats zero as positive. */
 const sign = (n: number) => (n >= 0 ? 1 : -1)
+
+/** The road closest to `p` and the axis it runs along. */
 function roadAt(p: V) {
   const x = nearestRoad(p.x),
     z = nearestRoad(p.z)
@@ -22,8 +33,12 @@ function roadAt(p: V) {
     ? { axis: 'x' as const, ...z }
     : { axis: 'z' as const, ...x }
 }
-type Lane = ReturnType<typeof roadAt> & { direction: number }
-function offset(lane: Lane) {
+
+/** A road followed in one direction (+1 or -1 along its axis). */
+type AirLane = ReturnType<typeof roadAt> & { direction: number }
+
+/** Cross-axis coordinate in metres of the lane centre, offset from the road centre. */
+function laneCentre(lane: AirLane) {
   return (
     lane.position +
     (lane.axis === 'x' ? -1 : 1) *
@@ -31,22 +46,31 @@ function offset(lane: Lane) {
       Math.min(turn.lane_offset_magnitude, lane.half - 0.5)
   )
 }
-function heading(lane: Lane) {
+
+/** Unit vector of travel along `lane`. Allocates a new vector. */
+function laneDirection(lane: AirLane) {
   return new V().setComponent(lane.axis === 'x' ? 0 : 2, lane.direction)
 }
-// Only the median of a straight avenue has room for a taxi between
-// opposing lanes. Never settle over the zebra markings or on a turn.
+
+/**
+ * Whether a drifter may settle at `p`. Only the median of a straight avenue
+ * has room for a taxi between opposing lanes; never settle over the zebra
+ * markings, on a turn or beside the rail line.
+ */
 export function medianPad(p: V) {
   const road = roadAt(p),
     cross = nearestRoad(p[road.axis])
   return (
-    Math.abs(p.x - lineAt(p.x)) > cfg.render.wash_radius + cfg.turn.lane_offset_magnitude &&
+    Math.abs(p.x - lineAt(p.x)) >
+      skycraft.render.wash_radius + skycraft.turn.lane_offset_magnitude &&
     road.half === worldgen.roads.major_width / 2 &&
     road.position === p[across(road.axis)] &&
     Math.abs(p[road.axis] - cross.position) >
-      cross.half + approachClearance + cfg.render.wash_radius
+      cross.half + approachClearance + skycraft.render.wash_radius
   )
 }
+
+/** The rendered subset of an aircraft, shared by {@link Craft} and transit shuttles. */
 export type Flight = { shuttle?: boolean; lift?: number; door?: number } & Pick<
   Craft,
   | 'p'
@@ -60,64 +84,73 @@ export type Flight = { shuttle?: boolean; lift?: number; door?: number } & Pick<
   | 'landingHeight'
   | 'fleetId'
 >
+
+/** Hull length in metres at unit scale for each profile. */
+const hullLength: Record<Profile, number> = { express: 9, commuter: 6, drifter: 5.16 }
+
+/** Hull height in metres at unit scale. */
+const hullHeight = 2.1
+
+/** Scratch vector for {@link Craft.fly}. */
 const delta = new V()
+
+/** A single aircraft with its own seeded route state. */
 export class Craft {
   p = new V()
   phase: Phase = 'cruise'
   speed = 0
   lastYaw = 0
-  get length() {
-    return (this.profile === 'express' ? 9 : this.profile === 'commuter' ? 6 : 5.16) * this.scale
-  }
-  get width() {
-    return (this.profile === 'commuter' ? 2.54 : 2.26) * this.scale
-  }
-  get height() {
-    return 2.1 * this.scale
-  }
-  get roof() {
-    return this.p.y - suspension(this).drop + this.height / 2
-  }
-  hover() {
-    // Bake the rendered suspension and obstacle lift into the manual position once.
-    this.p.y -= suspension(this).drop
-    this.phase = 'hover'
-    this.pitch = this.lift = this.speed = 0
-  }
   yaw = 0
   pitch = 0
   scale = 1
   hue = 0
+
+  /** Cruise altitude in metres. */
   altitude = 0
+
+  /** Extra height in metres to clear obstacles, from {@link flightClearance}. */
   lift = 0
-  private wait = 0
-  private rng: () => number
-  private immunity = false
-  private destination!: Destination
-  private lane?: Lane
-  private goal = new V()
-  private bend?: { center: V; from: V; to: V; radius: number; angle: number; next: Lane }
-  private local = false
+
+  profile: Profile
   readonly fleetId: number
-  get landingHeight() {
-    return this.destination?.point.y ?? 0
-  }
+
+  /** Seconds left resting on the pad. */
+  private wait = 0
+
+  private rng: () => number
+
+  /** Skip the landing roll once after taking off, so the craft leaves its pad. */
+  private immunity = false
+
+  private destination!: Destination
+  private lane?: AirLane
+
+  /** Point currently being flown towards. */
+  private goal = new V()
+
+  /** Quarter-circle turn onto the next lane, flown after reaching `goal`. */
+  private bend?: { center: V; from: V; to: V; radius: number; angle: number; next: AirLane }
+
+  /** Drifters seeded at the start junction pick local destinations. */
+  private local = false
+
   constructor(index: number, profile: Profile, center: V, points: Destinations, slot = Infinity) {
     this.profile = profile
     this.fleetId = index
     this.rng = random(index, 813)
     this.spawn(center, points)
+
     // Populate both directions at the starting junction before distant traffic arrives.
-    if (profile === 'drifter' && slot < cfg.drifter.local_routes) {
+    if (profile === 'drifter' && slot < skycraft.drifter.local_routes) {
       this.local = true
-      this.speed = cfg.drifter.speed
+      this.speed = skycraft.drifter.speed
       const axis = slot % 2 ? 'x' : 'z',
-        perp = across(axis),
+        perpendicular = across(axis),
         direction = [1, -1, -1, 1][slot % 4]
-      const lane: Lane = { axis, ...nearestRoad(center[perp]), direction }
+      const lane: AirLane = { axis, ...nearestRoad(center[perpendicular]), direction }
       this.lane = lane
       this.p[axis] = center[axis] - direction * (32 + slot * 14)
-      this.p[perp] = offset(lane)
+      this.p[perpendicular] = laneCentre(lane)
       this.goal.copy(this.p)
       this.goal[axis] = center[axis] + direction * (35 + this.rng() * 50)
       this.phase = 'cruise'
@@ -125,14 +158,45 @@ export class Craft {
       this.yaw = Math.atan2(this.goal.x - this.p.x, this.goal.z - this.p.z)
     }
   }
-  profile: Profile
+
+  get length() {
+    return hullLength[this.profile] * this.scale
+  }
+
+  get width() {
+    return (this.profile === 'commuter' ? 2.54 : 2.26) * this.scale
+  }
+
+  get height() {
+    return hullHeight * this.scale
+  }
+
+  /** Height of the walkable roof in metres, following the rendered suspension. */
+  get roof() {
+    return this.p.y - landingGear(this).drop + this.height / 2
+  }
+
+  /** Height in metres of the current destination, or zero without one. */
+  get landingHeight() {
+    return this.destination?.point.y ?? 0
+  }
+
+  /** Stop in place for manual control. */
+  hover() {
+    // Bake the rendered suspension and obstacle lift into the manual position once.
+    this.p.y -= landingGear(this).drop
+    this.phase = 'hover'
+    this.pitch = this.lift = this.speed = 0
+  }
+
+  /** Respawn on the pool's spawn ring around `center` with a fresh seeded look. */
   spawn(center: V, points: Destinations) {
-    const r = this.rng,
-      tier = cfg[this.profile]
-    const angle = r() * 2 * Math.PI
-    this.scale = tier.base_scale * (1 + (r() * 2 - 1) * cfg.render.scale_jitter)
-    this.hue = ((r() * 2 - 1) * cfg.render.accent_hue_jitter) / 360
-    this.altitude = MathUtils.lerp(tier.altitude_min, tier.altitude_max, r())
+    const rng = this.rng,
+      tier = skycraft[this.profile]
+    const angle = rng() * 2 * Math.PI
+    this.scale = tier.base_scale * (1 + (rng() * 2 - 1) * skycraft.render.scale_jitter)
+    this.hue = ((rng() * 2 - 1) * skycraft.render.accent_hue_jitter) / 360
+    this.altitude = MathUtils.lerp(tier.altitude_min, tier.altitude_max, rng())
     this.p.set(
       center.x + pool.spawn_radius * Math.cos(angle),
       this.altitude,
@@ -147,35 +211,48 @@ export class Craft {
     if (this.profile === 'drifter') this.p.copy(this.goal)
     this.yaw = Math.atan2(this.goal.x - this.p.x, this.goal.z - this.p.z)
   }
+
+  /**
+   * Choose the next destination. Express craft fly straight there; others
+   * first `join` the nearest lane, or plan along the current one.
+   */
   private pick(points: Destinations, join = false) {
-    const d = points.pick(this.profile, this.rng, this.local)
-    if (!d) return
-    this.destination = d
+    const destination = points.pick(this.profile, this.rng, this.local)
+    if (!destination) return
+    this.destination = destination
     this.phase = 'cruise'
     this.bend = undefined
     if (this.profile === 'express') {
-      this.goal.copy(d.point)
+      this.goal.copy(destination.point)
       return
     }
     if (join || !this.lane) {
       const road = roadAt(this.p)
-      this.lane = { ...road, direction: sign(d.point[road.axis] - this.p[road.axis]) }
+      this.lane = {
+        ...road,
+        direction: sign(destination.point[road.axis] - this.p[road.axis]),
+      }
       this.goal.copy(this.p)
-      this.goal[across(road.axis)] = offset(this.lane)
+      this.goal[across(road.axis)] = laneCentre(this.lane)
       this.goal.y = this.altitude
       this.phase = 'return'
     } else this.plan()
   }
-  // Follow a road until the next connecting street. A target behind the
-  // aircraft requires going around the block instead of reversing in place.
+
+  /**
+   * Follow a road until the next connecting street. A target behind the
+   * aircraft requires going around the block instead of reversing in place.
+   */
   private plan() {
     const lane = this.lane!,
       axis = lane.axis,
-      perp = across(axis),
+      perpendicular = across(axis),
       target = this.destination.point
     const end = roadAt(target)
     this.goal.copy(this.p)
     this.goal.y = this.altitude
+
+    // Already on the destination road and heading towards it.
     if (
       end.axis === axis &&
       end.position === lane.position &&
@@ -184,20 +261,23 @@ export class Craft {
       this.goal[axis] = target[axis]
       return
     }
+
+    // Turn at the destination's cross street, or the first one far enough
+    // ahead to fit the turn radius.
     const minimum = turn.radius + turn.lane_offset_magnitude
-    let cross = end.axis === perp ? end.position : nearestRoad(target[axis]).position
+    let cross = end.axis === perpendicular ? end.position : nearestRoad(target[axis]).position
     if ((cross - this.p[axis]) * lane.direction <= minimum)
       cross = nextRoad(this.p[axis] + minimum * lane.direction, lane.direction)
-    const next: Lane = {
-      axis: perp,
+    const next: AirLane = {
+      axis: perpendicular,
       ...nearestRoad(cross),
-      direction: sign(target[perp] - lane.position),
+      direction: sign(target[perpendicular] - lane.position),
     }
-    const from = heading(lane),
-      to = heading(next)
+    const from = laneDirection(lane),
+      to = laneDirection(next)
     const radius = turn.radius
-    this.goal[axis] = offset(next) - radius * lane.direction
-    this.goal[perp] = offset(lane)
+    this.goal[axis] = laneCentre(next) - radius * lane.direction
+    this.goal[perpendicular] = laneCentre(lane)
     this.bend = {
       center: this.goal.clone().addScaledVector(to, radius),
       from,
@@ -207,19 +287,25 @@ export class Craft {
       next,
     }
   }
+
   private accelerate(desired: number, dt: number) {
-    const cap = dt * cfg[this.profile].acceleration
+    const cap = dt * skycraft[this.profile].acceleration
     this.speed += MathUtils.clamp(desired - this.speed, -cap, cap)
   }
+
+  /** Fly straight towards `goal`. Returns whether it has been reached. */
   private fly(dt: number, speed: number) {
-    const d = delta.subVectors(this.goal, this.p),
-      length = d.length()
+    const offset = delta.subVectors(this.goal, this.p),
+      length = offset.length()
     this.accelerate(speed, dt)
-    if (d.x * d.x + d.z * d.z > 0.001) this.yaw = Math.atan2(d.x, d.z)
-    this.pitch = this.profile === 'express' ? Math.atan2(d.y, Math.hypot(d.x, d.z)) : 0
-    if (length > 0) this.p.addScaledVector(d, Math.min(1, (this.speed * dt) / length))
+    if (offset.x * offset.x + offset.z * offset.z > 0.001) this.yaw = Math.atan2(offset.x, offset.z)
+    this.pitch =
+      this.profile === 'express' ? Math.atan2(offset.y, Math.hypot(offset.x, offset.z)) : 0
+    if (length > 0) this.p.addScaledVector(offset, Math.min(1, (this.speed * dt) / length))
     return this.p.distanceToSquared(this.goal) < 0.001
   }
+
+  /** The median pad a drifter is landing on, resting at or leaving. */
   get occupiedPad() {
     return this.profile === 'drifter' &&
       this.phase !== 'hover' &&
@@ -228,10 +314,12 @@ export class Craft {
       ? this.destination.point
       : undefined
   }
+
+  /** Step the flight state machine by `dt` seconds. `others` share landing pads. */
   advance(dt: number, points: Destinations, others: Craft[] = []) {
     if (!this.destination || dt <= 0) return
-    const tier = cfg[this.profile],
-      r = this.rng,
+    const tier = skycraft[this.profile],
+      rng = this.rng,
       target = this.destination.point
     switch (this.phase) {
       case 'return':
@@ -240,6 +328,7 @@ export class Craft {
           this.plan()
         }
         break
+
       case 'cruise': {
         const arc = this.bend
         if (arc) {
@@ -251,13 +340,16 @@ export class Craft {
           }
           this.accelerate(slow, dt)
           arc.angle = Math.min(Math.PI / 2, arc.angle + (this.speed * dt) / arc.radius)
-          const s = Math.sin(arc.angle),
-            c = Math.cos(arc.angle)
+          const sin = Math.sin(arc.angle),
+            cos = Math.cos(arc.angle)
           this.p
             .copy(arc.center)
-            .addScaledVector(arc.from, s * arc.radius)
-            .addScaledVector(arc.to, -c * arc.radius)
-          this.yaw = Math.atan2(arc.from.x * c + arc.to.x * s, arc.from.z * c + arc.to.z * s)
+            .addScaledVector(arc.from, sin * arc.radius)
+            .addScaledVector(arc.to, -cos * arc.radius)
+          this.yaw = Math.atan2(
+            arc.from.x * cos + arc.to.x * sin,
+            arc.from.z * cos + arc.to.z * sin,
+          )
           if (arc.angle === Math.PI / 2) {
             this.lane = arc.next
             this.bend = undefined
@@ -279,9 +371,15 @@ export class Craft {
               (other) =>
                 other !== this &&
                 other.occupiedPad &&
-                other.occupiedPad.distanceToSquared(target) < (2 * cfg.render.wash_radius) ** 2,
+                other.occupiedPad.distanceToSquared(target) <
+                  (2 * skycraft.render.wash_radius) ** 2,
             ))
-        if (!this.immunity && this.destination.landing && r() < tier.landing_chance && available) {
+        if (
+          !this.immunity &&
+          this.destination.landing &&
+          rng() < tier.landing_chance &&
+          available
+        ) {
           this.phase = 'approach'
           this.goal.copy(target)
           this.goal.y =
@@ -292,24 +390,26 @@ export class Craft {
         }
         break
       }
+
       case 'approach':
         if (this.fly(dt, tier.speed * 0.4)) {
           this.phase = 'land'
           this.speed = 0
         }
         break
+
       case 'land':
         if (this.profile === 'drifter') {
           // Align with the median during descent, taking the shorter turn.
           const angle = roadAt(target).axis === 'x' ? Math.PI / 2 : 0
           const error = angle - this.yaw
-          const turn = 0.5 * Math.atan2(Math.sin(2 * error), Math.cos(2 * error))
+          const correction = 0.5 * Math.atan2(Math.sin(2 * error), Math.cos(2 * error))
           this.yaw +=
-            turn *
+            correction *
             Math.min(
               1,
               (landing.descent_speed * dt) /
-                Math.max(0.001, this.p.y - target.y - cfg.drifter.altitude_min),
+                Math.max(0.001, this.p.y - target.y - skycraft.drifter.altitude_min),
             )
         }
         this.p.y = Math.max(
@@ -320,20 +420,22 @@ export class Craft {
           this.phase = 'rest'
           this.wait =
             this.profile === 'commuter'
-              ? MathUtils.lerp(landing.commuter_dwell_min, landing.commuter_dwell_max, r())
-              : MathUtils.lerp(landing.drifter_dwell_min, landing.drifter_dwell_max, r())
+              ? MathUtils.lerp(landing.commuter_dwell_min, landing.commuter_dwell_max, rng())
+              : MathUtils.lerp(landing.drifter_dwell_min, landing.drifter_dwell_max, rng())
         }
         break
+
       case 'rest':
         if ((this.wait -= dt) <= 0) {
           this.phase = 'rise'
           this.altitude = Math.max(
             this.p.y,
-            MathUtils.lerp(tier.altitude_min, tier.altitude_max, r()),
+            MathUtils.lerp(tier.altitude_min, tier.altitude_max, rng()),
           )
           this.immunity = true
         }
         break
+
       case 'rise':
         this.p.y = Math.min(this.altitude, this.p.y + landing.takeoff_speed * dt)
         if (this.p.y === this.altitude) this.pick(points, true)
@@ -341,34 +443,46 @@ export class Craft {
   }
 }
 
-// A roof approach stays above the street network until directly over
-// the pad. Pad selection reserves the vertical column for landing gear.
-function flightClearance(world: World, c: Craft) {
-  if (c.phase === 'land' || c.phase === 'rise' || c.phase === 'rest') return 0
-  const { x, y, z } = c.p,
+/**
+ * Lift in metres that eases `craft` over nearby skywalks, motorway decks,
+ * bridges, buildings and lamp heads. A roof approach stays above the street
+ * network until directly over the pad, and pad selection reserves the
+ * vertical column for landing gear, so landing phases need no lift.
+ */
+function flightClearance(world: World, craft: Craft) {
+  if (craft.phase === 'land' || craft.phase === 'rise' || craft.phase === 'rest') return 0
+  const { x, y, z } = craft.p,
     margin = worldgen.waterways.island_clearance
   const size = worldgen.chunks.size
-  const radius = (c.profile === 'express' ? 5 : 3.6) * c.scale
+  const radius = (craft.profile === 'express' ? 5 : 3.6) * craft.scale
   let lift = 0
-  for (const s of world.skywalks ?? []) {
-    const dx = Math.abs(x - s.x)
+
+  for (const skywalk of world.skywalks ?? []) {
+    const dx = Math.abs(x - skywalk.x)
     if (dx > radius + margin + hall.half) continue
     // Low traffic can pass under the roof link and the high bridge.
     // Ease over the shaft on both axes, including the approach to it.
     const clear = (gap: number, height: number) =>
       (height + radius - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin))
     const shaft =
-      Math.max(Math.abs(x - s.x - hall.lift), Math.abs(z - s.z - hall.front - hall.car)) - hall.car
-    const station = Math.max(dx - hall.half, s.z + hall.back - z, z - s.z - 6.6)
-    const roof = s.levels[3]
+      Math.max(
+        Math.abs(x - skywalk.x - hall.lift),
+        Math.abs(z - skywalk.z - hall.front - hall.car),
+      ) - hall.car
+    const station = Math.max(dx - hall.half, skywalk.z + hall.back - z, z - skywalk.z - 6.6)
+    const roof = skywalk.levels[3]
     lift = Math.max(
       lift,
       clear(shaft, roof + hall.ceiling),
       clear(station, y + radius >= roof - 0.36 ? roof : rise * 2 + hall.ceiling),
     )
-    if (s.next && y + radius >= rise * 2 - 0.36) {
-      const span = Math.max(dx - hall.link, s.z + hall.front - z, z - s.next.z - hall.back)
-      const market = s.marketZ
+    if (skywalk.next && y + radius >= rise * 2 - 0.36) {
+      const span = Math.max(
+        dx - hall.link,
+        skywalk.z + hall.front - z,
+        z - skywalk.next.z - hall.back,
+      )
+      const market = skywalk.marketZ
       const gap =
         market === undefined
           ? span
@@ -376,6 +490,7 @@ function flightClearance(world: World, c: Craft) {
       lift = Math.max(lift, clear(gap, rise * 2 + hall.ceiling))
     }
   }
+
   for (
     let i = Math.floor((x - radius - margin) / size);
     i <= Math.floor((x + radius + margin) / size);
@@ -388,22 +503,25 @@ function flightClearance(world: World, c: Craft) {
     ) {
       const cell = world.cells.get(i + ',' + j)
       if (!cell) continue
-      if (c.profile === 'drifter')
+
+      if (craft.profile === 'drifter')
         for (const { a, b } of cell.corridor) {
           // Keep low craft beneath the high deck. Lift over
           // low slip roads using the same envelope as street furniture.
           const height = Math.max(a.p.y, b.p.y)
           const low = Math.min(a.p.y, b.p.y) - worldgen.motorway.deck_m
-          if (low > cfg.drifter.altitude_max + cfg.drifter.altitude_min) continue
+          if (low > skycraft.drifter.altitude_max + skycraft.drifter.altitude_min) continue
           const distance = Math.hypot((a.p.x + b.p.x) / 2 - x, (a.p.z + b.p.z) / 2 - z)
           const span = a.half + 2
           lift = Math.max(
             lift,
-            (height + cfg.drifter.altitude_min - y) *
+            (height + skycraft.drifter.altitude_min - y) *
               (1 - MathUtils.smoothstep(distance, span + radius, span + radius + margin)),
           )
         }
-      const surfaces = c.profile === 'drifter' ? bridgeSolids(cell) : cell.blocks
+
+      // Drifters fly below rooftops, so only bridges matter to them.
+      const surfaces = craft.profile === 'drifter' ? bridgeSolids(cell) : cell.blocks
       for (const {
         box: { min, max },
       } of surfaces) {
@@ -414,10 +532,11 @@ function flightClearance(world: World, c: Craft) {
           (max.y + radius - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin)),
         )
       }
-      if (c.profile === 'drifter')
-        for (const p of cell.street?.lamps ?? []) {
-          const gap = Math.hypot(x - p.x, z - p.z) - worldgen.street_lights.arm_reach
-          const height = worldgen.street_lights.light_height + cfg.render.wash_radius
+
+      if (craft.profile === 'drifter')
+        for (const lamp of cell.street?.lamps ?? []) {
+          const gap = Math.hypot(x - lamp.x, z - lamp.z) - worldgen.street_lights.arm_reach
+          const height = worldgen.street_lights.light_height + skycraft.render.wash_radius
           lift = Math.max(
             lift,
             (height - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin)),
@@ -426,30 +545,45 @@ function flightClearance(world: World, c: Craft) {
     }
   return lift
 }
+
+/** The aircraft pool around the player, kept to the configured density and profile mix. */
 export class Traffic {
   pool: Craft[] = []
   private points = new Destinations()
+
+  /** Seconds since the last spawn check. */
   private elapsed = 0
+
+  /** Next fleet ID for a newly created craft. */
   private sequence = 0
+
+  /** Despawned craft per profile, reused before allocating new ones. */
   private reserve: Record<Profile, Craft[]> = { express: [], commuter: [], drifter: [] }
+
   private recycle(index: number) {
     const [craft] = this.pool.splice(index, 1)
     this.reserve[craft.profile].push(craft)
   }
+
+  /**
+   * Advance every craft by `dt` seconds around `center`. The `occupied` craft
+   * carries the player and is never recycled or counted against its budget.
+   */
   update(center: V, dt: number, world: World, occupied?: Craft) {
     this.elapsed += dt
     if (this.elapsed >= pool.spawn_check_interval) {
       this.elapsed %= pool.spawn_check_interval
       this.points.update(world, center)
-      const count = Math.round(MathUtils.clamp(cfg.density / 100, 0, 1) * pool.max_pool_size)
+      const count = Math.round(MathUtils.clamp(skycraft.density / 100, 0, 1) * pool.max_pool_size)
       for (const profile of profiles) {
-        const budget = Math.round(count * cfg.mix[profile])
+        const budget = Math.round(count * skycraft.mix[profile])
         let active = occupied?.profile === profile ? 1 : 0
         for (let k = 0; k < this.pool.length; k++) {
           if (this.pool[k] === occupied || this.pool[k].profile !== profile) continue
           if (active >= budget) this.recycle(k--)
           else active++
         }
+        // Enter gradually: at most four new craft per profile per check.
         for (let i = 0; i < Math.min(4, budget - active) && this.pool.length < count; i++) {
           const reused = this.reserve[profile].pop()
           if (reused) reused.spawn(center, this.points)
@@ -459,6 +593,7 @@ export class Traffic {
         }
       }
     }
+
     for (let i = this.pool.length - 1; i >= 0; i--) {
       const craft = this.pool[i]
       craft.lastYaw = craft.yaw

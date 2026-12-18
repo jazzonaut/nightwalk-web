@@ -1,92 +1,126 @@
-import { banksAt, pairAt, crossingHalf, touchesChannel } from './waterways.ts'
-import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './crossings.ts'
-import { deckProfile } from './terrain.ts'
-import { laneHalf, approachClearance } from './streetPlan.ts'
-import { lampHead } from './street.ts'
-import { lineAt, railSpan } from './rail.ts'
+// The founding east-west expressway viaduct, its piers and the street-level
+// collision fixtures of each chunk: market stalls, lamp posts, bridge trusses
+// and the elevated rail line.
+
 import { Box3, Vector3 as V } from 'three'
-import { worldgen, skycraft, scenery, roadTraffic as traffic } from './config.ts'
-import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
+
 import type { generate } from './buildings.ts'
-const { motorway: m, roads } = worldgen
-// Keep the full plinth inside the kerb and leave the building side clear.
+import { worldgen, skycraft, scenery, roadTraffic } from './config.ts'
+import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './crossings.ts'
+import { lineAt, railSpan } from './rail.ts'
+import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
+import { lampHead } from './street.ts'
+import { laneHalf, approachClearance } from './streetPlan.ts'
+import { deckProfile } from './terrain.ts'
+import { banksAt, pairAt, crossingHalf, touchesChannel } from './waterways.ts'
+
+const { motorway, roads } = worldgen
+
+type Cell = ReturnType<typeof generate>
+
+/** Plinth overhang in metres. Keeps the full plinth inside the kerb and the building side clear. */
 const plinthLip = 0.18
-export const pierBase = m.pier_radius_m + plinthLip
+
+/** Radius in metres of a pier including its plinth. */
+export const pierBase = motorway.pier_radius_m + plinthLip
+
+/** Distance in metres from the avenue centre to each pier of a portal frame. */
 export const pierOffset = roads.major_width / 2 + roads.curb_width + pierBase
-// Include the tactile strips either side of the five-metre platform canopy.
+
+/** Half length in metres of a bus stop: the five-metre canopy plus tactile strips either side. */
 export const stopHalf = 4.1
+
+/** Height in metres of the curved crown that carries the deck on each portal pier. */
+export const crownDepth = 8
+
+/**
+ * Centre in metres of the bus bay between cross roads `a` and `b`, or
+ * Infinity when the block is too short for a bay.
+ */
 export function bayCentre(a: Road, b: Road) {
-  const dir = Math.sign(b.position - a.position)
+  const direction = Math.sign(b.position - a.position)
   if (
     Math.abs(b.position - a.position) - a.half - b.half - 2 * approachClearance <
-    traffic.minimum_bay_length
+    roadTraffic.minimum_bay_length
   )
     return Infinity
-  return (a.position + b.position + dir * (a.half - b.half)) / 2
+  return (a.position + b.position + direction * (a.half - b.half)) / 2
 }
+
+/** Whether a portal frame at coordinate `along` clears both the junctions and the bus stops. */
 export function portalFits(along: number) {
   const road = nearestRoad(along)
+  const neighbour = nearestRoad(nextRoad(road.position, Math.sign(along - road.position)))
   return (
     Math.abs(along - road.position) > road.half + roads.sidewalk_width + pierBase &&
-    Math.abs(
-      along -
-        bayCentre(road, nearestRoad(nextRoad(road.position, Math.sign(along - road.position)))),
-    ) >
-      stopHalf + pierBase + roads.curb_width
+    Math.abs(along - bayCentre(road, neighbour)) > stopHalf + pierBase + roads.curb_width
   )
 }
-export const crownDepth = 8
-export function validateMotorway(c = m, gap = traffic.motorway_gap_m) {
-  const [narrow, wide] = c.width_m
+
+/** Throw if the motorway envelope, traffic spacing or streaming distance is invalid. */
+export function validateMotorway(settings = motorway, gap = roadTraffic.motorway_gap_m) {
+  const [narrow, wide] = settings.width_m
   if (!(
     roads.minor_spacing >= 40 &&
-    Number.isFinite(c.barrier_m + c.market_min_m) &&
-    c.barrier_m < 5 &&
-    c.rise_m >= 0 &&
-    c.bend_m >= 0 &&
-    c.wave_m >= chunkSize * 3 &&
-    (c.rise_m * Math.PI) / c.wave_m < 0.08 &&
-    c.deck_m >= 1 &&
-    c.barrier_m > 0 &&
+    Number.isFinite(settings.barrier_m + settings.market_min_m) &&
+    settings.barrier_m < 5 &&
+    settings.rise_m >= 0 &&
+    settings.bend_m >= 0 &&
+    settings.wave_m >= chunkSize * 3 &&
+    // Keep the steepest grade below 8%.
+    (settings.rise_m * Math.PI) / settings.wave_m < 0.08 &&
+    settings.deck_m >= 1 &&
+    settings.barrier_m > 0 &&
     narrow >= 2 * (laneHalf + 0.44) &&
     wide >= narrow &&
-    wide / 2 + c.bend_m <
-      roads.major_width / 2 + roads.curb_width + c.pier_radius_m + plinthLip + 1 &&
-    c.pier_radius_m > 0.5 &&
-    2 * (c.pier_radius_m + plinthLip) + roads.curb_width + 2 <= roads.sidewalk_width &&
-    c.height_m - c.rise_m - c.deck_m - crownDepth >
+    wide / 2 + settings.bend_m <
+      roads.major_width / 2 + roads.curb_width + settings.pier_radius_m + plinthLip + 1 &&
+    settings.pier_radius_m > 0.5 &&
+    2 * (settings.pier_radius_m + plinthLip) + roads.curb_width + 2 <= roads.sidewalk_width &&
+    // Drifters and the rail line pass beneath the crown; commuters fly above the deck.
+    settings.height_m - settings.rise_m - settings.deck_m - crownDepth >
       Math.max(
         scenery.blocks.rail_height + skycraft.drifter.altitude_min,
         skycraft.drifter.altitude_max,
       ) +
         3 &&
-    c.height_m + c.rise_m + 5 < skycraft.commuter.altitude_min &&
-    c.market_min_m >= 32 &&
+    settings.height_m + settings.rise_m + 5 < skycraft.commuter.altitude_min &&
+    settings.market_min_m >= 32 &&
     scenery.motorway.market_visibility_m > 0 &&
-    gap > traffic.fleet.van[0] + traffic.gap &&
-    Number.isFinite(gap + traffic.motorway_speed_mps + c.wave_m) &&
-    traffic.motorway_speed_mps > 0 &&
+    gap > roadTraffic.fleet.van[0] + roadTraffic.gap &&
+    Number.isFinite(gap + roadTraffic.motorway_speed_mps + settings.wave_m) &&
+    roadTraffic.motorway_speed_mps > 0 &&
     scenery.motorway.visibility_m > 0 &&
     scenery.motorway.visibility_m < (worldgen.chunks.load_radius - 1) * chunkSize &&
     scenery.motorway.market_visibility_m <= scenery.motorway.visibility_m
   ))
     throw RangeError('Invalid motorway envelope, traffic spacing or streaming distance')
 }
+
 validateMotorway()
-// The founding east-west avenue carries the expressway. Its profile is
-// absolute, so geometry, collision and vehicles agree across chunk edges.
+
+/**
+ * Cross-section of the founding expressway at world `x`: deck centre and
+ * surface height in metres, and its half width. The profile is absolute, so
+ * geometry, collision and vehicles agree across chunk edges.
+ */
 export function section(x: number) {
-  const a = (x * 2 * Math.PI) / m.wave_m
+  const angle = (x * 2 * Math.PI) / motorway.wave_m
+  const [narrow, wide] = motorway.width_m
   return {
     x,
-    z: m.bend_m * Math.sin(a),
-    y: m.height_m + m.rise_m * Math.sin(a * 0.5),
-    half: (m.width_m[0] + m.width_m[1] + (m.width_m[1] - m.width_m[0]) * Math.cos(a)) / 4,
+    z: motorway.bend_m * Math.sin(angle),
+    y: motorway.height_m + motorway.rise_m * Math.sin(angle * 0.5),
+    half: (narrow + wide + (wide - narrow) * Math.cos(angle)) / 4,
   }
 }
+
+/**
+ * X coordinates in metres of the portal frames owned by chunk column `i`:
+ * one per minor-street block, away from turning lanes, bus stops and canals.
+ */
 export function supports(i: number) {
   const out: number[] = []
-  // One portal per minor-street block, away from turning lanes.
   const interval = roads.minor_spacing
   for (
     let x = (Math.ceil((i * chunkSize) / interval - 0.5) + 0.5) * interval;
@@ -107,15 +141,20 @@ export function supports(i: number) {
   }
   return out
 }
+
+/** A market stall row centre in metres. `side` (-1 or 1) selects which way it faces. */
 export type Market = { x: number; z: number; side: number }
-type Cell = ReturnType<typeof generate>
+
+/** Whether an empty plot spanning [x, X] by [z, Z] metres is large enough for a market. */
 export function marketLot(x: number, z: number, X: number, Z: number) {
-  return Math.min(X - x, Z - z) >= m.market_min_m
+  return Math.min(X - x, Z - z) >= motorway.market_min_m
 }
+
+/** The paired stall rows on every market-sized empty plot of a cell. */
 export function markets(cell: Cell) {
   const out: Market[] = []
-  for (const k of cell.empty ?? []) {
-    const [x, z, X, Z] = cell.plots[k]
+  for (const plot of cell.empty ?? []) {
+    const [x, z, X, Z] = cell.plots[plot]
     if (!marketLot(x, z, X, Z)) continue
     // Paired rows face inwards. The original pickup aisle and the four
     // sidewalks remain clear, even at the smallest permitted courtyard.
@@ -124,12 +163,20 @@ export function markets(cell: Cell) {
   }
   return out
 }
-// Stagger the opposing counters so the diagonal from the junction
-// to the centre pickup stays open. Carry the festoons between both eaves.
+
+/**
+ * Point `n` (0 to 12) along festoon cord `k` (-1, 0 or 1) of the market at
+ * (x, z). Opposing counters are staggered so the diagonal from the junction
+ * to the centre pickup stays open; the cord sags between both eaves.
+ */
 export function cord(x: number, z: number, k: number, n: number) {
   return new V(x + 0.42 + n * 1.18, 4.98 - (0.095 * n * (12 - n)) / 3, z + k * 5.6 + (n * 9.4) / 12)
 }
+
+/** A static collision box. `grade` marks drivable deck surfaces handled by the suspension. */
 export type Contact = { box: Box3; id?: string; grade?: boolean }
+
+/** A collision box centred at (x, y, z) with width, height and depth (w, h, d) in metres. */
 export function solid(
   x: number,
   y: number,
@@ -144,94 +191,108 @@ export function solid(
     grade,
   }
 }
-export function fixtures(cell: Cell) {
-  const out: Contact[] = []
-  for (const { x, z, side } of markets(cell)) {
-    out.push(
-      solid(x + side * 0.17, 1.72, z, 3.69, 3.44, 14.16),
-      solid(x - side * 0.68, 3.8, z, 5.32, 0.76, 14.2),
-    )
-    for (const k of [-1, 0, 1]) {
-      if (side < 0)
-        for (let n = 0; n < 12; n++) {
-          const p = cord(x, z, k, n + 0.5)
-          out.push(solid(p.x, p.y - 0.12, p.z, 1.24, 0.43, 0.88))
-        }
-      out.push(solid(x - side * 2.08, 0.78, z + k * 4.6, 0.95, 1.56, 4.45))
-      for (const a of [-1, 1]) {
-        out.push(solid(x - side * 2.7, 1.78, z + k * 4.6 + a * 2.17, 0.22, 3.56, 0.22))
-        out.push(solid(x - side * 2.74, 2.91, z + k * 4.6 + a * 1.68, 0.46, 0.9, 0.46))
-        out.push(solid(x - side * 3.15, 0.46, z + k * 4.6 + a * 0.82, 0.56, 0.92, 0.56))
+
+/** Collision boxes for a market stall row, matching the model in src/render/viaduct.ts. */
+function marketSolids(out: Contact[], { x, z, side }: Market) {
+  out.push(
+    solid(x + side * 0.17, 1.72, z, 3.69, 3.44, 14.16),
+    solid(x - side * 0.68, 3.8, z, 5.32, 0.76, 14.2),
+  )
+  for (const k of [-1, 0, 1]) {
+    // Festoon lanterns hang from one side only.
+    if (side < 0)
+      for (let n = 0; n < 12; n++) {
+        const p = cord(x, z, k, n + 0.5)
+        out.push(solid(p.x, p.y - 0.12, p.z, 1.24, 0.43, 0.88))
       }
+    out.push(solid(x - side * 2.08, 0.78, z + k * 4.6, 0.95, 1.56, 4.45))
+    for (const a of [-1, 1]) {
+      out.push(solid(x - side * 2.7, 1.78, z + k * 4.6 + a * 2.17, 0.22, 3.56, 0.22))
+      out.push(solid(x - side * 2.74, 2.91, z + k * 4.6 + a * 1.68, 0.46, 0.9, 0.46))
+      out.push(solid(x - side * 3.15, 0.46, z + k * 4.6 + a * 0.82, 0.56, 0.92, 0.56))
     }
   }
-  for (const p of cell.street?.lamps ?? []) {
-    const h = worldgen.street_lights.light_height
-    const end = lampHead(p.x, p.z)
-    const dx = Math.abs(end.x - p.x),
-      dz = Math.abs(end.z - p.z)
-    out.push(
-      solid((p.x + end.x) / 2, h, (p.z + end.z) / 2, dx + 0.22, 0.46, dz + 0.22),
-      solid(end.x, h + 0.15, end.z, dx ? 1.54 : 0.77, 0.45, dz ? 1.54 : 0.77),
-    )
-    out.push(solid(p.x, h / 2, p.z, 0.32, h, 0.32), solid(p.x, 0.8, p.z, 0.72, 1.6, 0.72))
-  }
-  out.push(...bridgeSolids(cell))
+}
+
+/** Collision boxes for a street lamp: arm, head, pole and base. */
+function lampSolids(out: Contact[], p: { x: number; z: number }) {
+  const height = worldgen.street_lights.light_height
+  const end = lampHead(p.x, p.z)
+  const dx = Math.abs(end.x - p.x),
+    dz = Math.abs(end.z - p.z)
+  out.push(
+    solid((p.x + end.x) / 2, height, (p.z + end.z) / 2, dx + 0.22, 0.46, dz + 0.22),
+    solid(end.x, height + 0.15, end.z, dx ? 1.54 : 0.77, 0.45, dz ? 1.54 : 0.77),
+  )
+  out.push(solid(p.x, height / 2, p.z, 0.32, height, 0.32), solid(p.x, 0.8, p.z, 0.72, 1.6, 0.72))
+}
+
+/** Collision boxes for the elevated rail line through a cell: trackbed, portal beams and legs. */
+function railSolids(out: Contact[], cell: Cell) {
   const x0 = cell.i * chunkSize,
     z0 = cell.j * chunkSize,
     rail = lineAt(x0 + chunkSize / 2),
-    h = scenery.blocks.rail_height
-  if (rail >= x0 && rail < x0 + chunkSize) {
-    out.push(solid(rail, h - 0.8, z0 + chunkSize / 2, 4.55, 1.6, chunkSize))
-    const edge = roads.major_width / 2 + 0.45
-    for (let z = z0; z < z0 + chunkSize; z += railSpan) {
-      const cross = nearestRoad(z)
-      if (Math.abs(z - cross.position) < cross.half + 1) continue
-      out.push(solid(rail, h - 2.05, z, 2 * edge + 0.72, 0.9, 1.4))
-      for (const a of [-1, 1]) out.push(solid(rail + a * edge, (h - 2.5) / 2, z, 0.65, h - 2.5, 1))
-    }
+    height = scenery.blocks.rail_height
+  if (rail < x0 || rail >= x0 + chunkSize) return
+  out.push(solid(rail, height - 0.8, z0 + chunkSize / 2, 4.55, 1.6, chunkSize))
+  const edge = roads.major_width / 2 + 0.45
+  for (let z = z0; z < z0 + chunkSize; z += railSpan) {
+    const cross = nearestRoad(z)
+    if (Math.abs(z - cross.position) < cross.half + 1) continue
+    out.push(solid(rail, height - 2.05, z, 2 * edge + 0.72, 0.9, 1.4))
+    for (const a of [-1, 1])
+      out.push(solid(rail + a * edge, (height - 2.5) / 2, z, 0.65, height - 2.5, 1))
   }
+}
+
+/** All street-level collision fixtures of a cell, in a fixed order. */
+export function fixtures(cell: Cell) {
+  const out: Contact[] = []
+  for (const market of markets(cell)) marketSolids(out, market)
+  for (const lamp of cell.street?.lamps ?? []) lampSolids(out, lamp)
+  out.push(...bridgeSolids(cell))
+  railSolids(out, cell)
   return out
 }
+
+/** Collision boxes for the expressway deck, barriers and portal piers in chunk column `i`. */
 export function spans(i: number) {
   const out: Contact[] = []
   // One metre contact slices bound the chord error to a few centimetres.
   for (let k = 0; k < chunkSize; k++) {
     const { x, y, z, half } = section(i * chunkSize + k + 0.5)
-    out.push(solid(x, y - m.deck_m / 2, z, 1, m.deck_m, 2 * half, true))
-    for (const s of [-1, 1])
-      out.push(solid(x, y - m.deck_m - 0.25, z + s * half * 0.62, 1, 0.56, 0.95))
-    for (const s of [-1, 1])
-      out.push(solid(x, y + m.barrier_m / 2, z + s * (half - 0.22), 1, m.barrier_m, 0.44))
+    out.push(solid(x, y - motorway.deck_m / 2, z, 1, motorway.deck_m, 2 * half, true))
+    for (const side of [-1, 1])
+      out.push(solid(x, y - motorway.deck_m - 0.25, z + side * half * 0.62, 1, 0.56, 0.95))
+    for (const side of [-1, 1])
+      out.push(
+        solid(x, y + motorway.barrier_m / 2, z + side * (half - 0.22), 1, motorway.barrier_m, 0.44),
+      )
   }
+
   for (const x of supports(i)) {
     const { y, z } = section(x),
-      top = y - m.deck_m
+      top = y - motorway.deck_m
     for (const side of [-1, 1]) {
       const foot = side * pierOffset
+      const columnHeight = top - crownDepth
       out.push(
         solid(
           x,
-          (top - crownDepth) / 2,
+          columnHeight / 2,
           foot,
-          2 * m.pier_radius_m,
-          top - crownDepth,
-          2 * m.pier_radius_m,
+          2 * motorway.pier_radius_m,
+          columnHeight,
+          2 * motorway.pier_radius_m,
         ),
       )
       out.push(solid(x, 0.85, foot, 2 * pierBase, 1.7, 2 * pierBase))
+      // The crown curves quadratically from the pier towards the deck edge.
       for (let j = 0; j < crownDepth; j++) {
         const a = (j + 0.5) / crownDepth
         const end = foot + (z + side * 3 - foot) * a * a
         out.push(
-          solid(
-            x,
-            top - crownDepth + j + 0.5,
-            (foot + end) / 2,
-            2.1,
-            1,
-            Math.abs(end - foot) + 1.65,
-          ),
+          solid(x, columnHeight + j + 0.5, (foot + end) / 2, 2.1, 1, Math.abs(end - foot) + 1.65),
         )
       }
     }
@@ -239,24 +300,30 @@ export function spans(i: number) {
   }
   return out
 }
-// Both directions use the same clock as surface traffic. No random draws
-// or pool recycling, including when the player reverses across a seam.
+
+/**
+ * Visit every expressway car within `range` metres of `x` at time `time`
+ * seconds. Both directions use the same clock as surface traffic, with no
+ * random draws or pool recycling, so cars stay put when the player reverses
+ * across a seam. Yaw and pitch are in radians.
+ */
 export function motorwayCars(
   x: number,
   range: number,
   time: number,
   visit: (p: V, yaw: number, pitch: number, kind: 'van' | 'coupe', id: number) => void,
 ) {
-  const gap = traffic.motorway_gap_m
-  for (const s of [-1, 1]) {
-    const phase = s * (time * traffic.motorway_speed_mps + gap * 0.23)
+  const gap = roadTraffic.motorway_gap_m
+  for (const direction of [-1, 1]) {
+    const phase = direction * (time * roadTraffic.motorway_speed_mps + gap * 0.23)
+    // Each direction keeps to its own side of the centre line.
+    const laneZ = (p: ReturnType<typeof section>) => p.z - direction * p.half * 0.45
     for (let i = Math.ceil((x - range - phase) / gap); i <= (x + range - phase) / gap; i++) {
       const a = section(i * gap + phase),
-        b = section(a.x + s)
-      const z = (p: ReturnType<typeof section>) => p.z - s * p.half * 0.45
+        b = section(a.x + direction)
       visit(
-        new V(a.x, a.y, z(a)),
-        Math.atan2(s, z(b) - z(a)),
+        new V(a.x, a.y, laneZ(a)),
+        Math.atan2(direction, laneZ(b) - laneZ(a)),
         Math.atan(a.y - b.y),
         i % 4 === 0 ? 'van' : 'coupe',
         i,
@@ -265,9 +332,14 @@ export function motorwayCars(
   }
 }
 
-// Reuse the actual truss members. Subdivide inclined members to preserve
-// openings rather than blocking the whole area between their endpoints.
+/** Bridge contacts per generated cell, computed once. */
 const structures = new WeakMap<Cell, Contact[]>()
+
+/**
+ * Collision boxes for the canal bridge members in a cell. Reuses the actual
+ * truss members and subdivides inclined ones to preserve openings rather
+ * than blocking the whole area between their endpoints.
+ */
 export function bridgeSolids(cell: Cell) {
   const known = structures.get(cell)
   if (known) return known
@@ -276,29 +348,40 @@ export function bridgeSolids(cell: Cell) {
   structures.set(cell, result)
   return result
 }
+
+/** Rail heights and thicknesses in metres above the deck: kerb, mid rail and handrail. */
+const bridgeRails: [number, number][] = [
+  [0.23, 0.46],
+  [0.73, 0.11],
+  [1.15, 0.17],
+]
+
+/** Append bridge boxes for the chunk whose minimum corner is (x, z). */
 function bridgeContacts(out: Contact[], x: number, z: number) {
   const half = crossingHalf - 0.28
-  const n = Math.round((x + chunkSize / 2) / roads.major_spacing),
-    axis = n * roads.major_spacing
+  const avenue = Math.round((x + chunkSize / 2) / roads.major_spacing),
+    axis = avenue * roads.major_spacing
   if (
     axis + half + 1 < x ||
     axis - half - 1 > x + chunkSize ||
     !touchesChannel(x, z, x + chunkSize, z + chunkSize)
   )
     return
-  const put = (p: V, d: V) => {
+
+  // Keep only boxes that reach into this chunk.
+  const put = (p: V, size: V) => {
     if (
-      p.x + d.x / 2 < x ||
-      p.x - d.x / 2 > x + chunkSize ||
-      p.z + d.z / 2 < z ||
-      p.z - d.z / 2 > z + chunkSize
+      p.x + size.x / 2 < x ||
+      p.x - size.x / 2 > x + chunkSize ||
+      p.z + size.z / 2 < z ||
+      p.z - size.z / 2 > z + chunkSize
     )
       return
-    out.push(solid(p.x, p.y, p.z, d.x, d.y, d.z))
+    out.push(solid(p.x, p.y, p.z, size.x, size.y, size.z))
   }
   const pieces: BridgeParts = {
     put,
-    link(a, b, w) {
+    link(a, b, thickness) {
       const delta = b.clone().sub(a)
       const steps = Math.max(
         1,
@@ -306,13 +389,14 @@ function bridgeContacts(out: Contact[], x: number, z: number) {
       )
       const size = new V(Math.abs(delta.x), Math.abs(delta.y), Math.abs(delta.z))
         .divideScalar(steps)
-        .addScalar(w)
+        .addScalar(thickness)
       for (let j = 0; j < steps; j++) put(new V().lerpVectors(a, b, (j + 0.5) / steps), size)
     },
   }
+
   for (let id = pairAt(z); id <= pairAt(z + chunkSize) + 1; id++) {
-    const style = bridgeStyle(id, n),
-      deck = deckProfile(id, n)
+    const style = bridgeStyle(id, avenue),
+      deck = deckProfile(id, avenue)
     if (style === 'suspension') portals(pieces, id, axis, half)
     for (const a of [-1, 1]) {
       const px = axis + a * half
@@ -320,13 +404,10 @@ function bridgeContacts(out: Contact[], x: number, z: number) {
       if (high < z || low > z + chunkSize) continue
       bridgeSide(pieces, style, px, low, high, deck)
       for (const [start, end] of railRuns(low, high, style, deck).runs) {
-        for (const [h, w] of [
-          [0.23, 0.46],
-          [0.73, 0.11],
-          [1.15, 0.17],
-        ]) {
-          const point = (u: number) => new V(px, roads.road_height + h + (deck?.height(u) ?? 0), u)
-          pieces.link(point(start), point(end), w, 'steel')
+        for (const [height, thickness] of bridgeRails) {
+          const point = (u: number) =>
+            new V(px, roads.road_height + height + (deck?.height(u) ?? 0), u)
+          pieces.link(point(start), point(end), thickness, 'steel')
         }
       }
     }
