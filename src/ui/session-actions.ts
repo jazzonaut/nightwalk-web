@@ -91,6 +91,13 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
   else cityActions()
   return { title, hint, items }
 
+  function liftActions() {
+    if (game.vertical.riding) return
+    const here = game.vertical.nearby(game)
+    if (here?.inside) add('floor', 'Choose floor')
+    add('lift', here ? (here.inside ? 'Travel' : 'Call lift') : 'Find lift')
+  }
+
   function rifleActions(range: NonNullable<Game['range']>) {
     if (range.surveillance) {
       context(
@@ -102,14 +109,28 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
       return
     }
     const deployment = range.deployment
+    if (range.roaming) {
+      context(range.inbox[0].site.name, 'Run score · ' + game.score)
+      if (range.health.dead) add(missionBindings.restart, 'New run')
+      else {
+        add(missionBindings.interact, 'Accept contract')
+        if (range.inbox.length > 1) add(missionBindings.restart, 'Other offer')
+        liftActions()
+        addEquipment()
+      }
+      return
+    }
     if (deployment && range.resolved) {
       context(deployment.watch.contract.site.name, 'Run score · ' + game.score)
-      if (deployment.phase === 'success') add(missionBindings.interact, 'Next contract')
+      if (!range.health.dead) add(missionBindings.interact, 'Accept contract')
       else add(missionBindings.restart, 'New run')
       return
     }
     if (deployment) {
-      if (!range.tracking) addInteractions()
+      if (!range.tracking) {
+        addInteractions()
+        liftActions()
+      }
       addEquipment()
       if (game.tool !== 'Rifle' && game.tool !== 'Binoculars') {
         context(deployment.watch.contract.site.name, toolRegistry[game.tool].hint?.(game) ?? '')

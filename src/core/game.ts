@@ -1,14 +1,24 @@
 // The player's game state: fixed-step simulation, input handling, tools (spotlight, prisms,
 // ziplines, decoys), scoring and the per-tick update of every subsystem the player drives.
 
-import { opening, type Contract } from './contracts.ts'
+import { offers, opening, type Contract } from './contracts.ts'
 import { clickAction } from './interactions.ts'
 import { actions } from './actions.ts'
 import { Euler, Line3, MathUtils, Ray, Vector3 } from 'three'
 
 import type { Cue } from '../audio/synth.ts'
-import type { Blacklist } from './blacklist.ts'
-import { audio, beacons, core, difficulties, gameplay, physics, tools, worldgen } from './config.ts'
+import { Blacklist } from './blacklist.ts'
+import {
+  timestep,
+  audio,
+  beacons,
+  core,
+  difficulties,
+  gameplay,
+  physics,
+  tools,
+  worldgen,
+} from './config.ts'
 import { updateRoom, type Room } from './interior.ts'
 import { move } from './movement.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
@@ -38,8 +48,7 @@ const { clamp } = MathUtils
 /** Pitch limit in radians, kept just short of straight up or down. */
 const pitchLimit = Math.PI / 2 - physics.movement.pitch_margin
 
-/** Fixed simulation step in seconds. */
-export const timestep = 1 / 60
+export { timestep }
 
 /** Longest frame time in seconds fed to the fixed-step loop, so a stall cannot spiral. */
 const MAX_FRAME_SECONDS = 0.1
@@ -122,6 +131,8 @@ export class Game {
   /** Run seed changes only on a fresh run. */
   runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
   assignment: Contract = opening()
+  /** Last accepted job number by district for this run only. */
+  readonly visits = new Map<string, number>()
 
   /** Escalate security and awards through the existing profiles, preserving the chosen cable rules. */
   get contractLevel() {
@@ -129,30 +140,84 @@ export class Game {
     return difficulties[Math.min(difficulties.length - 1, start + this.contract - 1)]
   }
 
-  /** Advance a banked job, retry an active job, or begin a new run after defeat. */
-  startDeployment() {
-    const previous = this.range?.deployment
-    if (previous?.phase === 'success') {
-      this.assignment = previous.next!
-      this.contract++
-    } else if (!previous || previous.phase === 'failure') {
-      if (previous) this.runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
-      this.assignment = opening()
-      this.contract = 1
-      this.score = 0
-    }
+  /** Successful assignments and consecutive clears are independent of the job number. */
+  cleared = 0
+  streak = 0
+  private scenario?: Contract
+
+  /** Start on the street with an unaccepted offer. Only death resets the night. */
+  private beginNight(lastSite: string) {
+    this.contract = 1
+    this.cleared = this.streak = this.score = 0
+    this.visits.clear()
+    this.scenario = undefined
+    const [x, z, yaw, pitch] = worldgen.waterways.spawn
+    this.position.set(x, 0, z)
+    this.yaw = yaw
+    this.pitch = pitch
+    this.resetInsertion()
+    this.startSession('deployment')
+    this.assignment = offers(this, undefined, 1, this.runSeed, lastSite)[0]
+    this.range!.inbox = [this.assignment]
+  }
+
+  private resetInsertion() {
     this.clearInput()
     this.cues.length = 0
     this.cooldown = this.landing = this.bob = this.footEase = 0
-
     this.anchor = undefined
     this.messageUntil = 0
     this.cables.length = 0
     this.lastCable = this.riddenCable = undefined
     this.jumpPressed = this.detaching = false
     this.energy = gameplay.energy.max_energy
-    this.startSession('deployment')
+    this.velocity.setScalar(0)
+    this.ground = true
     this.renderOffset.setScalar(0)
+    this.world.update(this.position)
+  }
+
+  /** Accept the selected job in place, or explicitly launch a surveyed scenario. */
+  startDeployment(fixed?: Contract, lastSite = '') {
+    const range = this.range
+    const previous = range?.deployment
+    if (fixed) {
+      this.contract = 1
+      this.cleared = this.streak = this.score = 0
+      this.visits.clear()
+      this.scenario = fixed
+    } else if (!range || (!previous && !range.roaming) || range.health.dead) {
+      if (range?.health.dead) this.runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
+      return this.beginNight(this.visits.keys().next().value ?? lastSite)
+    }
+    const next = previous?.next ?? range?.inbox[0]
+    if (!fixed && next) {
+      this.scenario = undefined
+      this.assignment = next
+      if (this.visits.size) this.contract++
+    }
+    if (this.scenario) {
+      this.assignment = this.scenario
+      this.position.fromArray(this.assignment.site.start_m)
+      this.resetInsertion()
+      this.startSession('deployment')
+    } else {
+      if (!range) return
+      this.range = new Blacklist(range.health)
+    }
+    this.visits.set(this.assignment.site.name, this.contract)
+    this.range!.deploy(this, !!this.scenario)
+    this.range!.equipOptics(this.tool === 'Binoculars')
+  }
+
+  /** Return control to street play without changing position, motion or equipment. */
+  awaitContract() {
+    const current = this.range
+    const run = current?.deployment
+    if (!current || !run?.next || current.health.dead) return
+    this.range = new Blacklist(current.health)
+    this.range.inbox = [run.next, ...run.choices.filter((job) => job !== run.next)]
+    this.range.equipOptics(this.tool === 'Binoculars')
   }
 
   /** Begin Blue Hour with optics only, no live ammunition or movement. */
@@ -289,7 +354,7 @@ export class Game {
     if (!this.canEquip(next)) return
     this.release()
     this.anchor = undefined
-    if (this.range?.deployment) {
+    if (this.session === 'deployment' && this.range) {
       if (toolRegistry[next].wheel !== 'optics') {
         this.range.overclock = false
         this.range.scoped = false
@@ -395,8 +460,13 @@ export class Game {
   /**
    * @param level index into `difficulties`
    * @param session registered game or training session
+   * @param launch fixed scenario or previous opening district to avoid for a new run
    */
-  constructor(level = 1, session: SessionId = 'city') {
+  constructor(
+    level = 1,
+    session: SessionId = 'city',
+    launch: { fixed?: Contract; lastSite?: string } = {},
+  ) {
     this.world = new World()
     this.street.traffic.world = this.world
     const [x, z, yaw, pitch] = worldgen.waterways.spawn
@@ -405,7 +475,8 @@ export class Game {
     this.pitch = pitch
     this.difficulty = difficulties[level]
     this.world.update(this.position)
-    this.startSession(session)
+    if (session === 'deployment') this.startDeployment(launch.fixed, launch.lastSite)
+    else this.startSession(session)
   }
 
   /** The bench or refuge seat within reach, or undefined when the player cannot sit. */
@@ -657,7 +728,13 @@ export class Game {
 
   /** Raised optics and single-tool sessions zoom. Lowered equipment cycles in registry order. */
   wheel(step: number) {
-    if (this.range?.deployment?.phase === 'success') return this.range.deployment.select(step)
+    if (this.range?.deployment?.next) return this.range.deployment.select(step)
+    if (
+      this.session === 'deployment' &&
+      !this.range?.scoped &&
+      this.vertical.select(this, Math.sign(step))
+    )
+      return
     const options = this.availableTools
     if (
       this.range &&
@@ -685,7 +762,14 @@ export class Game {
 
   /** Handles a key press by `KeyboardEvent.code`. An empty code only stands up a seated player. */
   key(key: string) {
-    if (this.range?.deployment && this.range.canUseTool) {
+    if (this.session === 'deployment' && this.range?.canUseTool) {
+      if (this.vertical.riding) return
+      if (key === actions.lift) return this.vertical.use(this)
+      if (key === actions.floor) {
+        this.vertical.select(this, 1)
+        return
+      }
+      if (this.range.roaming && key === actions.interact) return this.range.key(this, key)
       if (key === actions.jump) return this.jumpOrSwitchCable()
       if (key === actions.interact && this.tool === 'Zipline') {
         this.transferCable()
@@ -1085,12 +1169,17 @@ export class Game {
     this.camera.update(dt)
     if (this.range) {
       const deployment = this.range.deployment
-      if (deployment && deployment.phase === 'active' && !this.range.tracking) {
+      if (
+        this.session === 'deployment' &&
+        !this.range.health.dead &&
+        !this.range.tracking &&
+        !this.range.replay
+      ) {
         this.world.update(this.position)
-        this.walk(dt)
+        if (!this.vertical.riding) this.walk(dt)
         this.updateThrust(dt)
         this.jumpPressed = this.detaching = false
-        deployment.onFoot(this)
+        deployment?.onFoot(this)
       } else this.thrustTime = 0
       return this.range.tick(this, dt, realSeconds)
     }

@@ -14,7 +14,11 @@ Run `node tests/action-wheel.mjs` in Chrome on port 5181. Check the frozen clock
 
 ## Blacklist range
 
-Run `node tests/contracts.mjs` in Chrome for simultaneous signals, rotation, fading, the market and island backdrops, the drone close-up, debrief at compact size and saved scores after reload. Run `node --test tests/contracts.test.mjs` for reproducible offers, rejected routes, real scoped shots, running exits, orbit clearance, replay endpoints and ranked local scores. In Chrome inspect blue-overwatch.jpg for the amber edge arc and blue-summary.jpg for the shot replay, streak and next offer. Wheel to the other assignment and click before playback ends. Check the new site and bank in blue-next.jpg. In the New game menu switch difficulty to check the separate local standings.
+Run `node tests/contracts.mjs` in Chrome for simultaneous signals, rotation, fading, the market and island backdrops, the drone close-up, debrief at compact size and saved scores after reload. Run `node --test tests/contracts.test.mjs` for reproducible offers, rejected routes, fresh opening districts, seeded retries, real scoped shots, local cover, orbit clearance, replay endpoints and ranked local scores. In Chrome inspect blue-overwatch.jpg for the amber edge arc and blue-summary.jpg for the shot replay, streak and next offer. Wheel to the other assignment and press Interact before playback ends. Check the new site and bank in blue-next.jpg. In the New game menu switch difficulty to check the separate local standings.
+
+Start on the street, walk before accepting and verify that Interact preserves your position. Let the report fade and change the pending offer. After a target escapes check the penalty, retained HP and cleared streak. Accept the next offer without a camera jump. Check that death prevents acceptance. The street approach test walks to Night Market and through the escape before testing two more contracts.
+
+Reload between two new Blacklist runs and compare their first districts. Check that restart during a live job retains the site and route. A vertical drop must leave the search active. Check both the short escape behind solid cover and the longer cordon escape on foot. Verify each optional award in the replay and the running bank on the following job.
 
 Run `pnpm test:blacklist` against `pnpm dev` on port 5181 to run the range, duel, watch, deployment and action wheel checks sequentially in Chrome. The live session tests append a getter to the development entry module in Playwright.
 

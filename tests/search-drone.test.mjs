@@ -1,5 +1,6 @@
 // Searchlight geometry, physical observation and delayed reports in the seeded club district.
 import test from 'node:test'
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { Game } from '../src/core/game.ts'
@@ -10,7 +11,7 @@ const cfg = blueHour.drone
 const dt = 1 / 60
 
 function setup() {
-  const game = new Game(0, 'deployment')
+  const game = new Game(0, 'deployment', { fixed: opening() })
   const run = game.range.deployment
   return { game, run, drone: run.drone }
 }

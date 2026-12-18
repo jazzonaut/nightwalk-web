@@ -1,5 +1,5 @@
 // Range sights and session readout. The optical axis stays at viewport centre.
-import { createDebrief } from './debrief.ts'
+import { briefing, createDebrief } from './debrief.ts'
 import { createAwareness } from './awareness.ts'
 import { createHealthDisplay, damageLabel } from './health.ts'
 import { createEquipment, utilityHint } from './equipment.ts'
@@ -86,38 +86,30 @@ function deploymentHud(game: Game, range: Blacklist, run: Deployment) {
     '  ·  ' +
     (run.escaping
       ? 'ESCAPE'
-      : game.contract === 1
-        ? run.location.toUpperCase()
-        : game.assignment.site.name.toUpperCase() + ' · ' + run.watch.surname.toUpperCase()) +
+      : game.assignment.site.name.toUpperCase() + ' · ' + run.watch.surname.toUpperCase()) +
     (game.contract > 1 ? '  ·  ' + game.contractLevel.name.toUpperCase() : '')
   readout.textContent =
-    (range.aiming
-      ? range.zoom.toFixed(1) + '×   ·   ZERO '
-      : game.contract === 1
-        ? 'CLUB   '
-        : 'SITE   ') +
+    (range.aiming ? range.zoom.toFixed(1) + '×   ·   ZERO ' : 'SITE   ') +
     Math.round(range.distance) +
     ' m'
   const person = run.watch.focused
   if (run.phase !== 'active') {
     roof.textContent = ' / ' + game.contract + '  ·  ' + (range.replay ? 'SHOT REPLAY' : 'DEBRIEF')
     result.textContent =
-      (run.phase === 'success'
-        ? 'CONTRACT COMPLETE'
-        : !range.health.dead
-          ? run.watch.surname.toUpperCase() + ' ESCAPED'
-          : range.health.source === 'fall'
-            ? 'FATAL FALL'
-            : range.health.source === 'rival'
-              ? 'COUNTER-SNIPER HIT YOU'
-              : damageLabel(range).toUpperCase() + ' HIT YOU') +
+      (range.health.dead
+        ? range.health.source === 'fall'
+          ? 'FATAL FALL'
+          : damageLabel(range).toUpperCase() + ' HIT YOU'
+        : run.phase === 'success'
+          ? 'CONTRACT COMPLETE'
+          : run.watch.surname.toUpperCase() + ' ESCAPED  −' + run.penalty + ' PTS') +
       '  /  ' +
       run.shots +
       (run.shots === 1 ? ' SHOT' : ' SHOTS')
     readout.textContent = 'RUN  ' + game.score + ' PTS'
     help.textContent = expandHint(
-      run.phase === 'success'
-        ? 'Wheel Choose contract  ·  Click / {interact} Deploy  ·  Job ' + (game.contract + 1)
+      run.next && !range.health.dead
+        ? 'Wheel Choose  ·  {interact} Accept  ·  Job ' + (game.contract + 1)
         : '{restart} New run  ·  Middle click Actions',
     )
     return
@@ -247,13 +239,30 @@ function inspect(duel: Duel) {
   ].join('\n')
 }
 
+function liftHint(game: Game) {
+  const here = game.vertical.nearby(game)
+  if (here) {
+    result.textContent = expandHint(
+      here.inside
+        ? 'Lift  ·  ' +
+            Math.round(here.station.levels[game.vertical.selected]) +
+            ' m  ·  Wheel Floor  ·  {lift} Travel'
+        : '{lift} Call lift',
+    )
+    return true
+  }
+  if (game.messageUntil <= game.time) return false
+  result.textContent = game.message
+  return true
+}
+
 /** Display current magnification and surveyed distance to the centre of the patrol. */
 export function updateRange(range: Blacklist, game: Game, camera: Camera) {
   const item = game.tool
   updateEquipment(game)
 
   updateRecon(range, camera, item === 'Binoculars')
-  rangeHud.classList.toggle('utility', item !== 'Rifle')
+  rangeHud.classList.toggle('utility', range.roaming || item !== 'Rifle')
   updateMission(range, game)
   updateBearings(range, camera)
   updateAwareness(range, game)
@@ -270,12 +279,38 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
   inspector.hidden = !duel?.inspecting
   const observing = item === 'Binoculars'
   const notesOpen =
+    !range.roaming &&
     !range.deployment?.escaping &&
     observing &&
     !range.resolved &&
     (range.aiming || !!range.surveillance)
   notes.hidden = !notesOpen
   rangeHud.classList.toggle('observing', observing)
+  if (range.roaming) {
+    const job = range.inbox[0]
+    const [x, y, z] = job.site.deck_m
+    const distance = Math.round(
+      Math.hypot(x - game.position.x, y - game.position.y, z - game.position.z),
+    )
+
+    roof.textContent = range.health.dead
+      ? ' / RUN ENDED'
+      : ' / OFFER  ·  ' + job.site.name.toUpperCase() + '  ·  ' + distance + ' m'
+    readout.textContent = 'RUN  ' + game.score + ' PTS'
+    result.textContent = range.health.dead
+      ? 'FATAL FALL  /  ' + game.cleared + ' CLEARED'
+      : briefing(job)
+    help.textContent = expandHint(
+      range.health.dead
+        ? '{restart} New run'
+        : '{interact} Accept contract' +
+            (range.inbox.length > 1 ? '  ·  {restart} Other offer' : '') +
+            '  ·  Wheel Equipment',
+    )
+    if (!range.health.dead && !liftHint(game) && game.tool === 'Zipline')
+      result.textContent = expandHint(utilityHint(game))
+    return
+  }
   if (notesOpen && range.watch) {
     surveillance(range, range.watch)
     if (range.deployment?.security.radio) result.textContent = range.deployment.security.radio
@@ -304,6 +339,7 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
   if (range.deployment) {
     deploymentHud(game, range, range.deployment)
     const run = range.deployment
+    if (run.phase === 'active' && !range.tracking && !range.aiming && liftHint(game)) return
     if (
       run.phase === 'active' &&
       range.hit &&
@@ -322,8 +358,12 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
           (run.contactReason
             ? 'BREAK SIGHT  /  GET BEHIND COVER'
             : run.remainingMetres
-              ? run.watch.surname.toUpperCase() + ' DOWN  /  LEAVE THE FIRING POSITION'
-              : 'STAY OUT OF SIGHT')
+              ? 'LEAVE THE AREA  /  DISTANCE IS HORIZONTAL'
+              : run.needsCover
+                ? 'BLOCK THE VIEW FROM THE TARGET SITE'
+                : !game.ground
+                  ? 'LAND TO LOSE THE SEARCH'
+                  : 'STAY OUT OF SIGHT')
       return
     }
     if (run.phase === 'active' && game.tool !== 'Decoy' && game.tool !== 'Zipline') {

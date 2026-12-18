@@ -1,4 +1,5 @@
 // Live Blue Hour perception, reported evidence and interruptible social routines.
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
@@ -9,7 +10,7 @@ const cfg = blueHour.security
 const dt = 1 / 60
 
 function deploy() {
-  const game = new Game(0, 'deployment')
+  const game = new Game(0, 'deployment', { fixed: opening() })
   const { security, watch } = game.range.deployment
   return { game, security, watch }
 }

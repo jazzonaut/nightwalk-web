@@ -730,3 +730,6 @@ export const difficulties: Difficulty[] = [
 
 if (!Number.isInteger(core.ui.default_difficulty) || !difficulties[core.ui.default_difficulty])
   throw RangeError('Invalid default difficulty')
+
+/** Fixed simulation step in seconds for active play and routine previews. */
+export const timestep = 1 / 60

@@ -32,7 +32,7 @@ export function createHealthDisplay(root: HTMLElement) {
     const recent = time < health.noticeUntil && !range.resolved
     root.classList.toggle('wounded', recent)
     root.classList.toggle('down', health.dead)
-    panel.hidden = !(range.duel || range.deployment)
+    panel.hidden = !(range.duel || range.deployment || range.roaming)
     if (panel.hidden) return
     const value = health.hp + ' HP'
     if (hp.textContent !== value) {
@@ -40,7 +40,7 @@ export function createHealthDisplay(root: HTMLElement) {
       bar.style.transform = 'scaleX(' + health.hp / blacklist.max_hp + ')'
     }
     const power =
-      range.deployment && energy < gameplay.energy.max_energy
+      (range.deployment || range.roaming) && energy < gameplay.energy.max_energy
         ? '  Fuel ' + Math.floor((100 * energy) / gameplay.energy.max_energy) + '%'
         : ''
     if (fuel.textContent !== power) fuel.textContent = power

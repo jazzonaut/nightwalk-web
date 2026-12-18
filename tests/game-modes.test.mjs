@@ -1,4 +1,5 @@
 // Mode selection, session setup and legacy preference migration.
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/core/game.ts'
@@ -39,7 +40,7 @@ test('each registered session has exactly one parent mode and starts with its ow
       assert.equal(g.availableTools, sessions[session].tools)
       assert.equal(g.tool, g.availableTools[0])
       assert.equal(!!g.range, mode === 'blacklist')
-      assert.equal(!!g.range?.deployment, session === 'deployment')
+      assert.equal(!!g.range?.roaming, session === 'deployment')
       assert.equal(!!g.range?.surveillance, session === 'surveillance')
       assert.equal(!!g.range?.duel, session === 'duel')
     }
@@ -72,6 +73,7 @@ test('Blacklist ends active flight and blocks flight controls in every session',
 
 test('deployment owns decoy capacity and lifetime and resets both on restart', () => {
   const g = new Game(0, 'deployment')
+  g.key('KeyE')
   const run = g.range.deployment
   for (let i = 0; i <= tools.decoy.max_active; i++) run.lure(g.position.clone().setX(i), g.time)
   assert.equal(g.decoys.length, tools.decoy.max_active)
@@ -102,7 +104,7 @@ test('each higher Blacklist level reduces actual warning windows and increases c
     lastPoints = 0,
     lastSpeed = 0
   for (const [index, level] of difficulties.entries()) {
-    const game = new Game(index, 'deployment')
+    const game = new Game(index, 'deployment', { fixed: opening() })
     const run = game.range.deployment
     const dt = 1 / 60
     const guard = run.watch.patrol
@@ -139,7 +141,7 @@ test('each higher Blacklist level reduces actual warning windows and increases c
     start.z += 2
     assert.ok(fresh.contact(start, start.clone().set(0, 0, -3), 1) <= 1)
     fresh.confirm()
-    game.position.set(-301, 0, 205)
+    game.position.set(-301, 0, 305)
     for (let i = 0; i < 420; i++) game.tick(dt)
     assert.ok(fresh.points > lastPoints)
     const { target, unseen, clean } = blueHour.points
@@ -153,7 +155,7 @@ test('each higher Blacklist level reduces actual warning windows and increases c
 
 test('Blacklist has free anchors with the selected reach and cable limit', () => {
   for (const [index, level] of difficulties.entries()) {
-    const game = new Game(index, 'deployment')
+    const game = new Game(index, 'deployment', { fixed: opening() })
     game.tool = 'Zipline'
     game.pitch = -1
     assert.equal(game.preview().range, tools.zipline.max_distance * level.range)

@@ -14,6 +14,7 @@ import { rangeHud, updateRange } from './ui/range.ts'
 import { updateHud } from './ui/hud.ts'
 import type { createSceneryPanel } from './ui/scenery.ts'
 import { createActionWheel } from './ui/action-wheel.ts'
+import { lastOpening } from './ui/records.ts'
 import { sessionActions } from './ui/session-actions.ts'
 import { createMenus } from './ui/menus.ts'
 import { action } from './ui/controls.ts'
@@ -134,7 +135,6 @@ function closeEditor() {
 
 // ---------------------------------------------------------------------------
 // Menus and session transitions
-
 const wheel = createActionWheel(resume)
 const menu = createMenus(panel, prefs, defaults, {
   editScenery: openEditor,
@@ -144,7 +144,9 @@ const menu = createMenus(panel, prefs, defaults, {
   prepareTerrace: () => view.prepareTerrace(),
   resume,
   start(level, activity) {
-    game = new Game(level, activity)
+    game = new Game(level, activity, {
+      lastSite: activity === 'deployment' ? lastOpening() : undefined,
+    })
     session = true
     resume()
   },
@@ -225,7 +227,7 @@ function handleEscape() {
 /** Route a bound action during play. The tour key hands the camera to the tour. */
 function handleGameKey(code: string) {
   if (game.range) {
-    if (game.range.duel || game.range.deployment) game.keys.add(code)
+    if (game.range.duel || game.session === 'deployment') game.keys.add(code)
     return game.key(code)
   }
   if (code === actions.city_tour) {

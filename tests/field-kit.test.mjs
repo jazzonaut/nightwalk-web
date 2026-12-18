@@ -1,4 +1,5 @@
 // Blue Hour equipment handoffs, movement, reconnaissance and distraction.
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
@@ -9,7 +10,7 @@ import { sessionChoices } from '../src/ui/session-actions.ts'
 
 function deploy() {
   const g = new Game(0)
-  g.startDeployment()
+  g.startDeployment(opening())
   return g
 }
 
@@ -82,7 +83,7 @@ test('deployment cables respect the same rooftop cabinet as the player', () => {
   const g = deploy()
   const site = contracts.sites.find((site) => site.cabinet_m)
   g.assignment = { ...g.assignment, site, posts: [] }
-  g.startDeployment()
+  g.startDeployment(g.assignment)
   g.tool = 'Zipline'
   const run = g.range.deployment
   const centre = run.cabinet.getCenter(new Vector3())

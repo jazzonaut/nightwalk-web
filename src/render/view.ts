@@ -297,8 +297,7 @@ export class View {
     this.blendFromPreviousView(game)
     this.updateProjection()
 
-    if (screen !== 'game' || game.flyby || tracking || game.range?.deployment?.phase === 'success')
-      game.world.update(camera.position)
+    if (screen !== 'game' || game.flyby || tracking) game.world.update(camera.position)
     this.traffic = screen === 'tour' ? this.tourTraffic : game.street.traffic
     this.traffic.world = game.world
     if (screen === 'tour') this.traffic.tick(dt, camera.position)
@@ -371,14 +370,6 @@ export class View {
       camera.fov = game.camera.fov
     } else if (game.range?.replay) {
       followRound(camera, game.range.replay, game.interpolationLag)
-    } else if (game.range?.deployment?.phase === 'success') {
-      // Return to the surveyed sightline even when the escape ended against a wall.
-      camera.position.fromArray(game.assignment.site.start_m)
-      camera.position.y += game.eyeHeight
-      camera.lookAt(game.range.deployment.terrace)
-      camera.fov = T.MathUtils.radToDeg(
-        2 * Math.atan(Math.tan(T.MathUtils.degToRad(game.camera.fov) / 2) / blueHour.overview_zoom),
-      )
     } else if (game.range?.tracking) {
       followRound(camera, game.range, game.interpolationLag)
     } else if (game.viewPrism) {
@@ -753,7 +744,7 @@ export class View {
         this.rivals[i].visible = true
         this.rivals[i].update(range, rival, this.camera)
       }
-      if (!count && !watch && !range.hit) this.pedestrians?.rangeTarget(range)
+      if (!range.roaming && !count && !watch && !range.hit) this.pedestrians?.rangeTarget(range)
     }
     this.pedestrians?.flush()
     this.city.craftLights.update(this.effects.flights, eye, this.traffic.cars)

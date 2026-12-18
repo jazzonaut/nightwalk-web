@@ -1,6 +1,6 @@
 // The Blue Hour terrace. Routes use local X/Z metres, positive Z towards the observer.
 import { MathUtils, Vector3 } from 'three'
-import { blueHour as cfg, duel } from './config.ts'
+import { blueHour as cfg, duel, timestep } from './config.ts'
 import type { Game } from './game.ts'
 import { terraceCover, solidDistance } from './mission-cover.ts'
 import { opening, type Contract } from './contracts.ts'
@@ -185,6 +185,13 @@ export class BlueHour {
     this.escort.yaw = -Math.PI / 2
     this.principal.gesture = 'speak'
     this.escort.gesture = 'listen'
+
+    // Join a routine already in progress without advancing the mission clock or perception.
+    for (let left = contract.arrival_s; left > 0; left -= timestep) {
+      const dt = Math.min(left, timestep)
+      this.pair(dt)
+      if (this.patrol.present) this.perimeter(dt)
+    }
   }
 
   get complete() {

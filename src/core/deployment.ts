@@ -1,9 +1,11 @@
 // Blue Hour owns the contract, terrace subjects and rooftop security.
 import { Box3, Vector3 } from 'three'
 import { blacklist, blueHour, contracts, tools } from './config.ts'
+import { generate } from './world.ts'
+import { chunkSize } from './roads.ts'
 import { ShotReplay } from './shot-replay.ts'
 import { cabinet, offers, type Contract } from './contracts.ts'
-import { venueCover } from './mission-cover.ts'
+import { solidDistance, venueCover } from './mission-cover.ts'
 import { sweptContact } from './ballistics.ts'
 import { ThrowArc } from './distraction.ts'
 import { SearchDrone } from './search-drone.ts'
@@ -21,18 +23,24 @@ function orbitHeight(game: Game) {
   const drone = blueHour.drone
   const radius = drone.fan_offset_m + drone.fan_radius_m + drone.fan_rim_m
   const [rx, rz] = drone.orbit_m
-  const p = game.position
+  const p = new Vector3().fromArray(game.assignment.site.start_m)
   let height = contracts.drone_altitude_m
-  for (const group of [game.world.near, game.world.obstacles])
-    for (const { box } of group) {
-      if (
-        box.max.x < p.x - rx - radius ||
-        box.min.x > p.x + rx + radius ||
-        box.max.z < p.z - rz - radius ||
-        box.min.z > p.z + rz + radius
-      )
-        continue
-      height = Math.max(height, box.max.y - p.y + radius + drone.bob_m)
+  const dx = rx + radius,
+    dz = rz + radius
+  for (let i = Math.floor((p.x - dx) / chunkSize); i <= Math.floor((p.x + dx) / chunkSize); i++)
+    for (let j = Math.floor((p.z - dz) / chunkSize); j <= Math.floor((p.z + dz) / chunkSize); j++) {
+      const cell = game.world.cells.get(i + ',' + j) ?? generate(i, j, true)
+      for (const group of [cell.blocks, game.world.contacts(cell)])
+        for (const { box } of group) {
+          if (
+            box.max.x < p.x - rx - radius ||
+            box.min.x > p.x + rx + radius ||
+            box.max.z < p.z - rz - radius ||
+            box.min.z > p.z + rz + radius
+          )
+            continue
+          height = Math.max(height, box.max.y - p.y + radius + drone.bob_m)
+        }
     }
   return height
 }
@@ -93,7 +101,7 @@ export class Deployment {
   get next() {
     return this.choices[this.selected]
   }
-  /** Cycle the offered jobs only after a successful extraction. */
+  /** Cycle the next offers during the result replay. */
   select(step: number) {
     if (this.choices.length)
       this.selected = (this.selected + Math.sign(step) + this.choices.length) % this.choices.length
@@ -135,10 +143,18 @@ export class Deployment {
   private readonly firingPosition = new Vector3()
   private clearSeconds = 0
   private separation = 0
+  private readonly acceptedAt: Vector3
+  readonly initialHP: number
+  private relocated = false
+  private unhurt = true
   private spotted = ''
 
   /** Preserve the launch point even if the shooter moves before impact. */
   fired(position: Vector3) {
+    if (!this.escaping) {
+      const { x, z } = this.acceptedAt
+      this.relocated = Math.hypot(position.x - x, position.z - z) >= cfg.escape_radius_m
+    }
     this.firingPosition.copy(position)
     this.shots++
     if (this.escaping) this.clearSeconds = 0
@@ -149,9 +165,18 @@ export class Deployment {
     return this.phase === 'active' && this.watch.principal.down
   }
 
-  /** Metres still inside the firing area, including vertical escape routes. */
+  private readonly coverEye = new Vector3()
+  private readonly coverAxis = new Vector3()
+  needsCover = false
+
+  /** Minimum horizontal separation from the latest shot in metres. */
+  get escapeRadius() {
+    return this.watch.contract.escape === 'shadow' ? contracts.shadow_m : contracts.cordon_m
+  }
+
+  /** Horizontal metres left. Altitude cannot substitute for relocation. */
   get remainingMetres() {
-    return Math.max(0, cfg.escape_radius_m - this.separation)
+    return Math.max(0, this.escapeRadius - this.separation)
   }
 
   /** Fraction of the uninterrupted quiet interval completed away from the shot. */
@@ -204,17 +229,65 @@ export class Deployment {
   }
 
   private escape(game: Game, dt: number) {
-    this.separation = game.position.distanceTo(this.firingPosition)
+    this.unhurt = game.range?.health.hp === this.initialHP
+    this.separation = Math.hypot(
+      game.position.x - this.firingPosition.x,
+      game.position.z - this.firingPosition.z,
+    )
+    this.needsCover = false
+    if (this.watch.contract.escape === 'shadow' && !this.remainingMetres) {
+      const eye = this.coverEye.copy(game.position)
+      eye.y += game.eyeHeight
+      const axis = this.coverAxis.copy(this.terrace).sub(eye)
+      const distance = axis.length()
+      this.needsCover =
+        solidDistance(game, eye, axis.normalize(), distance, this.solids) >= distance - 1e-5
+    }
     this.spotted ||= this.exposure
-    if (this.remainingMetres || this.contactReason || game.range?.state === 'flight') {
+    if (
+      !game.ground ||
+      game.riddenCable ||
+      this.needsCover ||
+      this.remainingMetres ||
+      this.contactReason ||
+      game.range?.state === 'flight'
+    ) {
       this.clearSeconds = 0
       return
     }
     this.clearSeconds += dt
-    if (this.escapeProgress === 1 && (game.ground || game.riddenCable)) {
+    if (this.escapeProgress === 1) {
       this.outcome = 'success'
       game.score += this.points
-      this.choices = offers(game, this.watch.contract, game.contract + 1, game.runSeed)
+      game.cleared++
+      game.streak++
+      this.followUp(game)
+    }
+  }
+
+  /** Points actually lost on a nonlethal failure, capped by the current bank. */
+  penalty = 0
+
+  private followUp(game: Game) {
+    this.choices = offers(
+      game,
+      this.watch.contract,
+      game.contract + 1,
+      game.runSeed,
+      '',
+      game.streak,
+    )
+  }
+
+  /** Optional contract condition evaluated at extraction. */
+  get bonusEarned() {
+    switch (this.watch.contract.bonus) {
+      case 'identify':
+        return this.watch.principal.identified
+      case 'relocate':
+        return this.relocated
+      case 'unhurt':
+        return this.unhurt
     }
   }
 
@@ -222,7 +295,10 @@ export class Deployment {
   get points() {
     const awards = this.awards
     return this.phase === 'success'
-      ? awards.target + (this.spotted ? 0 : awards.unseen) + (this.clean ? awards.clean : 0)
+      ? awards.target +
+          (this.spotted ? 0 : awards.unseen) +
+          (this.clean ? awards.clean : 0) +
+          (this.bonusEarned ? awards.bonus : 0)
       : 0
   }
 
@@ -234,6 +310,8 @@ export class Deployment {
 
   constructor(game: Game, events: WorldEvents) {
     this.events = events
+    this.initialHP = game.range?.health.hp ?? blacklist.max_hp
+    this.acceptedAt = game.position.clone()
     const { detection_time_scale, score_scale } = game.contractLevel.blacklist
     const job = game.assignment
     const site = job.site
@@ -248,26 +326,28 @@ export class Deployment {
     const multiplier = score_scale * job.streak
     const { target, clean, unseen } = blueHour.points
     this.awards = {
+      bonus: Math.round(blueHour.points.bonus * multiplier),
       target: Math.round(target * multiplier),
       clean: Math.round(clean * multiplier),
       unseen: Math.round(unseen * multiplier),
     }
     this.security = new TerraceSecurity(this.watch, game, events)
     this.terrace.y += blacklist.height_m * 0.64
-    game.position.fromArray(site.start_m)
     this.firingPosition.copy(game.position)
     game.world.update(game.position)
     for (const [x, y, z] of [site.start_m, site.deck_m, ...job.posts]) {
-      for (const cell of game.world.cells.values())
-        for (const { id, box } of cell.blocks)
-          if (
-            x >= box.min.x &&
-            x <= box.max.x &&
-            z >= box.min.z &&
-            z <= box.max.z &&
-            Math.abs(y - box.max.y) < game.eyeHeight
-          )
-            this.reservedRoofs.add(id)
+      const i = Math.floor(x / chunkSize),
+        j = Math.floor(z / chunkSize)
+      const cell = game.world.cells.get(i + ',' + j) ?? generate(i, j, true)
+      for (const { id, box } of cell.blocks)
+        if (
+          x >= box.min.x &&
+          x <= box.max.x &&
+          z >= box.min.z &&
+          z <= box.max.z &&
+          Math.abs(y - box.max.y) < game.eyeHeight
+        )
+          this.reservedRoofs.add(id)
     }
     if (job.drone) {
       if (site.start_m === cfg.start_m)
@@ -275,8 +355,6 @@ export class Deployment {
       else
         this.drone = new SearchDrone(detection_time_scale, game.contract, site, orbitHeight(game))
     }
-    game.velocity.setScalar(0)
-    game.ground = true
     this.onFoot(game)
     this.snipers = job.posts.map((post, i) => new Overwatch(game, events, post, this.solids, i))
     this.panels = this.solids.map((box) => ({ box }))
@@ -338,8 +416,18 @@ export class Deployment {
     this.watch.tick(game, dt, this.security)
     for (const sniper of this.snipers) sniper.tick(game, dt)
     for (const guard of this.guards) guard.tick(game, dt)
-    if (this.security.escaped || game.range?.health.dead) this.outcome = 'failure'
-    else if (this.escaping) this.escape(game, dt)
+    if (game.range?.health.dead) this.outcome = 'failure'
+    else if (this.security.escaped) {
+      this.outcome = 'failure'
+      this.penalty = Math.min(
+        game.score,
+        Math.round(contracts.escape_penalty * game.contractLevel.blacklist.score_scale),
+      )
+      game.score -= this.penalty
+      game.streak = 0
+      this.replay.finish()
+      this.followUp(game)
+    } else if (this.escaping) this.escape(game, dt)
   }
 
   /** First relative contact along a projectile step, including moving guards. */

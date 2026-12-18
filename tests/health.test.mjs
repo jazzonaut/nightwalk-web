@@ -1,4 +1,5 @@
 // Physical player damage and return fire in live Blacklist sessions.
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/core/game.ts'
@@ -34,7 +35,7 @@ test('sniper hits use selected difficulty and a duel rematch restores health', (
 })
 
 test('jumps are safe, a hard landing hurts once and a fatal fall ends a contract', () => {
-  const g = new Game(0, 'deployment')
+  const g = new Game(0, 'deployment', { fixed: opening() })
   const health = g.range.health
   g.key('Space')
   g.tick(dt)
@@ -60,7 +61,7 @@ test('jumps are safe, a hard landing hurts once and a fatal fall ends a contract
 })
 
 function drawFire() {
-  const g = new Game(0, 'deployment')
+  const g = new Game(0, 'deployment', { fixed: opening() })
   const run = g.range.deployment
   const direction = run.watch.principal.position.clone().sub(g.eye)
   direction.y += 1.2
@@ -103,10 +104,10 @@ test('a committed guard round remains live after the shooter falls', () => {
 })
 
 test('a sentry holds a clear sightline through rounding error and gets credit for the hit', () => {
-  const game = new Game(0, 'deployment')
+  const game = new Game(0, 'deployment', { fixed: opening() })
   const site = contracts.sites.find((site) => site.name === 'Low Signal')
   game.assignment = { ...game.assignment, site, guards: 3, posts: [], drone: false }
-  game.startDeployment()
+  game.startDeployment(game.assignment)
   const run = game.range.deployment
   run.security.principalDown()
   const sentry = run.guards[2]

@@ -67,13 +67,16 @@ try {
         game.contract = 8
         game.assignment = {
           ...game.assignment,
+          arrival_s: 0,
           site,
           posts: site.posts_m.slice(0, 2),
           guards: name === 'solo' ? 1 : 3,
           drone: name !== 'solo',
           profile: contracts.profiles[2],
         }
-        game.startDeployment()
+        game.startDeployment(game.assignment)
+        game.contract = 8
+        game.cleared = 7
         game.click(true)
         const run = game.range.deployment
         if (name === 'drone') {
@@ -105,7 +108,7 @@ try {
     game.click()
     for (let i = 0; i < 240 && !run.escaping; i++) game.tick(1 / 60)
     if (!run.escaping) throw Error('No principal contact')
-    game.position.fromArray(game.assignment.site.exit_m)
+    game.position.set(-301, 0, 305)
     for (let i = 0; i < 600 && run.phase === 'active'; i++) game.tick(1 / 60)
     if (run.phase !== 'success') throw Error('Unable to extract')
   })

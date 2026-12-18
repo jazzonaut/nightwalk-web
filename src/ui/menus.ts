@@ -210,10 +210,10 @@ export function createMenus(
         options.insertAdjacentHTML(
           'beforeend',
           `<article class="briefing">
-          <small>CONTRACT &nbsp; / &nbsp; 001</small>
-          <h2>Blue Hour</h2>
-          <p>Mercer wears a wine-red jacket and has silver hair. He returns from cover once. A second alarm sends him fleeing. Stay unseen and spare security for full points.</p>
-          <p>Scout with binoculars. Throw a decoy to distract the patrol. Lower your rifle and move when spotted.</p>
+          <small>BLACKLIST &nbsp; / &nbsp; NEW RUN</small>
+          <h2>Open contract</h2>
+          <p>Accept a job on the street. Follow the marker and find a firing position. Use the radial menu to find a lift.</p>
+          <p>Break contact and escape on foot. An escaped target costs points. Only death ends your run.</p>
           <small>Scroll for gear · Middle click for actions · Right click for optics</small>
           <p class="standings">${scores()}</p>
         </article>`,

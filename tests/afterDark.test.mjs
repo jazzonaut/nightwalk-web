@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { opening } from '../src/core/contracts.ts'
 import { Game, timestep } from '../src/core/game.ts'
 import { core, scenery, gameplay, validateAfterDark } from '../src/core/config.ts'
 import { nearestRefuge, covered, seatAt, booth } from '../src/core/refuges.ts'
@@ -49,7 +50,8 @@ test('walking motion follows footfalls and can be disabled without stopping move
 })
 test('releasing movement settles the camera without another oscillation, even while coasting', () => {
   for (const sprint of [false, true]) {
-    const game = new Game(0, 'deployment')
+    // Use the same unobstructed roof for both runs.
+    const game = new Game(0, 'deployment', { fixed: opening() })
     game.keys.add('KeyW')
     if (sprint) game.keys.add('ShiftLeft')
     for (let i = 0; i < 18; i++) game.tick(timestep)

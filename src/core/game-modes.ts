@@ -27,7 +27,7 @@ export const sessions = {
     label: 'Deploy',
     tools: loadouts.deployment,
     terrace: true,
-    start: mission((range, game) => range.deploy(game)),
+    start: () => new Blacklist(),
   },
   practice: {
     label: 'Shooting range',

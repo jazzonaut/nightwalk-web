@@ -1,4 +1,5 @@
 // Tool identity, mode boundaries and handoff between the wheel and raised optics.
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { actions } from '../src/core/actions.ts'
@@ -40,7 +41,7 @@ test('the fixed watch and practice retain their one tool and direct zoom', () =>
 
 test('lower to switch, raise to zoom, preserve the sighting across tool changes', () => {
   const g = new Game(0)
-  g.startDeployment()
+  g.startDeployment(opening())
   const range = g.range,
     run = range.deployment
   assert.equal(g.tool, 'Rifle')
@@ -75,7 +76,7 @@ test('lower to switch, raise to zoom, preserve the sighting across tool changes'
 })
 
 test('the deployment starts with no cables or boarding actions', () => {
-  const game = new Game(0, 'deployment')
+  const game = new Game(0, 'deployment', { fixed: opening() })
   assert.equal(game.cables.length, 0)
   assert.equal(clickAction(game, false), 'tool')
   assert.equal(interactions(game).length, 0)

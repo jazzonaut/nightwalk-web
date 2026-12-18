@@ -77,7 +77,7 @@
     [5.3, 2.6],
     [4.6, -1.5]
   ],
-  "points": { "target": 600, "unseen": 250, "clean": 150 },
+  "points": { "target": 600, "unseen": 250, "clean": 150, "bonus": 200 },
   "security": {
     "sight_m": 185,
     "guard_range_m": 105,

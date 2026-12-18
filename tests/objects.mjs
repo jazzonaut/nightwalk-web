@@ -20,6 +20,7 @@ try {
     view.resize(1)
     window.decoyCheck = () => {
       const game = new Game(0, 'deployment')
+      game.key('KeyE')
       game.world.update(g.position)
       game.tool = 'Decoy'
       game.yaw = -Math.PI / 2

@@ -107,7 +107,7 @@ const none: Interaction[] = []
 /** Context takes precedence over equipment. Within a context the first matching click wins. */
 export function interactions(game: Game): readonly Interaction[] {
   if (game.range) {
-    if (game.range.deployment?.phase === 'success') return nextContract
+    if (game.range.deployment?.next && !game.range.health.dead) return nextContract
     if (game.range.tracking) return flight
     return game.range.canUseTool && canAttach(game) ? cable : none
   }

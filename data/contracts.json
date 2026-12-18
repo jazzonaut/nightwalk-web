@@ -1,4 +1,6 @@
 {
+  "shadow_m": 34,
+  "cordon_m": 58,
   "sites": [
     {
       "type": "street",
@@ -121,7 +123,7 @@
   ],
   "tiers": [
     {
-      "from": 2,
+      "from": 1,
       "guards_min": 1,
       "guards_max": 2,
       "snipers_min": 0,
@@ -158,6 +160,8 @@
   "drone_altitude_m": 28,
   "leaderboard_size": 5,
   "replay_s": 3.4,
+  "report_s": 6,
+  "escape_penalty": 200,
   "cabinet_size_m": [3.6, 2.5, 0.74],
   "given_names": [
     "Jonas",

@@ -97,7 +97,7 @@ export class Effects {
       game,
       camera,
       t,
-      playing && (!game.range || game.range.deployment?.phase === 'active'),
+      playing && (!game.range || game.range.roaming || game.range.deployment?.phase === 'active'),
     )
     const duel = game.range?.duel
     const snipers = game.range?.deployment?.snipers

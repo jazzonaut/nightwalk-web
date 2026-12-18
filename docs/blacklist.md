@@ -96,20 +96,20 @@ Only a deliberate sighting counts. The optics check the nearest subject and soli
 
 ## Playing Stage 4B — Deployment
 
-Choose **New game → Blacklist → Deploy**. You can go straight to the live attempt. Training → Begin watch remains available to study the routine. Both start at the same meeting.
+Choose **New game → Blacklist → Deploy**. You start on the street with an offer. Move around before accepting if you like. Press **E** (Interact) or choose **Accept contract** on the radial menu. Follow the mint marker and the site distance to the district. The target and security start their routines when you accept. Training → Begin watch remains available to study the routine. The watch stays at Blue Hour. Live contracts open at a surveyed venue with the target already partway through their routine.
 
 Select a difficulty before deploying. The pause menu shows your current level. Restart keeps it. Higher levels give you less time to break contact before a report or a sniper lock. Your rifle keeps the same zero, travel time and drop.
 
 | Level     | Guard and drone detection time | Sniper aim time | Cable reach and limit | Perfect score |
 | --------- | ------------------------------ | --------------- | --------------------- | ------------- |
-| Observer  | 100%                           | 100%            | 75 m, unlimited       | 1,000         |
-| Explorer  | 85%                            | 90%             | 50 m, 10              | 1,200         |
-| Wanderer  | 70%                            | 80%             | 42.5 m, 4             | 1,500         |
-| Architect | 55%                            | 70%             | 35 m, 2               | 2,000         |
+| Observer  | 100%                           | 100%            | 75 m, unlimited       | 1,200         |
+| Explorer  | 85%                            | 90%             | 50 m, 10              | 1,440         |
+| Wanderer  | 70%                            | 80%             | 42.5 m, 4             | 1,800         |
+| Architect | 55%                            | 70%             | 35 m, 2               | 2,400         |
 
 Cable placement is free. The training duel uses the same sniper timing. The shooting range patrol moves faster at higher levels. The fixed watch lets you learn Mercer's regular routine at any difficulty.
 
-Start at Exchange above the club. Tap Space to jump or hold it to fire the jetpack. Release to recharge while rising or on the ground. Fuel appears beside HP until full. Free flight stays disabled. Choose your own route using the same two-anchor ziplines as Silence.
+Check the site, target surname, optional bonus and escape plan before raising the rifle. Tap Space to jump or hold it to fire the jetpack. Release to recharge while rising or on the ground. Fuel appears beside HP until full. Free flight stays disabled. Choose your own route using the same two-anchor ziplines as Silence. Use **Find lift** on the radial menu for directions to a skywalk lift. At the entrance press **L** to call it. Inside, scroll to choose a floor and press **L** to travel.
 
 ### Stage 4B.2 — Field equipment
 
@@ -137,11 +137,11 @@ Guards can see a lit beam aimed their way, nearby movement and exposed cable rid
 
 A miss costs a rifle cycle. A distant gunshot gives a rough direction after the sound arrives. A visible flash, nearby solid impact or near miss can trigger evacuation. Mercer braces, then heads for one of the rear doors. You can still take a shot until he reaches it. On the first alarm he takes cover for six seconds. Reposition while he is inside. Once he returns, another confirmed alarm sends him fleeing. The door indicator fills as he runs. Reaching the doors this time ends the contract. Tag him before trouble starts to see his retreat path through the optics.
 
-On Observer, escaping after hitting Mercer earns 600 points. Stay unseen from impact through escape for 250 more and spare all security for 150. A scope reflection, direct sighting, active sniper lock or confirmed drone contact can cost you the concealment bonus. Hitting a terrace guard triggers a retreat. Losing all HP ends the contract. Restart clears all reports and returns everyone to the opening meeting.
+On Observer, escaping after hitting the target earns 600 points. Stay unseen from impact through escape for 250 more and spare all security for 150. A scope reflection, direct sighting, active sniper lock or confirmed drone contact can cost you the concealment bonus. Hitting a terrace guard triggers a retreat. Losing all HP ends the contract. Restart clears reports and restores the same starting positions. An optional goal awards another 200 points on Observer. Log the target with binoculars, finish without taking damage, or fire the decisive shot at least 14 metres horizontally from where you deployed, depending on the job.
 
 ### Player health and guard fire
 
-Start each contract and duel with 100 HP. The bottom-left meter shows remaining health, recent damage and its source. Health stays lost until the next job or retry. Damage uses the difficulty you chose, even as later contracts speed up enemy reactions.
+Start each night and training duel with 100 HP. The bottom-left meter shows remaining health, recent damage and its source. Health carries between assignments. The no-damage bonus compares your health at acceptance and extraction. Damage uses the difficulty you chose, even as later contracts speed up enemy reactions.
 
 | Difficulty | Sniper hit | Guard hit | Fall HP per excess m/s |
 | ---------- | ---------: | --------: | ---------------------: |
@@ -150,7 +150,7 @@ Start each contract and duel with 100 HP. The bottom-left meter shows remaining 
 | Wanderer   |         80 |        20 |                      3 |
 | Architect  |        100 |        25 |                      4 |
 
-Ordinary jumps are safe. Landing faster than 20 m/s costs HP based on the excess speed, rounded up. A tall drop can kill you. Finish extraction on solid ground or a cable.
+Ordinary jumps are safe. Landing faster than 20 m/s costs HP based on the excess speed, rounded up. A tall drop can kill you. Finish extraction on solid ground.
 
 A guard who sees you during an alarm, after spotting your flash or during the manhunt can raise a weapon. Look for the guard's name and filling aim bar. Break sight before release or move across the line of fire. The escort gives Mercer priority, so the patrol can fire sooner. Guards hold fire if someone on the terrace blocks the shot.
 
@@ -178,13 +178,13 @@ The drone observes and reports. It carries no weapon and a sighting alone does n
 
 ### Stage 4D.1 — Aftermath
 
-A hit on Mercer returns you from Thread, lowers your rifle and starts the pursuit. The escort closes on Mercer and the patrol checks the deck. Overwatch can now spot you without a raised rifle. The drone sweeps from a reported position towards another plausible roof. Radio reports can describe a place you have already left.
+A hit on the target returns you from Thread, lowers your rifle and starts the pursuit. The escort closes on the target and the patrol checks the deck. Overwatch can now spot you without a raised rifle. The drone sweeps from a reported position towards another plausible roof. Radio reports can describe a place you have already left.
 
 ### Stage 4D.2 — Disappear
 
-Move at least 14 metres from your last firing position in any direction. Drop to the street, use a cable or cross a rooftop. No extraction marker is required. Firing again moves the search origin. The escape meter fills after three uninterrupted seconds clear, or six if spotted. The light can interrupt escape before a full drone identification costs you the bonus. Follow the contact indicator and get behind cover. An incoming shot can still kill you.
+Check the escape plan before firing. **Reach cover** requires 34 horizontal metres and solid cover blocking the view from the target site. **Clear cordon** requires 58 horizontal metres. A straight drop leaves you inside the search. Use cables, a jetpack or the street, then stay on foot while losing the pursuit. No extraction marker is required. Firing again moves the search origin. The escape meter fills after three uninterrupted seconds clear, or six if spotted. The light can interrupt escape before a full drone identification costs you the bonus. Follow the contact indicator and get behind cover. An incoming shot can still kill you.
 
-After extraction you keep the bank. Restart during a live job retries the same assignment. After failure the final bank stays on screen until you start a new run. Leaving for the main menu discards the active run.
+If the target escapes, lose 200 points scaled by the current security level, down to a minimum bank of zero. The streak resets, and you can take another job immediately. Only death ends the night. Leaving for the main menu discards the active run.
 
 ### Stage 4D.3 — Read the edges
 
@@ -192,19 +192,21 @@ The top edge means straight ahead, the bottom means behind. Turn towards a signa
 
 ### Stage 4E — Contracts
 
-Blue Hour opens each run. Later offers draw from seven surveyed sites, including street terraces, tower roofs and Tide House on a river island. Scout the jacket and confirm the name in binoculars. Each target has a different pace, preferred stop and time spent in conversation or on the phone. The same person can be more exposed at one site than another.
+The first job and both follow-up offers draw from seven surveyed sites, including street terraces, tower roofs and Tide House on a river island. New runs avoid the last opening district when browser storage is available. The two offers favour districts visited least recently and provide different escape plans and bonus goals. Scout the jacket and confirm the name in binoculars. Each target has a different pace, preferred stop and time spent in conversation or on the phone. The same person can be more exposed at one site than another.
 
 Expect one to three guards, up to two counter-snipers and an optional drone. Later contracts draw from stronger teams. A site with no sniper post can have extra guards. Security reaction and point values advance one difficulty tier per job up to Architect. Health damage, fuel and cable limits follow your original selection.
 
 ### Stage 4F and 4D.4 — Bank and redeploy
 
-The debrief replays your decisive shot along its recorded path. Scroll to review two new assignments. Click or press Interact at any time to deploy, including during the replay. Each successful extraction raises the next job's score multiplier by 5 percentage points up to 1.5×. The multiplier is included in each award. The new game menu shows the best five runs on this browser for the chosen difficulty, with cleared contracts in parentheses. Each run can hold one place.
+The report replays the decisive hit or your last shot if the target escaped. Scroll during the report to compare offers. Press **E** to accept the selected one immediately, or let the report fade. You can keep exploring with no active job. Press **R** to swap pending offers. Both actions are also on the radial menu. Acceptance preserves your position, facing, health, fuel, equipment and cables.
+
+Each successful extraction raises the next job's score multiplier by 5 percentage points up to 1.5×. The multiplier is included in each award. The new game menu shows the best five runs on this browser for the chosen difficulty, with cleared contracts in parentheses. Each run can hold one place.
 
 ### Reading the instruments
 
 Follow the mint half-moon towards the club. When the terrace leaves the screen, the crest moves to the edge and points back. Through the scope, only a small rim pointer appears when you lose the club. The bearing disappears during bullet flight.
 
-The upper-right clock follows mission time. Overclock and Thread slow it down. During surveillance, the meter counts confirmed sightings and the call. On deployment it counts distinct roofs visited, starting with Exchange. There is no reward for visiting every roof.
+The upper-right clock follows mission time. Overclock and Thread slow it down. During surveillance, the meter counts confirmed sightings and the call. On deployment it counts distinct roofs visited since acceptance. There is no reward for visiting every roof.
 
 The small profile shows the elevation change from your eye to the club. A negative angle means you are looking downhill to the terrace. During a ride the profile follows the cable instead. The moving dot marks your position between the anchors.
 
@@ -214,7 +216,7 @@ In the scope, flight time is an estimate to the surveyed zero. Binoculars show t
 
 In [blue-hour.json](../data/blue-hour.json), `recon_zoom_min` starts at 1 or above and must stay below rifle minimum zoom. `recon_zoom_max` covers the initial power up to the rifle maximum. `forecast_s` is a positive prediction horizon in seconds. The projection ends at the current destination. The guard facing cone extends `guard_half_angle_rad` radians either side of forward, strictly between zero and π/2. Scope reflection also requires the existing duel lens angle and an unobstructed view.
 
-The deployment start and security sweep positions use world XYZ metres. The player chooses both anchors in play. Cable reach, sag, attachment and climb speed use the shared zipline settings in data/tools.json.
+The surveyed firing roof and security sweep positions use world XYZ metres. The player chooses both anchors in play. Cable reach, sag, attachment and climb speed use the shared zipline settings in data/tools.json.
 
 [blue-hour.json](../data/blue-hour.json) sets the observation point and deck origin in world XYZ metres for the default seed. The reserved roof ID suppresses rooftop machinery and its exhaust only during this session. Meeting, rail, window and perimeter points use XZ metres relative to the deck, positive Z towards the observer. The escort gap is lateral. The patrol needs at least two points. Height and walking speed lists are ordered Mercer, escort, patrol. The horizontal sight tolerance is in metres. The stride is one full two-step cycle in metres. Gesture response is a positive damping rate per second and yaw speed is radians per second.
 

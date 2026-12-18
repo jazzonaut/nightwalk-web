@@ -2,7 +2,8 @@
 import { Health } from './health.ts'
 import { missionAction } from './actions.ts'
 import { Box3, MathUtils, Ray, Vector3, Vector2 } from 'three'
-import { blacklist as cfg, blueHour } from './config.ts'
+import type { Contract } from './contracts.ts'
+import { blacklist as cfg, blueHour, contracts } from './config.ts'
 import { solidDistance } from './mission-cover.ts'
 import { WorldEvents, RifleEvents } from './world-events.ts'
 import { BlueHour } from './blue-hour.ts'
@@ -13,18 +14,26 @@ import type { Game } from './game.ts'
 
 /** Practice patrol, rival duel or Blue Hour session. One live player round at a time, in metres and seconds. */
 export class Blacklist {
-  readonly health = new Health()
+  /** Pending offers while the player traverses the city without an active assignment. */
+  inbox: Contract[] = []
+  get roaming() {
+    return this.inbox.length > 0
+  }
+  private reportTime = 0
   readonly events = new WorldEvents()
   private readonly rifle = new RifleEvents(this.events, 'player')
   private readonly rival = new RifleEvents(this.events, 'rival')
 
-  constructor() {
+  readonly health: Health
+
+  constructor(health = new Health()) {
+    this.health = health
     this.events.subscribe((event) => this.duel?.perceive(event, this.distance))
   }
 
-  /** Equipment is locked during guidance and after resolution. */
+  /** Equipment is locked during guidance, death and the result replay. */
   get canUseTool() {
-    return !this.tracking && (!this.deployment || !this.resolved)
+    return !this.health.dead && !this.tracking && (!this.deployment || !this.resolved)
   }
 
   /** A launched round retains its equipment until impact or expiry. */
@@ -85,7 +94,7 @@ export class Blacklist {
   /** A completed job can replay the shot without enabling live steering or changing the clock. */
   get replay() {
     const run = this.deployment
-    return run?.phase === 'success' && run.replay.playing ? run.replay : undefined
+    return run?.next && run.replay.playing ? run.replay : undefined
   }
 
   /** Physical projectile centre, in city metres. */
@@ -223,13 +232,15 @@ export class Blacklist {
   }
 
   /** Survey the terrace from the initial roof without locking the player's view. */
-  deploy(game: Game) {
+  deploy(game: Game, faceSite = false) {
     this.deployment = new Deployment(game, this.events)
     this.target.copy(this.deployment.terrace)
     const sight = this.next.copy(this.target).sub(game.eye)
     this.distance = sight.length()
-    game.yaw = Math.atan2(-sight.x, -sight.z)
-    game.pitch = Math.asin(sight.y / this.distance)
+    if (faceSite) {
+      game.yaw = Math.atan2(-sight.x, -sight.z)
+      game.pitch = Math.asin(sight.y / this.distance)
+    }
     this.power = blueHour.initial_zoom
   }
 
@@ -241,8 +252,17 @@ export class Blacklist {
       if (command === 'interact') this.surveillance.record(game)
       return
     }
+    if (this.roaming) {
+      if (this.health.dead) {
+        if (command === 'restart') game.startDeployment()
+      } else if (command === 'interact') game.startDeployment()
+      else if (command === 'restart' && this.inbox.length > 1) this.inbox.push(this.inbox.shift()!)
+      return
+    }
     if (this.deployment) {
-      if (command === 'restart' || (command === 'interact' && this.deployment.phase === 'success'))
+      if (command === 'interact' && this.deployment.next && !this.health.dead)
+        return game.startDeployment()
+      if (command === 'restart' && (!this.resolved || this.health.dead))
         return game.startDeployment()
       if (this.deployment.phase !== 'active' || command === 'nextRoof') return
       if (command === 'interact') {
@@ -329,7 +349,7 @@ export class Blacklist {
   /** Scoped shots cross the optical axis at the surveyed roof distance in metres. */
   fire(game: Game) {
     if (game.tool !== 'Rifle') return
-    if (this.state === 'flight' || this.resolved || this.cooldown > 0) return
+    if (this.roaming || this.state === 'flight' || this.resolved || this.cooldown > 0) return
     if (!this.canUseTool) return
     this.hit = false
     this.deployment?.fired(game.position)
@@ -386,12 +406,15 @@ export class Blacklist {
       realSeconds,
     )
     this.impactTime = Math.max(0, this.impactTime - realSeconds)
+    if (this.roaming) return
     if (this.surveillance) return this.surveillance.tick(game, dt)
     this.previousTarget.copy(this.target)
     if (this.deployment) {
       this.deployment.tick(game, dt)
       if (this.resolved) {
         this.replay?.advance(realSeconds)
+        this.reportTime += realSeconds
+        if (this.reportTime >= contracts.report_s && !this.health.dead) game.awaitContract()
         this.scoped = this.overclock = false
         if (this.tracking) this.leaveFlight()
         this.state = 'complete'

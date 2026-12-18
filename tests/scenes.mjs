@@ -18,6 +18,7 @@ try {
     const city = new Game(0),
       mission = new Game(0, 'deployment'),
       view = new View()
+    mission.key('KeyE')
     view.resize(1)
     const origin = city.world.sites.find((q) => q.id === '0/-1/1')
     city.position.copy(origin.p)

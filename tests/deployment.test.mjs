@@ -1,4 +1,5 @@
 // Live Blue Hour at the actual city seed, including clearance on both legs.
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
@@ -9,7 +10,7 @@ import { blacklist, blueHour, validateBlueHour } from '../src/core/config.ts'
 const dt = 1 / 60
 function deploy() {
   const game = new Game(0)
-  game.startDeployment()
+  game.startDeployment(opening())
   return game
 }
 
@@ -102,7 +103,7 @@ test('escape banks independent discretion and target-only bonuses once, retainin
       run.confirm()
       assert.equal(run.phase, 'active')
       assert.equal(run.points, 0)
-      g.position.set(-301, 0, 205)
+      g.position.set(-301, 0, 305)
       for (let i = 0; i < 420; i++) g.tick(dt)
       assert.equal(run.phase, 'success')
       assert.equal(g.score, run.points)
@@ -156,6 +157,8 @@ test('waiting on the firing roof draws the drone and repeated physical hits, nev
   assert.equal(g.score, 0)
   g.key('KeyR')
   assert.equal(g.contract, 1)
+  assert.ok(g.range.roaming)
+  g.key('KeyE')
   assert.ok(g.range.deployment.watch.principal.present)
 })
 
@@ -168,15 +171,15 @@ test('returning to the shot resets a partial getaway and taking cover restores p
   assert.equal(g.range.tension, 1)
   g.tool = 'Zipline'
   assert.equal(g.tool, 'Zipline')
-  g.position.set(-301, 0, 205)
+  g.position.set(-301, 0, 305)
   for (let i = 0; i < 90; i++) g.tick(dt)
   assert.ok(run.escapeProgress > 0 && run.escapeProgress < 1)
   assert.ok(g.range.tension < 1)
   g.position.copy(start)
   g.tick(dt)
   assert.equal(run.escapeProgress, 0)
-  assert.equal(run.remainingMetres, blueHour.deployment.escape_radius_m)
-  g.position.set(-301, 0, 205)
+  assert.equal(run.remainingMetres, run.escapeRadius)
+  g.position.set(-301, 0, 305)
   for (let i = 0; i < 420; i++) g.tick(dt)
   assert.equal(run.phase, 'success')
   assert.equal(g.range.tension, 0)
@@ -192,7 +195,12 @@ test('four consecutive extractions accept seeded offers and bank only once per j
     const start = expected.site.start_m
     assert.equal(g.contract, i + 1)
     assert.equal(g.score, total)
-    assert.deepEqual(g.position.toArray(), start)
+    if (i) {
+      assert.deepEqual(g.position.toArray(), [-301, 0, 305])
+      // Place each shot on a surveyed roof after checking the live handoff.
+      g.position.fromArray(start)
+      g.world.update(g.position)
+    } else assert.deepEqual(g.position.toArray(), start)
     assert.equal(g.range.deployment.shots, 0)
     assert.equal(g.range.health.hp, blacklist.max_hp)
     assert.equal(g.cables.length, 0)
@@ -206,7 +214,7 @@ test('four consecutive extractions accept seeded offers and bank only once per j
     assert.ok(!run.drone?.lit)
     g.click(true)
     shoot(g, run.watch.principal)
-    g.position.set(-301, 0, 205)
+    g.position.set(-301, 0, 305)
     for (let j = 0; j < 420; j++) g.tick(dt)
     assert.equal(run.phase, 'success')
     assert.equal(run.choices.length, 2)
@@ -218,8 +226,7 @@ test('four consecutive extractions accept seeded offers and bank only once per j
     assert.ok(run.replay.distance > 0)
     total += run.points
     assert.equal(g.score, total)
-    if (i % 2) g.key('KeyE')
-    else g.click()
+    g.key('KeyE')
   }
   assert.equal(g.contract, 5)
   assert.equal(g.contractLevel.blacklist, blacklist.levels.architect)
@@ -292,4 +299,69 @@ test('a crossing guard intercepts a round between ticks, including a shortened f
   assert.ok(sweptContact(eye, round, before, after, 1, 1.8) < 0.5)
   assert.ok(sweptContact(eye, round.clone().multiplyScalar(0.6), before, after, 0.6, 1.8) < 1)
   assert.ok(sweptContact(eye, round, before, after, 0.5, 1.8) > 1)
+})
+
+test('vertical drops and airborne travel cannot bank a hit, even out of contact', () => {
+  const g = deploy()
+  const run = g.range.deployment
+  g.click(true)
+  shoot(g, run.watch.principal)
+  g.position.set(-301, 0, 205)
+  for (let i = 0; i < 420; i++) g.tick(dt)
+  assert.equal(run.phase, 'active')
+  assert.equal(run.escapeProgress, 0)
+  assert.ok(run.remainingMetres > run.escapeRadius - 1)
+  for (let i = 0; i < 420; i++) {
+    g.position.set(-301, 15, 305)
+    g.velocity.setScalar(0)
+    g.tick(dt)
+  }
+  assert.equal(run.remainingMetres, 0)
+  assert.equal(run.escapeProgress, 0)
+  assert.equal(g.score, 0)
+})
+
+test('each optional condition rewards only a qualifying extraction', () => {
+  for (const bonus of ['identify', 'unhurt', 'relocate'])
+    for (const earned of [false, true]) {
+      const g = new Game(0, 'deployment', { fixed: { ...opening(), bonus } })
+      const run = g.range.deployment
+      if (bonus === 'identify' && earned) run.watch.principal.identified = true
+      if (bonus === 'unhurt' && !earned) g.range.health.land(g, 25)
+      if (bonus === 'relocate' && earned) g.position.x += blueHour.deployment.escape_radius_m
+      run.fired(g.position)
+      const origin = run.watch.principal.position.clone()
+      origin.y += 1
+      origin.z += 2
+      assert.ok(run.contact(origin, new Vector3(0, 0, -3), 1) <= 1)
+      run.confirm()
+      assert.equal(run.points, 0)
+      g.position.set(-301, 0, 305)
+      for (let i = 0; i < 420; i++) g.tick(dt)
+      assert.equal(run.phase, 'success')
+      assert.equal(run.bonusEarned, earned)
+      assert.equal(
+        g.score,
+        run.awards.target + run.awards.clean + run.awards.unseen + (earned ? run.awards.bonus : 0),
+      )
+    }
+})
+test('a covered escape needs an actual sight break even with no surviving spotter', () => {
+  const g = new Game(0, 'deployment', {
+    fixed: { ...opening(), escape: 'shadow', drone: false, posts: [], guards: 1 },
+  })
+  const run = g.range.deployment
+  g.click(true)
+  shoot(g, run.watch.principal)
+  run.watch.escort.fall(run.watch.elapsed)
+  g.position.set(-339.4, 98.9444580078125, 208)
+  g.tick(dt)
+  assert.equal(run.remainingMetres, 0)
+  assert.equal(run.contactReason, '')
+  assert.ok(run.needsCover)
+  assert.equal(run.escapeProgress, 0)
+  g.position.set(-301, 0, 305)
+  for (let i = 0; i < 420; i++) g.tick(dt)
+  assert.ok(!run.needsCover)
+  assert.equal(run.phase, 'success')
 })

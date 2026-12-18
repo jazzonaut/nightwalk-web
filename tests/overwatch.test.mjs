@@ -1,4 +1,5 @@
 // Live contract geometry, incomplete radio evidence and the shared rifle's commitment window.
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
@@ -9,7 +10,7 @@ const cfg = blueHour.overwatch
 const dt = 1 / 60
 
 function deploy() {
-  const game = new Game(0, 'deployment')
+  const game = new Game(0, 'deployment', { fixed: opening() })
   const run = game.range.deployment
   return { game, run, rival: run.overwatch }
 }

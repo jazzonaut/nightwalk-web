@@ -1,5 +1,6 @@
 // The three real city sightlines double as deterministic ballistics fixtures.
 import test from 'node:test'
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import { Game } from '../src/core/game.ts'
 import { blacklist, validateBlacklist } from '../src/core/config.ts'
@@ -132,7 +133,7 @@ test('a distant centre shot misses and nearer geometry intercepts a close shot',
 })
 
 test('a roaming shooter cannot accelerate Thread or launch a nonfinite round', () => {
-  const game = new Game(0, 'deployment')
+  const game = new Game(0, 'deployment', { fixed: opening() })
   for (const distance of [0, blacklist.speed_mps * blacklist.thread_cruise_s * 2]) {
     game.startDeployment()
     const range = game.range

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { opening } from '../src/core/contracts.ts'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 as V } from 'three'
 import { Game } from '../src/core/game.ts'
@@ -237,7 +238,7 @@ test('oblique wall placement uses the surface normal', () => {
   assert.equal(point.x, hit.x)
 })
 test('one click throws along the preview and only impact draws attention', () => {
-  const g = new Game(0, 'deployment')
+  const g = new Game(0, 'deployment', { fixed: opening() })
   g.wheel(-1)
   g.pitch = -0.45
   const landing = g.preview().point.clone()

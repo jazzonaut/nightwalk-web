@@ -1,4 +1,5 @@
 // Contextual Blue Hour instruments. All clocks and distances come from the active attempt.
+import { condition } from './debrief.ts'
 import { damageLabel } from './health.ts'
 import type { Blacklist } from '../core/blacklist.ts'
 import type { Game } from '../core/game.ts'
@@ -98,14 +99,16 @@ export function createMissionDisplay(hud: HTMLElement) {
           ? 'Break sight'
           : distance
             ? 'Relocate'
-            : run.escapeProgress === 1
-              ? 'Land safely'
-              : 'Losing them',
+            : run.needsCover
+              ? 'Find cover'
+              : !game.ground
+                ? 'Land safely'
+                : 'Losing them',
         run.escapeProgress,
       )
       row(0, watch.surname, 'Down')
-      row(1, 'Move away', distance ? distance + ' m' : 'Clear')
-      row(2, 'Contact', sight || 'Clear')
+      row(1, 'Move across', distance ? distance + ' m' : 'Clear')
+      row(2, 'Contact', sight || (run.needsCover ? 'Site visible' : 'Clear'))
       return
     }
     if (run?.phase === 'active' && run.security.alarm && !range.tracking) {
@@ -166,7 +169,10 @@ export function createMissionDisplay(hud: HTMLElement) {
         return
       }
       const awards = run.awards
-      status(run.points + ' pts', run.points / (awards.target + awards.clean + awards.unseen))
+      status(
+        run.points + ' pts',
+        run.points / (awards.target + awards.clean + awards.unseen + awards.bonus),
+      )
       row(0, watch.surname, '+' + awards.target)
       row(1, run.compromise || 'Unseen', run.compromise ? '+0' : '+' + awards.unseen)
       row(2, run.clean ? 'Target only' : 'Security hit', run.clean ? '+' + awards.clean : '+0')
@@ -204,11 +210,7 @@ export function createMissionDisplay(hud: HTMLElement) {
       status('Cycling', 1 - range.cycleRemaining / blacklist.cycle_s)
     else if (range.overclock) status('Slow ' + Math.round(range.scale * 100) + '%', range.focus)
     else status('Roofs ' + roofs, 1)
-    row(
-      0,
-      game.contract === 1 ? 'Club angle' : 'Site angle',
-      ((angle * 180) / Math.PI).toFixed(1) + '°',
-    )
+    row(0, 'Site angle', ((angle * 180) / Math.PI).toFixed(1) + '°')
     if (range.aiming) {
       row(1, 'Est. flight', Math.round((1000 * range.distance) / blacklist.speed_mps) + ' ms')
       row(2, 'Exposure', run.exposure || 'Clear')
@@ -216,8 +218,19 @@ export function createMissionDisplay(hud: HTMLElement) {
       row(1, watch.surname, 'On alert')
       row(2, 'Next alarm', 'Escape')
     } else {
-      row(1, 'Altitude', Math.round(game.position.y) + ' m')
-      row(2, 'Shots', String(run.shots))
+      const bonus = watch.contract.bonus
+      const lost = bonus === 'unhurt' && range.health.hp < run.initialHP
+      const prepared = bonus === 'identify' && watch.principal.identified
+      row(
+        1,
+        condition(watch.contract),
+        lost ? 'Lost' : (prepared ? '✓ ' : '') + '+' + run.awards.bonus,
+      )
+      row(
+        2,
+        watch.contract.escape === 'shadow' ? 'Reach cover' : 'Clear cordon',
+        run.escapeRadius + ' m',
+      )
     }
   }
 }

@@ -36,7 +36,7 @@ export function bank(difficulty: string, entry: Entry) {
   const prior = standings(difficulty)
   const best = prior[0]?.score ?? 0
   const rows = prior.filter((row) => row.seed !== entry.seed)
-  rows.push(entry)
+  if (valid(entry)) rows.push(entry)
   rows.sort((a, b) => b.score - a.score || b.jobs - a.jobs)
   rows.length = Math.min(rows.length, contracts.leaderboard_size)
   try {
@@ -45,5 +45,27 @@ export function bank(difficulty: string, entry: Entry) {
   } catch {
     memory.set(difficulty, rows)
   }
-  return { best: rows[0].score, record: entry.score > best }
+  return { best: rows[0]?.score ?? 0, record: entry.score > best }
+}
+
+const openingKey = 'nightwalk.lastOpening'
+let recentSite = ''
+
+/** Avoid repeating the opening district across runs, including a browser reload. */
+export function lastOpening() {
+  try {
+    return localStorage.getItem(openingKey) ?? recentSite
+  } catch {
+    return recentSite
+  }
+}
+
+/** Retain the first deployment even when the player exits before scoring. */
+export function rememberOpening(name: string) {
+  recentSite = name
+  try {
+    localStorage.setItem(openingKey, name)
+  } catch {
+    // The in-memory choice survives a return to the menu.
+  }
 }

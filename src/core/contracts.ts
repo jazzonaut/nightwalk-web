@@ -21,11 +21,14 @@ export interface Contract {
   posts: number[][]
   drone: boolean
   streak: number
+  escape: 'shadow' | 'cordon'
+  arrival_s: number
+  bonus: 'identify' | 'unhurt' | 'relocate'
 }
 
 const first = blueHour.deployment
 
-/** Fixed introductory contract shared with the training watch. */
+/** Fixed Blue Hour scenario for surveillance training and the fallback venue. */
 export function opening(): Contract {
   const posts = [blueHour.overwatch.post_m]
   return {
@@ -43,6 +46,9 @@ export function opening(): Contract {
     posts,
     drone: true,
     streak: 1,
+    escape: 'cordon',
+    arrival_s: 0,
+    bonus: 'identify',
   }
 }
 
@@ -50,11 +56,20 @@ export function opening(): Contract {
 export function validateContracts(data = cfg) {
   const probability = (n: number) => n >= 0 && n <= 1
   if (
+    !Number.isFinite(data.report_s) ||
+    data.report_s < data.replay_s ||
+    !Number.isSafeInteger(data.escape_penalty) ||
+    data.escape_penalty <= 0 ||
     data.cabinet_size_m.length !== 3 ||
     !data.cabinet_size_m.every((n) => n > 0 && Number.isFinite(n)) ||
     data.sites.length < 3 ||
     data.profiles.length < 3 ||
-    data.tiers[0]?.from !== 2 ||
+    data.tiers[0]?.from !== 1 ||
+    !(
+      data.shadow_m > first.escape_radius_m &&
+      data.cordon_m > data.shadow_m &&
+      data.cordon_m <= blacklist.range_m
+    ) ||
     ![data.drone_altitude_m, data.replay_s, data.streak_step, data.streak_cap].every(
       (n) => Number.isFinite(n) && n > 0,
     ) ||
@@ -99,7 +114,7 @@ export function validateContracts(data = cfg) {
       ![profile.pace, profile.pause].every((n) => Number.isFinite(n) && n > 0)
     )
       throw RangeError('Invalid target routine')
-  let previous = 1
+  let previous = 0
   for (const t of data.tiers) {
     if (
       ![t.from, t.guards_min, t.guards_max, t.snipers_min, t.snipers_max].every(
@@ -231,23 +246,40 @@ function take<T>(rng: Rng, pool: T[]) {
 // Reserve two identities per job. A full pass through surnames shifts the first
 // names by one, so all pairs are used before any repeat. Keep the roster RNG independent.
 function identity(seed: number, number: number, choice: number) {
-  const slot = 2 * (number - 2) + choice
+  const slot = 2 * (number - 1) + choice
   const family = (slot + hash(seed)) % cfg.surnames.length
   const pass = Math.floor(slot / cfg.surnames.length)
   const given = (family + pass + hash(seed, 1)) % cfg.given_names.length
   return cfg.given_names[given] + ' ' + cfg.surnames[family]
 }
 
-/** Two distinct, surveyed offers per clear. Retry preserves the accepted draw. */
-export function offers(game: Game, previous: Contract, number: number, seed: number) {
-  const rng = new Rng(hash(seed, number, previous.seed))
-  const pool = cfg.sites.filter((site) => site.name !== previous.site.name)
-  const profiles = cfg.profiles.filter((profile) => profile.role !== previous.profile.role)
+/** Draw a single opener or two surveyed alternatives after a clear. Distances are in metres. */
+export function offers(
+  game: Game,
+  previous: Contract | undefined,
+  number: number,
+  seed: number,
+  lastSite = '',
+  streak = number - 1,
+) {
+  const rng = new Rng(hash(seed, number, previous?.seed ?? 0))
+  const pool = cfg.sites.filter((site) => site.name !== (previous?.site.name ?? lastSite))
+  const profiles = cfg.profiles.filter((profile) => profile.role !== previous?.profile.role)
+  // Prefer the least recently played districts, including when the player always
+  // picks the first card. Ties are shuffled by the run seed.
+  const variety = new Rng(hash(seed, number))
+  const bonuses: Contract['bonus'][] = ['identify', 'unhurt', 'relocate']
+  const firstEscape = variety.int(2)
   const tier = cfg.tiers.findLast((t) => t.from <= number)!
   const draw = (min: number, max: number) => min + rng.int(max - min + 1)
   const result: Contract[] = []
-  while (pool.length && result.length < 2) {
-    const site = take(rng, pool)
+  while (pool.length && result.length < (previous ? 2 : 1)) {
+    const oldest = Math.min(...pool.map((site) => game.visits.get(site.name) ?? 0))
+    const site = take(
+      rng,
+      pool.filter((site) => (game.visits.get(site.name) ?? 0) === oldest),
+    )
+    pool.splice(pool.indexOf(site), 1)
     if (!playable(game, site)) continue
     const posts: number[][] = []
     const available = site.posts_m.slice()
@@ -255,6 +287,12 @@ export function offers(game: Game, previous: Contract, number: number, seed: num
     while (available.length && posts.length < count) posts.push(take(rng, available))
     result.push({
       site,
+      escape: result.length === firstEscape ? 'shadow' : 'cordon',
+      bonus: take(variety, bonuses),
+      arrival_s: variety.range(
+        0,
+        blueHour.meet_s + blueHour.check_s + blueHour.call_s + blueHour.watch_s,
+      ),
       profile: { ...take(rng, profiles), name: identity(seed, number, result.length) },
       seed: rng.next() >>> 0,
       guards: Math.min(
@@ -263,7 +301,7 @@ export function offers(game: Game, previous: Contract, number: number, seed: num
       ),
       posts,
       drone: rng.double() < tier.drone_chance || tier.drone_chance === 1,
-      streak: Math.min(cfg.streak_cap, 1 + (number - 1) * cfg.streak_step),
+      streak: Math.min(cfg.streak_cap, 1 + streak * cfg.streak_step),
     })
   }
   if (!result.length)

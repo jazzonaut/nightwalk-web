@@ -17,6 +17,7 @@ export class ShotReplay {
   rideTime = 0
   duration = 0
   private sealed = false
+  private elapsed = 0
 
   get playing() {
     return this.sealed && this.rideTime < contracts.replay_s
@@ -30,9 +31,16 @@ export class ShotReplay {
     const slot = (this.points[index] ??= new Vector3())
     slot.copy(point)
     this.distances[index] = metres
-    if (confirmed && index > 0 && metres > 0) {
+    this.elapsed = seconds
+    if (confirmed) this.finish()
+  }
+
+  /** Seal the decisive hit or the last attempted shot when a target escapes. */
+  finish() {
+    const metres = this.distances[this.count - 1]
+    if (!this.sealed && this.count > 1 && metres > 0) {
       this.distance = this.remaining = metres
-      this.duration = seconds
+      this.duration = this.elapsed
       this.sealed = true
       this.projectile.copy(this.points[0])
       this.advance(0)

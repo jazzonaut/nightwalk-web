@@ -13,7 +13,7 @@ Use a desktop browser with WebGL 2, a keyboard and a mouse. Silence is the defau
 - **Explore on foot.** Head towards the first pink pickup to reach the night market. Watch commuters queue for the bus, walk into an open shop or follow the river past piers and bridges. The city seed determines each neighbourhood’s colours, public spaces and rooftop landmarks.
 - **Ride or pilot.** Press **T** to find the N07 bus or A02 air shuttle. For a flight of your own, use **Tab** to reach a low drifter, aim at it and press **F** to board, then **G** to pilot.
 - **Take a street challenge.** Press **C** for a courier job or **R** to race through six checkpoints. You can switch between walking, flying and riding along the way.
-- **Play Blacklist.** Select **New game → Blacklist → Deploy** for [Blue Hour](docs/blacklist.md#playing-stage-4b--deployment). Scout with binoculars, distract the patrol and choose a rooftop. Training includes the shooting range, counter-sniper duel and surveillance watch.
+- **Play Blacklist.** Select **New game → Blacklist → Deploy** to start a [continuous run](docs/blacklist.md#playing-stage-4b--deployment). Accept a job on the street with Interact. Scout with binoculars, distract the patrol and choose a rooftop. Training includes the shooting range, counter-sniper duel and surveillance watch.
 
 ## Your first rooftop
 
