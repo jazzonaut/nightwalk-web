@@ -1,21 +1,40 @@
+/**
+ * Instanced painted people: walkers (with weather variants and regulars' props), waiting
+ * passengers with a distant platform impostor, cyclists and street cleaners. Callers fill the
+ * batches each frame between `begin` and `flush`.
+ */
 import * as T from 'three'
-import { Batch, uploadInstances } from './batch.ts'
-import { scenery, roadTraffic } from '../core/config.ts'
-import { outfit } from './outfits.ts'
-import { walkingModel, regular, regulars, type Regular } from './wardrobe.ts'
-import { fraction, hash } from '../core/seed.ts'
-import type { CameraVolumes } from './visibility.ts'
-import { shadowShader } from './shadows.ts'
-import paintedPeople from './shaders/painted-people.glsl?raw'
-import finish from './shaders/finish.glsl?raw'
-import fade from './shaders/detail-fade.glsl?raw'
-import crew from './models/streetCrew.glb?url'
-import asset from './models/pedestrians.glb?url'
 
-// _rig identifies the torso (0), legs (1), free sleeve (2), umbrella
-// hardware (3), alternating canopy panels (4/5) piping (6) and the knitted cap (7).
+import { roadTraffic, scenery } from '../core/config.ts'
+import { fraction, hash } from '../core/seed.ts'
+import { Batch, uploadInstances } from './batch.ts'
+import { outfit } from './outfits.ts'
+import { shadowShader } from './shadows.ts'
+import type { CameraVolumes } from './visibility.ts'
+import { regular, regulars, walkingModel, type Regular } from './wardrobe.ts'
+import asset from './models/pedestrians.glb?url'
+import crew from './models/streetCrew.glb?url'
+import fade from './shaders/detail-fade.glsl?raw'
+import finish from './shaders/finish.glsl?raw'
+import paintedPeople from './shaders/painted-people.glsl?raw'
+
 const unit = new T.Vector3(1, 1, 1)
-const coats = scenery.street.pedestrian_coats.map((c) => new T.Color(c))
+
+/** Shared palette for jackets, canopies and caps, indexed by the instance variant. */
+const coats = scenery.street.pedestrian_coats.map((color) => new T.Color(color))
+
+/** Extra bounding radius in metres for a half-step beyond the measured rest pose. */
+const STRIDE_PADDING = 0.55
+
+/**
+ * Shared vertex shader. Instance colour carries per-person state: walkers use (reach, lift,
+ * variant), passengers (fade end, far weight, variant), cyclists (travel, far weight, variant)
+ * and cleaners (sweep, fade end, 0).
+ *
+ * _rig identifies the torso (0), legs (1), free sleeve (2), umbrella hardware (3), alternating
+ * canopy panels (4/5), piping (6) and the knitted cap (7). Regulars' props use 8 (torso) and
+ * 9 (head).
+ */
 const vertex = `
 varying vec3 P,N;
 #ifdef WALKER
@@ -158,6 +177,8 @@ void main(){
  P=(instanceMatrix*vec4(p,1.)).xyz;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
+
+/** Shared fragment shader; defines select the walker, passenger, cyclist, kit or impostor path. */
 const fragment = `
 varying vec3 N;
 flat in vec3 state;
@@ -303,16 +324,30 @@ void main(){
  gl_FragColor=vec4(fog(col),1.);
 }`
 
+/** Which mesh in the GLB a batch draws: kits reuse a body, commuters share the passenger. */
+function sourceMesh(name: string, kit?: Regular) {
+  if (kit) return kit === 'headphones' ? 'passenger' : 'stroller'
+  return name === 'commuter' ? 'passenger' : name
+}
+
+/** Owns every pedestrian batch and its per-frame instance upload. */
 export class Pedestrians {
+  /** Global pedestrian scale from config, refreshed in `begin`. */
   private scale = new T.Vector3()
-  private state = new T.Color()
+  /** Scratch instance colour carrying per-person shader state. */
+  private instanceState = new T.Color()
+  /** Scratch culling sphere. */
   private bounds = new T.Sphere()
   private eye = new T.Vector3()
   private view!: CameraVolumes
   private batches: Batch[]
+  /** Rain strength (0-1) that decides umbrella use this frame. */
   private rain = 0
+  /** Batches with the walking rig and an `attention` instance attribute. */
   private walking: Batch[]
-  private body = new T.Vector3()
+  /** Scratch per-person body scale. */
+  private bodyScale = new T.Vector3()
+
   private constructor(
     readonly walker: Batch,
     readonly stroller: Batch,
@@ -323,11 +358,14 @@ export class Pedestrians {
     readonly farCycle: Batch,
     readonly cleaner: Batch,
     private kits: Map<Regular, Batch>,
-    private end: T.IUniform<number>,
+    /** Shared `activityEnd` uniform: walker draw distance in metres. */
+    private activityEnd: T.IUniform<number>,
   ) {
     this.walking = [walker, stroller, commuter, ...kits.values()]
     this.batches = [...this.walking, passenger, platform, cyclist, farCycle, cleaner]
   }
+
+  /** Load the pedestrian models, build every batch and compile it with `prepare`. */
   static async load(
     scene: T.Scene,
     lighting: string,
@@ -337,27 +375,25 @@ export class Pedestrians {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
     const loader = new GLTFLoader()
     const [glb, workers] = await Promise.all([loader.loadAsync(asset), loader.loadAsync(crew)])
-    const end = { value: 0 }
-    const make = (name: string, kit?: Regular) => {
+    const activityEnd = { value: 0 }
+
+    const createBatch = (name: string, kit?: Regular) => {
       const moving = !!kit || ['walker', 'stroller', 'commuter'].includes(name)
-      const source = kit
-        ? kit === 'headphones'
-          ? 'passenger'
-          : 'stroller'
-        : name === 'commuter'
-          ? 'passenger'
-          : name
+      const source = sourceMesh(name, kit)
       const { geometry: original, material } = (glb.scene.getObjectByName(source) ??
         workers.scene.getObjectByName(name)) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+
       // Walking and waiting passengers share vertex buffers, never instance data.
       const geometry = kit ? outfit(kit) : name === 'commuter' ? new T.BufferGeometry() : original
       if (name === 'commuter') {
-        for (const [key, a] of Object.entries(original.attributes)) geometry.setAttribute(key, a)
+        for (const [key, attribute] of Object.entries(original.attributes))
+          geometry.setAttribute(key, attribute)
         geometry.setIndex(original.index)
       }
       const distant = name === 'platform' || name === 'farCycle'
       if (name === 'cyclist') geometry.computeTangents()
       geometry.computeBoundingSphere()
+
       const shader = new T.ShaderMaterial({
         side: name === 'walker' ? T.DoubleSide : T.FrontSide,
         vertexColors: distant || !!kit,
@@ -369,7 +405,7 @@ export class Pedestrians {
         },
         uniforms: {
           ...uniforms,
-          activityEnd: end,
+          activityEnd,
           coats: { value: coats },
           paint: { value: material.map },
           relief: { value: material.normalMap },
@@ -378,6 +414,7 @@ export class Pedestrians {
         vertexShader: vertex,
         fragmentShader: lighting + shadowShader + finish + paintedPeople + fade + fragment,
       })
+
       const batch = new Batch(scene, geometry, 1, 256 + roadTraffic.capacity * 4, shader)
       if (moving)
         geometry.setAttribute(
@@ -388,36 +425,43 @@ export class Pedestrians {
       batch.setColorAt(0, new T.Color())
       return batch
     }
+
+    // Construction order fixes batch (and so draw) order.
     const people = new Pedestrians(
-      make('walker'),
-      make('stroller'),
-      make('commuter'),
-      make('passenger'),
-      make('platform'),
-      make('cyclist'),
-      make('farCycle'),
-      make('cleaner'),
-      new Map(regulars.map((name) => [name, make(name, name)])),
-      end,
+      createBatch('walker'),
+      createBatch('stroller'),
+      createBatch('commuter'),
+      createBatch('passenger'),
+      createBatch('platform'),
+      createBatch('cyclist'),
+      createBatch('farCycle'),
+      createBatch('cleaner'),
+      new Map(regulars.map((name) => [name, createBatch(name, name)])),
+      activityEnd,
     )
-    for (const b of people.batches) await prepare(b)
+    for (const batch of people.batches) await prepare(batch)
     return people
   }
 
+  /** Start a frame: clear every batch and capture the camera, view volumes and rain (0-1). */
   begin(eye: T.Vector3, view: CameraVolumes, rain: number) {
     this.rain = rain
     this.eye.copy(eye)
     this.view = view
-    this.end.value = Math.min(scenery.visibility.model_end, scenery.blocks.activity_range)
+    this.activityEnd.value = Math.min(scenery.visibility.model_end, scenery.blocks.activity_range)
     this.scale.setScalar(scenery.street.pedestrian_scale)
-    for (const b of this.batches) b.count = 0
+    for (const batch of this.batches) batch.count = 0
   }
-  private size(variant: number) {
+
+  /** Stable per-person height and build from the variant fraction. Returns a scratch vector. */
+  private bodySize(variant: number) {
     const height = 1 + scenery.street.height_variation * (2 * ((variant * 41) % 1) - 1)
     const width = 1 + scenery.street.build_variation * (2 * ((variant * 19) % 1) - 1)
-    return this.body.set(width, height, width).multiply(this.scale)
+    return this.bodyScale.set(width, height, width).multiply(this.scale)
   }
-  private visible(
+
+  /** Whether a scaled instance is within `end` metres of the eye and inside the view volumes. */
+  private isVisible(
     batch: Batch,
     p: T.Vector3,
     rotation: T.Quaternion,
@@ -428,9 +472,17 @@ export class Pedestrians {
     sphere.center.multiply(scale).applyQuaternion(rotation).add(p)
     // Include a half-step beyond the measured rest pose at either end.
     sphere.radius =
-      sphere.radius * Math.max(scale.x, scale.y) + (this.walking.includes(batch) ? 0.55 : 0)
+      sphere.radius * Math.max(scale.x, scale.y) +
+      (this.walking.includes(batch) ? STRIDE_PADDING : 0)
     return sphere.distanceToPoint(this.eye) <= end && this.view.intersects(sphere)
   }
+
+  /**
+   * Draw a walker at foot position `p`. `reach` is the signed ankle offset along the stride in
+   * metres, `lift` the foot lift (-1 to 1 by side), `variant` a stable fraction in [0, 1),
+   * `look` the head yaw in radians, `time` seconds for breathing bob, and `gesture` the free
+   * sleeve lift in radians. Regulars also draw their prop batch.
+   */
   walk(
     p: T.Vector3,
     rotation: T.Quaternion,
@@ -442,19 +494,22 @@ export class Pedestrians {
     sheltered = false,
     gesture = 0,
   ) {
-    const scale = this.size(variant)
+    const scale = this.bodySize(variant)
     const model = this[walkingModel(variant, sheltered ? 0 : this.rain)]
     const role = regular(variant)
     const kit = role ? this.kits.get(role) : undefined
+    const end = this.activityEnd.value
     if (
-      !this.visible(model, p, rotation, this.end.value, scale) &&
-      !(kit && this.visible(kit, p, rotation, this.end.value, scale))
+      !this.isVisible(model, p, rotation, end, scale) &&
+      !(kit && this.isVisible(kit, p, rotation, end, scale))
     )
       return
-    this.step(model, p, rotation, scale, reach, lift, variant, look, time, gesture)
-    if (kit) this.step(kit, p, rotation, scale, reach, lift, variant, look, time, gesture)
+    this.putWalker(model, p, rotation, scale, reach, lift, variant, look, time, gesture)
+    if (kit) this.putWalker(kit, p, rotation, scale, reach, lift, variant, look, time, gesture)
   }
-  private step(
+
+  /** Append one walking instance, with its attention attribute (look, bob, gesture). */
+  private putWalker(
     model: Batch,
     p: T.Vector3,
     rotation: T.Quaternion,
@@ -472,31 +527,43 @@ export class Pedestrians {
       0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
       gesture,
     )
-    model.put(p, scale, this.state.setRGB(reach / scale.z, lift, variant), rotation)
+    model.put(p, scale, this.instanceState.setRGB(reach / scale.z, lift, variant), rotation)
   }
+
+  /**
+   * Draw a standing passenger, cross-fading to the distant platform impostor near the model
+   * draw distance. `end` is the fade-out distance in metres.
+   */
   wait(
     p: T.Vector3,
     rotation: T.Quaternion,
-    end = this.end.value,
+    end = this.activityEnd.value,
     variant = fraction(hash(p.x, p.z), 31),
   ) {
-    const scale = this.size(variant)
-    if (!this.visible(this.passenger, p, rotation, end, scale)) return
+    const scale = this.bodySize(variant)
+    if (!this.isVisible(this.passenger, p, rotation, end, scale)) return
     const { model_end, fade_start_fraction } = scenery.visibility
     const weight = T.MathUtils.smoothstep(
       this.eye.distanceTo(p),
       model_end * fade_start_fraction,
       model_end,
     )
-    this.state.setRGB(end, weight, variant)
-    if (weight < 1) this.passenger.put(p, scale, this.state, rotation)
-    if (weight > 0) this.platform.put(p, scale, this.state, rotation)
+    this.instanceState.setRGB(end, weight, variant)
+    if (weight < 1) this.passenger.put(p, scale, this.instanceState, rotation)
+    if (weight > 0) this.platform.put(p, scale, this.instanceState, rotation)
   }
+
+  /** Draw a street cleaner. `sweep` is the broom offset in metres along local x. */
   clean(p: T.Vector3, rotation: T.Quaternion, sweep: number) {
     const end = scenery.visibility.facade_end
-    if (this.visible(this.cleaner, p, rotation, end))
-      this.cleaner.put(p, this.scale, this.state.setRGB(sweep, end, 0), rotation)
+    if (this.isVisible(this.cleaner, p, rotation, end))
+      this.cleaner.put(p, this.scale, this.instanceState.setRGB(sweep, end, 0), rotation)
   }
+
+  /**
+   * Draw a cyclist, cross-fading to the far impostor. `travel` is distance ridden in metres and
+   * drives wheel and crank rotation.
+   */
   ride(p: T.Vector3, rotation: T.Quaternion, travel: number, variant: number) {
     const { model_end, fade_start_fraction } = scenery.visibility
     const weight = T.MathUtils.smoothstep(
@@ -508,16 +575,18 @@ export class Pedestrians {
     bounds.center.applyQuaternion(rotation).add(p)
     if (!this.view.intersects(bounds) || bounds.distanceToPoint(this.eye) > roadTraffic.fade_end)
       return
-    this.state.setRGB(travel, weight, variant)
-    if (weight < 1) this.cyclist.put(p, unit, this.state, rotation)
-    if (weight > 0) this.farCycle.put(p, unit, this.state, rotation)
+    this.instanceState.setRGB(travel, weight, variant)
+    if (weight < 1) this.cyclist.put(p, unit, this.instanceState, rotation)
+    if (weight > 0) this.farCycle.put(p, unit, this.instanceState, rotation)
   }
+
+  /** Upload this frame's instances and attention attributes. */
   flush() {
     for (const model of this.walking)
       uploadInstances(
         model.geometry.attributes.attention as T.InstancedBufferAttribute,
         model.count,
       )
-    for (const b of this.batches) b.flush()
+    for (const batch of this.batches) batch.flush()
   }
 }

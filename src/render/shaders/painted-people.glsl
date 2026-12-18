@@ -1,3 +1,6 @@
+// Painted-portrait helpers shared by pedestrians and couriers: brush texture, rim light and
+// procedurally painted faces (cheeks, lips, eyes and brows) in rest-space metres.
+
 // Rest-space strokes stay attached to the cloth through a stride or sweep.
 // Sample the same pigment at two brush widths for broad strokes and dry edges.
 float brushStroke(vec3 p){
@@ -6,6 +9,8 @@ float brushStroke(vec3 p){
     float broad=texture2D(aggregate,uv*vec2(.52,.09)).r;
     return smoothstep(.38,.73,mix(broad,dry,.45));
 }
+
+// Cool painterly rim light towards grazing angles, tinted further by the brush value.
 vec3 paintedRim(vec3 n,vec3 eye,float brush){
     float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
     return vec3(.038,.088,.104)*rim*(.46+brush*.55)+vec3(.012,.019,.034)*brush;
@@ -31,11 +36,15 @@ vec3 paintFace(vec3 base,vec3 p,out float face,out float head){
     vec3 socket=vec3(.003,1.634,.124);
     head=smoothstep(1.44,1.51,p.y);
     #endif
+
+    // q is relative to the right eye socket; x mirrors both eyes onto one side.
     vec3 q=p-socket;
     float x=abs(q.x);
     float skin=smoothstep(.026,.115,base.r-base.b*.65);
     face=head*skin;
     float front=smoothstep(-.044,-.012,q.z)*(1.-smoothstep(.024,.05,q.z));
+
+    // Blushed cheeks, plus painted lips on the passenger model.
     vec2 cheek=vec2(x-.045,q.y+.034);
     vec3 peach=mix(vec3(.68,.377,.258),vec3(.82,.33,.25),.68*exp(-dot(cheek,cheek)*1900.));
     #ifdef PASSENGER
@@ -48,9 +57,11 @@ vec3 paintFace(vec3 base,vec3 p,out float face,out float head){
     peach*=.7;
     base=mix(base,peach,.32*face);
     #endif
+
     // Fade the fine lines once a pixel covers most of the opening.
     float pixel=max(.0003,fwidth(q.y));
     float detail=front*(1.-smoothstep(.003,.012,pixel));
+    // u runs -1..1 across the eye opening.
     float u=(x-.033)/.017;
     float lid=1.-smoothstep(.78,1.08,abs(u));
     float orbital=1.-smoothstep(.56,1.52,length(vec2(u*.86,q.y/.014)));
@@ -62,6 +73,8 @@ vec3 paintFace(vec3 base,vec3 p,out float face,out float head){
     float aperture=.0039;
     float gaze=.0007;
     #endif
+
+    // Eye: curved opening, iris with glint, upper lash line, then the brow above.
     float y=q.y-.001*u-.001*u*u;
     float opening=aperture*max(0.,1.-u*u);
     float aa=min(.003,pixel*.7);
