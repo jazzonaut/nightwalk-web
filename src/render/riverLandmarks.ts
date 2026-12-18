@@ -1,19 +1,35 @@
+// River landmark monuments on their island foundations, plus the public space models
+// (courts, fountains, markets) on civic squares. Meshes are created as sites stream in
+// and removed when they leave range; geometry is shared per design.
+
 import * as T from 'three'
-import { courtModel } from './publicSpaces.ts'
-import { sidewalkTop } from './pavement.ts'
-import { chunkSize } from '../core/roads.ts'
+
 import { riverSites, monuments, spaces } from '../core/places.ts'
+import { chunkSize } from '../core/roads.ts'
+import { sidewalkTop } from './pavement.ts'
+import { courtModel } from './publicSpaces.ts'
 import { hub, riverModel } from './riverModels.ts'
-import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
+import finish from './shaders/finish.glsl?raw'
 import surfaces from './shaders/river-landmarks.glsl?raw'
 
+/** A public space on a civic square, centred at (x, z) in metres. */
+type Plot = { x: number; z: number; kind: number }
+
+/**
+ * Streams river monuments and public space models. The vertex shader turns the wheel rim
+ * (pivot.x > 50 sentinel) about the hub and keeps each cabin hanging level about its pivot.
+ */
 export class RiverLandmarks {
   private material: T.ShaderMaterial
   private publicMaterial: T.ShaderMaterial
+  /** Shared geometry per public space kind and per monument kind. */
   private courts = new Map<number, T.BufferGeometry>()
   private models = new Map<number, T.BufferGeometry>()
+  /** Live meshes keyed by site position. */
   private instances = new Map<string, T.Mesh>()
+
+  /** `end` is the monument fade distance in metres. */
   constructor(
     private scene: T.Scene,
     shared: string,
@@ -55,40 +71,44 @@ void main(){
       fragmentShader: this.material.fragmentShader,
     })
   }
-  update(x: number, z: number, plots: { x: number; z: number; kind: number }[]) {
+
+  /** Adds models for sites near (x, z) in metres and removes those out of range. */
+  update(x: number, z: number, plots: Plot[]) {
     const keep = new Set<string>()
     for (const plot of plots) {
       const key = 'plot' + plot.x + ',' + plot.z
       keep.add(key)
       if (this.instances.has(key)) continue
-      let g = this.courts.get(plot.kind)
-      if (!g) {
-        g = courtModel(plot.kind)
-        this.courts.set(plot.kind, g)
+      let geometry = this.courts.get(plot.kind)
+      if (!geometry) {
+        geometry = courtModel(plot.kind)
+        this.courts.set(plot.kind, geometry)
       }
-      const mesh = new T.Mesh(g, this.publicMaterial)
+      const mesh = new T.Mesh(geometry, this.publicMaterial)
       mesh.name = spaces[plot.kind]
       mesh.position.set(plot.x, sidewalkTop, plot.z)
       this.instances.set(key, mesh)
       this.scene.add(mesh)
     }
+
     // The widest design reaches 39 m from its centre. One chunk covers
     // this envelope and another covers travel before the next upload.
     for (const site of riverSites(x, z, this.end + 2 * chunkSize)) {
       const key = site.x + ',' + site.z
       keep.add(key)
       if (this.instances.has(key)) continue
-      let g = this.models.get(site.kind)
-      if (!g) {
-        g = riverModel(site.kind)
-        this.models.set(site.kind, g)
+      let geometry = this.models.get(site.kind)
+      if (!geometry) {
+        geometry = riverModel(site.kind)
+        this.models.set(site.kind, geometry)
       }
-      const mesh = new T.Mesh(g, this.material)
+      const mesh = new T.Mesh(geometry, this.material)
       mesh.name = monuments[site.kind]
       mesh.position.set(site.x, site.y, site.z)
       this.instances.set(key, mesh)
       this.scene.add(mesh)
     }
+
     for (const [key, mesh] of this.instances)
       if (!keep.has(key)) {
         this.scene.remove(mesh)

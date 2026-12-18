@@ -1,52 +1,80 @@
+// Small point-light pools for glowing objects. Each pool keeps the few sources nearest the
+// eye and exposes them as uniforms; the matching GLSL helper sums their contribution.
+
 import { MathUtils, Color, Vector3, Vector4 } from 'three'
-const limit = 4
+
+/** Sources per pool. Also the uniform array length in the generated GLSL. */
+const maxLights = 4
+
+/** Sources farther than this from the eye, in metres, are ignored. */
+const cullDistance = 40
+
+/** Width in metres of the fade before the nearest excluded source. */
+const fadeWidth = 4
 
 /** Keep the nearest four sources in each independent light pool. */
 export class ObjectLights {
   uniforms = {
     objectCount: { value: 0 },
-    objectCenters: { value: Array.from({ length: limit }, () => new Vector4()) },
-    objectPower: { value: Array.from({ length: limit }, () => new Color()) },
+    /** xyz is the position in metres, w the range in metres. */
+    objectCenters: { value: Array.from({ length: maxLights }, () => new Vector4()) },
+    /** Colour multiplied by energy. */
+    objectPower: { value: Array.from({ length: maxLights }, () => new Color()) },
   }
-  private distances = new Float32Array(limit)
-  private cutoff = 40 ** 2
+
+  /** Squared eye distance of each slot; Infinity marks an empty slot. */
+  private distances = new Float32Array(maxLights)
+  /** Squared distance of the nearest source that did not make the cut. */
+  private cutoff = cullDistance ** 2
   private eye = new Vector3()
+
+  /** Empties the pool at the start of a frame, measuring distances from `eye`. */
   reset(eye: Vector3) {
-    this.cutoff = 40 ** 2
+    this.cutoff = cullDistance ** 2
     this.eye.copy(eye)
     this.distances.fill(Infinity)
     this.uniforms.objectCount.value = 0
   }
-  // Fade to zero at the nearest excluded light, including a tie at the budget boundary.
+
+  /** Fade to zero at the nearest excluded light, including a tie at the budget boundary. */
   finish() {
     const end = Math.sqrt(this.cutoff)
     for (let i = 0; i < this.uniforms.objectCount.value; i++)
       this.uniforms.objectPower.value[i].multiplyScalar(
-        1 - MathUtils.smoothstep(Math.sqrt(this.distances[i]), end - 4, end),
+        1 - MathUtils.smoothstep(Math.sqrt(this.distances[i]), end - fadeWidth, end),
       )
   }
-  add(p: Vector3, color: Color, energy: number, range: number) {
-    const d = p.distanceToSquared(this.eye)
-    if (d > 40 ** 2 || energy <= 0) return
-    const u = this.uniforms
-    const i = this.distances.indexOf(Math.max(...this.distances))
-    this.cutoff = Math.min(this.cutoff, Math.max(d, this.distances[i]))
-    if (d >= this.distances[i]) return
-    this.distances[i] = d
-    u.objectCenters.value[i].set(p.x, p.y, p.z, range)
-    u.objectPower.value[i].copy(color).multiplyScalar(energy)
-    u.objectCount.value = Math.max(u.objectCount.value, i + 1)
+
+  /**
+   * Offers a source at `position` with `range` in metres. It replaces the farthest slot
+   * when closer; sources beyond the cull distance or with no energy are ignored.
+   */
+  add(position: Vector3, color: Color, energy: number, range: number) {
+    const distanceSquared = position.distanceToSquared(this.eye)
+    if (distanceSquared > cullDistance ** 2 || energy <= 0) return
+    const uniforms = this.uniforms
+    const slot = this.distances.indexOf(Math.max(...this.distances))
+    this.cutoff = Math.min(this.cutoff, Math.max(distanceSquared, this.distances[slot]))
+    if (distanceSquared >= this.distances[slot]) return
+    this.distances[slot] = distanceSquared
+    uniforms.objectCenters.value[slot].set(position.x, position.y, position.z, range)
+    uniforms.objectPower.value[slot].copy(color).multiplyScalar(energy)
+    uniforms.objectCount.value = Math.max(uniforms.objectCount.value, slot + 1)
   }
 }
 
+/**
+ * GLSL declaring `<prefix>Count`, `<prefix>Centers`, `<prefix>Power` uniforms and a
+ * `<prefix>Light(normal)` function that sums the pool's diffuse light at world point P.
+ */
 function lightShader(prefix: 'object' | 'counter' | 'display') {
   return `
 uniform int ${prefix}Count;
-uniform vec4 ${prefix}Centers[${limit}];
-uniform vec3 ${prefix}Power[${limit}];
+uniform vec4 ${prefix}Centers[${maxLights}];
+uniform vec3 ${prefix}Power[${maxLights}];
 vec3 ${prefix}Light(vec3 normal){
   vec3 light=vec3(0.);
-  for(int i=0;i<${limit};i++){
+  for(int i=0;i<${maxLights};i++){
     if(i>=${prefix}Count) break;
     vec3 offset=${prefix}Centers[i].xyz-P;
     float d2=dot(offset,offset);
@@ -60,6 +88,7 @@ vec3 ${prefix}Light(vec3 normal){
 }`
 }
 
+/** GLSL light helpers for the object, display and counter pools. */
 export const objectLightShader = lightShader('object')
 export const displayLightShader = lightShader('display')
 export const counterLightShader = lightShader('counter')

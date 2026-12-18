@@ -1,29 +1,49 @@
-import { publicSpace } from '../core/places.ts'
-import { roofFrame } from './crowns.ts'
-import { RiverLandmarks } from './riverLandmarks.ts'
-import { marketLot } from '../core/viaduct.ts'
-import { castCityShadow } from './shadows.ts'
+// Civic squares and skyline crowns: one instanced box batch holds the paved squares with
+// their arcades and the rooftop crowns of landmark buildings, and drives the river
+// landmark models. The fragment shader paints the clock dials and square inlays.
+
 import * as T from 'three'
-import type { World } from '../core/world.ts'
+
 import type { Block } from '../core/buildings.ts'
 import { scenery, worldgen, core } from '../core/config.ts'
+import { publicSpace } from '../core/places.ts'
 import { chunkSize } from '../core/roads.ts'
+import { marketLot } from '../core/viaduct.ts'
+import type { World } from '../core/world.ts'
 import { Batch } from './batch.ts'
-import { sidewalkTop } from './pavement.ts'
+import { roofFrame } from './crowns.ts'
 import { type Crown, civicPlots, landmarks } from './hierarchy.ts'
-import finish from './shaders/finish.glsl?raw'
+import { sidewalkTop } from './pavement.ts'
+import { RiverLandmarks } from './riverLandmarks.ts'
+import { castCityShadow } from './shadows.ts'
 import fade from './shaders/detail-fade.glsl?raw'
+import finish from './shaders/finish.glsl?raw'
 
-// Keep a full ring of neighbours for the local height comparison and
-// another chunk of slack for camera motion before the next upload.
+/**
+ * Fade distance in metres for crowns and river landmarks. Keep a full ring of neighbours
+ * for the local height comparison and another chunk of slack for camera motion before the
+ * next upload.
+ */
 export const crownRange = (worldgen.chunks.load_radius - 2) * chunkSize
+
+const V = T.Vector3
+
+// Shared palette. Steel and slate follow the live facade settings in update().
 const steel = new T.Color(scenery.facades.alloy)
 const bronze = new T.Color(core.graphics.waterways.quay_timber).multiplyScalar(0.45)
 const slate = new T.Color(scenery.facades.graphite)
-const V = T.Vector3
+
+/**
+ * Instance colour markers read by the fragment shader. A negative green channel paints a
+ * clock dial; a negative red channel paints square paving, with the square kind in blue.
+ */
+const clockDial = new T.Color(0, -1, 0)
+
+/** Civic squares, skyline crowns and river landmarks around the loaded city. */
 export class Landmarks {
   private pieces: Batch
   private river: RiverLandmarks
+
   constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
     this.river = new RiverLandmarks(scene, shared, uniforms, crownRange)
     this.pieces = new Batch(
@@ -119,62 +139,80 @@ export class Landmarks {
     castCityShadow(this.pieces)
     this.pieces.name = 'Civic squares and skyline crowns'
   }
+
+  /**
+   * Rebuilds crowns, squares and river landmarks for the loaded cells.
+   * Returns the landmark winners chosen for this layout.
+   */
   update(world: World) {
     const plots = []
     this.pieces.count = 0
     steel.set(scenery.facades.alloy)
     slate.set(scenery.facades.graphite)
+
     const winners = landmarks(world.cells)
     for (const [block, kind] of winners) {
       if (block.seed % 4 === 0) this.crown(block, kind)
       else roofFrame(this.pieces, block, steel, bronze)
     }
+
+    // Squares only within facade range (in chunks), plus one for slack.
     for (const cell of world.cells.values()) {
       const reach = Math.ceil(scenery.visibility.facade_end / chunkSize) + 1
       if (Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) > reach)
         continue
-      for (const [x, z, X, Z] of civicPlots(cell)) {
-        const kind = publicSpace((x + X) / 2, (z + Z) / 2, marketLot(x, z, X, Z))
-        if (kind !== 1) plots.push({ x: (x + X) / 2, z: (z + Z) / 2, kind })
+      for (const [minX, minZ, maxX, maxZ] of civicPlots(cell)) {
+        const centerX = (minX + maxX) / 2
+        const centerZ = (minZ + maxZ) / 2
+        const kind = publicSpace(centerX, centerZ, marketLot(minX, minZ, maxX, maxZ))
+        if (kind !== 1) plots.push({ x: centerX, z: centerZ, kind })
         this.square(
-          (x + X) / 2,
-          (z + Z) / 2,
-          Math.min(X - x, Z - z) - 2 * worldgen.roads.sidewalk_width,
+          centerX,
+          centerZ,
+          Math.min(maxX - minX, maxZ - minZ) - 2 * worldgen.roads.sidewalk_width,
           kind,
         )
       }
     }
+
     this.river.update((world.center.x + 0.5) * chunkSize, (world.center.z + 0.5) * chunkSize, plots)
     this.pieces.flush()
     return winners
   }
+
+  /**
+   * Adds a rooftop crown to a landmark block: corner towers plus either twin signal beams
+   * ('frame') or a stepped facade pediment, with a clock face for 'clock'.
+   */
   private crown({ box }: Block, kind: Crown) {
-    const c = box.getCenter(new V()),
-      size = box.getSize(new V())
-    const y = box.max.y,
-      h = scenery.blocks.crown_height
+    const center = box.getCenter(new V())
+    const size = box.getSize(new V())
+    const roofY = box.max.y
+    const crownHeight = scenery.blocks.crown_height
     const twin = kind === 'frame'
     const lens = new T.Color(twin ? '#93dfec' : '#ffc479').multiplyScalar(1.38)
-    // Stay on the outside corners to leave the rooftop landing clear.
+
+    // Corner towers. Stay on the outside corners to leave the rooftop landing clear.
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
-        const x = c.x + (sx * size.x) / 2,
-          z = c.z + (sz * size.z) / 2
+        const x = center.x + (sx * size.x) / 2
+        const z = center.z + (sz * size.z) / 2
         const tall = twin ? sx > 0 : sx === sz
-        const top = h * (tall ? (twin ? 1.5 : 0.67) : 0.44)
-        const part = (a: number, b: number, width: number, color: T.Color, inset = 0) =>
+        const top = crownHeight * (tall ? (twin ? 1.5 : 0.67) : 0.44)
+        // Column from `bottom` to `upper` metres above the roof, `inset` towards the centre.
+        const part = (bottom: number, upper: number, width: number, color: T.Color, inset = 0) =>
           this.pieces.put(
-            new V(x - sx * inset, y + (a + b) / 2, z - sz * inset),
-            new V(width, b - a, width),
+            new V(x - sx * inset, roofY + (bottom + upper) / 2, z - sz * inset),
+            new V(width, upper - bottom, width),
             color,
           )
-        part(-Math.min(size.y * 0.85, h * 1.65), top * 0.28, 1.36, steel)
-        part(-Math.min(size.y * 0.8, h * 1.5), top * 0.24, 0.24, lens, -0.72)
+        part(-Math.min(size.y * 0.85, crownHeight * 1.65), top * 0.28, 1.36, steel)
+        part(-Math.min(size.y * 0.8, crownHeight * 1.5), top * 0.24, 0.24, lens, -0.72)
         part(top * 0.28, top * 0.34, 1.54, bronze)
         part(top * 0.34, top * 0.72, 1.08, slate)
         for (const s of [-1, 1])
           this.pieces.put(
-            new V(x + sx * 0.51, y + top * 0.53, z + sz * s * 0.38),
+            new V(x + sx * 0.51, roofY + top * 0.53, z + sz * s * 0.38),
             new V(0.16, top * 0.36, 0.12),
             lens,
           )
@@ -182,59 +220,71 @@ export class Landmarks {
         part(top * 0.8, top, 0.54, steel)
         if (tall) part(top, top + 2, 0.18, lens)
       }
+
+    // Two facades: beams spanning the roof edge, with a pediment or signal gallery.
     for (const side of [-1, 1]) {
       const across = twin ? size.z : size.x
       const length = across - 1.3
+      /** Beam along the roof edge at `level` metres above the roof. */
       const beam = (level: number, thickness: number, depth: number, color: T.Color) => {
         this.pieces.put(
           new V(
-            c.x + (twin ? (side * size.x) / 2 : 0),
-            y + level,
-            c.z + (twin ? 0 : (side * size.z) / 2),
+            center.x + (twin ? (side * size.x) / 2 : 0),
+            roofY + level,
+            center.z + (twin ? 0 : (side * size.z) / 2),
           ),
           new V(twin ? depth : length, thickness, twin ? length : depth),
           color,
         )
       }
-      const top = h * (twin && side > 0 ? 1.18 : 0.21)
+      const top = crownHeight * (twin && side > 0 ? 1.18 : 0.21)
       if (!twin) {
         // A stepped copper pediment on the facade line, clear of the roof centre.
-        const width = Math.min(length * 0.74, h * 0.47)
+        const width = Math.min(length * 0.74, crownHeight * 0.47)
+        /** Box on the facade: `offset` along it, `outward` from it, `level` above the roof. */
         const front = (
           offset: number,
           level: number,
-          out: number,
-          w: number,
+          outward: number,
+          boxWidth: number,
           height: number,
-          d: number,
+          depth: number,
           color: T.Color,
         ) =>
           this.pieces.put(
-            new V(c.x + offset, y + level, c.z + side * (size.z / 2 + out)),
-            new V(w, height, d),
+            new V(center.x + offset, roofY + level, center.z + side * (size.z / 2 + outward)),
+            new V(boxWidth, height, depth),
             color,
           )
-        front(0, h * 0.45, 0, width, h * 0.9, 1.36, steel)
+        front(0, crownHeight * 0.45, 0, width, crownHeight * 0.9, 1.36, steel)
         for (const s of [-1, 1])
           for (let i = 0; i < 3; i++) {
             const offset = s * (width / 2 + 0.31 + i * 0.61)
             if (Math.abs(offset) > length / 2) continue
-            const level = h * (0.76 - i * 0.14)
+            const level = crownHeight * (0.76 - i * 0.14)
             front(offset, level * 0.5, 0, 0.59, level, 1.43, bronze)
             front(offset, level * 0.5, 0.74, 0.12, level, 0.1, lens)
           }
         if (kind === 'clock') {
-          front(0, h * 0.6, 0.72, width, width, 0.16, new T.Color(0, -1, 0))
+          front(0, crownHeight * 0.6, 0.72, width, width, 0.16, clockDial)
           // Ribbed bell chamber, copper pilasters and a stepped weather cap.
-          const sill = h * 0.6 - width * 0.5
+          const sill = crownHeight * 0.6 - width * 0.5
           for (const s of [-1, 1]) {
-            front(s * width * 0.466, h * 0.44, 0.736, width * 0.045, h * 0.87, 0.24, bronze)
+            front(
+              s * width * 0.466,
+              crownHeight * 0.44,
+              0.736,
+              width * 0.045,
+              crownHeight * 0.87,
+              0.24,
+              bronze,
+            )
             front(s * width * 0.466, sill, 0.87, width * 0.076, 0.43, 0.29, bronze)
           }
           front(0, sill - 0.21, 0.816, width * 0.93, 0.29, 0.47, bronze)
           front(0, sill - 0.49, 0.732, width * 0.83, 0.11, 0.19, lens)
           for (let i = -3; i <= 3; i++) {
-            const height = Math.max(0.22, sill - h * 0.23 - 0.76 - Math.abs(i) * 0.21)
+            const height = Math.max(0.22, sill - crownHeight * 0.23 - 0.76 - Math.abs(i) * 0.21)
             front(
               i * width * 0.109,
               sill - 0.67 - height / 2,
@@ -245,37 +295,44 @@ export class Landmarks {
               bronze,
             )
           }
-          front(0, h * 0.876, 0.1, width * 1.04, 0.36, 1.83, bronze)
-          front(0, h * 1.027, 0, width * 0.72, 0.26, 1.56, steel)
-          front(0, h * 1.062, 0, width * 0.43, 0.89, 1.11, bronze)
+          front(0, crownHeight * 0.876, 0.1, width * 1.04, 0.36, 1.83, bronze)
+          front(0, crownHeight * 1.027, 0, width * 0.72, 0.26, 1.56, steel)
+          front(0, crownHeight * 1.062, 0, width * 0.43, 0.89, 1.11, bronze)
         } else
+          // Five fluted pilasters, tallest in the middle.
           for (let i = -2; i <= 2; i++) {
-            const height = h * (0.84 - Math.abs(i) * 0.097)
+            const height = crownHeight * (0.84 - Math.abs(i) * 0.097)
             front(i * width * 0.18, height * 0.5, 0.71, width * 0.15, height, 0.32, bronze)
             front(i * width * 0.18, height * 0.5, 0.89, 0.095, height, 0.08, lens)
           }
-        front(0, h * 0.91, 0, width * 0.82, 0.44, 1.48, lens)
-        front(0, h * 0.97, 0, width * 0.61, h * 0.1, 1.24, bronze)
-        front(0, h * 1.15, 0, 0.31, h * 0.29, 0.32, steel)
-        front(0, h * 1.31, 0, 0.26, 0.64, 0.26, lens)
+        // Cornice, attic and finial.
+        front(0, crownHeight * 0.91, 0, width * 0.82, 0.44, 1.48, lens)
+        front(0, crownHeight * 0.97, 0, width * 0.61, crownHeight * 0.1, 1.24, bronze)
+        front(0, crownHeight * 1.15, 0, 0.31, crownHeight * 0.29, 0.32, steel)
+        front(0, crownHeight * 1.31, 0, 0.26, 0.64, 0.26, lens)
       }
       if (twin && side > 0) {
         // A slatted signal gallery on the high edge of Northline buildings.
         for (let i = -4; i <= 4; i++) {
           const rise = (1 - Math.abs(i) * 0.15) * top * 0.23
-          const px = c.x + size.x / 2,
-            pz = c.z + (length * i) / 10
-          this.pieces.put(new V(px, y + top - rise * 0.5, pz), new V(0.51, rise, 0.41), steel)
-          this.pieces.put(new V(px, y + top - rise, pz), new V(0.6, 0.32, 0.48), lens)
+          const slatX = center.x + size.x / 2
+          const slatZ = center.z + (length * i) / 10
+          this.pieces.put(
+            new V(slatX, roofY + top - rise * 0.5, slatZ),
+            new V(0.51, rise, 0.41),
+            steel,
+          )
+          this.pieces.put(new V(slatX, roofY + top - rise, slatZ), new V(0.6, 0.32, 0.48), lens)
         }
       }
       beam(top, 1.05, 0.92, steel)
       beam(top - 0.55, 0.15, 0.8, lens)
+      // Diagonal braces from each beam end down to the roof.
       for (const s of [-1, 1]) {
         const end = new V(
-          c.x + (twin ? (side * size.x) / 2 : (s * length) / 2),
-          y + top,
-          c.z + (twin ? (s * length) / 2 : (side * size.z) / 2),
+          center.x + (twin ? (side * size.x) / 2 : (s * length) / 2),
+          roofY + top,
+          center.z + (twin ? (s * length) / 2 : (side * size.z) / 2),
         )
         this.pieces.link(
           end,
@@ -288,18 +345,25 @@ export class Landmarks {
       }
     }
   }
+
+  /**
+   * Adds a paved civic square of `size` metres centred on (x, z). Kind 1 squares also get
+   * two timber arcades with lanterns and benches along opposite edges.
+   */
   private square(x: number, z: number, size: number, kind: number) {
+    /** Box at offset (u, y, v) metres from the square centre at pavement height. */
     const box = (
       u: number,
       y: number,
       v: number,
-      w: number,
-      h: number,
-      d: number,
+      width: number,
+      height: number,
+      depth: number,
       color: T.Color,
-    ) => this.pieces.put(new V(x + u, sidewalkTop + y, z + v), new V(w, h, d), color)
+    ) => this.pieces.put(new V(x + u, sidewalkTop + y, z + v), new V(width, height, depth), color)
     box(0, 0.016, 0, size, 0.032, size, new T.Color(-1, 0, kind))
     if (kind !== 1) return
+
     const lamp = new T.Color(core.graphics.waterways.quay_light).multiplyScalar(
       1.45 * scenery.blocks.square_lighting,
     )
@@ -310,8 +374,10 @@ export class Landmarks {
       box(u, 4, 0, 3.4, 0.24, length, slate)
       box(u - s * 1.64, 3.91, 0, 0.17, 0.28, length, bronze)
       box(u - s * 1.57, 3.76, 0, 0.09, 0.055, length, lamp)
-      for (let k = -8; k <= 8; k++) box(u, 4.18, (k * length) / 18, 3.78, 0.15, 0.18, bronze)
+      for (let rafter = -8; rafter <= 8; rafter++)
+        box(u, 4.18, (rafter * length) / 18, 3.78, 0.15, 0.18, bronze)
       for (let i = -2; i <= 2; i++) {
+        // Posts, plinths and brackets, with a hanging lantern between them.
         const v = i * size * 0.175
         box(u + s * 0.82, 1.94, v, 0.34, 3.88, 0.34, steel)
         box(u + s * 0.82, 0.43, v, 0.67, 0.85, 0.67, slate)
@@ -324,6 +390,8 @@ export class Landmarks {
         }
         for (const cap of [-1, 1]) box(u, 2.99 + cap * 0.408, v, 0.56, 0.09, 0.56, slate)
         if (i === 0) continue
+
+        // A slatted bench between each pair of posts.
         const seat = v - Math.sign(v) * size * 0.0875
         for (const end of [-1, 1]) {
           const leg = seat + end * size * 0.054
