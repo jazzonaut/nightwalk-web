@@ -716,7 +716,7 @@ test('combined-axis tumbling stays normalized and settles for each vehicle shape
     }
     assert.ok(f.touching && (f.ready || f.overturned), kind)
     assert.ok(f.spin.length() < 0.1, kind)
-    if (f.overturned) assert.ok(f.right(v), kind)
+    if (f.overturned) assert.ok(f.setUpright(v), kind)
     assert.ok(f.ready, kind)
   }
 })
