@@ -80,7 +80,7 @@ export class Node {
  * Signal aspect at `node` for traffic travelling in direction index `d`
  * at `t` seconds. Unsignalled junctions are always green.
  */
-export function aspect(node: Node, d: number, t: number) {
+export function signalAspect(node: Node, d: number, t: number) {
   if (!node.signal) return 'green'
   const half = roadTraffic.green_seconds + roadTraffic.amber_seconds + roadTraffic.clear_seconds
   const cycle = 2 * half
@@ -112,12 +112,12 @@ export class Lane {
   seed: number
   a: Node
   b: Node
-  d: number
+  direction: number
 
   constructor(a: Node, b: Node, d: number) {
     this.a = a
     this.b = b
-    this.d = d
+    this.direction = d
     this.key = a.key + '/' + d
     this.seed = hash(a.seed, d, 732)
     this.X = stepX[d]
@@ -213,12 +213,12 @@ export class Network {
   exits(l: Lane, heavy = false): Lane[] {
     const next: Lane[] = []
     for (const turn of [0, 1, 3]) {
-      const edge = this.lane(l.b, (l.d + turn) % 4)
-      if (edge && (!heavy || edge.major) && edge.b.mask & ~directions[(edge.d + 2) % 4])
+      const edge = this.lane(l.b, (l.direction + turn) % 4)
+      if (edge && (!heavy || edge.major) && edge.b.mask & ~directions[(edge.direction + 2) % 4])
         next.push(edge)
     }
     if (!next.length && heavy && !l.major) return this.exits(l, false)
-    if (!next.length) next.push(this.lane(l.b, (l.d + 2) % 4)!)
+    if (!next.length) next.push(this.lane(l.b, (l.direction + 2) % 4)!)
     return next
   }
 }
@@ -247,7 +247,10 @@ export class Turn {
       end = to.point(0, new Vector3(), 0, toInner)
     const span = start.distanceTo(end)
     // Control arm length: a U-turn uses the full gap, right and left turns less.
-    const arm = (from.d + 2) % 4 === to.d ? span : span * ((from.d + 1) % 4 === to.d ? 0.57 : 0.39)
+    const arm =
+      (from.direction + 2) % 4 === to.direction
+        ? span
+        : span * ((from.direction + 1) % 4 === to.direction ? 0.57 : 0.39)
     const startControl = start.clone().add(new Vector3(from.X * arm, 0, from.Z * arm))
     const endControl = end.clone().sub(new Vector3(to.X * arm, 0, to.Z * arm))
     for (let i = 0; i <= turnSegments; i++) {

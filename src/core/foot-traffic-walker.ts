@@ -4,7 +4,7 @@
 
 import { MathUtils, Vector3 } from 'three'
 
-import { activity, night, trainPulse } from './city-life.ts'
+import { activity, dayPhase, trainPulse } from './city-life.ts'
 import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { kerbSetback, sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
@@ -15,7 +15,7 @@ import {
   type WalkEdge,
   type Waypoint,
 } from './foot-traffic-graph.ts'
-import { aspect } from './lanes.ts'
+import { signalAspect } from './lanes.ts'
 import type { Motor } from './motor.ts'
 import type { Obstacles } from './obstacles.ts'
 import { fraction, hash } from './seed.ts'
@@ -73,7 +73,7 @@ const angleDelta = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle
  * day (`time` in seconds) and rain in [0, 1]. Zero rules the spot out.
  */
 function preferenceWeight(p: Waypoint, w: Walker, time: number, rain: number) {
-  const phase = night(time)
+  const phase = dayPhase(time)
   const shopping = w.role === 'shopper' || w.role === 'busker'
   const transit = w.role === 'commuter' || w.role === 'backpacker'
   if (p.visit === 'platform') {
@@ -178,7 +178,7 @@ export function safeToCross(
   pace = street.walking_speed,
 ) {
   const { walk, signal } = cross
-  if (signal.signal && aspect(signal, walk.alongX ? 0 : 1, time) !== 'green') return false
+  if (signal.signal && signalAspect(signal, walk.alongX ? 0 : 1, time) !== 'green') return false
   for (const v of traffic) {
     const dx = walk.x - v.p.x,
       dz = walk.z - v.p.z
@@ -846,7 +846,7 @@ export class Walker {
     if (
       here.door &&
       (this.car || this.role !== 'busker') &&
-      (here.venue !== 'shop' || shopPower(here.closure!, night(cityTime)) > 0.1)
+      (here.venue !== 'shop' || shopPower(here.closure!, dayPhase(cityTime)) > 0.1)
     ) {
       this.rest = 0
       this.visitTime = 0

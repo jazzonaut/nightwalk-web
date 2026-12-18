@@ -31,7 +31,7 @@ try {
       const { door, face } = entry
       // The hotel faces a bus shelter. Start between the shelter and the door.
       const approach = venue === 'hotel' ? 2 : 3.2
-      g.p.set(door.x - approach * Math.sin(face), 0, door.z - approach * Math.cos(face))
+      g.position.set(door.x - approach * Math.sin(face), 0, door.z - approach * Math.cos(face))
       g.yaw = face + Math.PI
       g.pitch = -0.14
       function frame(n) {
@@ -44,8 +44,8 @@ try {
       if (venue === 'pharmacy') {
         // Observe the room from beyond the door sensor. The aperture must show
         // the real geometry even when the sliding doors are still shut.
-        const start = g.p.clone()
-        g.p.set(door.x - 6 * Math.sin(face), 0, door.z - 6 * Math.cos(face))
+        const start = g.position.clone()
+        g.position.set(door.x - 6 * Math.sin(face), 0, door.z - 6 * Math.cos(face))
         extra.window = frame(1)
         if (g.room || !view.previewRoom?.matches(door) || view.previewRoom.opening)
           throw Error('Preview opened the door')
@@ -65,7 +65,7 @@ try {
         for (let i = 0; i < visible.length; i += 4)
           delta += Math.abs(visible[i + 1] - hidden[i + 1])
         if (delta < 96 * 90 * 8) throw Error('Window obscures the real room')
-        g.p.copy(start)
+        g.position.copy(start)
       }
       const street = frame(40)
       if ((g.room?.door.tenant ?? g.room?.venue) !== venue)
@@ -86,14 +86,14 @@ try {
       const inside = frame(55)
       // Only faces between the front and rear walls can be seen from inside.
       checkBoxEnds(view.scene.getObjectByName('Walk-in interior'), 2, 0.14, g.room.depth)
-      if (!g.room?.inside || !g.room.matches(door) || g.room.inward(g.p) < 1)
+      if (!g.room?.inside || !g.room.matches(door) || g.room.inward(g.position) < 1)
         throw Error('Failed to enter ' + venue)
       g.keys.clear()
       g.yaw += Math.PI
       const outside = frame(15)
       g.keys.add('KeyW')
       frame(96)
-      if (g.room?.inside || Math.hypot(g.p.x - door.x, g.p.z - door.z) < 1)
+      if (g.room?.inside || Math.hypot(g.position.x - door.x, g.position.z - door.z) < 1)
         throw Error('Failed to leave ' + venue)
       return { ...extra, street, inside, outside }
     }

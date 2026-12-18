@@ -18,10 +18,10 @@ const aimLift = 1.5
 /** Advance a short spline window through intersections so the tour can run indefinitely. */
 export class Tour {
   curve = new CatmullRomCurve3()
-  rand = random(17, 82)
+  random = random(17, 82)
 
   /** Unit travel direction along a road axis. */
-  dir = new V(0, 0, -1)
+  direction = new V(0, 0, -1)
 
   /** Position along `curve` from 0 to 1. */
   progress = 0
@@ -40,24 +40,24 @@ export class Tour {
     // Direction bitmasks: roads open to traffic, and dry links closed as pedestrian streets.
     const open = junction(column, row)
     const closed = dryJunction(column, row) & ~open
-    const turn = this.rand() < settings.turn_chance
-    const sign = turn && this.rand() < 0.5 ? -1 : 1
-    const { x, z } = this.dir
+    const turn = this.random() < settings.turn_chance
+    const sign = turn && this.random() < 0.5 ? -1 : 1
+    const { x, z } = this.direction
     const forward = x ? (x > 0 ? east : west) : z > 0 ? south : north
     const side = x ? (sign * x > 0 ? north : south) : sign * z > 0 ? east : west
     // Keep the tour's flights over water. At a new pedestrian link take
     // the through road or an open turn without doubling back.
-    if (turn && !(closed & side)) this.dir.set(sign * z, 0, -sign * x)
+    if (turn && !(closed & side)) this.direction.set(sign * z, 0, -sign * x)
     else if (closed & forward) {
       const turnSign = open & side ? sign : -sign
-      this.dir.set(turnSign * z, 0, -turnSign * x)
+      this.direction.set(turnSign * z, 0, -turnSign * x)
     }
-    if (this.dir.x) p.x = nextRoad(p.x, this.dir.x)
-    else p.z = nextRoad(p.z, this.dir.z)
-    if (this.rand() < settings.altitude_change_chance)
+    if (this.direction.x) p.x = nextRoad(p.x, this.direction.x)
+    else p.z = nextRoad(p.z, this.direction.z)
+    if (this.random() < settings.altitude_change_chance)
       p.y =
         settings.low_altitude_min +
-        this.rand() * (settings.low_altitude_max - settings.low_altitude_min)
+        this.random() * (settings.low_altitude_max - settings.low_altitude_min)
     this.curve.points.push(p)
   }
 

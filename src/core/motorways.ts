@@ -9,7 +9,14 @@ import { Network, roadHeight, type Lane } from './lanes.ts'
 import { chunkSize, nearestRoad } from './roads.ts'
 import { hash, Rng } from './seed.ts'
 import { outsideCenter } from './street-plan.ts'
-import { pierOffset, pierBase, portalFits, section, solid, type Contact } from './viaduct.ts'
+import {
+  pierOffset,
+  pierBase,
+  portalFits,
+  expresswaySection,
+  boxContact,
+  type Contact,
+} from './viaduct.ts'
 import { touchesChannel } from './waterways.ts'
 
 const { smoothstep, lerp } = MathUtils
@@ -36,10 +43,10 @@ const loopReach = layout.loop_radius_m + outside
 const step = 4
 
 /**
- * Half length in metres of the founding expressway (see {@link section})
+ * Half length in metres of the founding expressway (see {@link expresswaySection})
  * that the origin region's east-west mainline blends into.
  */
-export const oldEnd = regionWidth / 2 - 2 * layout.access_run_m
+export const foundingDeckEnd = regionWidth / 2 - 2 * layout.access_run_m
 
 /** Throw if the region, interchange or access geometry is invalid. */
 export function validateNetwork(settings = layout) {
@@ -239,7 +246,7 @@ function addAccessRamps(builder: Builder) {
         const low = Math.min(road.a.x, road.b.x),
           high = Math.max(road.a.x, road.b.x)
         if (touchesChannel(low, Z - layout.access_bow_m, high, Z + layout.access_bow_m)) continue
-        lane = road.d === direction ? road : network.lane(road.b, direction)
+        lane = road.direction === direction ? road : network.lane(road.b, direction)
         if (lane) break
       }
       if (!lane) continue
@@ -331,9 +338,9 @@ function addMainline(builder: Builder, axis: number, access: Edge[]) {
   function line(s: number) {
     const x = X + s
     // Blend into the founding expressway around the origin.
-    if (!axis && !j && Math.abs(x) < oldEnd + chunkSize) {
-      const blend = smoothstep(Math.abs(x), oldEnd, oldEnd + chunkSize),
-        founding = section(x)
+    if (!axis && !j && Math.abs(x) < foundingDeckEnd + chunkSize) {
+      const blend = smoothstep(Math.abs(x), foundingDeckEnd, foundingDeckEnd + chunkSize),
+        founding = expresswaySection(x)
       return new V(x, lerp(founding.y, motorway.height_m, blend), founding.z * (1 - blend))
     }
     const start = axis ? approach : run,
@@ -364,8 +371,12 @@ function addMainline(builder: Builder, axis: number, access: Edge[]) {
       Math.ceil((b - a) / step),
       (t) => line(lerp(a, b, t)),
       (p) =>
-        !axis && !j && Math.abs(p.x) < oldEnd + chunkSize
-          ? lerp(section(p.x).half, deckHalf, smoothstep(Math.abs(p.x), oldEnd, oldEnd + chunkSize))
+        !axis && !j && Math.abs(p.x) < foundingDeckEnd + chunkSize
+          ? lerp(
+              expresswaySection(p.x).half,
+              deckHalf,
+              smoothstep(Math.abs(p.x), foundingDeckEnd, foundingDeckEnd + chunkSize),
+            )
           : deckHalf,
     )
     // The opposite carriageway shares the samples in reverse.
@@ -489,7 +500,7 @@ function indexChords(cells: Map<string, Chord[]>, edges: Edge[], access: Edge[])
       // The founding expressway has its own deck.
       if (
         main &&
-        Math.abs(mid.x) < oldEnd &&
+        Math.abs(mid.x) < foundingDeckEnd &&
         Math.abs(mid.z) < motorway.bend_m + 1 &&
         mid.y < motorway.height_m + layout.level_gap_m
       )
@@ -633,11 +644,11 @@ export function motorwayCell(i: number, j: number) {
 export function motorwayHeight(chords: Chord[], x: number, z: number, below: number) {
   let height = -Infinity
   if (
-    Math.abs(x) < oldEnd &&
+    Math.abs(x) < foundingDeckEnd &&
     Math.abs(z) <= motorway.bend_m + deckHalf &&
     below >= motorway.height_m - motorway.rise_m
   ) {
-    const deck = section(x)
+    const deck = expresswaySection(x)
     if (deck.y <= below && Math.abs(z - deck.z) <= deck.half) height = deck.y
   }
   for (const { a, b } of chords) {
@@ -721,7 +732,7 @@ export function motorwayContacts(chords: Chord[]) {
     if (pier)
       for (const foot of portal ? [-pierOffset, pierOffset] : [0]) {
         result.push(
-          solid(
+          boxContact(
             mid.x + a.normal.x * foot,
             pier / 2,
             mid.z + a.normal.z * foot,
@@ -733,7 +744,7 @@ export function motorwayContacts(chords: Chord[]) {
       }
     if (portal && pier)
       result.push(
-        solid(
+        boxContact(
           mid.x,
           pier - 1,
           mid.z,
@@ -759,7 +770,7 @@ export function motorwayContacts(chords: Chord[]) {
         const width = (Math.abs(normal.x) * half * 2) / divisions + Math.abs(normal.z) * span,
           depth = (Math.abs(normal.z) * half * 2) / divisions + Math.abs(normal.x) * span
         result.push(
-          solid(
+          boxContact(
             p.x + normal.x * offset,
             p.y - deck / 2,
             p.z + normal.z * offset,
@@ -774,7 +785,7 @@ export function motorwayContacts(chords: Chord[]) {
         if (!(open & (side > 0 ? 1 : 2))) {
           const offset = (half - 0.22) * side
           result.push(
-            solid(
+            boxContact(
               p.x + normal.x * offset,
               p.y + height / 2,
               p.z + normal.z * offset,

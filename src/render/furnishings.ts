@@ -13,7 +13,7 @@ import { sidewalkTop } from '../core/crosswalks.ts'
 import { footways, clear } from '../core/reservations.ts'
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
-import { shelterAt } from './places.ts'
+import { clearShelterAt } from './places.ts'
 import { refineProp } from './refine-prop.ts'
 import { castCityShadow, shadowShader } from './shadows.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
@@ -481,7 +481,7 @@ export class Furnishings {
       for (const [x, z, X, Z] of cell.plots) {
         const width = X - x,
           depth = Z - z
-        const shelter = shelterAt(x, z, X, Z, cell)
+        const shelter = clearShelterAt(x, z, X, Z, cell)
         if (shelter) put('shelter', shelter.x, shelter.y, shelter.z, -Math.PI / 2)
         if (
           z % chunkSize !== 0 &&

@@ -2,12 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 } from 'three'
 import { frontage } from '../src/core/frontage.ts'
-import { relief, reliefPalette } from '../src/render/relief.ts'
+import { relief, addFacadeRelief } from '../src/render/relief.ts'
 import { bankExtent } from '../src/core/waterways.ts'
 import { generate } from '../src/core/buildings.ts'
 import { scenery, worldgen } from '../src/core/config.ts'
 
-const palette = reliefPalette()
+const palette = addFacadeRelief()
 test('a waterfront parcel protects the full bend from wall plant', () => {
   const z =
     bankExtent(0, 76, 84).high + worldgen.waterways.quay_width + worldgen.roads.sidewalk_width

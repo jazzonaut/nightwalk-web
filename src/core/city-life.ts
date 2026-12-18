@@ -7,7 +7,7 @@ import { frontage } from './frontage.ts'
 import type { Lane, Network } from './lanes.ts'
 import type { Kind } from './motor.ts'
 import { quarter } from './places.ts'
-import { district, boulevard, lineAt, linePhase } from './rail.ts'
+import { district, boulevardSpacing, lineAt, linePhase } from './rail.ts'
 import { booth, refuges, boothFront } from './refuges.ts'
 import { chunkSize } from './roads.ts'
 import { fraction, hash } from './seed.ts'
@@ -69,7 +69,7 @@ validateLife()
 export type Area = keyof typeof cityLife.activity
 
 /** Fraction of the day-night cycle at `time` seconds, in [0, 1). */
-export const night = (time: number) => (time / scenery.blocks.night_cycle_seconds) % 1
+export const dayPhase = (time: number) => (time / scenery.blocks.night_cycle_seconds) % 1
 
 // Quarter order matches places.ts. Waterside access and stations still
 // take priority over local destinations on their own streets.
@@ -98,7 +98,8 @@ export function pedestrianArea(x: number, z: number): Area {
 /** The area that governs vehicle demand at (x, z). Kept independent of changes to footfall. */
 export function neighbourhood(x: number, z: number): Area {
   const zone = district(x, z)
-  const group = hash(worldgen.seed, Math.floor(x / boulevard), Math.floor(z / boulevard), 823) % 3
+  const group =
+    hash(worldgen.seed, Math.floor(x / boulevardSpacing), Math.floor(z / boulevardSpacing), 823) % 3
   if (touchesChannel(x, z, x, z, roadTraffic.quay_range_m)) return group === 1 ? 'depot' : 'quay'
   if (zone === 1) return 'rail'
   if (zone === 0) return group === 0 ? 'clubs' : group === 1 ? 'office' : 'market'
@@ -111,7 +112,7 @@ export function neighbourhood(x: number, z: number): Area {
  */
 export function activity(area: Area, time: number) {
   const levels = cityLife.activity[area],
-    position = night(time) * levels.length,
+    position = dayPhase(time) * levels.length,
     index = Math.floor(position)
   return levels[index] + (levels[(index + 1) % levels.length] - levels[index]) * (position - index)
 }
@@ -302,13 +303,17 @@ export function drivePlan(
         !bypass &&
         lane.major &&
         lane.length < roadTraffic.fleet.bus[0] + roadTraffic.gap &&
-        next.d !== lane.d &&
-        exits[0].d === lane.d
+        next.direction !== lane.direction &&
+        exits[0].direction === lane.direction
       )
         continue
       if (next.key === start.key || parent.has(next.key)) continue
       parent.set(next.key, lane)
-      delays.push(delays[i] + queue(next) + (next.d === lane.d ? 0 : 1 - roadTraffic.turn_chance))
+      delays.push(
+        delays[i] +
+          queue(next) +
+          (next.direction === lane.direction ? 0 : 1 - roadTraffic.turn_chance),
+      )
       frontier.push(next)
       depth.push(depth[i] + 1)
     }

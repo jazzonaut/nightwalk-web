@@ -12,7 +12,7 @@ import type { Craft } from '../core/traffic.ts'
 import { banksAt, pairAt } from '../core/waterways.ts'
 
 import { Batch } from './batch.ts'
-import { stackHeight, stackZ } from './ferry-model.ts'
+import { stackHeight, funnelZ } from './ferry-model.ts'
 import { iron, StreetKit, V } from './street-kit.ts'
 import noise from './shaders/noise.glsl?raw'
 
@@ -135,7 +135,7 @@ export class StreetAir extends Batch {
           glowPosition.set(
             boat.x + 0.62 * rise + 0.16 * rise * Math.sin(t * 3 + i),
             boat.y + stackHeight + rise * 3.1,
-            boat.z + side * stackZ + 0.32 * rise * Math.sin(i * 1.4 + t),
+            boat.z + side * funnelZ + 0.32 * rise * Math.sin(i * 1.4 + t),
           )
           glow(
             glowPosition,

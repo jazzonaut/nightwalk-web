@@ -48,7 +48,7 @@ export function serviceLane(lane: Lane) {
   return (
     lane.major &&
     lane.length >= roadTraffic.minimum_bay_length &&
-    lane.d === 2 &&
+    lane.direction === 2 &&
     new Rng(hash(lane.seed, 141)).double() < roadTraffic.service_chance &&
     !touchesChannel(
       lane.a.x - lane.width,
@@ -105,7 +105,7 @@ export function laneVehicleKind(lane: Lane, rng: Rng): Kind {
   if (roll < (quay ? mix.quay_freight : major.freight)) return 'freight'
   if (roll < major.van) return 'van'
   if (roll < major.bike) return 'bike'
-  return roll < (lane.d % 2 ? mix.north_south_taxi : mix.east_west_taxi) ? 'taxi' : 'coupe'
+  return roll < (lane.direction % 2 ? mix.north_south_taxi : mix.east_west_taxi) ? 'taxi' : 'coupe'
 }
 
 /**
@@ -133,7 +133,7 @@ export class Motor {
   free?: FreeDrive
 
   /** Distance in metres along the current lane, turn or motorway edge. */
-  s: number
+  distanceAlong: number
 
   p = new V()
   prev = new V()
@@ -232,7 +232,7 @@ export class Motor {
   constructor(id: number, kind: Kind, lane: Lane | Journey, s: number, network: Network) {
     this.id = id
     this.kind = kind
-    this.s = s
+    this.distanceAlong = s
     ;[this.length, this.width, this.height] = roadTraffic.fleet[kind]
     this.cargo = kind === 'van' || kind === 'freight'
     // Express journeys acquire their surface lane at the exit.
@@ -261,7 +261,7 @@ export class Motor {
   get indicator() {
     if (this.free) return 0
     if (this.journey) return this.motorwayRequested ? 1 : 0
-    return (this.next.d + 4 - this.lane.d) % 4
+    return (this.next.direction + 4 - this.lane.direction) % 4
   }
 
   /** Height of the walkable roof in metres. */
@@ -273,7 +273,7 @@ export class Motor {
   get destinationInner(): boolean {
     if (this.turn) return !!this.turn.toInner
     if (!this.next.major || this.kind === 'bus' || serves(this, this.next)) return false
-    if (this.next.d === this.lane.d) return this.inner
+    if (this.next.direction === this.lane.direction) return this.inner
     return this.indicator === 3
   }
 
@@ -337,7 +337,7 @@ export class Motor {
   route(network: Network) {
     const choices = network.exits(this.lane, this.heavy)
     const rng = new Rng(hash(this.id, this.lane.seed, this.trips))
-    const straight = choices[0].d === this.lane.d
+    const straight = choices[0].direction === this.lane.direction
     if (straight && (this.kind === 'bus' || rng.double() >= roadTraffic.turn_chance))
       return choices[0]
     return choices[rng.int(choices.length)]
@@ -361,10 +361,10 @@ export class Motor {
 
   /** Place the car at `s`, with yaw and pitch from its wheelbase ends on the road surface. */
   pose() {
-    this.sample(this.s, this.p)
+    this.sample(this.distanceAlong, this.p)
     const wheelbase = this.length * roadTraffic.wheelbase_fraction
-    this.sample(this.s + wheelbase / 2, front)
-    this.sample(this.s - wheelbase / 2, back)
+    this.sample(this.distanceAlong + wheelbase / 2, front)
+    this.sample(this.distanceAlong - wheelbase / 2, back)
     this.yaw = Math.atan2(front.x - back.x, front.z - back.z)
     const frontHeight = roadHeight(front),
       backHeight = roadHeight(back)

@@ -4,7 +4,7 @@
 
 import type { Vector3 } from 'three'
 import './scenery.css'
-import { activity, pedestrianArea, night } from '../core/city-life.ts'
+import { activity, pedestrianArea, dayPhase } from '../core/city-life.ts'
 import { cityLife, scenery, sceneryEditor } from '../core/config.ts'
 import { Game } from '../core/game.ts'
 import type { MotorTraffic } from '../core/motor.ts'
@@ -170,7 +170,7 @@ function fieldLabel(key: string) {
 /** City clock as HH:MM for a traffic time in seconds. */
 function cityClock(cityTime: number) {
   const minute =
-    Math.floor((cityLife.start_hour + night(cityTime) * cityLife.night_hours) * 60) % 1440
+    Math.floor((cityLife.start_hour + dayPhase(cityTime) * cityLife.night_hours) * 60) % 1440
   return [Math.floor(minute / 60), minute % 60].map((n) => String(n).padStart(2, '0')).join(':')
 }
 
@@ -328,10 +328,10 @@ export function createSceneryPanel(
     if (!camera.value) return showPlace(origin[0], origin[1])
     preview ??= new Game(0)
     const [x, y, z, yaw, pitch] = views[camera.value as keyof typeof views]
-    preview.p.set(x, y - preview.eyeHeight, z)
+    preview.position.set(x, y - preview.eyeHeight, z)
     preview.yaw = yaw
     preview.pitch = pitch
-    preview.world.update(preview.p)
+    preview.world.update(preview.position)
     showPlace(x, z)
   }
 

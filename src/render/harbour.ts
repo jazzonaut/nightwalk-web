@@ -66,7 +66,7 @@ const maxReachDeviation = 4
  * the boat and the landing share a 14 m strip, and every bank knot in it is tested,
  * including the quay of the neighbouring canal.
  */
-export function harbour(id: number, n: number): Route | undefined {
+export function ferryRoute(id: number, n: number): Route | undefined {
   if (channelKind(id) !== 'river' || !landform(id, n).hill.isEmpty()) return
 
   const x = (n + 0.5) * worldgen.roads.major_spacing
@@ -111,7 +111,7 @@ function hullY(route: Route, time: number) {
  * before the door nearest the bank. Distances along the pier (`along`, `gate`, ramp ends) are
  * metres from the shore, measured towards the water.
  */
-export function landing(route: Route, low: boolean) {
+export function pierLanding(route: Route, low: boolean) {
   /** +1 when the pier extends towards +Z (from the low bank), -1 otherwise. */
   const sign = low ? 1 : -1
   const shore = low ? route.pierBanks.low : route.pierBanks.high
@@ -135,7 +135,7 @@ export function landing(route: Route, low: boolean) {
  * opposite jetty and returns on the following sailing. Absolute phases mean streaming
  * eviction never restarts the walk.
  */
-export function jetty(route: Route, time: number, low: boolean) {
+export function jettyPassenger(route: Route, time: number, low: boolean) {
   if (route.cargo) return
 
   const cycle = scenery.blocks.ferry_seconds
@@ -150,7 +150,7 @@ export function jetty(route: Route, time: number, low: boolean) {
   // First step across the 2.5 m gap from the door, then walk along the pier.
   const crossing = Math.min(halfStop * cycle, 2.5 / walkingSpeed)
   const stepAcross = Math.min(1, age / crossing)
-  const { sign, gate, gateZ, top } = landing(route, low)
+  const { sign, gate, gateZ, top } = pierLanding(route, low)
   const walk = gate - 3.2
   const walked = MathUtils.clamp((age - crossing) * walkingSpeed, 0, walk)
   const x = 1.38 + 2.5 * stepAcross

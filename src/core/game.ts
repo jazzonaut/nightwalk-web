@@ -21,7 +21,7 @@ import {
 } from './routing.ts'
 import { VerticalTravel } from './skywalks.ts'
 import { StreetPlay } from './street-play.ts'
-import { Traffic } from './traffic.ts'
+import { AirTraffic } from './traffic.ts'
 import { World, pickup, type Site } from './world.ts'
 
 const { flight: flightSettings } = physics
@@ -91,7 +91,7 @@ export class Game {
   street = new StreetPlay()
 
   /** Background air traffic around the player. */
-  aircraft = new Traffic()
+  aircraft = new AirTraffic()
 
   /** Seconds of simulated time for rail timetables. */
   railTime = 0
@@ -107,7 +107,7 @@ export class Game {
   thrustTime = 0
 
   /** Player body origin in world metres. */
-  p = new Vector3(0, 2 - physics.body.origin_height, 0)
+  position = new Vector3(0, 2 - physics.body.origin_height, 0)
 
   readonly eyeHeight = eyeHeight
 
@@ -146,7 +146,7 @@ export class Game {
   flight = false
 
   /** True while the overhead camera is active. */
-  get bird() {
+  get overheadView() {
     return this.camera.locked
   }
 
@@ -155,7 +155,7 @@ export class Game {
   combo = 1
 
   /** Seconds before the combo starts decaying. */
-  delay = 0
+  comboDelay = 0
 
   /** IDs of collectible sites already picked up. */
   collected = new Set<string>()
@@ -177,7 +177,7 @@ export class Game {
 
   /** Whether the spotlight is shining. */
   get light() {
-    return this.tool === 'Spotlight' && !this.pov && !this.bird
+    return this.tool === 'Spotlight' && !this.viewPrism && !this.overheadView
   }
 
   /** Mouse held down to charge a decoy. */
@@ -190,16 +190,16 @@ export class Game {
   anchor?: { point: Vector3; normal: Vector3 }
 
   /** Placed zipline cables as polylines. */
-  lines: Vector3[][] = []
+  cables: Vector3[][] = []
 
   /** Cable currently being ridden. */
-  ride?: Vector3[]
+  riddenCable?: Vector3[]
 
   /** Fractional segment index along `ride`. */
-  index = 0
+  rideIndex = 0
 
   /** Speed along `ride` in m/s. */
-  speed = 0
+  rideSpeed = 0
 
   /** Seconds before `lastCable` can be re-attached after detaching. */
   cooldown = 0
@@ -223,7 +223,7 @@ export class Game {
   prisms: Prism[] = []
 
   /** Prism the player is looking through. */
-  pov?: Prism
+  viewPrism?: Prism
 
   /** Target and current field of view in degrees while looking through a prism. */
   zoom = flightSettings.base_fov
@@ -240,7 +240,7 @@ export class Game {
 
   /** Notice text and the game time until which it shows. */
   message = ''
-  until = 0
+  messageUntil = 0
 
   /** Collectible pickup bursts still animating. */
   bursts: { site: Site; start: number }[] = []
@@ -280,12 +280,12 @@ export class Game {
     this.world = new World()
     this.street.traffic.world = this.world
     const [x, z, yaw, pitch] = worldgen.waterways.spawn
-    this.p.set(x, this.p.y, z)
+    this.position.set(x, this.position.y, z)
     this.yaw = yaw
     this.pitch = pitch
     this.difficulty = difficulties[level]
     if (resonance) this.mode = new Resonance()
-    this.world.update(this.p)
+    this.world.update(this.position)
   }
 
   /** The bench or refuge seat within reach, or undefined when the player cannot sit. */
@@ -293,15 +293,17 @@ export class Game {
     if (
       !this.ground ||
       this.flight ||
-      this.bird ||
-      this.pov ||
-      this.ride ||
+      this.overheadView ||
+      this.viewPrism ||
+      this.riddenCable ||
       this.street.aboard ||
       this.street.waiting ||
       this.flyby
     )
       return
-    return this.vertical.bench(this) ?? seatAt(nearestRefuge(this.world, this.p), this.p)
+    return (
+      this.vertical.bench(this) ?? seatAt(nearestRefuge(this.world, this.position), this.position)
+    )
   }
 
   /** Vertical walking camera offset in metres: stride bob, landing dip and step smoothing. */
@@ -341,12 +343,12 @@ export class Game {
     if (this.resting && !this.seat) this.resting = undefined
     const grounded = this.ground,
       fallSpeed = -this.velocity.y
-    const oldY = this.p.y
+    const oldY = this.position.y
     if (!this.resting) move(this, dt)
 
     // Smooth only small grounded transitions. Keep actual collision contacts on the treads
     // and clamp the visual lag to a single step.
-    const delta = oldY - this.p.y
+    const delta = oldY - this.position.y
     const step = worldgen.skywalks.level_height_m / (2 * worldgen.skywalks.treads_per_flight)
     this.footEase =
       grounded && this.ground && Math.abs(delta) <= step + 0.001
@@ -359,7 +361,11 @@ export class Game {
         : 0
 
     const walking =
-      this.ground && !this.flight && !this.ride && !this.resting && this.velocity.length() > 1
+      this.ground &&
+      !this.flight &&
+      !this.riddenCable &&
+      !this.resting &&
+      this.velocity.length() > 1
     const decay = Math.exp(-dt / gameplay.on_foot.settle_seconds)
     this.stride = walking ? 1 : this.stride * decay
     this.landing *= decay
@@ -369,7 +375,7 @@ export class Game {
       this.landing = gameplay.on_foot.landing_m * Math.min(1, fallSpeed / LANDING_FULL_FALL_MPS)
     if (landed || (walking && this.time - this.lastStep >= this.stepInterval)) {
       this.lastStep = this.time
-      this.footprint.copy(this.p)
+      this.footprint.copy(this.position)
     }
   }
 
@@ -377,13 +383,13 @@ export class Game {
   get eye() {
     if (this.resting)
       return this.resting.clone().add(new Vector3(0, gameplay.on_foot.seated_eye_m, 0))
-    return this.pov?.p.clone() ?? this.p.clone().add(new Vector3(0, this.eyeHeight, 0))
+    return this.viewPrism?.p.clone() ?? this.position.clone().add(new Vector3(0, this.eyeHeight, 0))
   }
 
   /** Unit view direction. Allocates; prefer caching in hot loops. */
   get dir() {
     return (
-      this.pov?.dir.clone() ??
+      this.viewPrism?.dir.clone() ??
       new Vector3(0, 0, -1).applyEuler(new Euler(this.pitch, this.yaw, 0, 'YXZ'))
     )
   }
@@ -394,7 +400,7 @@ export class Game {
       range = beacons.interaction.activation_distance
     for (const site of this.world.sites) {
       if (site.frequency < 0 || this.synced.has(site.id)) continue
-      const distance = site.p.distanceTo(this.p)
+      const distance = site.p.distanceTo(this.position)
       if (distance < range) {
         range = distance
         nearest = site
@@ -405,7 +411,7 @@ export class Game {
 
   /** Nearest visible decoy under the crosshair while holding the decoy tool. */
   get hoveredDecoy() {
-    if (this.tool !== 'Decoy' || !this.mode || this.pov || !this.mode.pings.length) return
+    if (this.tool !== 'Decoy' || !this.mode || this.viewPrism || !this.mode.pings.length) return
     const ray = new Ray(this.eye, this.dir)
     let reach = this.world.hit(ray.origin, ray.direction, tools.decoy.range).distanceTo(ray.origin)
     let selected: Resonance['pings'][number] | undefined
@@ -422,7 +428,7 @@ export class Game {
 
   /** Visible prism under the crosshair. */
   get hovered() {
-    if (this.pov || !this.prisms.length) return
+    if (this.viewPrism || !this.prisms.length) return
     const eye = this.eye,
       direction = this.dir
     return pickPrism(
@@ -435,7 +441,7 @@ export class Game {
 
   /** Visible cable nearest the eye under the crosshair while holding the zipline tool. */
   get hoveredCable() {
-    if (this.tool !== 'Zipline' || this.pov || !this.lines.length) return
+    if (this.tool !== 'Zipline' || this.viewPrism || !this.cables.length) return
     const ray = new Ray(this.eye, this.dir),
       point = new Vector3(),
       segment = new Line3()
@@ -444,7 +450,7 @@ export class Game {
       .distanceTo(ray.origin)
     let nearestSq = Infinity,
       selected: Vector3[] | undefined
-    for (const line of this.lines)
+    for (const line of this.cables)
       for (let i = 1; i < line.length; i++) {
         segment.set(line[i - 1], line[i])
         if (sightDistance(ray, range, segment, point) > CABLE_PICK_RADIUS_M) continue
@@ -465,7 +471,7 @@ export class Game {
   /** Shows a short notice. */
   say(text: string) {
     this.message = text
-    this.until = this.time + MESSAGE_SECONDS
+    this.messageUntil = this.time + MESSAGE_SECONDS
   }
 
   /** Adds or removes points. Gains are multiplied by the combo and grow it. */
@@ -474,10 +480,10 @@ export class Game {
     if (points > 0) {
       points = Math.round(points * this.combo * this.difficulty.reward)
       this.combo = Math.min(
-        scoring.combo_max_multiplier * this.difficulty.cap,
+        scoring.combo_max_multiplier * this.difficulty.ceiling,
         this.combo + scoring.combo_increment,
       )
-      this.delay = scoring.combo_decay_delay
+      this.comboDelay = scoring.combo_decay_delay
     }
     this.score = Math.max(0, this.score + points)
     if (Math.abs(points) >= 1) {
@@ -504,7 +510,7 @@ export class Game {
   /** Applies a mouse look delta in radians to the active prism, overhead camera or player. */
   look(dx: number, dy: number) {
     if (this.street.aboard) return
-    const lens = this.pov ?? this.rotating
+    const lens = this.viewPrism ?? this.rotating
     if (lens) {
       const direction = lens.dir
       const yaw = Math.atan2(-direction.x, -direction.z) - dx,
@@ -512,7 +518,7 @@ export class Game {
       direction.set(0, 0, -1).applyEuler(new Euler(pitch, yaw, 0, 'YXZ'))
       return
     }
-    if (this.bird) return this.camera.look(dx, dy)
+    if (this.overheadView) return this.camera.look(dx, dy)
     this.yaw -= dx
     this.pitch = clamp(this.pitch - dy, -pitchLimit, pitchLimit)
   }
@@ -521,13 +527,13 @@ export class Game {
   wheel(step: number) {
     if (this.vertical.riding || (step && this.vertical.select(this, Math.sign(step)))) return
     if (this.street.aboard) return
-    if (this.pov)
+    if (this.viewPrism)
       this.zoom = clamp(
         this.zoom + step * beacons.prism.pov_zoom_step,
         beacons.prism.pov_min_fov,
         beacons.prism.pov_max_fov,
       )
-    else if (this.bird) this.camera.zoom(step)
+    else if (this.overheadView) this.camera.zoom(step)
     else {
       const options: readonly Tool[] = this.mode ? resonanceTools : baseTools
       this.tool = options[(options.indexOf(this.tool) + step + options.length) % options.length]
@@ -552,7 +558,13 @@ export class Game {
       this.vertical.use(this)
       return
     }
-    if (key === 'KeyV' && !this.street.aboard && !this.bird && !this.pov && !this.flyby) {
+    if (
+      key === 'KeyV' &&
+      !this.street.aboard &&
+      !this.overheadView &&
+      !this.viewPrism &&
+      !this.flyby
+    ) {
       if (this.flight || !this.ground) {
         this.say('Land to change walking mode')
         return
@@ -585,30 +597,30 @@ export class Game {
       this.flyby = undefined
       return
     }
-    if (this.pov) {
-      if (key === 'KeyE' || key === 'Escape') this.pov = undefined
+    if (this.viewPrism) {
+      if (key === 'KeyE' || key === 'Escape') this.viewPrism = undefined
       return
     }
-    if (!this.bird && this.street.key(this, key)) return
+    if (!this.overheadView && this.street.key(this, key)) return
 
     // Camera and movement modes.
-    if (key === 'KeyQ' || (this.bird && key === 'Tab')) {
-      if (this.bird && !this.camera.overhead) return
+    if (key === 'KeyQ' || (this.overheadView && key === 'Tab')) {
+      if (this.overheadView && !this.camera.overhead) return
       this.flight = false
-      this.ride = undefined
+      this.riddenCable = undefined
       this.velocity.setScalar(0)
       this.release()
       this.camera.toggle(this.yaw, this.pitch)
       return
     }
-    if (this.bird) return
+    if (this.overheadView) return
     if (key === 'Tab') {
       if (this.walkingOnly) {
         this.say('Walking only')
         return
       }
       this.flight = !this.flight
-      this.ride = undefined
+      this.riddenCable = undefined
     }
     if (key === 'Space' && !this.flight) this.jumpOrSwitchCable()
     if (key === 'KeyE') this.interact()
@@ -630,23 +642,23 @@ export class Game {
 
   /** Space on foot: transfer to an aimed cable, jump off the ridden cable, or jump. */
   private jumpOrSwitchCable() {
-    const line = this.ride
+    const line = this.riddenCable
     const next =
       this.tool === 'Zipline' ? this.findCable(zipline.transfer_distance, true) : undefined
     if (!line && !next) {
       this.jumpPressed = true
       return
     }
-    this.ride = next
+    this.riddenCable = next
     if (next || !line) return
 
     // Detach with the cable's velocity plus an upward kick.
     this.lastCable = line
-    const segmentIndex = Math.min(line.length - 2, Math.floor(this.index))
+    const segmentIndex = Math.min(line.length - 2, Math.floor(this.rideIndex))
     this.velocity
       .subVectors(line[segmentIndex + 1], line[segmentIndex])
       .normalize()
-      .multiplyScalar(this.speed)
+      .multiplyScalar(this.rideSpeed)
     this.velocity.y += zipline.detach_jump_force
     this.cooldown = zipline.detach_cooldown
     this.ground = false
@@ -659,7 +671,7 @@ export class Game {
     const lens = this.hovered
     if (lens) {
       this.release()
-      this.pov = lens
+      this.viewPrism = lens
       this.prismFov = this.zoom = this.camera.fov
       return
     }
@@ -676,14 +688,14 @@ export class Game {
     this.source = site
     this.tool = 'Prism'
     this.anchor = undefined
-    const direction = site.p.clone().sub(this.p).setY(0)
+    const direction = site.p.clone().sub(this.position).setY(0)
     if (direction.lengthSq() <= 0.01) direction.set(0, 0, -1)
     else direction.normalize()
-    this.pov = {
+    this.viewPrism = {
       p: site.p.clone().add(new Vector3(0, beacons.prism.spawn_height, 0)),
       dir: direction,
     }
-    this.prisms.push(this.pov)
+    this.prisms.push(this.viewPrism)
     this.prismFov = this.zoom = this.camera.fov
     this.beam = route(this.world, site, this.prisms, this.synced).points
   }
@@ -692,7 +704,7 @@ export class Game {
   endSync() {
     this.source = undefined
     this.beam = []
-    this.pov = undefined
+    this.viewPrism = undefined
     this.release()
   }
 
@@ -705,10 +717,10 @@ export class Game {
           ? beacons.prism.max_placement_distance
           : tools.decoy.range
     const eye = this.eye,
-      d = this.dir,
+      direction = this.dir,
       normal = new Vector3()
-    const point = this.world.hit(eye, d, range, normal)
-    return { point, normal, range, eye, d }
+    const point = this.world.hit(eye, direction, range, normal)
+    return { point, normal, range, eye, d: direction }
   }
 
   /**
@@ -753,7 +765,7 @@ export class Game {
     const span = anchor?.point.distanceTo(point) ?? 0
     const cost = this.cost(zipline.placement_cost)
     let reason =
-      this.lines.length >= this.difficulty.lines
+      this.cables.length >= this.difficulty.lines
         ? 'Cable limit'
         : this.score < cost
           ? 'Need ' + cost + ' points'
@@ -790,10 +802,16 @@ export class Game {
 
   /** Uses the current tool. `right` removes or cancels instead of placing. */
   click(right = false) {
-    if (this.vertical.riding || this.resting || this.street.aboard || this.bird || this.flyby)
+    if (
+      this.vertical.riding ||
+      this.resting ||
+      this.street.aboard ||
+      this.overheadView ||
+      this.flyby
+    )
       return
-    if (this.pov) {
-      if (right) this.pov = undefined
+    if (this.viewPrism) {
+      if (right) this.viewPrism = undefined
       return
     }
     if (this.tool === 'Zipline') this.clickZipline(right)
@@ -805,8 +823,8 @@ export class Game {
     const line = this.hoveredCable
     if (right) {
       if (line) {
-        this.lines.splice(this.lines.indexOf(line), 1)
-        if (this.ride === line) this.ride = undefined
+        this.cables.splice(this.cables.indexOf(line), 1)
+        if (this.riddenCable === line) this.riddenCable = undefined
       } else this.anchor = undefined
       return
     }
@@ -817,7 +835,7 @@ export class Game {
       this.anchor = { point, normal }
       this.cues.push('AnchorPlace')
     } else if (this.pay(zipline.placement_cost)) {
-      this.lines.push(path)
+      this.cables.push(path)
       this.cues.push('AnchorPlace', 'CableCreated')
       this.anchor = undefined
     }
@@ -856,7 +874,7 @@ export class Game {
   private transferCable() {
     const next = this.findCable(zipline.transfer_distance, true)
     if (!next) return false
-    this.ride = next
+    this.riddenCable = next
     return true
   }
 
@@ -866,14 +884,15 @@ export class Game {
    * sets `index` to the closest point and resets the attach animation.
    */
   findCable(range: number, aimed = false) {
-    if (!this.lines.length) return
+    if (!this.cables.length) return
     const eye = this.eye
     const aim = aimed ? this.hoveredCable : undefined
     const segment = new Line3(),
       point = new Vector3()
     let best: Vector3[] | undefined
-    for (const line of this.lines) {
-      if (line === this.ride || (!aimed && this.cooldown > 0 && line === this.lastCable)) continue
+    for (const line of this.cables) {
+      if (line === this.riddenCable || (!aimed && this.cooldown > 0 && line === this.lastCable))
+        continue
       if (aimed && aim !== line) continue
       for (let i = 0; i < line.length - 1; i++) {
         segment.set(line[i], line[i + 1])
@@ -881,14 +900,14 @@ export class Game {
         const distance = segment.at(t, point).distanceTo(eye)
         if (distance >= range) continue
         range = distance
-        this.index = i + t
+        this.rideIndex = i + t
         best = line
-        this.speed = 0
+        this.rideSpeed = 0
       }
     }
     if (best) {
       this.lastCable = undefined
-      this.attachFrom.copy(this.p)
+      this.attachFrom.copy(this.position)
       this.attachTime = 0
     }
     return best
@@ -899,9 +918,9 @@ export class Game {
     this.interpolating = true
     this.remainder += Math.min(dt, MAX_FRAME_SECONDS)
     while (this.remainder + 1e-10 >= timestep) {
-      this.renderOffset.copy(this.p)
+      this.renderOffset.copy(this.position)
       this.tick(timestep)
-      this.renderOffset.sub(this.p)
+      this.renderOffset.sub(this.position)
       this.remainder -= timestep
     }
   }
@@ -915,27 +934,27 @@ export class Game {
   tick(dt: number) {
     this.time += dt
     this.railTime += dt
-    this.delay -= dt
+    this.comboDelay -= dt
     while (
       this.bursts.length &&
       this.time - this.bursts[0].start >= gameplay.collectibles.particle_duration
     )
       this.bursts.shift()
-    if (this.delay < 0) this.combo = Math.max(1, this.combo - scoring.combo_decay_rate * dt)
+    if (this.comboDelay < 0) this.combo = Math.max(1, this.combo - scoring.combo_decay_rate * dt)
     if (this.flyby) return
 
     // Vehicles, lifts and cameras.
     this.street.advance(this, dt)
     this.vertical.tick(this, dt)
-    this.aircraft.update(this.p, dt, this.world, this.street.sky?.craft)
+    this.aircraft.update(this.position, dt, this.world, this.street.sky?.craft)
     this.street.sky?.advance(this, dt)
     this.camera.update(dt)
-    if (this.pov)
+    if (this.viewPrism)
       this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, PRISM_ZOOM_RATE * dt))
 
     // The player body.
-    if (!this.bird && !this.pov) {
-      this.world.update(this.p)
+    if (!this.overheadView && !this.viewPrism) {
+      this.world.update(this.position)
       updateRoom(this, dt)
       if (!this.street.aboard && !this.vertical.riding) this.walk(dt)
       this.street.update(this)
@@ -943,11 +962,11 @@ export class Game {
     }
     this.thrustTime =
       !this.walkingOnly &&
-      !this.bird &&
-      !this.pov &&
+      !this.overheadView &&
+      !this.viewPrism &&
       !this.flight &&
       !this.ground &&
-      !this.ride &&
+      !this.riddenCable &&
       this.keys.has('Space') &&
       this.energy > 0
         ? this.thrustTime + dt
@@ -956,13 +975,20 @@ export class Game {
     this.detaching = false
 
     // Gameplay.
-    this.world.update(this.pov?.p ?? this.p)
+    this.world.update(this.viewPrism?.p ?? this.position)
     this.collectNearby()
     if (this.source) this.advanceLink(this.source)
     if (this.mode) {
-      if (this.held && this.tool === 'Decoy' && !this.pov && !this.bird)
+      if (this.held && this.tool === 'Decoy' && !this.viewPrism && !this.overheadView)
         this.chargeDecoy(this.mode, dt)
-      this.mode.tick(dt, this.p, this.world, this.beam, (n) => this.award(n), this.street.traffic)
+      this.mode.tick(
+        dt,
+        this.position,
+        this.world,
+        this.beam,
+        (n) => this.award(n),
+        this.street.traffic,
+      )
     }
   }
 
@@ -970,14 +996,18 @@ export class Game {
   private collectNearby() {
     for (const site of this.world.sites) {
       if (
-        Math.abs(site.p.x - this.p.x) > COLLECT_WINDOW_X_M ||
-        Math.abs(site.p.z - this.p.z) > COLLECT_WINDOW_Z_M ||
+        Math.abs(site.p.x - this.position.x) > COLLECT_WINDOW_X_M ||
+        Math.abs(site.p.z - this.position.z) > COLLECT_WINDOW_Z_M ||
         site.frequency >= 0 ||
         this.collected.has(site.id)
       )
         continue
       const position = pickup(site)
-      collectorCentre.set(this.p.x, this.p.y + COLLECT_CENTRE_HEIGHT_M, this.p.z)
+      collectorCentre.set(
+        this.position.x,
+        this.position.y + COLLECT_CENTRE_HEIGHT_M,
+        this.position.z,
+      )
       if (position.distanceTo(collectorCentre) < COLLECT_RADIUS_M) {
         this.cues.push('Collectible')
         this.collected.add(site.id)

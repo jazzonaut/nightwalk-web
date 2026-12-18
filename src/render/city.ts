@@ -15,7 +15,7 @@ import { hash } from '../core/seed.ts'
 import { shopPower } from '../core/shop-hours.ts'
 import type { World } from '../core/world.ts'
 
-import { Architecture, shiftEdges } from './architecture.ts'
+import { Architecture, rollerShiftEdges } from './architecture.ts'
 import { uploadInstances } from './batch.ts'
 import {
   atmosphereShader,
@@ -32,7 +32,7 @@ import {
 } from './city-shaders.ts'
 import { applySceneryUniforms, createCityUniforms } from './city-uniforms.ts'
 import { CityLife } from './city-life.ts'
-import { Corridor } from './corridor.ts'
+import { NightLine } from './corridor.ts'
 import { CraftLights } from './craft-lights.ts'
 import { Furnishings } from './furnishings.ts'
 import { Landmarks } from './landmarks.ts'
@@ -224,7 +224,7 @@ export class City {
 
   // Ledges and pipes share the facade's scattering, particularly during a flash.
   private architecture: Architecture
-  corridor: Corridor
+  corridor: NightLine
   nightlife: Nightlife
 
   get stalls() {
@@ -255,10 +255,10 @@ export class City {
   sky: T.Mesh
 
   /** The cell map the walls were last built from. Clear it to force a rebuild. */
-  last?: Cells
+  builtCells?: Cells
 
   /** Number of climbed roofs when the window activation channel was last written. */
-  alive = -1
+  climbedCount = -1
 
   // Block ID for each wall instance, used to light climbed towers.
   private wallIds: string[] = []
@@ -293,7 +293,7 @@ export class City {
       scene,
       atmosphereShader,
       this.uniforms,
-      this.pavement.plots,
+      this.pavement.tiles,
       groundFragmentShader,
     )
     Object.assign(this.uniforms, this.waterways.uniforms)
@@ -343,7 +343,7 @@ export class City {
       ...trimShaders(),
     })
     this.architecture = new Architecture(scene, this.propMaterial, trim)
-    this.corridor = new Corridor(scene, this.uniforms, atmosphereShader)
+    this.corridor = new NightLine(scene, this.uniforms, atmosphereShader)
     this.nightlife = new Nightlife(scene, this.uniforms, atmosphereShader)
   }
 
@@ -359,7 +359,7 @@ export class City {
     this.life.invalidate()
     if (!section || section === 'islands' || section === 'visibility')
       this.waterways.refreshIslands()
-    if (restreamsWalls(section, key)) this.last = undefined
+    if (restreamsWalls(section, key)) this.builtCells = undefined
     applySceneryUniforms(this.uniforms, !section || section === 'interiors')
     if (rebuildsArchitecture(section, key)) this.architecture.invalidate(true)
     else if (section === 'visibility' && key !== 'fade_start_fraction')
@@ -394,14 +394,14 @@ export class City {
     this.updateCounterLights(eye, time)
     const { world, climbed } = game
     this.waterways.update(eye)
-    if (this.last === world.cells) {
+    if (this.builtCells === world.cells) {
       this.refreshClimbedWindows(climbed)
       return
     }
     const winners = this.landmarks.update(world)
     this.signage.update(world.cells.values())
-    this.last = world.cells
-    this.alive = climbed.size
+    this.builtCells = world.cells
+    this.climbedCount = climbed.size
     this.rebuildWalls(world, climbed, winners)
   }
 
@@ -445,7 +445,7 @@ export class City {
     }
 
     // Each workshop ramps up, works and winds down within its own event cycle.
-    const [start, open, closing, shut] = shiftEdges
+    const [start, open, closing, shut] = rollerShiftEdges
     for (const { p, phase, kind } of this.architecture.workshops) {
       if (eye.distanceToSquared(p) > end ** 2) continue
       const local = (time / scenery.after_dark.event_cycle_seconds + phase) % 1
@@ -462,8 +462,8 @@ export class City {
 
   /** A newly reached roof changes only its window activation channel. */
   private refreshClimbedWindows(climbed: Set<string>) {
-    if (this.alive === climbed.size) return
-    this.alive = climbed.size
+    if (this.climbedCount === climbed.size) return
+    this.climbedCount = climbed.size
     const colors = this.walls.instanceColor!
     for (let i = 0; i < this.walls.count; i++) {
       const active = Number(climbed.has(this.wallIds[i]))

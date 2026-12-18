@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Vector3 as V } from 'three'
 import { World, generate } from '../src/core/world.ts'
 import { destinations } from '../src/core/destinations.ts'
-import { Traffic } from '../src/core/traffic.ts'
+import { AirTraffic } from '../src/core/traffic.ts'
 import { AliveRoads } from '../src/core/aliveness.ts'
 import { skycraft } from '../src/core/config.ts'
 
@@ -29,7 +29,7 @@ test('seeded destinations match the C# registry sequence in the starting chunk',
 test('traffic enters gradually, follows the profile mix and reuses its pool after a density change', () => {
   const w = new World(),
     p = new V(),
-    traffic = new Traffic()
+    traffic = new AirTraffic()
   w.update(p)
   traffic.update(p, 0.15, w)
   assert.equal(traffic.pool.length, 12)
@@ -56,7 +56,7 @@ test('traffic enters gradually, follows the profile mix and reuses its pool afte
 test('traffic turns without position jumps and uses both road and rooftop stops', () => {
   const w = new World(),
     p = new V(),
-    traffic = new Traffic(),
+    traffic = new AirTraffic(),
     stops = new Set()
   w.update(p)
   const prev = new Map()
@@ -107,7 +107,7 @@ test('a climb activates adjacent streets in both directions across the chunk bou
 test('street traffic reaches the starting junction without a warmup', () => {
   const w = new World(),
     p = new V(),
-    traffic = new Traffic()
+    traffic = new AirTraffic()
   w.update(p)
   for (let i = 0; i < 20; i++) traffic.update(p, 0.05, w)
   const local = traffic.pool.filter((c) => c.profile === 'drifter' && c.p.distanceTo(p) < 80)

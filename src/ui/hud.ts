@@ -94,7 +94,7 @@ function showHint(template: string) {
 
 /** Arrow pointing from the player's view towards a point on the ground plane. */
 function bearing(game: Game, point: { x: number; z: number }) {
-  const angle = Math.atan2(point.x - game.p.x, game.p.z - point.z) + game.yaw
+  const angle = Math.atan2(point.x - game.position.x, game.position.z - point.z) + game.yaw
   return arrows[((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8]
 }
 
@@ -105,11 +105,15 @@ function bearing(game: Game, point: { x: number; z: number }) {
 function publicTransport(game: Game, lookedAt?: Platform) {
   const street = game.street
   const { air, publicBus: bus, waiting } = street
-  const local = street.nearbyStop(game.p)
-  const guide = street.guide(game.p)
+  const local = street.nearbyStop(game.position)
+  const guide = street.guide(game.position)
   const stop = guide ?? local ?? lookedAt
   const near = local && stop?.id === local.id
-  board.hidden = !!(game.bird || game.pov || (!air && !bus && (!stop || street.seat || street.sky)))
+  board.hidden = !!(
+    game.overheadView ||
+    game.viewPrism ||
+    (!air && !bus && (!stop || street.seat || street.sky))
+  )
   if (board.hidden) return ''
 
   const line = air ? 'A02' : bus ? 'N07' : stop!.line
@@ -136,7 +140,7 @@ function publicTransport(game: Game, lookedAt?: Platform) {
       at
         ? 'Doors open  ·  ' + Math.ceil(bus.dwell) + ' s'
         : (street.stopRequested ? 'Stop requested' : 'Next stop') +
-            (next ? '  ·  ' + Math.round(next.p.distanceTo(game.p)) + ' m' : ''),
+            (next ? '  ·  ' + Math.round(next.p.distanceTo(game.position)) + ' m' : ''),
     )
     const status = drivingHint(
       at ? 'alight' : street.stopRequested ? 'cancel_stop' : 'request_stop',
@@ -160,8 +164,10 @@ function publicTransport(game: Game, lookedAt?: Platform) {
     boardArrival,
     (near
       ? ''
-      : bearing(game, stop.kerb) + ' ' + Math.ceil(stop.kerb.distanceTo(game.p)) + ' m   ·   ') +
-      info,
+      : bearing(game, stop.kerb) +
+        ' ' +
+        Math.ceil(stop.kerb.distanceTo(game.position)) +
+        ' m   ·   ') + info,
   )
   if (near) {
     const status = drivingHint(waiting ? 'leave_queue' : ready ? 'board_now' : 'join_queue')
@@ -232,7 +238,7 @@ let frames = 0,
 
 /** Hint for the equipped tool, or `fallback` when no tool hint applies. */
 function toolHint(game: Game, fallback: string) {
-  if (game.flyby || game.rotating || game.ride || game.vertical.riding) return fallback
+  if (game.flyby || game.rotating || game.riddenCable || game.vertical.riding) return fallback
   if (game.tool === 'Zipline') {
     if (game.hoveredCable) return 'Right click Remove cable'
     if (!game.anchor) return 'Click Set first anchor'
@@ -326,9 +332,9 @@ function modeName(game: Game) {
   if (sky) return sky.piloting ? 'Piloting' : sky.craft.phase === 'hover' ? 'Hovering' : 'Passenger'
   if (air) return 'Air shuttle'
   if (seat) return seat.drive ? 'Driving' : 'Passenger'
-  if (game.bird) return "Bird's Eye"
-  if (game.pov) return 'Prism POV'
-  if (game.ride) return 'Riding'
+  if (game.overheadView) return "Bird's Eye"
+  if (game.viewPrism) return 'Prism POV'
+  if (game.riddenCable) return 'Riding'
   if (game.flight) return 'Flight'
   return 'Walk'
 }
@@ -352,7 +358,7 @@ function updateObjective(game: Game) {
       '  ' +
       bearing(game, goal) +
       ' ' +
-      Math.ceil(goal.distanceTo(game.p)) +
+      Math.ceil(goal.distanceTo(game.position)) +
       ' m  ' +
       Math.ceil(deadline - game.time) +
       ' s'
@@ -415,7 +421,7 @@ function vehicleHint(game: Game, focus: Focus, routeHint: string) {
   const { sky, seat } = game.street
   if (sky) return hintTemplate(sky.piloting ? 'pilot' : 'sky_ride')
 
-  if (focus && 'craft' in focus && (focus.inRange || !game.street.nearbyStop(game.p)))
+  if (focus && 'craft' in focus && (focus.inRange || !game.street.nearbyStop(game.position)))
     return hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: focus.craft.profile + ' skycraft',
     })
@@ -443,7 +449,7 @@ function vehicleHint(game: Game, focus: Focus, routeHint: string) {
     return hint
   }
 
-  if (focus && 'car' in focus && (focus.inRange || !game.street.nearbyStop(game.p))) {
+  if (focus && 'car' in focus && (focus.inRange || !game.street.nearbyStop(game.position))) {
     let hint = hintTemplate(focus.inRange ? 'board' : 'approach', {
       vehicle: controlSettings.vehicles[focus.car.kind],
     })
@@ -463,7 +469,7 @@ function movementHint(
   canSit: boolean,
 ) {
   if (lift) {
-    const { s: skywalk, c: car, inside, floor } = lift
+    const { station: skywalk, liftCar: car, inside, floor } = lift
     const nextFloor =
       game.vertical.selected === floor
         ? (floor + 1) % skywalk.levels.length
@@ -486,14 +492,14 @@ function movementHint(
   if (canSit) return '{rest}   Sit'
   if (transit) return transit
 
-  const onFoot = !game.bird && !game.street.aboard
+  const onFoot = !game.overheadView && !game.street.aboard
   if (game.flight && onFoot) return hintTemplate('flying')
   if (game.walkingOnly && onFoot)
     return game.vertical.direction(game) + '    •    ' + hintTemplate('walking')
   if (
     game.ground &&
     !game.flight &&
-    !game.ride &&
+    !game.riddenCable &&
     !game.flyby &&
     onFoot &&
     game.time < core.ui.walking_hint_seconds
@@ -508,10 +514,10 @@ function movementHint(
  */
 function contextHint(game: Game, transit: string, overrides: boolean) {
   if (overrides) return transit
-  if (game.bird) return ''
+  if (game.overheadView) return ''
   if (game.street.aboard || game.street.waiting) return transit
   if (game.charge) return 'Charging ' + game.charge.toFixed(1)
-  if (game.pov) return '{interact}   Exit view     •     Wheel   Zoom'
+  if (game.viewPrism) return '{interact}   Exit view     •     Wheel   Zoom'
   if (game.hovered)
     return (
       '{interact}   Aim prism' +
@@ -545,7 +551,7 @@ export function updateHud(game: Game, showFps: boolean, now: number) {
   const canSit = !!game.seat
   const movement = movementHint(game, transit, lift, canSit)
 
-  reticle.hidden = game.bird || (!game.tool && !game.pov && !focus)
-  text(notice, game.time < game.until && !/^[+-]\d/.test(game.message) ? game.message : '')
+  reticle.hidden = game.overheadView || (!game.tool && !game.viewPrism && !focus)
+  text(notice, game.time < game.messageUntil && !/^[+-]\d/.test(game.message) ? game.message : '')
   showHint(contextHint(game, movement, !!(lift || game.resting || canSit)))
 }

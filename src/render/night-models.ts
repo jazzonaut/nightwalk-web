@@ -89,7 +89,7 @@ export class Model {
   }
 
   /** Merges every part into one geometry. */
-  finish() {
+  build() {
     return mergeGeometries(this.parts)
   }
 }
@@ -148,7 +148,7 @@ export function stopClock() {
   model.drum(0.252, 0.088, 0.133, 0.048, 0.176, 0xa94b2f, 0.069)
   model.drum(0.252, 0.179, 0.133, 0.074, 0.019, 0xc9b898)
   model.box(0.23, 0.012, 0.295, 0.116, 0.009, 0.087, 0xb19f86)
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -233,7 +233,7 @@ export function commuter(umbrella: boolean) {
     }
     model.drum(0, 2.24, 0.1, 0.029, 0.071, black)
   }
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -364,7 +364,7 @@ export function garden() {
       model.ball(x, height + 0.035, z, 0.039, 0.036, 0.039, amber)
     }
   }
-  return model.finish()
+  return model.build()
 }
 
 /** A 2.75 m square drone landing pad with guide lamps, crash rails, bollards and supports. */
@@ -400,7 +400,7 @@ export function dock() {
   }
   model.box(0, -0.16, 1.254, 1.33, 0.15, 0.066, black)
   model.box(0, -0.14, 1.295, 1.18, 0.046, 0.024, cyan)
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -455,7 +455,7 @@ export function courier() {
       model.joint = 0
     }
   }
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -523,7 +523,7 @@ export function tableware() {
       0.012,
       ivory,
     )
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -550,7 +550,7 @@ export function entrance() {
   }
   model.box(0, 2.39, 0.14, 1.71, 0.17, 0.29, black)
   model.box(0, 2.32, 0.285, 1.5, 0.024, 0.019, cyan)
-  return model.finish()
+  return model.build()
 }
 
 /** A paper shopping bag about 0.3 m tall with rope handles, centred on its middle. */
@@ -563,7 +563,7 @@ export function shoppingBag() {
     model.rod(new V(0, 0.27, 0), new V(0, 0.14, 0.093 * s), 0.011, brass)
     model.box(0.094 * s, 0.03, 0, 0.008, 0.07, 0.08, 0xf5cf94)
   }
-  return model.finish()
+  return model.build()
 }
 
 /** A taped cardboard parcel (0.56 x 0.38 x 0.48 m) carried by couriers, centred on its middle. */
@@ -576,5 +576,5 @@ export function parcel() {
     model.box(s * 0.234, 0.12, 0.254, 0.061, 0.068, 0.022, steel)
   }
   model.box(0.15, 0.02, 0.247, 0.123, 0.093, 0.014, 0xffe9bc)
-  return model.finish()
+  return model.build()
 }

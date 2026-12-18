@@ -21,10 +21,10 @@ try {
     v.renderer.domElement.style.cssText = 'display:block;width:100vw;height:100vh'
     window.view = v
     window.pose = ([x, y, z, yaw, pitch], wet = true) => {
-      g.p.set(x, y - g.eyeHeight, z)
+      g.position.set(x, y - g.eyeHeight, z)
       g.yaw = yaw
       g.pitch = pitch
-      g.world.update(g.p)
+      g.world.update(g.position)
       v.draw(g, 0, 4, 'game', wet)
     }
     window.pose([1, 3.4, 8, -0.25, -0.21])
@@ -67,7 +67,7 @@ try {
         prev
       for (let i = -5; i <= 5; i++) {
         window.pose([x + step * i, y, z, yaw + i * 0.0006, pitch + i * 0.00045])
-        peak = Math.max(peak, peakMagnitude(v.renderer, v.aa.target))
+        peak = Math.max(peak, peakMagnitude(v.renderer, v.antiAlias.target))
         ctx.drawImage(v.renderer.domElement, 0, 0, c.width, c.height)
         const data = ctx.getImageData(0, 0, c.width, c.height).data
         let sum = 0

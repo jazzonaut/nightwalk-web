@@ -164,8 +164,8 @@ test('drive from an avenue through two merges and leave on a different surface l
   const g = new Game(0),
     street = g.street,
     t = street.traffic
-  g.p.set(820, 0, 0)
-  t.stream(g.p)
+  g.position.set(820, 0, 0)
+  t.stream(g.position)
   const lane = t.network.lane(t.network.node(800, 0), 0)
   const car = new Motor(
     987,
@@ -212,7 +212,7 @@ test('background traffic uses both types of connector and keeps moving at the st
     t.tick(1 / 30, p)
     for (const v of t.express.cars) {
       const kind = v.journey.edge.kind
-      if (v.s < v.step + 1e-5) routed.add(kind)
+      if (v.distanceAlong < v.step + 1e-5) routed.add(kind)
       assert.ok(Number.isFinite(v.p.x + v.p.y + v.p.z + v.yaw + v.pitch))
     }
   }
@@ -306,12 +306,12 @@ test('platforms, columns and the path behind them stay clear of street furniture
   g.keys.add('KeyW')
   for (const side of [-1, 1]) {
     const x = supports(0)[0]
-    g.p.set(x - 4, 0.5, side * (pierOffset + pierBase + path / 2))
-    g.world.update(g.p)
+    g.position.set(x - 4, 0.5, side * (pierOffset + pierBase + path / 2))
+    g.world.update(g.position)
     g.velocity.setScalar(0)
     g.yaw = -Math.PI / 2
     for (let i = 0; i < 120; i++) g.tick(1 / 60)
-    assert.ok(g.p.x > x + 4)
+    assert.ok(g.position.x > x + 4)
   }
 })
 test('the exit yields to avenue traffic without spawning an upstream queue', () => {

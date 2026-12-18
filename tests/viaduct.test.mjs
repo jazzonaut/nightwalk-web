@@ -4,14 +4,14 @@ import { Vector3 as V } from 'three'
 import { Game } from '../src/core/game.ts'
 import { World, generate } from '../src/core/world.ts'
 import { physics, worldgen } from '../src/core/config.ts'
-import { Traffic } from '../src/core/traffic.ts'
+import { AirTraffic } from '../src/core/traffic.ts'
 import { landing } from '../src/core/flight-height.ts'
 import {
   fixtures,
   markets,
   motorwayCars,
   pierOffset,
-  section,
+  expresswaySection,
   spans,
   supports,
   validateMotorway,
@@ -32,15 +32,15 @@ test('motorway profile leaves clearance and traffic can cross a chunk seam', () 
   assert.throws(() => validateMotorway(m, 0), RangeError)
   assert.ok(supports(0).length)
   for (const x of [-64, 0, 64, 128]) {
-    const a = section(x - 0.001),
-      b = section(x + 0.001)
+    const a = expresswaySection(x - 0.001),
+      b = expresswaySection(x + 0.001)
     assert.ok(Math.abs(a.y - b.y) + Math.abs(a.z - b.z) < 0.001)
     const cars = []
     motorwayCars(x, 70, 22, (p, yaw, pitch) => {
       cars.push(p)
       assert.ok(Number.isFinite(yaw + pitch))
-      assert.equal(p.y, section(p.x).y)
-      assert.ok(Math.abs(p.z - section(p.x).z) < section(p.x).half - 2)
+      assert.equal(p.y, expresswaySection(p.x).y)
+      assert.ok(Math.abs(p.z - expresswaySection(p.x).z) < expresswaySection(p.x).half - 2)
     })
     assert.ok(cars.length >= 4)
   }
@@ -56,34 +56,34 @@ test('staggered counters keep the walk from spawn to the first pickup open', () 
   const { x, z } = markets(generate(0, -1))[0]
   g.keys.clear()
   g.flight = true
-  g.p.set(x - 3, 1, z)
+  g.position.set(x - 3, 1, z)
   g.velocity.set(75, 0, 0)
   g.tick(step)
-  assert.ok(g.p.x <= x - 1.67 - physics.body.radius)
+  assert.ok(g.position.x <= x - 1.67 - physics.body.radius)
 })
 
 test('flight stops on the deck, under the soffit and against a pier, including after streaming', () => {
   const g = new Game(0)
   g.flight = true
   const x = supports(0)[0]
-  g.p.set(x - 2, 10, pierOffset)
+  g.position.set(x - 2, 10, pierOffset)
   g.velocity.set(75, 0, 0)
   g.tick(step)
-  assert.ok(g.p.x <= x - m.pier_radius_m - physics.body.radius + 1e-6)
+  assert.ok(g.position.x <= x - m.pier_radius_m - physics.body.radius + 1e-6)
   for (const x of [0, 64, -64]) {
-    const a = section(x)
+    const a = expresswaySection(x)
     const p = new V(x, a.y + 5, a.z)
     const hit = () => g.world.hit(p, new V(0, -1, 0), 10).y
     const top = hit()
     assert.ok(Math.abs(top - a.y) < 0.05)
     g.world.update(new V(3000, 0, -4800))
     assert.equal(hit(), top)
-    g.p.copy(p)
+    g.position.copy(p)
     g.velocity.set(0, -75, 0)
     for (let i = 0; i < 6; i++) g.tick(step)
-    assert.ok(Math.abs(g.p.y - a.y) < 0.1)
+    assert.ok(Math.abs(g.position.y - a.y) < 0.1)
     assert.equal(g.climbed.size, 0)
-    g.p.set(x, a.y - m.deck_m - physics.body.height - 0.7, a.z)
+    g.position.set(x, a.y - m.deck_m - physics.body.height - 0.7, a.z)
     g.velocity.set(0, 75, 0)
     g.tick(step)
     assert.ok(g.eye.y <= a.y - m.deck_m)
@@ -94,7 +94,7 @@ test('flight stops on the deck, under the soffit and against a pier, including a
 test('three minutes of visible air traffic clear the downtown structures and rooftop rooms', () => {
   const w = new World(),
     p = new V(),
-    t = new Traffic()
+    t = new AirTraffic()
   w.update(p)
   const obs = new Map()
   for (const cell of w.cells.values())

@@ -6,7 +6,7 @@ import { MathUtils } from 'three'
 import { core, roadTraffic, scenery, skycraft, worldgen } from './config.ts'
 import { lineAt } from './rail.ts'
 import { landform } from './terrain.ts'
-import type { Flight as Craft } from './traffic.ts'
+import type { RenderedFlight as Craft } from './traffic.ts'
 import { crossingHalf, pairAt } from './waterways.ts'
 
 const { smoothstep } = MathUtils

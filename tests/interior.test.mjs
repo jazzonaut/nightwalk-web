@@ -19,7 +19,7 @@ function start() {
 function approach(g, p) {
   const X = Math.round(Math.sin(p.face)),
     Z = Math.round(Math.cos(p.face))
-  g.p.set(p.door.x - 2 * X, 0, p.door.z - 2 * Z)
+  g.position.set(p.door.x - 2 * X, 0, p.door.z - 2 * Z)
   g.yaw = p.face + Math.PI
   g.velocity.setScalar(0)
   g.ground = true
@@ -39,13 +39,13 @@ test('walk in and back out on every orientation without changing the tower or ro
     assert.ok(!r.passable)
     g.keys.add('KeyW')
     tick(g, 70)
-    assert.ok(r.passable && r.inside && r.inward(g.p) > 2)
-    assert.equal(g.p.y, sidewalkTop)
+    assert.ok(r.passable && r.inside && r.inward(g.position) > 2)
+    assert.equal(g.position.y, sidewalkTop)
     assert.ok(r.fittings.length)
     g.keys.clear()
     g.keys.add('KeyS')
     tick(g, 100)
-    assert.ok(r.inward(g.p) < -2)
+    assert.ok(r.inward(g.position) < -2)
     assert.ok(original.equals(r.block.box))
     assert.equal(r.contacts[0].id, r.block.id)
     assert.equal(r.contacts[0].box.max.y, original.max.y)
@@ -61,23 +61,23 @@ test('door frame, furnishing, ceiling and rear wall block the player', () => {
   tick(g, 40)
   const r = g.room
   const walk = (x, z, n) => {
-    g.p.copy(r.world(x, 0, z))
+    g.position.copy(r.world(x, 0, z))
     g.velocity.setScalar(0)
     g.keys.add('KeyW')
     tick(g, n)
     g.keys.clear()
   }
   walk(jamb + 0.2, -1, 30)
-  assert.ok(r.inward(g.p) < 0)
+  assert.ok(r.inward(g.position) < 0)
   const counter = r.fittings.find((f) => f.kind === 'counter')
   walk(counter.x, counter.z - 1.65, 40)
-  assert.ok(r.inward(g.p) <= counter.z - counter.d / 2 - physics.body.radius + 0.001)
+  assert.ok(r.inward(g.position) <= counter.z - counter.d / 2 - physics.body.radius + 0.001)
   walk(0, 1, 150)
-  assert.ok(r.inward(g.p) <= r.depth - physics.body.radius + 0.001)
+  assert.ok(r.inward(g.position) <= r.depth - physics.body.radius + 0.001)
   g.keys.add('Space')
   for (let i = 0; i < 90; i++) {
     tick(g, 1)
-    assert.ok(g.p.y + physics.body.height <= sidewalkTop + r.height + 0.001)
+    assert.ok(g.position.y + physics.body.height <= sidewalkTop + r.height + 0.001)
   }
 })
 test('a closed shop refuses entry and closing time never locks a visitor inside', () => {
@@ -155,21 +155,21 @@ test('window previews reuse the same layout without opening a door or exposing a
     (p) => p.door.tenant === 'pharmacy' && Math.hypot(p.x, p.z) < 32,
   )
   approach(g, p)
-  const direction = g.p.clone().set(Math.sin(p.face), 0, Math.cos(p.face))
-  g.p.addScaledVector(direction, -4)
-  const room = windowRoom(g, g.p, direction)
+  const direction = g.position.clone().set(Math.sin(p.face), 0, Math.cos(p.face))
+  g.position.addScaledVector(direction, -4)
+  const room = windowRoom(g, g.position, direction)
   assert.ok(room.matches(p.door) && room.glass)
   assert.equal(room.passable, false)
   assert.equal(g.room, undefined)
-  assert.equal(windowRoom(g, g.p, direction, room), room)
-  assert.equal(windowRoom(g, g.p.clone().setY(50), direction), undefined)
+  assert.equal(windowRoom(g, g.position, direction, room), room)
+  assert.equal(windowRoom(g, g.position.clone().setY(50), direction), undefined)
   approach(g, p)
   tick(g, 1)
   assert.deepEqual(g.room.fittings, room.fittings)
   assert.deepEqual(g.room.tasks, room.tasks)
   traffic.cityOffset = 0.7 * scenery.blocks.night_cycle_seconds
   assert.ok(shopPower(p.closure, 0.7) < 0.1)
-  assert.ok(!windowRoom(g, g.p, direction, room)?.matches(p.door))
+  assert.ok(!windowRoom(g, g.position, direction, room)?.matches(p.door))
 })
 
 test('furnished rooms fit their parcels and leave a direct aisle for visitors', () => {
@@ -189,7 +189,7 @@ test('furnished rooms fit their parcels and leave a direct aisle for visitors', 
       assert.ok(r.glass && r.glass.left >= door.bay.left && r.glass.right <= door.bay.right)
       assert.ok(r.tasks.length)
     }
-    const pos = g.p.clone()
+    const pos = g.position.clone()
     for (const task of r.tasks) {
       for (let i = 0; i < 36; i++) {
         const pose = taskPose(task, i * 0.5, pos)

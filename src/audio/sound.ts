@@ -70,9 +70,9 @@ export class Sound {
   private music = new Music()
   private ctx?: AudioContext
   /** Effects bus: cues, footsteps, tones and motion voices. */
-  private bus?: GainNode
+  private effectsBus?: GainNode
   /** Ambience bus: extras and spatial street layers. */
-  private environment?: GainNode
+  private ambienceBus?: GainNode
   private ambientLevel = -1
   /** Worker that synthesises cue variations. */
   private bank?: Worker
@@ -124,13 +124,13 @@ export class Sound {
   /** Build the master buses, the cue worker and the motion voices. */
   private createGraph(mix: Mix) {
     const ctx = (this.ctx = new AudioContext())
-    const bus = (this.bus = ctx.createGain())
+    const bus = (this.effectsBus = ctx.createGain())
     bus.gain.value = mix.sfxEnabled === false ? 0 : sfxGain(mix.sfx)
-    this.environment = ctx.createGain()
-    this.environment.gain.value = sfxGain(mix.ambienceVolume)
+    this.ambienceBus = ctx.createGain()
+    this.ambienceBus.gain.value = sfxGain(mix.ambienceVolume)
     const output = ctx.createGain()
     bus.connect(output)
-    this.environment.connect(output)
+    this.ambienceBus.connect(output)
     protectPeaks(ctx, output).connect(ctx.destination)
 
     this.bank = new Worker(new URL('./bank.worker.ts', import.meta.url), { type: 'module' })
@@ -177,7 +177,7 @@ export class Sound {
     }
     const source = this.ctx!.createBufferSource()
     source.buffer = buffer
-    source.connect(this.bus!)
+    source.connect(this.effectsBus!)
     source.onended = () => this.active.delete(source)
     this.active.add(source)
     source.start()
@@ -188,7 +188,7 @@ export class Sound {
   private ambience(ctx: AudioContext) {
     const extras = (this.extras = ctx.createGain())
     extras.gain.value = 0
-    extras.connect(this.environment!)
+    extras.connect(this.ambienceBus!)
 
     // A deterministic stereo noise bed shared by rain, footsteps and atmosphere.
     const buffer = ctx.createBuffer(2, bufferRate * noiseSeconds, bufferRate)
@@ -246,7 +246,7 @@ export class Sound {
     gain.gain.linearRampToValueAtTime(impact * (0.38 + wet * 0.16), now + 0.05)
     gain.gain.exponentialRampToValueAtTime(impact * 0.001, now + length)
 
-    source.connect(filter).connect(gain).connect(this.bus!)
+    source.connect(filter).connect(gain).connect(this.effectsBus!)
     // Start at a random point in the noise bed so consecutive steps differ.
     source.start(now, Math.random() * (source.buffer.duration - length), length)
   }
@@ -259,7 +259,7 @@ export class Sound {
     osc.frequency.value = freq
     amp.gain.value = volume
     amp.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration)
-    osc.connect(amp).connect(this.bus!)
+    osc.connect(amp).connect(this.effectsBus!)
     osc.start()
     osc.stop(ctx.currentTime + duration)
   }
@@ -287,17 +287,23 @@ export class Sound {
     const ambientLevel = sfxGain(mix.ambienceVolume)
     if (this.ambientLevel !== ambientLevel) {
       this.ambientLevel = ambientLevel
-      this.environment!.gain.setTargetAtTime(ambientLevel, now, levelSmoothing)
+      this.ambienceBus!.gain.setTargetAtTime(ambientLevel, now, levelSmoothing)
     }
     if (mix.spatial && view && ambientLevel && !this.streets)
-      this.streets = new Soundscape(ctx, this.environment!)
+      this.streets = new Soundscape(ctx, this.ambienceBus!)
     this.streets?.update(mix.spatial && ambientLevel ? view : undefined)
     if (this.level !== level) {
       this.level = level
-      this.bus!.gain.setTargetAtTime(level, now, levelSmoothing)
+      this.effectsBus!.gain.setTargetAtTime(level, now, levelSmoothing)
     }
 
-    const moving = playing && !game.bird && !game.pov && !game.flyby && !game.flight && !game.ride
+    const moving =
+      playing &&
+      !game.overheadView &&
+      !game.viewPrism &&
+      !game.flyby &&
+      !game.flight &&
+      !game.riddenCable
     this.updateMotionVoices(game, moving)
 
     const enabled = mix.ambience && !!ambientLevel && (playing || !!view)
@@ -397,7 +403,7 @@ export class Sound {
     ) {
       const surface = this.underCover
         ? shelteredStepHz
-        : game.p.y < streetLevelHeight
+        : game.position.y < streetLevelHeight
           ? streetStepHz
           : raisedStepHz
       this.step(surface * pitch, this.underCover ? 0 : raining)

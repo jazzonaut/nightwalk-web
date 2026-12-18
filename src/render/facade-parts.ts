@@ -142,7 +142,7 @@ class Casting {
  * signs, the painted mural band and wall fixtures are skipped. Clip the floor and column
  * loops before visiting the windows of tall towers.
  */
-export function windows(
+export function visitWindows(
   block: Block,
   plan: Frontage,
   fixtures: Fitting[],
@@ -291,7 +291,7 @@ export class FacadeParts {
     const plantBounds =
       windowSizes[block.seed & 3][1] * 0.5 +
       Math.max(this.planters[0].radius, this.planters[1].radius)
-    windows(
+    visitWindows(
       block,
       plan,
       fixtures,

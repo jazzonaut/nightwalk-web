@@ -15,7 +15,7 @@ export function peakMagnitude(renderer, target, region) {
 }
 
 export function checkHighlights(view, label, region) {
-  const peak = peakMagnitude(view.renderer, view.aa.target, region)
+  const peak = peakMagnitude(view.renderer, view.antiAlias.target, region)
   // Allow bright neon and lightning. The broken cafe fittings exceeded 8000.
   if (!(peak > 0 && peak < core.graphics.bloom_peak_limit))
     throw Error(label + ' has an unexpected linear HDR peak of ' + peak)

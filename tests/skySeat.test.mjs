@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/core/game.ts'
 import { skycraft, validatePilot } from '../src/core/config.ts'
-import { solid } from '../src/core/viaduct.ts'
+import { boxContact } from '../src/core/viaduct.ts'
 
 test('reject unsafe flight controls', () => {
   for (const [key, value] of [
@@ -29,14 +29,14 @@ function setup(profile = 'drifter') {
     c.yaw = 0
   }
   g.flight = true
-  g.p.copy(c.p).setY(c.roof - c.height / 2 - g.eyeHeight)
+  g.position.copy(c.p).setY(c.roof - c.height / 2 - g.eyeHeight)
   g.yaw = -Math.PI / 2
   g.pitch = 0
-  g.p.x -= 10
+  g.position.x -= 10
   assert.equal(g.street.focus(g)?.inRange, false)
   g.key('KeyF')
   assert.equal(g.street.aboard, undefined)
-  g.p.x += 6
+  g.position.x += 6
   assert.equal(g.street.focus(g)?.craft, c)
   g.key('KeyF')
   assert.equal(g.street.aboard, c)
@@ -54,7 +54,7 @@ test('ride a moving drifter, take over at rendered height, cross chunks and step
   assert.equal(c.roof, roof)
   ticks(g, 360, 'KeyW', 'Space', 'ShiftLeft')
   assert.ok(c.p.z > 64 && c.p.y > 60, c.p.toArray().join())
-  assert.equal(g.p.y, c.roof)
+  assert.equal(g.position.y, c.roof)
   assert.equal(c.speed, skycraft.drifter.speed * skycraft.pilot.boost_multiplier)
   g.key('KeyG')
   const stop = c.p.clone()
@@ -63,11 +63,11 @@ test('ride a moving drifter, take over at rendered height, cross chunks and step
   g.key('KeyG')
   ticks(g, 30, 'KeyA', 'KeyQ')
   assert.ok(c.yaw > 0 && c.p.y < stop.y)
-  assert.ok(!g.bird)
+  assert.ok(!g.overheadView)
   g.key('KeyF')
   assert.equal(g.street.aboard, undefined)
   ticks(g, 60)
-  assert.equal(g.p.y, c.roof)
+  assert.equal(g.position.y, c.roof)
   assert.equal(g.ground, true)
   g.key('KeyF')
   assert.equal(g.street.aboard, c)
@@ -77,7 +77,7 @@ for (const profile of ['commuter', 'express'])
   test(profile + ' brakes at walls and can reverse away', () => {
     const { g, c } = setup(profile)
     g.key('KeyG')
-    g.world.obstacles.push(solid(0, 310, 12, 20, 20, 1))
+    g.world.obstacles.push(boxContact(0, 310, 12, 20, 20, 1))
     ticks(g, 120, 'KeyW')
     assert.ok(c.p.z > 5 && c.p.z + c.length / 2 <= 11.5)
     assert.equal(c.speed, 0)

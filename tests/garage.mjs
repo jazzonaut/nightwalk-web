@@ -27,7 +27,7 @@ try {
       g.tick(dt)
       const t = g.street.traffic,
         car = t.parked.find((c) => c.kind === 'coupe')
-      g.p.copy(car.p)
+      g.position.copy(car.p)
       g.pitch = 1.5
       g.key('KeyF')
       for (let j = 0; j <= index; j++) g.key('KeyE')
@@ -59,8 +59,8 @@ try {
         car.free.advance(car, keys, t, g.world, dt)
         t.time += dt
         g.time += dt
-        g.p.copy(car.p)
-        g.p.y = car.roof
+        g.position.copy(car.p)
+        g.position.y = car.roof
         g.pitch = -roadTraffic.driver_pitch_radians
         g.yaw = car.yaw + Math.PI + 0.53
         if (i % 2 === 0 || i === frames) view.draw(g, dt, 4 + i * dt, 'game', true)

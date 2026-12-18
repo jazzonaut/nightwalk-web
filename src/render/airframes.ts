@@ -11,16 +11,16 @@ import type { Profile } from '../core/destinations.ts'
 export { foldedDepth, landing } from '../core/flight-height.ts'
 
 /** Airframe names in model-index order. `identity().model` indexes this list. */
-export const models = ['Crown', 'Lantern', 'Comet', 'Northline', 'Needle'] as const
+export const airframeNames = ['Crown', 'Lantern', 'Comet', 'Northline', 'Needle'] as const
 
 /** One of the five skycraft airframes. */
-export type Model = (typeof models)[number]
+export type Model = (typeof airframeNames)[number]
 
 /**
  * Nose and tail planes of each airframe in metres along local Z (forward is -Z).
  * The lamps, their glow sprites and the drive wakes use the same end planes as the meshes.
  */
-export const ends: Record<Model, [number, number]> = {
+export const airframeEnds: Record<Model, [number, number]> = {
   Crown: [-2.37, 2.34],
   Lantern: [-2.22, 2.22],
   Comet: [-2.57, 2.36],
@@ -33,7 +33,7 @@ export const ends: Record<Model, [number, number]> = {
  * `scenery.fleet.paint` and a three-digit fleet number (100-999) shown on the doors.
  * Express and commuter profiles always fly the Needle and Northline.
  */
-export function identity(profile: Profile, id: number) {
+export function fleetLivery(profile: Profile, id: number) {
   const model = profile === 'express' ? 4 : profile === 'commuter' ? 3 : id % 3
   const palette = scenery.fleet.paint
   const paint = (id + Math.floor(id / 3) * 2) % palette.length
@@ -239,7 +239,7 @@ export function passengerWidth(name: Model) {
 
 /** Local Z (metres) of the front and rear lift-unit pairs. */
 export function liftStations(name: Model) {
-  const [front, back] = ends[name]
+  const [front, back] = airframeEnds[name]
   return [front + 0.73, back - 0.72]
 }
 
@@ -248,7 +248,7 @@ function passenger(shell: Shell, name: Model) {
   const van = name === 'Lantern',
     coach = name === 'Northline',
     sport = name === 'Comet'
-  const [front, back] = ends[name]
+  const [front, back] = airframeEnds[name]
   const halfWidth = passengerWidth(name)
 
   // Cabin profile: roof height, beltline height, windscreen and rear-screen bases (Z),

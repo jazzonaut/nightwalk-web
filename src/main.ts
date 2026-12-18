@@ -48,7 +48,7 @@ const prefs = loadPreferences()
 /** Push preferences into the config, renderer and post effects, then save. */
 function apply() {
   applySettings(prefs)
-  prefs.msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
+  prefs.msaa = view.antiAlias.configure(prefs.msaa, prefs.fxaa, prefs.taa)
   view.resize(prefs.scale)
   view.bloom.enabled = prefs.bloom
   view.effects.rain.visible = prefs.rain
@@ -101,7 +101,7 @@ async function openEditor() {
       const { createSceneryPanel } = await import('./ui/scenery.ts')
       editor = createSceneryPanel((group, key) => {
         view.city.refreshScenery(group, key)
-        view.aa.reset()
+        view.antiAlias.reset()
       }, closeEditor)
     }
     game.clearInput()
@@ -133,7 +133,7 @@ function closeEditor() {
 
 const menu = createMenus(panel, prefs, defaults, {
   editScenery: openEditor,
-  samples: view.aa.supported,
+  samples: view.antiAlias.supported,
   apply,
   resume,
   start(level) {
@@ -176,7 +176,7 @@ function pause() {
 
 function leaveTour() {
   tour = false
-  game.world.update(game.p)
+  game.world.update(game.position)
   if (!session) menu('title')
 }
 
@@ -208,7 +208,7 @@ function selectPreset(index: number) {
 
 /** Escape releases prism view, pauses, resumes or returns to the previous menu. */
 function handleEscape() {
-  if (playing && game.pov) game.key('Escape')
+  if (playing && game.viewPrism) game.key('Escape')
   else if (playing) pause()
   else if (main.classList.contains('pause')) resume()
   else menu(session ? 'pause' : 'title')
@@ -271,7 +271,7 @@ canvas.onmousemove = (event) => {
   if (recovery.open || editor?.open) return
   if (playing && !tour && (document.pointerLockElement || event.buttons)) {
     // Prism view and prism rotation use their own unscaled sensitivity.
-    const aiming = game.pov || game.rotating
+    const aiming = game.viewPrism || game.rotating
     const scale = aiming ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
     game.look(
       event.movementX * scale,

@@ -28,7 +28,7 @@ function indexSequentially(geometry: T.BufferGeometry) {
  * Build the prop geometry for a regular, in metres relative to the walker's feet (+z forward).
  * The joint attribute is renamed `_rig` so the walking shader can read it as a custom rig index.
  */
-export function outfit(name: Regular) {
+export function regularProp(name: Regular) {
   const model = new Model()
   model.joint = TORSO_JOINT
 
@@ -255,7 +255,7 @@ export function outfit(name: Regular) {
     }
   }
 
-  const geometry = model.finish()
+  const geometry = model.build()
   geometry.setAttribute('_rig', geometry.getAttribute('joint'))
   geometry.deleteAttribute('joint')
   return geometry

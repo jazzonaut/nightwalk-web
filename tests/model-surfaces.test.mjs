@@ -1,4 +1,4 @@
-import { nightShift, truckZ } from '../src/render/night-shift.ts'
+import { nightShiftModel, truckZ } from '../src/render/night-shift.ts'
 import { worldgen } from '../src/core/config.ts'
 import { sidewalkTop } from '../src/render/pavement.ts'
 import { test } from 'node:test'
@@ -49,7 +49,16 @@ function panels(mesh) {
   }
   return faces
 }
-for (const make of [garden, dock, stopClock, courier, parcel, tableware, commuter, nightShift]) {
+for (const make of [
+  garden,
+  dock,
+  stopClock,
+  courier,
+  parcel,
+  tableware,
+  commuter,
+  nightShiftModel,
+]) {
   test(make.name + ' light panels clear their backing', () => {
     const faces = panels(make())
     assert.ok(faces.length)
@@ -70,7 +79,7 @@ for (const make of [garden, dock, stopClock, courier, parcel, tableware, commute
 }
 
 test('the collection truck stays on the road and the cleaner stands on the pavement', () => {
-  const { position, joint } = nightShift().attributes
+  const { position, joint } = nightShiftModel().attributes
   const { road_height, sidewalk_width, major_width } = worldgen.roads
   const curb = -sidewalk_width
   let front = Infinity,

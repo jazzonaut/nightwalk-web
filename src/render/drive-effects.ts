@@ -4,15 +4,21 @@
 import * as T from 'three'
 
 import { scenery, skycraft, worldgen } from '../core/config.ts'
-import type { Flight as Craft } from '../core/traffic.ts'
+import type { RenderedFlight as Craft } from '../core/traffic.ts'
 import { shuttleCapacity } from '../core/transit.ts'
-import { ends, models, passengerWidth, liftStations, type Model } from './airframes.ts'
+import {
+  airframeEnds,
+  airframeNames,
+  passengerWidth,
+  liftStations,
+  type Model,
+} from './airframes.ts'
 import { uploadInstances } from './batch.ts'
 
 const driveConfig = skycraft.render
 
 /** Local Z of the front and rear lift units for each airframe. */
-const liftStationsByModel = new Map(models.map((name) => [name, liftStations(name)]))
+const liftStationsByModel = new Map(airframeNames.map((name) => [name, liftStations(name)]))
 
 /**
  * One instanced draw for all drive effects. Per craft: four vertical jet ribbons,
@@ -155,7 +161,7 @@ export class DriveEffects {
     for (const sign of [-1, 1]) {
       // Wake trailing from each exhaust, lengthening with speed.
       if (speed > 0) {
-        this.placePoint(sign * 0.55, -0.332, ends[name][1] + 0.075, scale, rotation, origin)
+        this.placePoint(sign * 0.55, -0.332, airframeEnds[name][1] + 0.075, scale, rotation, origin)
         this.axis.set(0, 0, driveConfig.wake_length * scale * speed).applyQuaternion(rotation)
         this.emit(driveConfig.wake_width * scale, intensity * speed * driveConfig.wake_energy)
       }

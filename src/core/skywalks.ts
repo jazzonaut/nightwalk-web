@@ -10,7 +10,7 @@ import { lineAt } from './rail.ts'
 import { chunkSize } from './roads.ts'
 import { hash } from './seed.ts'
 import { localLinks } from './street-plan.ts'
-import { solid, type Contact } from './viaduct.ts'
+import { boxContact, type Contact } from './viaduct.ts'
 import type { World } from './world.ts'
 
 const settings = worldgen.skywalks,
@@ -132,7 +132,7 @@ export class Station {
     h: number,
     d: number,
   ) {
-    const part = solid(this.x + x, y, this.z + z, w, h, d, role === 'step' || role === 'belt')
+    const part = boxContact(this.x + x, y, this.z + z, w, h, d, role === 'step' || role === 'belt')
     this.parts.push({ ...part, role })
   }
 
@@ -438,7 +438,7 @@ export class VerticalTravel {
     let nearest: Station | undefined,
       nearestDistance = Infinity
     for (const station of game.world.skywalks) {
-      const d = Math.hypot(game.p.x - station.x - lift, game.p.z - station.z + 6)
+      const d = Math.hypot(game.position.x - station.x - lift, game.position.z - station.z + 6)
       if (d < nearestDistance) {
         nearestDistance = d
         nearest = station
@@ -446,7 +446,8 @@ export class VerticalTravel {
     }
     if (!nearest) return 'No nearby skywalk'
     if (nearestDistance < 3) return 'Lift entrance · Face the doors'
-    const bearing = Math.atan2(nearest.x + lift - game.p.x, game.p.z - nearest.z + 6) + game.yaw
+    const bearing =
+      Math.atan2(nearest.x + lift - game.position.x, game.position.z - nearest.z + 6) + game.yaw
     const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][
       MathUtils.euclideanModulo(Math.round((bearing * 4) / Math.PI), 8)
     ]
@@ -459,33 +460,33 @@ export class VerticalTravel {
    */
   nearby(game: Game) {
     if (
-      game.bird ||
+      game.overheadView ||
       game.flight ||
-      game.pov ||
+      game.viewPrism ||
       game.street.aboard ||
-      game.ride ||
+      game.riddenCable ||
       game.resting ||
       game.flyby
     )
       return
     for (const station of game.world.skywalks) {
-      const x = game.p.x - station.x - lift,
-        z = game.p.z - station.z - front
+      const x = game.position.x - station.x - lift,
+        z = game.position.z - station.z - front
       if (Math.abs(x) > car || z < -3 || z > 3) continue
       const liftCar = this.car(station)
-      const floor = station.levels.findIndex((y) => Math.abs(y - game.p.y) < 0.45)
-      if (this.riding?.id === station.id) return { s: station, c: liftCar, floor, inside: true }
+      const floor = station.levels.findIndex((y) => Math.abs(y - game.position.y) < 0.45)
+      if (this.riding?.id === station.id) return { station, liftCar, floor, inside: true }
       if (floor < 0) continue
       const inside = z > 0.4 && Math.abs(x) < car - 0.36 && liftCar.floor === floor
-      return { s: station, c: liftCar, floor, inside }
+      return { station, liftCar, floor, inside }
     }
   }
 
   /** Step the floor selection by `dir`, skipping the current floor. */
   select(game: Game, dir: number) {
     const here = this.nearby(game)
-    if (!here?.inside || here.c.moving) return false
-    const floors = here.s.levels.length
+    if (!here?.inside || here.liftCar.moving) return false
+    const floors = here.station.levels.length
     if (this.selected === here.floor) this.selected = (here.floor + 1) % floors
     do {
       this.selected = MathUtils.euclideanModulo(this.selected + dir, floors)
@@ -500,7 +501,7 @@ export class VerticalTravel {
       game.say(this.direction(game))
       return
     }
-    const { s: station, c: liftCar, floor, inside } = here
+    const { station, liftCar, floor, inside } = here
     if (liftCar.moving) return
     if (!inside) {
       if (liftCar.floor !== floor) liftCar.request(floor)
@@ -522,7 +523,7 @@ export class VerticalTravel {
       const wasMoving = liftCar.moving
       liftCar.tick(dt, station.levels)
       if (this.riding?.id === station.id) {
-        game.p.y = liftCar.y
+        game.position.y = liftCar.y
         game.velocity.setScalar(0)
         game.ground = true
         if (!liftCar.moving && liftCar.door === 1) {
@@ -534,9 +535,9 @@ export class VerticalTravel {
         wasMoving &&
         !liftCar.moving &&
         Math.hypot(
-          game.p.x - station.x - lift,
-          game.p.z - station.z - front,
-          game.p.y - liftCar.y,
+          game.position.x - station.x - lift,
+          game.position.z - station.z - front,
+          game.position.y - liftCar.y,
         ) < 6
       ) {
         this.arrivals++
@@ -547,13 +548,14 @@ export class VerticalTravel {
 
   /** The market bench seat within reach of the player, if on the skywalk level. */
   bench(game: Game) {
-    if (Math.abs(game.p.y - 2 * rise) > 0.1) return
+    if (Math.abs(game.position.y - 2 * rise) > 0.1) return
     for (const station of game.world.skywalks) {
       const z = station.marketZ
       if (z === undefined) continue
-      const side = Math.sign(game.p.x - station.x)
+      const side = Math.sign(game.position.x - station.x)
       const seat = new Vector3(station.x + side * arcade.bench, 2 * rise, z - side * arcade.seat)
-      if (side && seat.distanceTo(game.p) <= gameplay.on_foot.seat_reach_m) return { seat, side }
+      if (side && seat.distanceTo(game.position) <= gameplay.on_foot.seat_reach_m)
+        return { seat, side }
     }
   }
 
@@ -616,8 +618,8 @@ export class VerticalTravel {
    */
   contacts(game: Game, near: Contact[], dt: number) {
     for (const station of game.world.skywalks) {
-      const x = game.p.x - station.x,
-        z = game.p.z - station.z
+      const x = game.position.x - station.x,
+        z = game.position.z - station.z
       if (
         Math.abs(x) > 11 ||
         z < -14 ||
@@ -634,29 +636,31 @@ export class VerticalTravel {
         x < -1.8 &&
         z >= front &&
         z < 12 &&
-        Math.abs(game.p.y - rise * (1 + (z - front) / 16)) < 0.7
+        Math.abs(game.position.y - rise * (1 + (z - front) / 16)) < 0.7
       )
-        game.p.z += liftDrive.escalator_mps * dt
+        game.position.z += liftDrive.escalator_mps * dt
       const reach = 1 + dt * game.velocity.length()
       for (const part of station.parts) {
         const { min, max } = part.box
         if (
-          game.p.x < min.x - reach ||
-          game.p.x > max.x + reach ||
-          game.p.z < min.z - reach ||
-          game.p.z > max.z + reach ||
-          game.p.y > max.y + reach ||
-          game.p.y + 3 < min.y - reach
+          game.position.x < min.x - reach ||
+          game.position.x > max.x + reach ||
+          game.position.z < min.z - reach ||
+          game.position.z > max.z + reach ||
+          game.position.y > max.y + reach ||
+          game.position.y + 3 < min.y - reach
         )
           continue
         near.push(part)
       }
       near.push(
-        solid(station.x + lift, liftCar.y - 0.14, station.z + front + car, 3, 0.28, 3, true),
+        boxContact(station.x + lift, liftCar.y - 0.14, station.z + front + car, 3, 0.28, 3, true),
       )
       for (const [i, y] of station.levels.entries()) {
         if (liftCar.floor !== i || liftCar.door < 0.95)
-          near.push(solid(station.x + lift, y + ceiling / 2, station.z + front, 3, ceiling, 0.1))
+          near.push(
+            boxContact(station.x + lift, y + ceiling / 2, station.z + front, 3, ceiling, 0.1),
+          )
       }
     }
   }

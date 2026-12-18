@@ -4,7 +4,7 @@
 import * as T from 'three'
 
 import { scenery, worldgen } from '../core/config.ts'
-import { oldEnd } from '../core/motorways.ts'
+import { foundingDeckEnd } from '../core/motorways.ts'
 import { chunkSize } from '../core/roads.ts'
 import { laneWidth, laneHalf } from '../core/street-plan.ts'
 import {
@@ -14,12 +14,12 @@ import {
   pierOffset,
   pierBase,
   crownDepth,
-  section,
+  expresswaySection,
   type Market,
 } from '../core/viaduct.ts'
 import type { World } from '../core/world.ts'
 import { Batch } from './batch.ts'
-import { Roads, directions } from './motorways.ts'
+import { MotorwayRoads, routeSignAtlas } from './motorways.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 
 import bevelShader from './shaders/bevel.glsl?raw'
@@ -129,7 +129,7 @@ function awningGeometry() {
  * Rebuilt only when the loaded cells or the motorway look settings change.
  */
 export class Viaduct {
-  private roads: Roads
+  private roads: MotorwayRoads
   private previous?: World['cells']
   private decks: Batch[]
   private columns: Batch
@@ -146,7 +146,7 @@ export class Viaduct {
   /** `air` is the shared city lighting GLSL prefix and its uniforms. */
   constructor(scene: T.Scene, air: { shader: string; uniforms: Record<string, T.IUniform> }) {
     const atlas = menuAtlas(),
-      routeAtlas = directions()
+      routeAtlas = routeSignAtlas()
     // Market materials add rolled board edges, glazed hatches and timber grain;
     // sign materials read the menu atlas.
     const material = (market: boolean, sign = false) =>
@@ -245,7 +245,7 @@ export class Viaduct {
       timber = material(true),
       cube = new T.BoxGeometry()
 
-    this.roads = new Roads(scene, cube, metal)
+    this.roads = new MotorwayRoads(scene, cube, metal)
 
     // One batch per road chunk lets both cameras reject the long runs
     // behind the eye without re-uploading thousands of thin dressings.
@@ -329,7 +329,7 @@ export class Viaduct {
         i <= world.center.x + worldgen.chunks.load_radius;
         i++
       ) {
-        if (Math.abs((i + 0.5) * chunkSize) >= oldEnd) continue
+        if (Math.abs((i + 0.5) * chunkSize) >= foundingDeckEnd) continue
         const deck = this.decks[i - world.center.x + worldgen.chunks.load_radius]
         deck.boundingSphere!.center.x = (i + 0.5) * chunkSize
         this.deckRun(i, deck)
@@ -365,8 +365,8 @@ export class Viaduct {
   private deckRun(chunk: number, batch: Batch) {
     const deck = motorway.deck_m
     for (let k = 0; k < chunkSize; k += 2) {
-      const here = section(chunk * chunkSize + k),
-        next = section(here.x + 2)
+      const here = expresswaySection(chunk * chunkSize + k),
+        next = expresswaySection(here.x + 2)
 
       // Shear each chord to keep vertical faces plumb through a bend. `side` anchors the
       // strip to an edge (-1, +1) or the centreline (0); zero `width` spans the deck.
@@ -437,7 +437,7 @@ export class Viaduct {
    */
   private pier(x: number, batch: Batch) {
     const radius = motorway.pier_radius_m
-    const { y, z } = section(x),
+    const { y, z } = expresswaySection(x),
       top = y - motorway.deck_m,
       base = top - crownDepth
     box(batch, x, top - 0.7, 0, 2.35, 1.4, 2 * (pierOffset + 1), concrete)

@@ -139,7 +139,7 @@ export class StreetPlay {
       if (
         v.free ||
         v.kind !== 'bus' ||
-        v.lane.d !== stop.lane.d ||
+        v.lane.direction !== stop.lane.direction ||
         v.lane.a.x !== stop.lane.a.x ||
         (this.seat?.drive && this.seat.car === v)
       )
@@ -165,7 +165,12 @@ export class StreetPlay {
     let best: Platform | undefined,
       range = Infinity
     for (const stop of this.traffic.transit.platforms) {
-      if (stop.line !== 'N07' || v.lane.d !== stop.lane.d || v.lane.a.x !== stop.lane.a.x) continue
+      if (
+        stop.line !== 'N07' ||
+        v.lane.direction !== stop.lane.direction ||
+        v.lane.a.x !== stop.lane.a.x
+      )
+        continue
       const distance = (stop.p.z - v.p.z) * v.lane.Z
       if (distance > roadTraffic.platform_tolerance_m && distance < range) {
         range = distance
@@ -196,7 +201,7 @@ export class StreetPlay {
   /** Stop flying, riding or using a tool, as the player boards a vehicle. */
   private leaveFoot(g: Game) {
     g.flight = false
-    g.ride = undefined
+    g.riddenCable = undefined
     g.release()
     g.tool = ''
   }
@@ -206,7 +211,7 @@ export class StreetPlay {
     this.seat = this.air = undefined
     this.stopRequested = false
     this.surf = undefined
-    g.p.copy(stop.kerb)
+    g.position.copy(stop.kerb)
     g.velocity.setScalar(0)
     g.pitch = 0
     g.yaw = Math.atan2(-stop.lane.Z, stop.lane.X)
@@ -237,10 +242,11 @@ export class StreetPlay {
           ? 'A02'
           : this.selectedLine === 'A02'
             ? undefined
-            : this.nearbyStop(g.p)?.line === 'N07'
+            : this.nearbyStop(g.position)?.line === 'N07'
               ? 'A02'
               : 'N07'
-      if (this.selectedLine && !this.guide(g.p)) g.say('No local ' + this.selectedLine + ' service')
+      if (this.selectedLine && !this.guide(g.position))
+        g.say('No local ' + this.selectedLine + ' service')
       return true
     }
     if (key !== 'KeyF') return false
@@ -250,14 +256,14 @@ export class StreetPlay {
       return true
     }
     if (aimed) return false
-    const stop = this.nearbyStop(g.p)
+    const stop = this.nearbyStop(g.position)
     if (!stop) return false
     if (!this.board(g, stop)) {
       g.flight = false
-      g.ride = undefined
+      g.riddenCable = undefined
       g.velocity.setScalar(0)
       // Join the queue on the pavement, clear of an approaching coach.
-      g.p.copy(stop.kerb)
+      g.position.copy(stop.kerb)
       this.waiting = stop
       g.say('Waiting for ' + stop.line)
     }
@@ -266,7 +272,7 @@ export class StreetPlay {
 
   /** Pick the first solid body under the crosshair, unless a world surface is nearer. */
   focus(g: Game): Focus | undefined {
-    if (this.aboard || this.waiting || g.bird || g.pov || g.flyby) return
+    if (this.aboard || this.waiting || g.overheadView || g.viewPrism || g.flyby) return
     const eye = g.eye,
       dir = g.dir
     let range = roadTraffic.hint_range,
@@ -296,7 +302,7 @@ export class StreetPlay {
     for (const fleet of [this.traffic.cars, this.traffic.express.cars, this.traffic.parked])
       for (const car of fleet)
         if (intersects(car.p, car.yaw, car.width, car.length, 0, car.height))
-          target = { car, inRange: distanceToBody(car, g.p) < roadTraffic.boarding_range }
+          target = { car, inRange: distanceToBody(car, g.position) < roadTraffic.boarding_range }
 
     for (const craft of g.aircraft.pool) {
       if (eye.distanceToSquared(craft.p) > (range + craft.length + Math.abs(craft.lift)) ** 2)
@@ -312,7 +318,7 @@ export class StreetPlay {
           craft.height / 2,
         )
       ) {
-        const local = g.p.clone().sub(center).applyAxisAngle(up, -craft.yaw)
+        const local = g.position.clone().sub(center).applyAxisAngle(up, -craft.yaw)
         target = {
           craft,
           inRange: focusBox.distanceToPoint(local) < roadTraffic.boarding_range,
@@ -420,8 +426,8 @@ export class StreetPlay {
       (c) =>
         c.phase === 'hover' &&
         g.ground &&
-        Math.abs(g.p.y - c.roof) < 1e-5 &&
-        Math.hypot(g.p.x - c.p.x, g.p.z - c.p.z) <= c.length / 2,
+        Math.abs(g.position.y - c.roof) < 1e-5 &&
+        Math.hypot(g.position.x - c.p.x, g.position.z - c.p.z) <= c.length / 2,
     )
   }
 
@@ -442,7 +448,7 @@ export class StreetPlay {
       g.say('On the roof')
       return
     }
-    const car = focus ? aimed : this.nearest(g.p)
+    const car = focus ? aimed : this.nearest(g.position)
     if (!car) {
       g.say(
         focus && ('air' in focus || 'stop' in focus)
@@ -466,8 +472,8 @@ export class StreetPlay {
   /** Mark the nearest parcel carrier beyond boarding range as a courier target. */
   private startCourier(g: Game) {
     const target = this.traffic.cars
-      .filter((v) => v.cargo && v.p.distanceTo(g.p) > roadTraffic.boarding_range)
-      .sort(byDistanceFrom(g.p))[0]
+      .filter((v) => v.cargo && v.p.distanceTo(g.position) > roadTraffic.boarding_range)
+      .sort(byDistanceFrom(g.position))[0]
     if (!target) {
       g.say('No couriers nearby')
       return
@@ -483,8 +489,8 @@ export class StreetPlay {
     const car =
       this.seat?.car ??
       aimed ??
-      this.nearest(g.p) ??
-      this.traffic.cars.slice().sort(byDistanceFrom(g.p))[0]
+      this.nearest(g.position) ??
+      this.traffic.cars.slice().sort(byDistanceFrom(g.position))[0]
     if (!car) {
       g.say('Find a street first')
       return
@@ -599,7 +605,7 @@ export class StreetPlay {
     if (v.turn || this.traffic.committed(v)) return false
     const next = this.traffic.network
       .exits(v.lane, v.heavy)
-      .find((l) => l.d === (v.lane.d + this.steering) % 4)
+      .find((l) => l.direction === (v.lane.direction + this.steering) % 4)
     if (next) v.next = next
     return !!next
   }
@@ -608,11 +614,11 @@ export class StreetPlay {
   advance(g: Game, dt: number) {
     if (this.waiting) {
       if (
-        g.bird ||
-        g.pov ||
+        g.overheadView ||
+        g.viewPrism ||
         g.flight ||
-        g.ride ||
-        this.waiting.kerb.distanceTo(g.p) > roadTraffic.platform_radius
+        g.riddenCable ||
+        this.waiting.kerb.distanceTo(g.position) > roadTraffic.platform_radius
       )
         this.waiting = undefined
       else this.board(g, this.waiting)
@@ -621,7 +627,7 @@ export class StreetPlay {
     const v = this.seat?.car
     if (v && !v.free && !v.journey && this.seat?.drive && !v.turn && !this.traffic.committed(v))
       this.setTurn(v)
-    this.traffic.tick(dt, g.p, this.seat, this.aboard ? undefined : g.p)
+    this.traffic.tick(dt, g.position, this.seat, this.aboard ? undefined : g.position)
     this.advanceFreeCars(g, dt, v)
 
     if (this.air) {
@@ -630,8 +636,8 @@ export class StreetPlay {
         this.alight(g, shuttle.at)
         return
       }
-      g.p.copy(shuttle.p)
-      g.p.y = shuttle.roof
+      g.position.copy(shuttle.p)
+      g.position.y = shuttle.roof
       g.yaw = shuttle.index ? Math.PI / 2 : -Math.PI / 2
       g.pitch = -roadTraffic.driver_pitch_radians
       g.ground = true
@@ -656,22 +662,22 @@ export class StreetPlay {
         -roadTraffic.driver_pitch_radians -
         (v.free ? Math.sin(v.pitch) * roadTraffic.driver_pitch_radians : v.pitch)
       g.velocity.setScalar(0)
-      g.p.copy(v.p)
-      g.p.y = v.roof
+      g.position.copy(v.p)
+      g.position.y = v.roof
       g.ground = true
       return
     }
 
     // Standing on a roof: move and turn with the car.
-    if (g.flight || g.bird || g.pov || g.ride) this.surf = undefined
-    if (this.surf && g.ground && !g.flight && !g.ride && !g.bird && !g.pov) {
+    if (g.flight || g.overheadView || g.viewPrism || g.riddenCable) this.surf = undefined
+    if (this.surf && g.ground && !g.flight && !g.riddenCable && !g.overheadView && !g.viewPrism) {
       const car = this.surf
-      g.p
+      g.position
         .sub(car.prev)
         .applyAxisAngle(up, car.yaw - car.lastYaw)
         .add(car.p)
       // The suspension moves the roof independently of the chassis.
-      g.p.y = car.roof
+      g.position.y = car.roof
     }
     this.airborne += dt
   }
@@ -703,7 +709,7 @@ export class StreetPlay {
    * landing instead and is left to {@link floor}.
    */
   separate(g: Game, previous: number) {
-    if (g.ride) return
+    if (g.riddenCable) return
     for (const fleet of [
       this.traffic.cars,
       this.traffic.express.cars,
@@ -713,12 +719,12 @@ export class StreetPlay {
       for (const v of fleet) {
         if (
           previous >= v.roof - 0.01 ||
-          g.p.y + physics.body.height <= v.p.y - ('shuttle' in v ? v.width / 2 : 0) ||
-          Math.abs(g.p.x - v.p.x) > v.length ||
-          Math.abs(g.p.z - v.p.z) > v.length
+          g.position.y + physics.body.height <= v.p.y - ('shuttle' in v ? v.width / 2 : 0) ||
+          Math.abs(g.position.x - v.p.x) > v.length ||
+          Math.abs(g.position.z - v.p.z) > v.length
         )
           continue
-        const local = v.local(g.p)
+        const local = v.local(g.position)
         const overlapX = v.width / 2 + physics.body.radius - Math.abs(local.x),
           overlapZ = v.length / 2 + physics.body.radius - Math.abs(local.z)
         if (overlapX <= 0 || overlapZ <= 0) continue
@@ -728,7 +734,7 @@ export class StreetPlay {
             ? new V(Math.sign(local.x) || 1, 0, 0)
             : new V(0, 0, Math.sign(local.z) || 1)
         ).applyAxisAngle(up, v.yaw)
-        g.p.addScaledVector(normal, Math.min(overlapX, overlapZ))
+        g.position.addScaledVector(normal, Math.min(overlapX, overlapZ))
         g.velocity.addScaledVector(normal, -Math.min(0, g.velocity.dot(normal)))
       }
   }
@@ -740,17 +746,17 @@ export class StreetPlay {
    */
   floor(g: Game, previous: number, floor: number) {
     this.surf = undefined
-    if (g.flight || g.ride) return floor
+    if (g.flight || g.riddenCable) return floor
     for (const fleet of [this.traffic.cars, this.traffic.express.cars, this.traffic.parked])
       for (const v of fleet) {
         if (
-          Math.abs(g.p.x - v.p.x) > v.length ||
+          Math.abs(g.position.x - v.p.x) > v.length ||
           previous < v.roof - 0.01 ||
-          g.p.y > v.roof + 0.001 ||
+          g.position.y > v.roof + 0.001 ||
           v.roof <= floor
         )
           continue
-        const local = v.local(g.p)
+        const local = v.local(g.position)
         if (
           Math.abs(local.x) > v.width / 2 + physics.body.radius / 2 ||
           Math.abs(local.z) > v.length / 2
@@ -793,7 +799,7 @@ export class StreetPlay {
       this.race.length &&
       !this.sky &&
       !g.flight &&
-      this.race[0].distanceTo(g.p) < roadTraffic.boarding_range
+      this.race[0].distanceTo(g.position) < roadTraffic.boarding_range
     ) {
       this.race.shift()
       g.cues.push('Collectible')

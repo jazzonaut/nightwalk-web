@@ -3,7 +3,7 @@
 
 import type { generate } from './buildings.ts'
 import { roadTraffic, worldgen } from './config.ts'
-import { oldEnd } from './motorways.ts'
+import { foundingDeckEnd } from './motorways.ts'
 import { lineAt, railSpan } from './rail.ts'
 import { chunkSize, roadsBetween } from './roads.ts'
 import { laneHalf } from './street-plan.ts'
@@ -90,7 +90,7 @@ export function footways(cell: Cell) {
     add(x, z, across ? pierBase : width, across ? width : pierBase)
   if (Math.abs(chunkZ + chunkSize / 2) < chunkSize)
     for (let i = cell.i - 1; i <= cell.i + 1; i++) {
-      if (Math.abs((i + 0.5) * chunkSize) >= oldEnd) continue
+      if (Math.abs((i + 0.5) * chunkSize) >= foundingDeckEnd) continue
       for (const x of supports(i)) for (const sign of [-1, 1]) post(x, sign * pierOffset, true)
     }
   for (const { a, b, pier, portal } of cell.corridor) {

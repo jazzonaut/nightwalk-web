@@ -9,7 +9,7 @@ import type { Game } from './game.ts'
 import { jamb } from './interior.ts'
 import { carriageCount, carriageLength, lineAt, linePhase } from './rail.ts'
 import { deckAt, groundHeight } from './terrain.ts'
-import { solid, type Contact } from './viaduct.ts'
+import { boxContact, type Contact } from './viaduct.ts'
 
 const { movement, flight, jetpack, body } = physics
 const { zipline } = tools
@@ -61,7 +61,7 @@ function bodyOverlaps(p: Vector3, { box }: Contact) {
 function ride(game: Game, line: Vector3[], dt: number, forward: number, run: boolean) {
   const last = line.length - 1
   const length = line[0].distanceTo(line[last])
-  const segment = Math.min(last - 1, Math.floor(game.index))
+  const segment = Math.min(last - 1, Math.floor(game.rideIndex))
   const tangent = new Vector3().subVectors(line[segment + 1], line[segment]).normalize()
   const view = game.dir
   const input = forward * (tangent.x * view.x + tangent.z * view.z >= 0 ? 1 : -1)
@@ -69,17 +69,17 @@ function ride(game: Game, line: Vector3[], dt: number, forward: number, run: boo
   const boost = run ? zipline.run_speed_multiplier : 1
   const maxSpeed = zipline.max_slide_speed * boost
   const hold = Math.min(MAX_HOLD_FRACTION, zipline.anchor_hold_distance / length) * last
-  const nearStart = game.index <= hold
+  const nearStart = game.rideIndex <= hold
 
   if (game.attachTime >= zipline.attach_transition_duration) {
-    if (!input && (nearStart || game.index >= last - hold)) {
+    if (!input && (nearStart || game.rideIndex >= last - hold)) {
       // Idle near an anchor: snap to the hold point.
-      game.speed = 0
+      game.rideSpeed = 0
       const offset = Math.min(hold, (zipline.anchor_hold_offset / length) * last)
       const target = nearStart ? offset : last - offset
-      if (game.index !== target) {
-        game.index = target
-        game.attachFrom.copy(game.p)
+      if (game.rideIndex !== target) {
+        game.rideIndex = target
+        game.attachFrom.copy(game.position)
         game.attachTime = 0
       }
     } else {
@@ -96,24 +96,24 @@ function ride(game: Game, line: Vector3[], dt: number, forward: number, run: boo
               ? maxSpeed
               : zipline.climb_speed * boost
         const step = zipline.climb_acceleration * dt
-        game.speed += clamp(input * speed - game.speed, -step, step)
+        game.rideSpeed += clamp(input * speed - game.rideSpeed, -step, step)
       } else {
-        game.speed += acceleration * dt
-        if (Math.abs(acceleration) < FLAT_SLIDE_ACCELERATION) game.speed *= FLAT_SLIDE_DAMPING
+        game.rideSpeed += acceleration * dt
+        if (Math.abs(acceleration) < FLAT_SLIDE_ACCELERATION) game.rideSpeed *= FLAT_SLIDE_DAMPING
       }
-      game.speed = clamp(game.speed, -maxSpeed, maxSpeed)
-      game.index = clamp(game.index + (dt * game.speed * last) / length, 0, last)
-      if (game.index === 0 || game.index === last) game.speed = 0
+      game.rideSpeed = clamp(game.rideSpeed, -maxSpeed, maxSpeed)
+      game.rideIndex = clamp(game.rideIndex + (dt * game.rideSpeed * last) / length, 0, last)
+      if (game.rideIndex === 0 || game.rideIndex === last) game.rideSpeed = 0
     }
   }
 
   // Hang below the cable, easing in from where the player attached.
-  const current = Math.min(last - 1, Math.floor(game.index))
-  game.p.lerpVectors(line[current], line[current + 1], game.index - current)
-  game.p.y = Math.max(0, game.p.y - body.origin_height)
+  const current = Math.min(last - 1, Math.floor(game.rideIndex))
+  game.position.lerpVectors(line[current], line[current + 1], game.rideIndex - current)
+  game.position.y = Math.max(0, game.position.y - body.origin_height)
   game.attachTime += dt
   if (game.attachTime < zipline.attach_transition_duration)
-    game.p.lerp(
+    game.position.lerp(
       game.attachFrom,
       1 - MathUtils.smoothstep(game.attachTime, 0, zipline.attach_transition_duration),
     )
@@ -128,17 +128,17 @@ export function move(game: Game, dt: number) {
     run = game.keys.has('ShiftLeft') || game.keys.has('ShiftRight')
   const vel = game.velocity
   game.cooldown -= dt
-  if (!game.flight && !game.ride && !game.detaching)
-    game.ride = game.findCable(zipline.attachment_distance)
+  if (!game.flight && !game.riddenCable && !game.detaching)
+    game.riddenCable = game.findCable(zipline.attachment_distance)
   const active = !!(forward || right)
 
-  if (game.ride) {
+  if (game.riddenCable) {
     // Drop off the cable if riding it would push the body into an obstacle.
-    const start = game.p.clone()
-    ride(game, game.ride, dt, forward, run)
-    if (game.world.obstacles.some((obstacle) => bodyOverlaps(game.p, obstacle))) {
-      game.p.copy(start)
-      game.ride = undefined
+    const start = game.position.clone()
+    ride(game, game.riddenCable, dt, forward, run)
+    if (game.world.obstacles.some((obstacle) => bodyOverlaps(game.position, obstacle))) {
+      game.position.copy(start)
+      game.riddenCable = undefined
       game.detaching = true
     }
   } else {
@@ -159,7 +159,7 @@ export function move(game: Game, dt: number) {
               ? movement.run_speed
               : movement.walk_speed,
         )
-        if (game.ground && !game.flight && game.p.y < -worldgen.waterways.water_drop_m)
+        if (game.ground && !game.flight && game.position.y < -worldgen.waterways.water_drop_m)
           wish.multiplyScalar(worldgen.waterways.wading_speed_fraction)
         vel.x += clamp(wish.x - vel.x, -rate, rate)
         vel.z += clamp(wish.z - vel.z, -rate, rate)
@@ -172,7 +172,7 @@ export function move(game: Game, dt: number) {
           vel.y = Math.min(jetpack.max_vertical_speed, vel.y + jetpack.ascend_force * dt)
           game.energy = Math.max(
             0,
-            game.energy - dt * jetpack.energy_cost_per_second * game.difficulty.jet,
+            game.energy - dt * jetpack.energy_cost_per_second * game.difficulty.jetpackCost,
           )
         } else
           vel.y -=
@@ -227,7 +227,7 @@ function addMovingContact(contacts: Contact[], p: Vector3, contact: Contact) {
  * clearance; building contacts keep the original body capsule.
  */
 function collide(game: Game, dt: number) {
-  const { p, velocity: vel } = game
+  const { position: p, velocity: vel } = game
   const { radius, height } = body
   // Protect the first-person eye under suspended structures.
   const clearance = Math.max(height, game.eyeHeight + radius / 4)
@@ -264,7 +264,7 @@ function collide(game: Game, dt: number) {
     addMovingContact(
       close,
       p,
-      solid(
+      boxContact(
         craft.p.x,
         craft.roof - craft.height / 2,
         craft.p.z,
@@ -282,7 +282,7 @@ function collide(game: Game, dt: number) {
     addMovingContact(
       close,
       p,
-      solid(
+      boxContact(
         rail,
         rail_height + TRAIN_CENTRE_ABOVE_RAIL_M,
         phase + repeat * Math.round((p.z - phase) / repeat),
@@ -388,7 +388,7 @@ function collide(game: Game, dt: number) {
 
   // Landed: record climbed roofs and charge for hard falls.
   if (roof && !game.flight) game.climbed.add(roof)
-  const excess = -vel.y - fallDamage.velocity_threshold * game.difficulty.cap
+  const excess = -vel.y - fallDamage.velocity_threshold * game.difficulty.ceiling
   if (!grounded && excess > 0 && !game.flight && game.difficulty.damage) {
     game.cues.push('FallPenalty')
     game.combo = 1

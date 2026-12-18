@@ -2,7 +2,7 @@
 // monuments built on the largest islands.
 
 import { worldgen } from './config.ts'
-import { boulevard, lineAt } from './rail.ts'
+import { boulevardSpacing, lineAt } from './rail.ts'
 import { hash, Rng } from './seed.ts'
 import { landform } from './terrain.ts'
 import { bankDistance, pairAt } from './waterways.ts'
@@ -76,8 +76,8 @@ export function validatePlaces(settings = placeSettings) {
     settings.spans_per_region < 3 ||
     settings.spans_per_region > 8 ||
     !Number.isFinite(settings.quarter_m) ||
-    settings.quarter_m < boulevard ||
-    settings.quarter_m > 8 * boulevard ||
+    settings.quarter_m < boulevardSpacing ||
+    settings.quarter_m > 8 * boulevardSpacing ||
     [settings.waterfront_fraction, settings.station_fraction, settings.promenade_fraction].some(
       (value) => !Number.isFinite(value) || value < 0 || value > 1,
     )
@@ -104,11 +104,11 @@ function centre(i: number, j: number) {
     z = (j + rng.range(0.25, 0.75)) * placeSettings.quarter_m
   const roll = rng.int()
   const kind =
-    bankDistance(x, z) < boulevard * placeSettings.waterfront_fraction
+    bankDistance(x, z) < boulevardSpacing * placeSettings.waterfront_fraction
       ? roll % 3 === 0
         ? FOUNDRY
         : MARINA
-      : Math.abs(x - lineAt(x)) < boulevard * placeSettings.station_fraction
+      : Math.abs(x - lineAt(x)) < boulevardSpacing * placeSettings.station_fraction
         ? NORTHLINE_CENTRAL
         : [0, 1, 4, 3, 6][roll % 5]
   const site = { x, z, kind }
@@ -143,7 +143,8 @@ export function quarter(x: number, z: number) {
 export function publicSpace(x: number, z: number, market: boolean) {
   if (market) return LANTERN_MARKET
   const quarterKind = quarter(x, z)
-  if (bankDistance(x, z) < boulevard * placeSettings.promenade_fraction) return QUAY_PROMENADE
+  if (bankDistance(x, z) < boulevardSpacing * placeSettings.promenade_fraction)
+    return QUAY_PROMENADE
   const rng = new Rng(hash(worldgen.seed, x * 4, z * 4, 819))
   const kind = rng.int(2) ? [1, 5, 6, 0, 3, 6, 5, 2][quarterKind] : [0, 1, 2, 3, 5, 6][rng.int(6)]
   // Keep construction equipment in the foundry and rail districts.
@@ -179,7 +180,7 @@ export type Monument = { x: number; y: number; z: number; kind: number }
 export function riverSites(x: number, z: number, range: number) {
   const sites: Monument[] = []
   const spans = placeSettings.spans_per_region,
-    width = spans * boulevard
+    width = spans * boulevardSpacing
   for (let id = pairAt(z - range); id <= pairAt(z + range); id += 2) {
     if (id % 4) continue
     // Keep two undeveloped regions per cycle. The gaps preserve the existing sites and create a

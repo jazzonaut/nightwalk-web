@@ -117,7 +117,7 @@ function createBeamBatch(uniforms: Record<string, T.IUniform>) {
  * parts are wrapped in the vertex shader to the repeat nearest the detail eye,
  * so only the service phase uniform changes per frame.
  */
-function createBoxMaterial(uniforms: Record<string, T.IUniform>, shared: string) {
+function createBoxMaterial(uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
   return new T.ShaderMaterial({
     uniforms: {
       ...uniforms,
@@ -150,7 +150,7 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, shared: string)
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
     fragmentShader:
-      shared +
+      atmosphereShader +
       finish +
       fade +
       `
@@ -214,7 +214,7 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, shared: string)
  * Streams the elevated rail corridor around the eye. Geometry is rebuilt only
  * after the eye moves `refreshDistance` metres; train motion runs on the GPU.
  */
-export class Corridor {
+export class NightLine {
   private beams: T.InstancedMesh<T.PlaneGeometry, T.ShaderMaterial>
   private mesh: T.InstancedMesh<T.BoxGeometry, T.ShaderMaterial>
   private kinds: T.InstancedBufferAttribute
@@ -222,14 +222,18 @@ export class Corridor {
   /** Eye position at the last rebuild. Infinite x forces the next update to rebuild. */
   private anchor = new T.Vector3(Infinity, 0, 0)
 
-  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
+  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
     this.beams = createBeamBatch(uniforms)
     scene.add(this.beams)
 
     const geometry = new T.BoxGeometry()
     this.kinds = new T.InstancedBufferAttribute(new Float32Array(boxCapacity), 1)
     geometry.setAttribute('kind', this.kinds)
-    this.mesh = new T.InstancedMesh(geometry, createBoxMaterial(uniforms, shared), boxCapacity)
+    this.mesh = new T.InstancedMesh(
+      geometry,
+      createBoxMaterial(uniforms, atmosphereShader),
+      boxCapacity,
+    )
     this.mesh.frustumCulled = false
     this.mesh.name = 'Night line'
     scene.add(this.mesh)

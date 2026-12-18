@@ -8,7 +8,7 @@ import { riverSites, monuments, spaces } from '../core/places.ts'
 import { chunkSize } from '../core/roads.ts'
 import { sidewalkTop } from './pavement.ts'
 import { courtModel } from './public-spaces.ts'
-import { hub, riverModel } from './river-models.ts'
+import { wheelHubHeight, riverModel } from './river-models.ts'
 import fade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import surfaces from './shaders/river-landmarks.glsl?raw'
@@ -32,7 +32,7 @@ export class RiverLandmarks {
   /** `end` is the monument fade distance in metres. */
   constructor(
     private scene: T.Scene,
-    shared: string,
+    atmosphereShader: string,
     uniforms: Record<string, T.IUniform>,
     private end: number,
   ) {
@@ -53,7 +53,7 @@ void main(){
  float a=time*6.2831853/max(1.,wheelPeriod);
  mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
  if(pivot.x>50.){
- vec2 centre=vec2(0.,${hub.toFixed(1)});
+ vec2 centre=vec2(0.,${wheelHubHeight.toFixed(1)});
  p.xy=centre+turn*(p.xy-centre);
  N.xy=turn*N.xy;
  }else p.xy+=turn*pivot-pivot;
@@ -62,7 +62,13 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`,
       fragmentShader:
-        shared + finish + fade + '\nconst float riverEnd=' + end.toFixed(2) + ';\n' + surfaces,
+        atmosphereShader +
+        finish +
+        fade +
+        '\nconst float riverEnd=' +
+        end.toFixed(2) +
+        ';\n' +
+        surfaces,
     })
     this.publicMaterial = new T.ShaderMaterial({
       uniforms,

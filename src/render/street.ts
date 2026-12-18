@@ -66,7 +66,7 @@ export class Street {
   lamps: T.InstancedMesh
   covers: T.InstancedMesh
 
-  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
+  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
     this.lamps = new T.InstancedMesh(
       lampGeometry(),
       new T.ShaderMaterial({
@@ -76,7 +76,7 @@ export class Street {
         // Bright vertex colours (red >= 0.8) mark the lit lens; the dark cast body gets the
         // shared metal finish and darkens towards its base.
         fragmentShader:
-          shared +
+          atmosphereShader +
           finish +
           `
         varying vec3 tint,N;
@@ -112,7 +112,7 @@ export class Street {
         uniforms,
         vertexShader,
         fragmentShader:
-          shared +
+          atmosphereShader +
           `
  varying vec2 originXZ;
  varying vec3 N;

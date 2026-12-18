@@ -9,9 +9,9 @@ import { sidewalkTop } from '../core/crosswalks.ts'
 import type { Game } from '../core/game.ts'
 import { marketBooth } from '../core/refuges.ts'
 import { arcade, hall, Lift, rise, type Station } from '../core/skywalks.ts'
-import { furnish } from './after-hours.ts'
+import { furnishRefuge } from './after-hours.ts'
 import { Batch, captureRun } from './batch.ts'
-import { marketCrowd, shopfronts } from './bridge-market.ts'
+import { animateMarketCrowd, buildMarketStalls } from './bridge-market.ts'
 import { district, localTint } from './districts.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { castCityShadow } from './shadows.ts'
@@ -54,7 +54,7 @@ const up = new V(0, 1, 0)
 const chunkPadding = worldgen.chunks.size / 2 + worldgen.roads.minor_spacing
 
 /** Paint the stacked wayfinding sign texture: one 512x128 row per entry in `rows`. */
-export function wayfinding() {
+export function wayfindingTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 128 * rows.length
@@ -426,12 +426,12 @@ function structure(kit: StreetKit, station: Station, glass: Batch) {
   sign(kit, x, rise - 0.66, z - 11.12, 5.32, 8 + district(x, z))
   sign(kit, x, rise + 2.95, z - 8.12, 3.15, 7)
   sign(kit, x, rise * 2 - 0.5, z - 8.09, 4.22, 6)
-  furnish(kit, marketBooth(station), [], [])
+  furnishRefuge(kit, marketBooth(station), [], [])
 
   overlook(kit, station)
 
   if (!station.next) return
-  if (station.marketZ !== undefined) shopfronts(kit, station, station.marketZ)
+  if (station.marketZ !== undefined) buildMarketStalls(kit, station, station.marketZ)
   // Escalator balustrade up to the bridge.
   balustrade(kit, station, tint, -2.7, rise, front, 12, rise, 1.8)
   bridgeSpan(kit, station, station.next, tint)
@@ -452,9 +452,9 @@ export class SkywalkView {
   private rotation = new T.Quaternion()
   private movingBounds = new T.Box3()
 
-  constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
-    this.fixed = new StreetKit(scene, shared, uniforms, 24576)
-    this.moving = new StreetKit(scene, shared, uniforms, 4096)
+  constructor(scene: T.Scene, atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
+    this.fixed = new StreetKit(scene, atmosphereShader, uniforms, 24576)
+    this.moving = new StreetKit(scene, atmosphereShader, uniforms, 4096)
     this.fixed.name = 'Skywalk structures'
     // Let the opaque bridge occlude expensive facades behind the market.
     this.fixed.renderOrder = -1
@@ -474,7 +474,7 @@ export class SkywalkView {
         vertexShader:
           'varying vec3 P;void main(){P=(instanceMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}',
         fragmentShader:
-          shared +
+          atmosphereShader +
           `uniform vec3 detailEye;uniform float detailFadeStart,squareEnd;
  void main(){float a=1.-smoothstep(detailFadeStart*squareEnd,squareEnd,distance(P,detailEye));gl_FragColor=vec4(fog(vec3(.081,.18,.24)),a*.16);}`,
       }),
@@ -522,7 +522,7 @@ export class SkywalkView {
       }
       if (!station.next || !people || !scenery.street.pedestrian_chance) continue
       if (station.marketZ !== undefined)
-        marketCrowd(people, station, station.marketZ, game.time, this.point, this.rotation)
+        animateMarketCrowd(people, station, station.marketZ, game.time, this.point, this.rotation)
       this.bridgeWalkers(people, station, station.next, game.time)
     }
     kit.flush()

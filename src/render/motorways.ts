@@ -36,7 +36,7 @@ const signRow = 192
  * Route sign atlas with four rows: express, city exit, loop junction and link junction.
  * Sign instances select a row with their colour's green channel.
  */
-export function directions() {
+export function routeSignAtlas() {
   const sheet = document.createElement('canvas')
   sheet.width = 768
   sheet.height = 768
@@ -65,7 +65,7 @@ export function directions() {
  * Draws the express motorway network around the camera. Chords are grouped into 2x2 chunk
  * regions, each drawn into one pooled batch so both cameras can cull whole regions.
  */
-export class Roads {
+export class MotorwayRoads {
   private pool: Batch[] = []
   private active = new Map<string, Batch>()
   private scene: T.Scene

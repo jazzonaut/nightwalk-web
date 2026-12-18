@@ -18,7 +18,7 @@ function grounded(level = 0) {
 }
 test('walking camera has headroom inside the collision body', () => {
   const g = grounded()
-  near(g.eye.y - g.p.y, 1.95)
+  near(g.eye.y - g.position.y, 1.95)
   near(physics.body.height - g.eyeHeight, 0.1)
 })
 test('both commuter batches match shop staff height', () => {
@@ -37,8 +37,8 @@ test('Godot 60 Hz replay matches walk, run, jump, pitched flight, coast, overhea
       const overhead = MathUtils.smoothstep(i, 170, 191) - MathUtils.smoothstep(i, 200, 221)
       const recordedOffset = (3.4 - g.eyeHeight) * (1 - overhead)
       const values = [
-        g.p.y + (g.bird ? g.camera.height : g.eyeHeight) + recordedOffset,
-        g.p.z,
+        g.position.y + (g.overheadView ? g.camera.height : g.eyeHeight) + recordedOffset,
+        g.position.z,
         g.velocity.y,
         g.velocity.z,
         g.camera.fov,
@@ -75,10 +75,10 @@ test('overhead wheel moves smoothly and inspection preserves player aim', () => 
   near(angles.x, (-88 * Math.PI) / 180)
   g.key('Tab')
   for (let i = 0; i < 20; i++) g.tick(1 / 60)
-  assert.ok(g.bird)
-  near(g.p.length(), 0)
+  assert.ok(g.overheadView)
+  near(g.position.length(), 0)
   g.tick(1 / 60)
-  assert.ok(!g.bird && !g.flight)
+  assert.ok(!g.overheadView && !g.flight)
   near(g.camera.height, g.eyeHeight)
   near(g.dir.distanceTo(aim), 0)
 })
@@ -105,7 +105,7 @@ test('control and space do not drive flight, braking costs nothing', () => {
   g.look(0, -10)
   near(g.pitch, Math.PI / 2 - 0.1)
   g.tick(1 / 60)
-  near(g.p.y, 0)
+  near(g.position.y, 0)
   g.keys.clear()
   g.keys.add('ControlLeft')
   g.velocity.copy(new Vector3(3, 4, 0))
@@ -122,7 +122,7 @@ test('30, 60 and 144 Hz render clocks produce the same flight', () => {
     g.keys.add('KeyW')
     g.keys.add('ShiftLeft')
     for (let i = 0; i < rate; i++) g.advance(1 / rate)
-    return [g.p, g.velocity, g.camera.fov]
+    return [g.position, g.velocity, g.camera.fov]
   })
   assert.deepEqual(results[0], results[1])
   assert.deepEqual(results[1], results[2])
@@ -130,36 +130,36 @@ test('30, 60 and 144 Hz render clocks produce the same flight', () => {
 
 test('sprint flight stops at thin walls while the other axis slides', () => {
   const g = grounded()
-  g.p.y = 20
+  g.position.y = 20
   g.world.near = [
     { box: new Box3(new Vector3(0.7, 0, -10), new Vector3(0.75, 40, 10)), id: 'wall' },
   ]
   g.key('Tab')
   g.velocity.set(60, 0, -30)
   g.tick(1 / 60)
-  near(g.p.x, 0.3)
+  near(g.position.x, 0.3)
   near(g.velocity.x, 0)
-  assert.ok(g.p.z < -0.4)
+  assert.ok(g.position.z < -0.4)
 })
 test('cable attachment blends, accelerates, and releases with tangent momentum', () => {
   const g = grounded()
   const line = cable(new Vector3(0, 6, -15), new Vector3(0, 6, 15))
-  g.lines = [line]
+  g.cables = [line]
   g.tick(1 / 60)
-  assert.equal(g.ride, line)
-  assert.ok(g.p.y > 0 && g.p.y < 0.1)
+  assert.equal(g.riddenCable, line)
+  assert.ok(g.position.y > 0 && g.position.y < 0.1)
   for (let i = 0; i < 25; i++) g.tick(1 / 60)
-  near(g.p.y, 2.4)
+  near(g.position.y, 2.4)
   g.keys.add('KeyW')
   for (let i = 0; i < 20; i++) g.tick(1 / 60)
   g.key('Space')
   assert.ok(g.velocity.z < -3 && g.velocity.y >= 5)
   g.tick(1 / 60)
-  assert.equal(g.ride, undefined)
+  assert.equal(g.riddenCable, undefined)
 })
 test('prism wheel has a smoothed field of view and a bounded pitch', () => {
   const g = grounded()
-  g.pov = { p: new Vector3(0, 15, 0), dir: g.dir }
+  g.viewPrism = { p: new Vector3(0, 15, 0), dir: g.dir }
   g.wheel(-1)
   g.look(0, -3)
   g.tick(1 / 60)

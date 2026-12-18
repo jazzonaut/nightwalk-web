@@ -19,7 +19,7 @@ test('44.1 kHz synth matches C# PCM lengths and 100 ms RMS envelopes', () => {
 
 test('Observer pickup sounds once without score and a refund makes no pickup sound', () => {
   const g = new Game(0)
-  g.p.set(26.75, 0, -26.75)
+  g.position.set(26.75, 0, -26.75)
   for (let i = 0; i < 10; i++) g.tick(1 / 60)
   assert.equal(g.score, 0)
   assert.deepEqual(g.cues, ['Collectible'])

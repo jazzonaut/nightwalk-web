@@ -66,29 +66,29 @@ test('walk away to cancel a queue, catch the return shuttle, then find a bus', (
   const q = s.traffic.transit.platforms.find((s) => s.id === 'A02/0,0/0')
   const dest = s.shuttle(q).next
   for (let i = 0; i < 360; i++) g.tick(dt)
-  g.p.copy(q.kerb)
+  g.position.copy(q.kerb)
   g.key('KeyF')
   assert.equal(s.waiting.id, q.id)
-  g.p.x += 2 * c.platform_radius
+  g.position.x += 2 * c.platform_radius
   g.tick(dt)
   assert.ok(!s.waiting)
-  g.p.copy(q.kerb)
+  g.position.copy(q.kerb)
   g.key('KeyF')
   for (let i = 0; i < 60 * 40; i++) g.tick(dt)
   assert.equal(s.air.at.id, q.id)
   for (let i = 0; i < 60 * 18; i++) g.tick(dt)
   assert.ok(!s.aboard)
-  assert.equal(s.nearbyStop(g.p).id, dest.id)
+  assert.equal(s.nearbyStop(g.position).id, dest.id)
   g.key('KeyT')
-  assert.equal(s.guide(g.p).line, 'N07')
+  assert.equal(s.guide(g.position).line, 'N07')
 })
 test('N07 carries the passenger across chunks and honours a stop request', () => {
   const g = start(),
     s = g.street
-  const q = s.traffic.transit.closest(g.p, 'N07')
-  g.p.copy(q.kerb)
+  const q = s.traffic.transit.closest(g.position, 'N07')
+  g.position.copy(q.kerb)
   g.key('KeyT')
-  assert.equal(s.guide(g.p).line, 'A02')
+  assert.equal(s.guide(g.position).line, 'A02')
   g.key('KeyF')
   assert.ok(s.publicBus)
   for (let i = 0; i < 360; i++) g.tick(dt)
@@ -96,7 +96,7 @@ test('N07 carries the passenger across chunks and honours a stop request', () =>
   assert.ok(s.stopRequested)
   for (let i = 0; i < 60 * 80 && s.aboard; i++) g.tick(dt)
   assert.ok(!s.aboard)
-  const end = s.nearbyStop(g.p)
+  const end = s.nearbyStop(g.position)
   assert.equal(end.line, 'N07')
   assert.equal(end.heading, q.heading)
   assert.ok(end.p.distanceTo(q.p) > worldgen.roads.major_spacing)
@@ -131,8 +131,8 @@ test('later N07 departures serve the starting platform', () => {
 test('N07 uses the road vehicle roof key and a separate stop interaction', () => {
   const g = start(),
     s = g.street
-  const stop = s.traffic.transit.closest(g.p, 'N07')
-  g.p.copy(stop.kerb)
+  const stop = s.traffic.transit.closest(g.position, 'N07')
+  g.position.copy(stop.kerb)
   g.key('KeyF')
   assert.ok(s.publicBus)
   g.key('KeyE')

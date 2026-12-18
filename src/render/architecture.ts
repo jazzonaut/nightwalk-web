@@ -19,7 +19,7 @@ import { localTint } from './districts.ts'
 import { frameRange } from './facade-models.ts'
 import { FacadeParts, hasDivider } from './facade-parts.ts'
 import { recordBranch } from './lettering.ts'
-import { relief, reliefPalette, type Vent } from './relief.ts'
+import { relief, addFacadeRelief, type Vent } from './relief.ts'
 import { castCityShadow } from './shadows.ts'
 
 const { facades, shops, visibility } = scenery
@@ -32,7 +32,7 @@ const {
 } = worldgen.facades
 
 /** Shared with the roller in architecture.glsl. The phase is local to each door. */
-export const shiftEdges = [0, 0.025, 0.255, 0.28] as const
+export const rollerShiftEdges = [0, 0.025, 0.255, 0.28] as const
 
 /** Height in metres of a takeaway stall's serving counter above the street. */
 export const counterTop = 1.525
@@ -126,7 +126,7 @@ function palette() {
   return {
     steel: new T.Color(facades.steel),
     canopy: shops.canopy_colors.map((color) => new T.Color(color)),
-    ...reliefPalette(),
+    ...addFacadeRelief(),
   }
 }
 

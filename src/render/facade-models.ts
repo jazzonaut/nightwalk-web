@@ -144,7 +144,7 @@ export function frameModel(style: number) {
   )
   model.box(0, -h / 2 - 0.071, 0.126, span, 0.113, 0.27, style === 2 ? copper : stone)
   model.box(0, -h / 2 - 0.139, 0.067, span * 0.9, 0.056, 0.149, recess)
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -237,7 +237,7 @@ export function shopBracket(area = 0) {
     }
     model.ball(0, -1.932, 0.69, 0.076, 0.084, 0.076, copper)
   }
-  return model.finish()
+  return model.build()
 }
 
 /** One storey of a cast corner column, centred on the building corner. */
@@ -251,7 +251,7 @@ export function cornerModel() {
     model.drum(0, end * (height / 2 - 0.29), 0, 0.227, 0.046, copper, 0.227, 16)
   }
   model.drum(0, 0, 0.195, 0.049, height - 0.49, copper, 0.049, 10)
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -280,7 +280,7 @@ export function fanGuard() {
     0,
     0.084,
   )
-  return model.finish()
+  return model.build()
 }
 /**
  * A trough with a rolled rim, trailing stems and folded leaves, hung below a sill.
@@ -386,7 +386,7 @@ export function windowBox(variant = 0) {
   model
     .part(leaves, 0xffffff, 0, 0, 0)
     .setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  const geometry = model.finish()
+  const geometry = model.build()
   // Both sine waves can peak together. Include that displacement in the
   // streamed set and the per-pass visibility bounds.
   const reach =
@@ -409,7 +409,7 @@ export function balconyBrace() {
   model.box(0, -0.178, 0.063, 0.154, 0.416, 0.13, metal)
   model.box(0, -0.029, 1.13, 0.159, 0.076, 0.68, metal)
   model.part(new T.TorusGeometry(0.094, 0.017, 6, 14).rotateY(Math.PI / 2), copper, 0, -0.11, 0.244)
-  return model.finish()
+  return model.build()
 }
 
 /**
@@ -488,7 +488,7 @@ export function streetNotices(area: number) {
         model.ball(0.18 * x, 0.39 + leafLength * 1.42, 0.41 + 0.18 * z, 0.05, 0.048, 0.05, 0xe89ac7)
     }
   }
-  return model.finish()
+  return model.build()
 }
 
 /** One `eaveWidth` section of shop canopy for district area `area` (0, 1 or 2). */
@@ -540,5 +540,5 @@ export function shopEave(area: number) {
     }
     model.box(0, -0.096, 1.505, span, 0.047, 0.051, copper)
   }
-  return model.finish()
+  return model.build()
 }

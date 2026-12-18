@@ -127,7 +127,7 @@ function drivingHelp() {
  * Clicking a binding waits for the next key; `save` runs after each change
  * and the grid rebuilds so swapped keys update too.
  */
-export function controls(root: HTMLElement, save: () => void) {
+export function buildControlsPanel(root: HTMLElement, save: () => void) {
   const grid = document.createElement('div')
   grid.className = 'bindings'
   const help = root.querySelector('.driving-help') ?? drivingHelp()
@@ -158,7 +158,7 @@ export function controls(root: HTMLElement, save: () => void) {
           bind(code, event.code)
           save()
           grid.remove()
-          controls(root, save)
+          buildControlsPanel(root, save)
         }
         reset()
       }

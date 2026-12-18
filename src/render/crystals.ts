@@ -16,7 +16,7 @@ const STRUT_SIDES = 6
  * Build a strut wireframe for `geometry`: one open tube of `radius` metres per visible edge,
  * merged into a single geometry. Coplanar triangle diagonals are excluded. Call once per solid.
  */
-export function frame(geometry: T.BufferGeometry, radius: number) {
+export function strutFrame(geometry: T.BufferGeometry, radius: number) {
   const edges = new T.EdgesGeometry(geometry)
   const ends = edges.getAttribute('position'),
     parts: T.BufferGeometry[] = []
@@ -46,7 +46,7 @@ export function frame(geometry: T.BufferGeometry, radius: number) {
  * rotated so its first vertex points straight up. The cube side 2/sqrt(3) gives it the same
  * unit circumradius as the others.
  */
-export function solids() {
+export function platonicSolids() {
   const side = 2 / Math.sqrt(3)
   return [
     new T.TetrahedronGeometry(),

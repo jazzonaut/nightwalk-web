@@ -63,7 +63,7 @@ export function kioskAt(x: number, z: number, X: number, Z: number, seed: number
  * T-junction always gets one across its through road. A crossroads draws
  * from a per-junction generator.
  */
-export function crossing(col: Road, row: Road) {
+export function crosswalkDirection(col: Road, row: Road) {
   const mask = junction(col, row)
   if (!(mask & 3) || !(mask & 12)) return 0
   if ((mask & 3) !== 3) return 1
@@ -103,7 +103,7 @@ export function crossings(eye: Vector3, radius: number, chance = scenery.street.
       }
     }
     for (const row of rows) {
-      const direction = crossing(col, row)
+      const direction = crosswalkDirection(col, row)
       if (!direction) continue
       const seed = hash(col.position, row.position, 920)
       if (fraction(seed, 308) >= chance) continue

@@ -20,7 +20,7 @@ try {
     view.resize(1)
     view.draw(g, 0, 0, 'game', true)
     const traffic = view.effects.traffic
-    for (let i = 0; i < 12; i++) traffic.update(g.p, 0.1, g.world)
+    for (let i = 0; i < 12; i++) traffic.update(g.position, 0.1, g.world)
     window.visibility = () => {
       const fleet = view.effects.fleet
       const taxi = traffic.pool.find((c) => c.profile === 'drifter')
@@ -41,7 +41,7 @@ try {
     g.pitch = 0.27
     view.draw(g, 0, 1.2, 'game', true)
     window.warmup = () => {
-      for (let i = 12; i < 600; i++) traffic.update(g.p, 0.1, g.world)
+      for (let i = 12; i < 600; i++) traffic.update(g.position, 0.1, g.world)
       // Moving the camera between fixtures must not despawn distant vehicles.
       traffic.update = () => {}
     }
@@ -52,7 +52,7 @@ try {
     window.fogContrast = (distance) => {
       const taxi = traffic.pool.find((c) => c.profile === 'drifter')
       traffic.pool.length = 0
-      g.p.set(0, 3.4 - g.eyeHeight, 0)
+      g.position.set(0, 3.4 - g.eyeHeight, 0)
       g.yaw = 0
       g.pitch = 0.1
       g.camera.fov = 14
@@ -86,7 +86,7 @@ try {
         roof: [26.75, 207, 47, 0, -0.1],
       }[name]
       const [x, y, z, yaw, pitch] = pose
-      g.p.set(x, y - g.eyeHeight, z)
+      g.position.set(x, y - g.eyeHeight, z)
       g.yaw = yaw
       g.pitch = pitch
       const craft = traffic.pool.find((c) => c.profile === name)

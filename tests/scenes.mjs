@@ -19,12 +19,12 @@ try {
       view = new View()
     view.resize(1)
     const origin = g.world.sites.find((q) => q.id === '0/-1/1')
-    g.p.copy(origin.p)
-    g.p.z += 4
+    g.position.copy(origin.p)
+    g.position.z += 4
     g.yaw = 0
     g.pitch = -0.2
     const zip = new Game(0)
-    zip.p.set(0, 6.3, 24)
+    zip.position.set(0, 6.3, 24)
     zip.tool = 'Zipline'
     zip.yaw = -Math.PI / 2
     window.zipline = (stage) => {
@@ -35,7 +35,7 @@ try {
       if (stage === 'placed') {
         zip.click()
         zip.tool = ''
-        zip.p.set(11, 6.3, 27)
+        zip.position.set(11, 6.3, 27)
         zip.yaw = -Math.atan2(3.5, 3)
       }
       if (stage === 'highlight') zip.tool = 'Zipline'
@@ -57,14 +57,14 @@ try {
         g.mode.ping(origin.p.clone().set(origin.p.x + 1.8, origin.p.y + 0.1, origin.p.z), true)
       }
       if (kind === 'pov') {
-        g.p.copy(origin.p)
+        g.position.copy(origin.p)
         g.key('KeyE')
         g.look(0, -0.5)
       }
       if (kind === 'warden') {
         g.endSync()
         g.pitch = 1.46
-        for (let i = 0; i < 12; i++) g.mode.ping(g.p)
+        for (let i = 0; i < 12; i++) g.mode.ping(g.position)
       }
       g.tick(0.01)
       view.draw(g, 0.016, 4, 'game', true)

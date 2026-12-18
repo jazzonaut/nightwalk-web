@@ -32,7 +32,7 @@ const up = new V(0, 1, 0)
  * Keep the centre lane and the escalator approach clear. Both counters face inwards. The narrow
  * blade signs face pedestrians approaching from either end.
  */
-export function shopfronts(kit: StreetKit, station: Station, mid: number) {
+export function buildMarketStalls(kit: StreetKit, station: Station, mid: number) {
   for (const side of [-1, 1]) {
     const food = side < 0
     const z = mid + side * arcade.stall
@@ -216,7 +216,7 @@ function placePerson(
  * caller-owned scratch values. The counter staff turn between the stock and the customer. A pair
  * of neighbours pause beside the rail, taking turns to look down the street.
  */
-export function marketCrowd(
+export function animateMarketCrowd(
   people: Pedestrians,
   station: Station,
   mid: number,

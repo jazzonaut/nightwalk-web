@@ -80,7 +80,7 @@ class Panels extends T.InstancedMesh {
   constructor(
     scene: T.Scene,
     uniforms: Record<string, T.IUniform>,
-    shared: string,
+    atmosphereShader: string,
     program: string,
   ) {
     super(
@@ -90,7 +90,7 @@ class Panels extends T.InstancedMesh {
         side: T.DoubleSide,
         vertexShader: panelVertex,
         fragmentShader: [
-          shared,
+          atmosphereShader,
           common,
           program,
           `void main(){gl_FragColor=vec4(fog(display()*${program === kanji ? '0.54' : '1.0'}),1.);}`,
@@ -147,15 +147,16 @@ export class Signage {
 
   private tubes: T.InstancedMesh
 
-  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
-    this.glyphs = new Panels(scene, uniforms, shared, kanji)
-    this.ads = new Panels(scene, uniforms, shared, billboard)
+  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
+    this.glyphs = new Panels(scene, uniforms, atmosphereShader, kanji)
+    this.ads = new Panels(scene, uniforms, atmosphereShader, billboard)
     this.tubes = new T.InstancedMesh(
       new T.BoxGeometry(),
       new T.ShaderMaterial({
         uniforms,
         vertexShader: tubeVertex,
-        fragmentShader: shared + 'varying vec3 tint;void main(){gl_FragColor=vec4(fog(tint),1.);}',
+        fragmentShader:
+          atmosphereShader + 'varying vec3 tint;void main(){gl_FragColor=vec4(fog(tint),1.);}',
       }),
       tubeCapacity,
     )

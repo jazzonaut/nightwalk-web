@@ -108,11 +108,11 @@ try {
           last = now
           g.flight = true
           g.velocity.setScalar(0)
-          g.p.set(1, y - g.eyeHeight, 8 - (scene === 'traversal' ? Math.max(i, 0) : 0))
+          g.position.set(1, y - g.eyeHeight, 8 - (scene === 'traversal' ? Math.max(i, 0) : 0))
           g.pitch = pitch
           g.yaw = -0.25 + Math.max(i, 0) * 0.00025
           g.renderOffset.setScalar(0)
-          g.world.update(g.p)
+          g.world.update(g.position)
         }
         // Include streaming in simulation. Active time also includes any
         // wait for the graphics driver while submitting the frame.

@@ -4,7 +4,7 @@
 
 import { Vector3 } from 'three'
 
-import { night } from './city-life.ts'
+import { dayPhase } from './city-life.ts'
 import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
@@ -160,7 +160,7 @@ export class FootTraffic {
   }
 
   /** Bus dwell time in seconds, long enough for everyone queuing or getting off. */
-  dwell(v: Motor) {
+  busDwellSeconds(v: Motor) {
     const id = 'N07/' + v.lane.key
     let queue = 0
     for (const w of this.walkers) if (!w.next && w.from.platform?.id === id) queue++
@@ -494,7 +494,7 @@ export class FootTraffic {
         Math.cos(p.face!) * side < 0.9 ||
         (p.z - start.z) * side <= 0 ||
         (p.z - start.z) * side > worldgen.roads.sidewalk_width ||
-        (p.venue === 'shop' && shopPower(p.closure!, night(time)) < 0.1)
+        (p.venue === 'shop' && shopPower(p.closure!, dayPhase(time)) < 0.1)
       )
         continue
       const d = distance(start, p)

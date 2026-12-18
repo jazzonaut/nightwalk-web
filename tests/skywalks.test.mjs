@@ -9,7 +9,7 @@ function mall() {
   const g = new Game(1)
   const s = g.world.skywalks.find((s) => s.x === -48 && s.z === 26.75)
   assert.ok(s?.next)
-  g.p.set(-54.6, 0, 19)
+  g.position.set(-54.6, 0, 19)
   g.yaw = 0
   g.tick(timestep)
   g.key('KeyV')
@@ -23,19 +23,22 @@ function advance(g, count) {
 }
 // Decelerate with the same stopping distance as ordinary keyboard input.
 function walk(g, axis, target) {
-  const dir = Math.sign(target - g.p[axis])
+  const dir = Math.sign(target - g.position[axis])
   const key = (axis === 'x' ? ['KeyA', 'KeyD'] : ['KeyW', 'KeyS'])[Number(dir > 0)]
   for (let i = 0; i < 480; i++) {
-    if (Math.abs(target - g.p[axis]) < 0.2 && Math.abs(g.velocity[axis]) < 0.02) break
-    if ((target - g.p[axis]) * dir > 0.04 + g.velocity[axis] ** 2 / (2 * physics.movement.friction))
+    if (Math.abs(target - g.position[axis]) < 0.2 && Math.abs(g.velocity[axis]) < 0.02) break
+    if (
+      (target - g.position[axis]) * dir >
+      0.04 + g.velocity[axis] ** 2 / (2 * physics.movement.friction)
+    )
       g.keys.add(key)
     else g.keys.delete(key)
     g.tick(timestep)
   }
   g.keys.delete(key)
   assert.ok(
-    Math.abs(g.p[axis] - target) < 0.21,
-    axis + ' goal ' + target + ' stopped at ' + g.p.toArray(),
+    Math.abs(g.position[axis] - target) < 0.21,
+    axis + ' goal ' + target + ' stopped at ' + g.position.toArray(),
   )
 }
 function flight(g) {
@@ -57,15 +60,15 @@ test('the signed lift entrance is reachable from spawn without thrust', () => {
 test('stairs and the inter-block skywalk form a continuous route on foot', () => {
   const g = mall()
   flight(g)
-  assert.equal(g.p.y, rise)
+  assert.equal(g.position.y, rise)
   walk(g, 'x', -54.6)
   flight(g)
-  assert.equal(g.p.y, rise * 2)
+  assert.equal(g.position.y, rise * 2)
   walk(g, 'x', -48)
   assert.ok(g.vertical.cover(g.eye, g.world.skywalks))
   walk(g, 'z', 66)
   assert.equal(g.world.center.z, 1)
-  assert.equal(g.p.y, rise * 2)
+  assert.equal(g.position.y, rise * 2)
   walk(g, 'x', -42.5)
   g.key('KeyL')
   advance(g, 300)
@@ -73,7 +76,7 @@ test('stairs and the inter-block skywalk form a continuous route on foot', () =>
   assert.ok(g.vertical.nearby(g)?.inside)
   g.key('KeyL')
   advance(g, 300)
-  assert.equal(g.p.y, rise)
+  assert.equal(g.position.y, rise)
   assert.equal(g.vertical.riding, undefined)
   assert.equal(g.energy, gameplay.energy.max_energy)
 })
@@ -85,7 +88,7 @@ test('escalator carries a stationary player up and a lift opens onto a real roof
   advance(g, 20)
   g.keys.clear()
   advance(g, 700)
-  assert.equal(g.p.y, rise * 2)
+  assert.equal(g.position.y, rise * 2)
   walk(g, 'z', 40)
   walk(g, 'x', -48)
   walk(g, 'z', 20.75)
@@ -97,14 +100,14 @@ test('escalator carries a stationary player up and a lift opens onto a real roof
   g.key('KeyL')
   assert.ok(g.vertical.riding)
   advance(g, 180)
-  assert.ok(g.p.y > 16 && g.p.y < 65)
+  assert.ok(g.position.y > 16 && g.position.y < 65)
   advance(g, 480)
-  assert.equal(g.p.y, 65)
+  assert.equal(g.position.y, 65)
   assert.equal(g.vertical.riding, undefined)
   walk(g, 'z', 20.75)
   walk(g, 'x', -59.7)
   assert.ok(g.climbed.has('-1/0/0'))
-  assert.equal(g.p.y, 65)
+  assert.equal(g.position.y, 65)
 })
 test('bridge shops keep a covered central route with seats at both edges', () => {
   const g = mall()
@@ -112,7 +115,7 @@ test('bridge shops keep a covered central route with seats at both edges', () =>
   const z = station.marketZ
   assert.ok(Number.isFinite(z))
   for (const side of [-1, 1]) {
-    g.p.set(station.x, 2 * rise, z - side * 3.55)
+    g.position.set(station.x, 2 * rise, z - side * 3.55)
     g.velocity.setScalar(0)
     g.tick(timestep)
     walk(g, 'x', station.x + side * 4.61)
@@ -129,7 +132,7 @@ test('bridge shops keep a covered central route with seats at both edges', () =>
     g.keys.add(towards)
     advance(g, 90)
     g.keys.clear()
-    const dx = side * (g.p.x - station.x)
+    const dx = side * (g.position.x - station.x)
     assert.ok(dx > 3 && dx < 4, 'stops at the customer side of the counter')
   }
 })
@@ -139,12 +142,12 @@ test('closed gates and service schedule, return after eviction and invalid setti
   const c = g.vertical.car(s)
   c.request(2)
   advance(g, 300)
-  g.p.set(-42.5, 0, 20)
+  g.position.set(-42.5, 0, 20)
   g.keys.add('KeyS')
   advance(g, 60)
-  assert.ok(g.p.z < 22.75)
+  assert.ok(g.position.z < 22.75)
   g.world.update(new Vector3(1700, 0, 1750))
-  g.world.update(g.p)
+  g.world.update(g.position)
   const restored = g.world.skywalks.find((o) => o.id === s.id)
   assert.deepEqual(restored.levels, s.levels)
   assert.equal(g.vertical.car(restored).floor, 2)

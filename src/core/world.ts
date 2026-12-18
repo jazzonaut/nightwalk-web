@@ -5,7 +5,7 @@ import { Ray, Vector3 } from 'three'
 
 import { generate, type Block, type Site } from './buildings.ts'
 import { beacons, gameplay, scenery, worldgen } from './config.ts'
-import { motorwayContacts, oldEnd } from './motorways.ts'
+import { motorwayContacts, foundingDeckEnd } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { planSkywalks, type Station } from './skywalks.ts'
 import { deckAt, terrainHit } from './terrain.ts'
@@ -143,7 +143,7 @@ export class World {
       found = fixtures(cell)
       if (cell.corridor?.length) found.push(...motorwayContacts(cell.corridor))
       // The old viaduct crosses z = 0, so split its spans between the two bordering rows.
-      if (Math.abs((cell.i + 0.5) * chunkSize) < oldEnd && (cell.j === 0 || cell.j === -1))
+      if (Math.abs((cell.i + 0.5) * chunkSize) < foundingDeckEnd && (cell.j === 0 || cell.j === -1))
         found.push(
           ...spans(cell.i).filter(({ box }) => (cell.j === 0 ? box.max.z >= 0 : box.min.z <= 0)),
         )

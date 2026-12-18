@@ -10,8 +10,8 @@ import { aliveness, core, tools, worldgen } from '../core/config.ts'
 import { clearance } from '../core/roads.ts'
 import { closingTime } from '../core/shop-hours.ts'
 
-import { shiftEdges } from './architecture.ts'
-import { craftLightShader } from './craft-lights.ts'
+import { rollerShiftEdges } from './architecture.ts'
+import { vehicleLightShader } from './craft-lights.ts'
 import { fanProfiles, hoopRadius, leafWind, windowSizes } from './facade-models.ts'
 import { crownRange } from './landmarks.ts'
 import { recordPalettes } from './lettering.ts'
@@ -123,7 +123,7 @@ export const wallFragmentShader =
   shadowShader +
   litSurface +
   surfaceShader +
-  craftLightShader +
+  vehicleLightShader +
   objectLightShader +
   windowShader +
   `
@@ -140,7 +140,7 @@ const float shopTop=${(worldgen.facades.ground_floor_height + worldgen.facades.f
 ` +
   interiors +
   closingTime +
-  `const vec4 shiftEdges=vec4(${shiftEdges.map((n) => n.toFixed(4)).join(',')});` +
+  `const vec4 shiftEdges=vec4(${rollerShiftEdges.map((n) => n.toFixed(4)).join(',')});` +
   'vec3 recordTint(vec3 c,uint branch){' +
   recordPalettes.map((order, i) => 'if(branch==' + i + 'u)return c.' + order + ';').join('') +
   'return c;}\n' +
@@ -529,7 +529,7 @@ export const groundFragmentShader =
   shadowShader +
   litSurface +
   surfaceShader +
-  craftLightShader +
+  vehicleLightShader +
   objectLightShader +
   counterLightShader +
   `

@@ -27,15 +27,15 @@ try {
     const view = new View()
     const prefs = {
       ...defaults,
-      ...performanceLevels(view.aa.supported).find((l) => l.name === level)?.values,
+      ...performanceLevels(view.antiAlias.supported).find((l) => l.name === level)?.values,
     }
     applySettings(prefs)
     const g = new Game(0)
-    const msaa = view.aa.configure(prefs.msaa, prefs.fxaa, prefs.taa)
+    const msaa = view.antiAlias.configure(prefs.msaa, prefs.fxaa, prefs.taa)
     view.resize(prefs.scale)
-    g.world.update(g.p)
+    g.world.update(g.position)
     view.draw(g, 0, 0, 'game', prefs.wet)
-    for (let i = 0; i < 600; i++) view.effects.traffic.update(g.p, 0.1, g.world)
+    for (let i = 0; i < 600; i++) view.effects.traffic.update(g.position, 0.1, g.world)
     g.climbed.add('0/0/0')
     g.collected.add('0/0/0')
     const gl = view.renderer.getContext(),
@@ -55,9 +55,9 @@ try {
       ['storm', 260, -0.2, 23],
       ['sky', 300, 0.75, 4],
     ]) {
-      g.p.set(0, y - g.eyeHeight, 0)
+      g.position.set(0, y - g.eyeHeight, 0)
       g.pitch = pitch
-      g.world.update(g.p)
+      g.world.update(g.position)
       const intervals = [],
         gpu = [],
         queries = []

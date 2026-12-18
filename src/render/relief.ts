@@ -43,7 +43,7 @@ type PlaceOnFace = (
   artwork?: number,
 ) => void
 
-type Palette = ReturnType<typeof reliefPalette>
+type Palette = ReturnType<typeof addFacadeRelief>
 
 const { floor_height: floorHeight, window_spacing: windowSpacing } = worldgen.facades
 const { facades } = scenery
@@ -58,7 +58,7 @@ export const balconySlabHeight = 0.28
 export type Vent = { x: number; y: number; z: number; dx: number; dz: number; light: Color }
 
 /** Colours for facade relief, read from `scenery.facades`. `lights` are pre-scaled accents. */
-export function reliefPalette() {
+export function addFacadeRelief() {
   return {
     alloy: new Color(facades.alloy),
     graphite: new Color(facades.graphite),

@@ -4,7 +4,7 @@
 import { Color } from 'three'
 
 import { waterY } from '../core/waterways.ts'
-import { landing, pierOffset, pierHalfWidth, type Route } from './harbour.ts'
+import { pierLanding, pierOffset, pierHalfWidth, type Route } from './harbour.ts'
 import { StreetKit, amber, teal, iron, concrete, wood, signPier, V } from './street-kit.ts'
 
 const hazard = new Color('#ff9033'),
@@ -22,11 +22,11 @@ const postStations = [1, 5.9, 12.8]
  * pier centreline, +X) and `along` (metres from the shore towards the water); the walking
  * surface follows `landing().top` so beams, boards and rails share the ramp grade.
  */
-export function pier(kit: StreetKit, route: Route) {
+export function addFerryPiers(kit: StreetKit, route: Route) {
   const x = route.x + pierOffset
 
   for (const low of [false, true]) {
-    const { shore, sign, gate, top, rampStart, rampEnd } = landing(route, low)
+    const { shore, sign, gate, top, rampStart, rampEnd } = pierLanding(route, low)
 
     const box = (
       across: number,

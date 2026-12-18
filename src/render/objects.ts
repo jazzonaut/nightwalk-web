@@ -10,15 +10,15 @@ import { gameplay, beacons, resonance, tools } from '../core/config.ts'
 import { pickup, type Site } from '../core/world.ts'
 import { Batch } from './batch.ts'
 import {
-  solids,
-  frame,
+  platonicSolids,
+  strutFrame,
   haloMaterial,
   wireMaterial,
   pickupMaterial,
   glassMaterial,
 } from './crystals.ts'
 import type { ObjectLights } from './object-lights.ts'
-import { plasma } from './plasma.ts'
+import { drawPlasma } from './plasma.ts'
 import { Ziplines } from './ziplines.ts'
 
 const V = T.Vector3
@@ -69,13 +69,13 @@ export class Objects {
   private pyramid: Batch
   private rim: Batch
   private lens: Batch
-  private pov: Batch
+  private povLens: Batch
   private cage: Batch
   private dot: Batch
   private marker: Batch
   private pillar: Batch
   private preview: Batch
-  private rays: Batch
+  private beamSegments: Batch
   private joints: Batch
   private bolts: Batch
 
@@ -91,9 +91,9 @@ export class Objects {
     // Collectible gems: a solid body, its wire frame and a camera-facing halo.
     const pickupShader = pickupMaterial()
     const wire = wireMaterial()
-    this.shapes = solids().map((solid) => ({
+    this.shapes = platonicSolids().map((solid) => ({
       body: batch(solid, 256, pickupShader),
-      edges: batch(frame(solid, collectibles.edge_thickness), 256, wire),
+      edges: batch(strutFrame(solid, collectibles.edge_thickness), 256, wire),
     }))
     for (const shape of this.shapes) shape.edges.renderOrder = 1
     this.halo = batch(new T.PlaneGeometry(), 512, haloMaterial())
@@ -113,7 +113,7 @@ export class Objects {
       512,
       glassMaterial(beaconConfig.tint_color, beaconConfig.transparency, true),
     )
-    this.rim = batch(frame(pyramid, beaconConfig.edge_thickness), 512)
+    this.rim = batch(strutFrame(pyramid, beaconConfig.edge_thickness), 512)
 
     // Prisms: hexagonal glass lens along local Z, its edge cage, and the placement preview.
     const lens = new T.CylinderGeometry(
@@ -122,13 +122,13 @@ export class Objects {
       prismConfig.length,
       6,
     ).rotateX(Math.PI / 2)
-    const cage = frame(lens, prismConfig.edge_thickness)
+    const cage = strutFrame(lens, prismConfig.edge_thickness)
     this.lens = batch(
       lens,
       1024,
       glassMaterial(prismConfig.tint_color, prismConfig.transparency, false),
     )
-    this.pov = batch(
+    this.povLens = batch(
       lens,
       1,
       glassMaterial(prismConfig.tint_color, prismConfig.pov_prism_opacity, false),
@@ -150,10 +150,10 @@ export class Objects {
     this.dot = batch(new T.SphereGeometry(tools.decoy.dot_radius, 12, 8), 1)
     this.marker = batch(new T.TorusGeometry(0.9, 0.1, 8, 32), decoyCapacity, additive)
     this.pillar = batch(new T.CylinderGeometry(0.05, 0.1, 5, 8), decoyCapacity, additive)
-    this.rays = batch(new T.CylinderGeometry(1, 1, 1, 12), 2048, additive)
+    this.beamSegments = batch(new T.CylinderGeometry(1, 1, 1, 12), 2048, additive)
     this.joints = batch(new T.SphereGeometry(1, 8, 6), 1024, additive)
     this.bolts = batch(new T.CylinderGeometry(1, 1, 1, 4, 1, true), 1024, additive)
-    this.rays.renderOrder = this.joints.renderOrder = this.bolts.renderOrder = 2
+    this.beamSegments.renderOrder = this.joints.renderOrder = this.bolts.renderOrder = 2
   }
 
   /** Draws one spinning collectible gem at `position`; `alpha` fades it, `size` shrinks it. */
@@ -202,13 +202,13 @@ export class Objects {
       : known
         ? range.despawn_distance
         : range.spawn_distance
-    if (site.p.distanceToSquared(game.p) > maxDistance * maxDistance) return
+    if (site.p.distanceToSquared(game.position) > maxDistance * maxDistance) return
     next.add(site.id)
 
     const color = frequencyColors[site.frequency]
     if (active && !isSource) {
       const top = site.p.clone().addScaledVector(up, beaconConfig.height)
-      this.rays.link(
+      this.beamSegments.link(
         top,
         top.clone().addScaledVector(up, beaconConfig.marker_beam_height),
         beaconConfig.marker_beam_width / 2,
@@ -241,7 +241,7 @@ export class Objects {
     const rotation = aim(lens.dir)
     const exit = lens.p.clone().addScaledVector(lens.dir, prismConfig.length / 2 + 0.2)
     const lit = gain(color, prismConfig.exit_light_energy * 0.21 + (hover ? 0.2 : 0))
-    const body = selected ? this.pov : this.lens
+    const body = selected ? this.povLens : this.lens
     body.put(lens.p, unitScale, lit, rotation)
     this.cage.put(
       lens.p,
@@ -268,7 +268,7 @@ export class Objects {
         open &&
         i === points.length - 1 &&
         start.distanceTo(end) >= beaconConfig.signal_beam_max_length - 0.001
-      this.rays.link(
+      this.beamSegments.link(
         start,
         end,
         radius,
@@ -295,14 +295,14 @@ export class Objects {
         continue
       }
       if (
-        site.p.distanceToSquared(game.p) > (collectibles.visibility_distance + 4) ** 2 ||
+        site.p.distanceToSquared(game.position) > (collectibles.visibility_distance + 4) ** 2 ||
         game.collected.has(site.id)
       )
         continue
       const position = floating(site, time)
       const alpha = Math.min(
         1,
-        (collectibles.visibility_distance - position.distanceTo(game.p)) /
+        (collectibles.visibility_distance - position.distanceTo(game.position)) /
           collectibles.visibility_fade_margin,
       )
       // Skip gems within 0.6 m of the camera so they never fill the screen.
@@ -317,7 +317,7 @@ export class Objects {
       const origin = floating(burst.site, time - age)
       const shrink = age / (0.8 * collectibles.particle_duration)
       if (shrink < 1) this.gem(burst.site, origin, time, 1, 1 - shrink * shrink)
-      plasma(this.bolts, origin, age, phase(burst.site), camera.position)
+      drawPlasma(this.bolts, origin, age, phase(burst.site), camera.position)
     }
 
     // Completed signal routes stay lit within 400 m.
@@ -332,12 +332,12 @@ export class Objects {
     if (game.source || game.prisms.length || game.tool === 'Prism') {
       const color = game.source ? frequencyColors[game.source.frequency] : white
       this.path(game.beam, color, true)
-      const hover = game.pov ? undefined : game.hovered
+      const hover = game.viewPrism ? undefined : game.hovered
       for (const lens of game.prisms)
         this.prism(
           lens,
           game.beam.includes(lens.p) ? color : white,
-          lens === game.pov,
+          lens === game.viewPrism,
           lens === hover,
         )
       if (
@@ -345,8 +345,8 @@ export class Objects {
         game.tool === 'Prism' &&
         !hover &&
         !game.rotating &&
-        !game.bird &&
-        !game.pov &&
+        !game.overheadView &&
+        !game.viewPrism &&
         !game.flyby
       ) {
         const { point, valid, direction } = game.preview()
@@ -362,7 +362,14 @@ export class Objects {
     if (game.mode) {
       const hover = game.hoveredDecoy
       const orange = new T.Color(tools.decoy.dot_color)
-      if (playing && !game.bird && !game.flyby && !game.pov && game.tool === 'Decoy' && !hover) {
+      if (
+        playing &&
+        !game.overheadView &&
+        !game.flyby &&
+        !game.viewPrism &&
+        game.tool === 'Decoy' &&
+        !hover
+      ) {
         const { point, valid } = game.preview()
         if (valid) {
           // Use the visible FOV before overscan. The sphere's silhouette subtends

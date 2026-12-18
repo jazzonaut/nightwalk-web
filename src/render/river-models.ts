@@ -25,7 +25,7 @@ import {
 const { sin, cos } = Math
 
 /** Height in metres of the Tidewheel axle above the deck; the vertex shader turns the rim here. */
-export const hub = 37
+export const wheelHubHeight = 37
 
 /**
  * The Tidewheel: an A-frame on four splayed legs carries a twin rim of 28 m and 30 m radius
@@ -36,29 +36,30 @@ function wheel(metal: Metalwork) {
   for (const s of sides) {
     // Splayed A-frame legs with their footings.
     for (const t of sides) {
-      metal.rod([s * 16, 0, t * 8], [0, hub, t * 3], 1.06, porcelain)
-      metal.rod([s * 16, 0, t * 9], [0, hub, t * 4], 0.099, ice)
+      metal.rod([s * 16, 0, t * 8], [0, wheelHubHeight, t * 3], 1.06, porcelain)
+      metal.rod([s * 16, 0, t * 9], [0, wheelHubHeight, t * 4], 0.099, ice)
       metal.drum([s * 16, 1, t * 8], 2, 2, steel, 1.55)
     }
     metal.rod([-12, 9, s * 7], [12, 9, s * 7], 0.46, steel)
-    metal.drum([0, hub, s * 4], 3, 1.2, brass, 3, Math.PI / 2)
-    metal.ring([0, hub, s * 4.65], 2.4, 0.17, warm)
-    metal.orb([0, hub, s * 4.7], [1.75, 1.75, 0.55], glass)
+    metal.drum([0, wheelHubHeight, s * 4], 3, 1.2, brass, 3, Math.PI / 2)
+    metal.ring([0, wheelHubHeight, s * 4.65], 2.4, 0.17, warm)
+    metal.orb([0, wheelHubHeight, s * 4.7], [1.75, 1.75, 0.55], glass)
   }
-  metal.rod([0, hub, -5], [0, hub, 5], 1.1, steel)
+  metal.rod([0, wheelHubHeight, -5], [0, wheelHubHeight, 5], 1.1, steel)
 
   // Rotating rim: lattice between the two rings, spokes and bulbs.
   metal.pivot = [100, 0]
   /** Point on the rim plane at `angle` radians and `radius` metres from the hub, at depth `z`. */
   const point = (angle: number, radius: number, z: number): Point => [
     radius * cos(angle),
-    hub + radius * sin(angle),
+    wheelHubHeight + radius * sin(angle),
     z,
   ]
   for (const s of sides) {
-    for (const radius of [28, 30]) metal.ring([0, hub, s * 1.56], radius, 0.23, porcelain)
-    metal.ring([0, hub, s * 1.8], 30, 0.086, ice)
-    metal.ring([0, hub, s * 1.8], 28, 0.075, warm)
+    for (const radius of [28, 30])
+      metal.ring([0, wheelHubHeight, s * 1.56], radius, 0.23, porcelain)
+    metal.ring([0, wheelHubHeight, s * 1.8], 30, 0.086, ice)
+    metal.ring([0, wheelHubHeight, s * 1.8], 28, 0.075, warm)
     for (let i = 0; i < 72; i++) {
       const angle = (i * tau) / 72
       const nextAngle = ((i + 1) * tau) / 72
@@ -73,8 +74,8 @@ function wheel(metal: Metalwork) {
   for (let i = 0; i < 24; i++) {
     const angle = (i * tau) / 24
     const x = 30 * cos(angle)
-    const y = hub + 30 * sin(angle)
-    metal.pivot = [x, y - hub]
+    const y = wheelHubHeight + 30 * sin(angle)
+    metal.pivot = [x, y - wheelHubHeight]
     metal.rod([x, y, -1.8], [x, y, 1.8], 0.25, brass)
     for (const s of sides) {
       metal.rod([x, y, s * 1.64], [x, y - 1.42, s * 1.28], 0.108, steel)

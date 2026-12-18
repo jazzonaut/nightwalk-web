@@ -314,7 +314,7 @@ function headingAt(link: CycleLink, s: number) {
 }
 
 /** Seed the riders on a circuit at city time `time`, in seconds. */
-export function* cycles(link: CycleLink, time: number): Generator<Rider> {
+export function* seedRiders(link: CycleLink, time: number): Generator<Rider> {
   validateCrowd()
   // Spread the old one-street population over the four sides of a block.
   const count = Math.round(
@@ -458,7 +458,9 @@ export class CycleTraffic {
       rejected,
       stops,
     )) {
-      this.groups.push((!reset && old.get(link.id)) || { link, riders: [...cycles(link, time)] })
+      this.groups.push(
+        (!reset && old.get(link.id)) || { link, riders: [...seedRiders(link, time)] },
+      )
     }
     this.blocked = rejected
     this.riders = this.groups.flatMap((g) => g.riders)

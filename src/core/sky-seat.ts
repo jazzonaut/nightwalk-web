@@ -179,7 +179,7 @@ export class SkySeat {
   advance(game: Game, dt: number) {
     if (this.piloting) this.fly(game, dt)
     const craft = this.craft
-    game.p.copy(craft.p).setY(craft.roof)
+    game.position.copy(craft.p).setY(craft.roof)
     game.yaw = craft.yaw + Math.PI
     game.pitch = -roadTraffic.driver_pitch_radians
     game.velocity.setScalar(0)

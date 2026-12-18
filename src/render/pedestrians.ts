@@ -9,7 +9,7 @@ import { roadTraffic, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { regular, regulars, walkingModel, type Regular } from '../core/wardrobe.ts'
 import { Batch, uploadInstances } from './batch.ts'
-import { outfit } from './outfits.ts'
+import { regularProp } from './outfits.ts'
 import { shadowShader } from './shadows.ts'
 import type { CameraVolumes } from './visibility.ts'
 import asset from './models/pedestrians.glb?url'
@@ -384,7 +384,11 @@ export class Pedestrians {
         workers.scene.getObjectByName(name)) as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
 
       // Walking and waiting passengers share vertex buffers, never instance data.
-      const geometry = kit ? outfit(kit) : name === 'commuter' ? new T.BufferGeometry() : original
+      const geometry = kit
+        ? regularProp(kit)
+        : name === 'commuter'
+          ? new T.BufferGeometry()
+          : original
       if (name === 'commuter') {
         for (const [key, attribute] of Object.entries(original.attributes))
           geometry.setAttribute(key, attribute)

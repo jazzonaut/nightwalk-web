@@ -47,7 +47,7 @@ export type Places = { gardens: V[]; shelters: V[]; waiting: V[]; walks: Walk[];
  * with render-only checks: the shelter footprint must clear reserved footways and any
  * motorway deck overhead must leave at least 4 m of headroom.
  */
-export function shelterAt(x: number, z: number, X: number, Z: number, cell: Cell) {
+export function clearShelterAt(x: number, z: number, X: number, Z: number, cell: Cell) {
   const shelter = baseShelterAt(x, z, X, Z, cell.chunkSeed)
   return shelter &&
     clear(
@@ -122,7 +122,7 @@ export function places(world: World, eye: V, radius: number): Places {
     )
       continue
     for (const [x, z, X, Z] of cell.plots) {
-      const shelter = shelterAt(x, z, X, Z, cell)
+      const shelter = clearShelterAt(x, z, X, Z, cell)
       if (shelter) {
         out.shelters.push(shelter)
         if (fraction(hash(x, z), 356) < scenery.street.pedestrian_chance) out.waiting.push(shelter)

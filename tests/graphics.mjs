@@ -77,10 +77,10 @@ try {
       }
     }
     window.frame = ([x, y, z, yaw, pitch, time], wet = true) => {
-      g.p.set(x, y - g.eyeHeight, z)
+      g.position.set(x, y - g.eyeHeight, z)
       g.yaw = yaw
       g.pitch = pitch
-      g.world.update(g.p)
+      g.world.update(g.position)
       view.draw(g, 0, time, 'game', wet)
       const surface = document.createElement('canvas')
       surface.width = 240
@@ -147,8 +147,8 @@ try {
     const pixels = new Uint8Array(samples * 4)
     for (const z of [0, -144]) {
       const game = new Game(0)
-      game.p.z = z
-      game.world.update(game.p)
+      game.position.z = z
+      game.world.update(game.position)
       view.draw(game, 0, 4, 'game', false)
       view.renderer.setRenderTarget(strip)
       view.renderer.render(probe, camera)

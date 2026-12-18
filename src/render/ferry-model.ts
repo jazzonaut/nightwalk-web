@@ -24,7 +24,7 @@ const navy = '#11232c',
   orange = '#ff5727'
 
 /** Distance of each funnel from midships along the passenger hull, in metres. */
-export const stackZ = 2.31
+export const funnelZ = 2.31
 
 /** Height of the funnel tops above the waterline, in metres. */
 export const stackHeight = 4.92
@@ -351,7 +351,7 @@ function buildPassengerFerry(builder: FerryBuilder) {
 
   // Paired, flared stacks read from either direction on the crossing.
   for (const end of [-1, 1]) {
-    const z = end * stackZ
+    const z = end * funnelZ
     post(0, 3.57, z, 0.44, 0.59, teal)
     post(0, 4.18, z, 0.317, 1.13, navy)
     post(0, 4.59, z, 0.327, 0.27, '#9e3c20')
@@ -374,7 +374,7 @@ function addPassengerFittings({ add, box, rail, post }: FerryBuilder, side: numb
   for (let i = -3; i <= 3; i++) post(side * 1.64, 3.36, i, 0.081, 0.163, navy)
 
   for (const end of [-1, 1]) {
-    const z = end * stackZ
+    const z = end * funnelZ
 
     // Cowl vent bent over towards the funnel.
     rail(new V(side * 0.94, 3.69, z), new V(side * 0.94, 4.05, z), 0.069, brass)
@@ -448,8 +448,8 @@ function addPassengerFittings({ add, box, rail, post }: FerryBuilder, side: numb
 
     // Funnel stay and vent base.
     rail(new V(side * 0.71, 4.02, end * 1.41), new V(side * 0.14, 3.75, end * 1.41), 0.017, rubber)
-    post(side * 0.94, 3.44, end * stackZ, 0.22, 0.35, navy)
-    post(side * 0.94, 3.64, end * stackZ, 0.247, 0.074, steel)
+    post(side * 0.94, 3.44, end * funnelZ, 0.22, 0.35, navy)
+    post(side * 0.94, 3.64, end * funnelZ, 0.247, 0.074, steel)
   }
 
   // Liferaft canisters strapped to cradles.

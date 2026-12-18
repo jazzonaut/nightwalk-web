@@ -51,7 +51,7 @@ const directions = Array.from({ length: rays }, (_, i) => {
  * rooftop per cycle. A new draw each cycle means that the same roof doesn't
  * celebrate every cycle.
  */
-export function celebration(seed: number, time: number) {
+export function celebrationAge(seed: number, time: number) {
   const { event_cycle_seconds: period, fireworks_chance: chance } = scenery.after_dark
   const shifted = time + period * fraction(seed, 0x46455354)
   const cycle = Math.floor(shifted / period)
@@ -85,7 +85,7 @@ export class Celebrations {
     batch.count = 0
     const end = scenery.visibility.facade_end
     for (const site of roofs) {
-      const age = celebration(site.seed, time)
+      const age = celebrationAge(site.seed, time)
       if (age > displayLength) continue
       for (let burst = 0; burst < bursts; burst++) {
         const t = age - burst * burstInterval

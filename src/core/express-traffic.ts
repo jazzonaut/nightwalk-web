@@ -55,10 +55,10 @@ const nose = new V(),
 /** Place a motorway car from its journey, pitching it along the deck between its axles. */
 function pose(v: Motor) {
   const { edge, offset } = v.journey!
-  sample(edge, v.s, offset, v.p)
+  sample(edge, v.distanceAlong, offset, v.p)
   const halfWheelbase = (v.length * roadTraffic.wheelbase_fraction) / 2
-  sample(edge, v.s + halfWheelbase, offset, nose)
-  sample(edge, v.s - halfWheelbase, offset, tail)
+  sample(edge, v.distanceAlong + halfWheelbase, offset, nose)
+  sample(edge, v.distanceAlong - halfWheelbase, offset, tail)
   nose.sub(tail)
   v.yaw = Math.atan2(nose.x, nose.z)
   v.pitch = -Math.atan2(nose.y, Math.hypot(nose.x, nose.z))
@@ -142,7 +142,8 @@ export class ExpressTraffic {
               this.cars.some(
                 (v) =>
                   v.journey!.edge === edge &&
-                  (v.speed < roadTraffic.stopped_mps || Math.abs(v.s - s) < gap / density),
+                  (v.speed < roadTraffic.stopped_mps ||
+                    Math.abs(v.distanceAlong - s) < gap / density),
               )
             )
               continue
@@ -222,19 +223,19 @@ export class ExpressTraffic {
     for (const v of this.cars) {
       const trip = v.journey!,
         edge = trip.edge
-      v.s += v.step
+      v.distanceAlong += v.step
       v.distance += v.step
-      if (v.s >= edge.length) {
+      if (v.distanceAlong >= edge.length) {
         if (edge.kind === 'exit') {
           this.leave(traffic, v, edge)
           continue
         }
         const next = this.route(v, control?.car === v && control.drive)
         if (!next) {
-          v.s = edge.length
+          v.distanceAlong = edge.length
           continue
         }
-        v.s -= edge.length
+        v.distanceAlong -= edge.length
         v.journey = journey(next, v.id)
         if (next.kind === 'main') {
           v.journey.offset = trip.offset
@@ -251,7 +252,7 @@ export class ExpressTraffic {
     const driver = control?.car === v && control.drive
     const trip = v.journey!,
       edge = trip.edge,
-      remaining = edge.length - v.s
+      remaining = edge.length - v.distanceAlong
     v.prev.copy(v.p)
     v.lastYaw = v.yaw
     const main = edge.kind === 'main'
@@ -263,7 +264,7 @@ export class ExpressTraffic {
     if (main && (v.kind === 'van' || v.kind === 'monster'))
       speed *= roadTraffic.heavy_speed_fraction
     if (edge.kind === 'loop') speed *= roadTraffic.heavy_speed_fraction
-    if (edge.kind === 'entry' && v.s < edge.flatLength)
+    if (edge.kind === 'entry' && v.distanceAlong < edge.flatLength)
       speed = Math.min(speed, roadTraffic.turn_mps)
     if (main && fork && wantsTurn)
       speed = Math.min(
@@ -328,7 +329,7 @@ export class ExpressTraffic {
           edge.kind === 'loop'
             ? roadTraffic.motorway_lane_change_m * 0.5
             : roadTraffic.motorway_lane_change_m
-        const delta = otherTrip.edge.length - other.s - remaining
+        const delta = otherTrip.edge.length - other.distanceAlong - remaining
         if (
           remaining >= hold &&
           delta > -gap &&
@@ -379,7 +380,8 @@ export class ExpressTraffic {
     const hold = exitHold
     for (const other of traffic.cars) {
       if (!other.free && other.lane.key === lane.key && other.occupies(false)) {
-        const gap = other.s - edge.streetS - (other.length + v.length) / 2 - roadTraffic.gap
+        const gap =
+          other.distanceAlong - edge.streetS - (other.length + v.length) / 2 - roadTraffic.gap
         room = Math.min(room, remaining + gap)
         if (remaining >= hold && gap < 0) room = Math.min(room, remaining - hold)
       }
@@ -390,8 +392,8 @@ export class ExpressTraffic {
       if (
         other !== v &&
         other.journey!.edge === edge &&
-        other.s > v.s &&
-        edge.length - other.s < hold
+        other.distanceAlong > v.distanceAlong &&
+        edge.length - other.distanceAlong < hold
       )
         room = Math.min(room, remaining - hold)
     return room
@@ -402,7 +404,7 @@ export class ExpressTraffic {
     v.inner = false
     v.requestedInner = undefined
     v.lane = edge.street!
-    v.s = edge.streetS + v.s - edge.length
+    v.distanceAlong = edge.streetS + v.distanceAlong - edge.length
     v.journey = undefined
     v.motorwayRequested = false
     v.next = v.route(traffic.network)
@@ -419,8 +421,8 @@ export class ExpressTraffic {
     const edge = this.entries.get(v.lane.key)
     if (
       !edge ||
-      v.s < edge.streetS ||
-      v.s - v.step > edge.streetS ||
+      v.distanceAlong < edge.streetS ||
+      v.distanceAlong - v.step > edge.streetS ||
       !(driver
         ? v.motorwayRequested
         : new Rng(hash(v.id, edge.seed)).double() < roadTraffic.motorway_turn_chance)
@@ -428,7 +430,7 @@ export class ExpressTraffic {
       return false
     if (this.cars.some((car) => car.p.distanceToSquared(v.p) < (v.length + roadTraffic.gap) ** 2))
       return false
-    v.s -= edge.streetS
+    v.distanceAlong -= edge.streetS
     v.journey = journey(edge, v.id)
     v.motorwayRequested = false
     v.dwell = v.pull = v.waiting = v.reverse = 0

@@ -12,20 +12,27 @@ import { fraction, hash } from '../core/seed.ts'
 import type { Craft } from '../core/traffic.ts'
 import { pairAt } from '../core/waterways.ts'
 import type { World, generate } from '../core/world.ts'
-import { gathering, furnish } from './after-hours.ts'
+import { coveredLane, furnishRefuge } from './after-hours.ts'
 import { Celebrations } from './celebrations.ts'
 import { RiverFleet } from './ferry.ts'
-import { harbour, sailing, jetty, passengerDeck, freightDeck, type Route } from './harbour.ts'
+import {
+  ferryRoute,
+  sailing,
+  jettyPassenger,
+  passengerDeck,
+  freightDeck,
+  type Route,
+} from './harbour.ts'
 import { lampHead } from './lamp.ts'
 import { LampShafts } from './lamp-shafts.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { serviceDetails } from './quarter.ts'
-import { renovation, renovating } from './renovation.ts'
+import { addRenovation, renovating } from './renovation.ts'
 import { castCityShadow } from './shadows.ts'
 import { StreetAir, gutter } from './street-air.ts'
 import { streetGardens } from './street-gardens.ts'
 import { V, StreetKit } from './street-kit.ts'
-import { pier } from './vessels.ts'
+import { addFerryPiers } from './vessels.ts'
 import type { CameraVolumes } from './visibility.ts'
 
 /** Instance capacity of the shared neighbourhood detail kit. */
@@ -77,12 +84,12 @@ export class CityLife {
   private rotation = new T.Quaternion()
   private up = new V(0, 1, 0)
 
-  constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
+  constructor(scene: T.Scene, atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
     this.celebrations = new Celebrations(scene)
     this.wakes = uniforms.wakes.value
     this.wakeCount = uniforms.wakeCount
-    this.kit = new StreetKit(scene, shared, uniforms, kitCapacity)
-    this.fleet = new RiverFleet(scene, shared, uniforms)
+    this.kit = new StreetKit(scene, atmosphereShader, uniforms, kitCapacity)
+    this.fleet = new RiverFleet(scene, atmosphereShader, uniforms)
     this.shafts = new LampShafts(scene, uniforms)
     this.air = new StreetAir(scene, uniforms)
     castCityShadow(this.kit)
@@ -101,7 +108,7 @@ export class CityLife {
     for (const route of this.routes) {
       if (route.cargo || Math.abs(route.x - eye.x) > scenery.visibility.model_end + 5) continue
       for (const low of [false, true]) {
-        const step = jetty(route, time, low)
+        const step = jettyPassenger(route, time, low)
         if (!step) continue
         const phase = (step.travel * Math.PI * 2) / passengerCycleLength
         const direction = step.returning ? -1 : 1
@@ -207,7 +214,7 @@ export class CityLife {
         }
         kit.range = scenery.visibility.facade_end
         for (const site of refuges(cell)) {
-          furnish(kit, site, steamingCups, lightSources)
+          furnishRefuge(kit, site, steamingCups, lightSources)
           if (site.roof) roofs.push(site)
         }
       }
@@ -215,11 +222,11 @@ export class CityLife {
         const { min, max } = block.box
         if (aerial && renovating(block)) {
           kit.range = scenery.visibility.aerial_end
-          renovation(kit, block)
+          addRenovation(kit, block)
         }
         if (!facade) continue
         kit.range = scenery.visibility.facade_end
-        gathering(kit, block, cell.blocks, lightSources)
+        coveredLane(kit, block, cell.blocks, lightSources)
         serviceDetails(kit, block, cell.blocks[i + 1]?.id !== block.id)
         if (collectionStop(block))
           stops.push(new V((min.x + max.x) / 2, (block.seed % 13) / 13, min.z))
@@ -255,11 +262,11 @@ export class CityLife {
       const first = Math.floor((centerX - pad) / spacing),
         last = Math.floor((centerX + pad) / spacing)
       for (let n = first; n <= last; n++) {
-        const route = harbour(id, n)
+        const route = ferryRoute(id, n)
         if (!route || route.high < centerZ - pad || route.low > centerZ + pad) continue
         this.routes.push(route)
         this.boats.push(new V())
-        pier(kit, route)
+        addFerryPiers(kit, route)
       }
     }
   }

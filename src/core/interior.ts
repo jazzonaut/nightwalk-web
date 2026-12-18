@@ -5,14 +5,14 @@
 import { MathUtils, Vector3 } from 'three'
 
 import type { Block } from './buildings.ts'
-import { night, type Entrance, type Venue } from './city-life.ts'
+import { dayPhase, type Entrance, type Venue } from './city-life.ts'
 import { physics, scenery, worldgen } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import type { Walker } from './foot-traffic.ts'
 import type { Game } from './game.ts'
 import { fraction, hash } from './seed.ts'
 import { shopPower } from './shop-hours.ts'
-import { solid, type Contact } from './viaduct.ts'
+import { boxContact, type Contact } from './viaduct.ts'
 
 const roomSettings = worldgen.buildings.interior
 
@@ -154,8 +154,8 @@ export class Room {
   height: number
 
   /** Rounded world-space components of the inward axis (sin and cos of `face`). */
-  X: number
-  Z: number
+  inwardX: number
+  inwardZ: number
 
   /** Collision shell replacing the block while the door is open. */
   contacts: Contact[] = []
@@ -179,8 +179,8 @@ export class Room {
     this.door = door
     this.face = face
     this.venue = venue
-    this.X = Math.round(Math.sin(face))
-    this.Z = Math.round(Math.cos(face))
+    this.inwardX = Math.round(Math.sin(face))
+    this.inwardZ = Math.round(Math.cos(face))
 
     // Floor width. Centre the floor on its own shop bay, keeping the full door clear for
     // shared café entrances that straddle the divider.
@@ -237,13 +237,13 @@ export class Room {
     if (x2 <= x1 || z2 <= z1) return
     const centre = this.world((x1 + x2) / 2, (y1 + y2) / 2 - sidewalkTop, (z1 + z2) / 2)
     this.contacts.push(
-      solid(
+      boxContact(
         centre.x,
         centre.y,
         centre.z,
-        this.X ? z2 - z1 : x2 - x1,
+        this.inwardX ? z2 - z1 : x2 - x1,
         y2 - y1,
-        this.Z ? z2 - z1 : x2 - x1,
+        this.inwardZ ? z2 - z1 : x2 - x1,
       ),
     )
   }
@@ -440,20 +440,20 @@ export class Room {
   /** Converts room coordinates to world space, writing to `out`. */
   world(x: number, y: number, z: number, out = new Vector3()) {
     return out.set(
-      this.door.x + x * this.Z + z * this.X,
+      this.door.x + x * this.inwardZ + z * this.inwardX,
       sidewalkTop + y,
-      this.door.z - x * this.X + z * this.Z,
+      this.door.z - x * this.inwardX + z * this.inwardZ,
     )
   }
 
   /** Room-space x of a world point. */
   across(p: Door) {
-    return (p.x - this.door.x) * this.Z - (p.z - this.door.z) * this.X
+    return (p.x - this.door.x) * this.inwardZ - (p.z - this.door.z) * this.inwardX
   }
 
   /** Room-space z of a world point. */
   inward(p: Door) {
-    return (p.x - this.door.x) * this.X + (p.z - this.door.z) * this.Z
+    return (p.x - this.door.x) * this.inwardX + (p.z - this.door.z) * this.inwardZ
   }
 
   /** Whether this room belongs to the entrance at `p`. */
@@ -534,7 +534,8 @@ export function windowRoom(game: Game, eye: Vector3, direction: Vector3, previou
     const score =
       (0.5 * distanceSq + 0.5 * (x * x + z * z) - 0.45 * Math.max(0, ahead) ** 2) *
       (previous?.matches(entry.door) ? 0.85 : 1)
-    if (score >= best || shopPower(entry.closure!, night(traffic.cityTime)) < OPEN_POWER) continue
+    if (score >= best || shopPower(entry.closure!, dayPhase(traffic.cityTime)) < OPEN_POWER)
+      continue
     selected = entry
     best = score
   }
@@ -558,7 +559,7 @@ function groundAt(game: Game, door: Door) {
  * its door. Rooms are dropped once the player leaves and the door has closed.
  */
 export function updateRoom(game: Game, dt: number) {
-  const { p, world } = game,
+  const { position: p, world } = game,
     traffic = game.street.traffic
   let room = game.room
 
@@ -584,14 +585,15 @@ export function updateRoom(game: Game, dt: number) {
   }
 
   // Otherwise choose the nearest open entrance whose room fits the player.
-  if (!room && !game.street.aboard && !game.ride && p.y < sidewalkTop + lintel) {
+  if (!room && !game.street.aboard && !game.riddenCable && p.y < sidewalkTop + lintel) {
     let best = roomSettings.open_distance_m
     for (const entry of traffic.foot.entrances) {
       const door = entry.door!
       const distance = Math.hypot(door.x - p.x, door.z - p.z)
       if (
         distance >= best ||
-        (entry.venue === 'shop' && shopPower(entry.closure!, night(traffic.cityTime)) < OPEN_POWER)
+        (entry.venue === 'shop' &&
+          shopPower(entry.closure!, dayPhase(traffic.cityTime)) < OPEN_POWER)
       )
         continue
       const block = groundAt(game, door)

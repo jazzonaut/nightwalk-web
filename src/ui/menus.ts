@@ -3,7 +3,7 @@
 
 import wordmark from './nightwalk.svg'
 import { core, difficulties, settingsMenu } from '../core/config.ts'
-import { controls, expandHint } from './controls.ts'
+import { buildControlsPanel, expandHint } from './controls.ts'
 import {
   type Preferences,
   type Setting,
@@ -307,7 +307,7 @@ function settings(
   refreshDependencies()
 
   if (tab === 'Controls') {
-    controls(root, save)
+    buildControlsPanel(root, save)
     root.insertAdjacentHTML('beforeend', controlsFooter)
   }
 }

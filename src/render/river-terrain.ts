@@ -47,7 +47,7 @@ const scratchRotation = new T.Quaternion()
 type Scatter = Parameters<typeof scatterIsland>[3]
 
 /** Ground, steel deck undersides and lit trail for the streamed terrain mesh. */
-function groundMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
+function groundMaterial(atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
   return new T.ShaderMaterial({
     uniforms: {
       ...uniforms,
@@ -78,7 +78,7 @@ function groundMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
     fragmentShader:
-      shared +
+      atmosphereShader +
       fade +
       `
  ${terrainShader}
@@ -129,7 +129,7 @@ function groundMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
 }
 
 /** Flat-tinted boxes for trail lamps and deck piers. Shares the ground uniforms. */
-function solidMaterial(shared: string, groundUniforms: Record<string, T.IUniform>) {
+function solidMaterial(atmosphereShader: string, groundUniforms: Record<string, T.IUniform>) {
   return new T.ShaderMaterial({
     uniforms: groundUniforms,
     vertexShader: `varying vec3 P,tint;
@@ -139,7 +139,7 @@ function solidMaterial(shared: string, groundUniforms: Record<string, T.IUniform
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
     fragmentShader:
-      shared +
+      atmosphereShader +
       fade +
       `varying vec3 tint;uniform float bankEnd;
  void main(){fadeDetail(bankEnd);gl_FragColor=vec4(fog(tint),1.);}`,
@@ -147,7 +147,7 @@ function solidMaterial(shared: string, groundUniforms: Record<string, T.IUniform
 }
 
 /** Instanced outcrops shaded with the island ground model. Shares the ground uniforms. */
-function rockMaterial(shared: string, groundUniforms: Record<string, T.IUniform>) {
+function rockMaterial(atmosphereShader: string, groundUniforms: Record<string, T.IUniform>) {
   return new T.ShaderMaterial({
     uniforms: groundUniforms,
     vertexShader: `varying vec3 P,N,tint;
@@ -159,7 +159,7 @@ function rockMaterial(shared: string, groundUniforms: Record<string, T.IUniform>
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
     fragmentShader:
-      shared +
+      atmosphereShader +
       fade +
       terrainShader +
       `
@@ -195,30 +195,36 @@ export class RiverTerrain {
   private grassView: StaticInstances
   private rockView: StaticInstances
 
-  constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
+  constructor(scene: T.Scene, atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
     // Creation order sets scene order, which sets draw order. Keep it stable.
-    const material = groundMaterial(shared, uniforms)
+    const material = groundMaterial(atmosphereShader, uniforms)
     this.mesh = new T.Mesh(this.geometry, material)
     this.mesh.name = 'Islands and high roads'
     this.mesh.frustumCulled = false
     scene.add(this.mesh)
 
-    const detail = solidMaterial(shared, material.uniforms)
+    const detail = solidMaterial(atmosphereShader, material.uniforms)
     this.needles = new Batch(
       scene,
       islandPlant(false),
       1,
       4096,
-      plantMaterial(shared, uniforms, graphics.bridge_structure_end, false),
+      plantMaterial(atmosphereShader, uniforms, graphics.bridge_structure_end, false),
     )
     this.grass = new Batch(
       scene,
       islandPlant(true),
       1,
       32768,
-      plantMaterial(shared, uniforms, scenery.visibility.model_end, true),
+      plantMaterial(atmosphereShader, uniforms, scenery.visibility.model_end, true),
     )
-    this.rocks = new Batch(scene, outcrop(), 1, 8192, rockMaterial(shared, material.uniforms))
+    this.rocks = new Batch(
+      scene,
+      outcrop(),
+      1,
+      8192,
+      rockMaterial(atmosphereShader, material.uniforms),
+    )
     this.needles.name = 'Island pines'
     this.grass.name = 'Island grasses'
     this.rocks.name = 'Island outcrops'

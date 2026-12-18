@@ -3,24 +3,24 @@ import assert from 'node:assert/strict'
 import { Game, timestep } from '../src/core/game.ts'
 import { scenery, gameplay, validateAfterDark } from '../src/core/config.ts'
 import { nearestRefuge, covered, seatAt, booth } from '../src/core/refuges.ts'
-import { celebration } from '../src/render/celebrations.ts'
+import { celebrationAge } from '../src/render/celebrations.ts'
 import { Vector3 as V } from 'three'
 
 test('street and roof booths support a seated view without moving the collision body', () => {
   for (const p of [new V(-26.75, 0, -13.08), new V(-73.24, 39.283729553222656, 37)]) {
     const g = new Game(1)
-    g.p.copy(p)
+    g.position.copy(p)
     g.tick(timestep)
     const site = nearestRefuge(g.world, p)
     assert.ok(covered(site, g.eye))
     assert.equal(covered(site, site.center.clone().add(new V(0, booth.height + 0.01, 0))), false)
     assert.equal(seatAt(site, site.center.clone().add(new V(0, 0, 2))), undefined)
     assert.ok(g.seat)
-    const start = g.p.clone()
+    const start = g.position.clone()
     g.key('KeyX')
     assert.ok(g.resting)
     g.tick(timestep)
-    assert.ok(g.p.equals(start))
+    assert.ok(g.position.equals(start))
     assert.ok(Math.abs(g.eye.y - site.center.y - gameplay.on_foot.seated_eye_m) < 1e-5)
     g.key('KeyH')
     assert.ok(g.resting && g.immersive)
@@ -41,10 +41,10 @@ test('walking motion follows footfalls and can be disabled without stopping move
 })
 test('celebrations survive time jumps and reject bad event ranges', () => {
   const time = 845.04
-  const phase = celebration(633228642, time)
+  const phase = celebrationAge(633228642, time)
   assert.ok(phase > 2 && phase < 3)
-  assert.equal(celebration(633228642, 4) > 6, true)
-  assert.equal(celebration(633228642, time), phase)
+  assert.equal(celebrationAge(633228642, 4) > 6, true)
+  assert.equal(celebrationAge(633228642, time), phase)
   for (const bad of [
     { event_cycle_seconds: 0 },
     { outage_seconds: 60 },

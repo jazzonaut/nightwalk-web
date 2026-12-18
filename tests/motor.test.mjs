@@ -4,7 +4,7 @@ import { Vector3 as V } from 'three'
 import { deckProfile } from '../src/core/terrain.ts'
 import { Game } from '../src/core/game.ts'
 import { garage, isGarageVehicle, Motor, MotorTraffic, validateTraffic } from '../src/core/motor.ts'
-import { aspect, Network, Turn } from '../src/core/lanes.ts'
+import { signalAspect, Network, Turn } from '../src/core/lanes.ts'
 import { onStreet, junction } from '../src/core/street-plan.ts'
 import { roadTraffic as c } from '../src/core/config.ts'
 const dt = 1 / 60
@@ -31,7 +31,7 @@ test('boarding a moving custom vehicle keeps its build when taking the wheel', (
   g.tick(dt)
   const v = g.street.traffic.cars.find((v) => isGarageVehicle(v.kind) && v.speed > 0)
   const kind = v.kind
-  g.p.copy(v.p)
+  g.position.copy(v.p)
   g.pitch = 1.5
   g.key('KeyF')
   assert.ok(g.street.seat?.car === v)
@@ -43,7 +43,7 @@ test('passenger cycling wraps on a custom spawn and works again after driving', 
   const g = new Game(1)
   g.tick(dt)
   const v = g.street.traffic.cars.find((v) => isGarageVehicle(v.kind) && v.speed > 0)
-  g.p.copy(v.p)
+  g.position.copy(v.p)
   g.pitch = 1.5
   g.key('KeyF')
   assert.ok(g.street.seat?.car === v)
@@ -116,7 +116,7 @@ test('legal turns are continuous through the intersection and lights never confl
   const net = new Network(),
     n = net.node(0, 0)
   for (let t = 0; t < 64; t += 0.1)
-    assert.ok(aspect(n, 0, t) !== 'green' || aspect(n, 1, t) !== 'green')
+    assert.ok(signalAspect(n, 0, t) !== 'green' || signalAspect(n, 1, t) !== 'green')
   for (let d = 0; d < 4; d++) {
     const l = net.lane(n, d)
     for (const exit of net.exits(l)) {
@@ -156,14 +156,14 @@ test('three minutes downtown keeps lanes moving, honours stop lines and clears p
     assert.ok(sim.cars.length <= c.capacity)
     for (const [j, v] of sim.cars.entries()) {
       const { lane: l } = v
-      const nose = v.s + v.length / 2
+      const nose = v.distanceAlong + v.length / 2
       if (
         !v.turn &&
         nose > l.length + 1e-6 &&
         nose - v.step <= l.length + 1e-6 &&
         v.kind !== 'rescue'
       ) {
-        assert.notEqual(aspect(l.b, l.d, sim.time), 'red')
+        assert.notEqual(signalAspect(l.b, l.direction, sim.time), 'red')
         entries++
       }
       if (v.waiting > 1) stops++
@@ -184,7 +184,7 @@ test('aim selects a visible vehicle over a closer car behind the player', () => 
   const [front, back] = t.cars.filter((v) => v.kind === 'coupe')
   t.cars = [front, back]
   t.parked = []
-  g.p.set(0, 0, 0)
+  g.position.set(0, 0, 0)
   g.yaw = 0
   front.yaw = back.yaw = 0
   front.p.set(0, 0, -6)
@@ -193,7 +193,7 @@ test('aim selects a visible vehicle over a closer car behind the player', () => 
     g.pitch = Math.atan2(front.roof / 2 - g.eye.y, -front.p.z)
   }
   aimAtFront()
-  assert.equal(s.nearest(g.p), back)
+  assert.equal(s.nearest(g.position), back)
   assert.equal(s.focus(g).car, front)
   g.yaw = Math.PI / 2
   assert.equal(s.focus(g), undefined)
@@ -216,7 +216,7 @@ test('boarding, driving, roof travel, jump and moving cargo rewards', () => {
   g.key('KeyC')
   const car = street.courier
   assert.ok(car)
-  g.p.copy(car.p)
+  g.position.copy(car.p)
   g.key('KeyF')
   assert.equal(street.seat.car, car)
   assert.ok(!street.courier && !car.cargo && g.score > 0)
@@ -226,7 +226,7 @@ test('boarding, driving, roof travel, jump and moving cargo rewards', () => {
   const start = car.distance
   for (let i = 0; i < 180; i++) g.tick(dt)
   assert.ok(car.distance > start)
-  assert.equal(g.p.y, car.roof)
+  assert.equal(g.position.y, car.roof)
   g.keys.clear()
   g.key('KeyF')
   for (let i = 0; i < 60; i++) g.tick(dt)
@@ -238,7 +238,7 @@ test('boarding, driving, roof travel, jump and moving cargo rewards', () => {
   g.key('KeyR')
   assert.equal(street.race.length, c.race_blocks)
   for (const p of street.race.slice()) {
-    g.p.copy(p)
+    g.position.copy(p)
     street.update(g)
   }
   assert.ok(!street.goal && g.score > score)
@@ -256,14 +256,14 @@ test('large vehicles occlude a segment and streaming preserves occupied routes a
 
 test('driver can request legal turns, brake and reverse with clearance', () => {
   const g = new Game(1)
-  g.street.traffic.stream(g.p)
+  g.street.traffic.stream(g.position)
   const sim = g.street.traffic
   const v = sim.cars.find((car) => car.kind === 'coupe' && car.lane.b.key === '0,0')
   const l = v.lane
-  v.s = l.length / 2
+  v.distanceAlong = l.length / 2
   v.speed = 0
   v.pose()
-  g.p.copy(v.p)
+  g.position.copy(v.p)
   g.key('KeyF')
   g.keys.add('ShiftLeft')
   g.key('KeyG')
@@ -273,13 +273,13 @@ test('driver can request legal turns, brake and reverse with clearance', () => {
   assert.equal(v.indicator, 1)
   g.keys.add('KeyS')
   g.tick(dt)
-  assert.ok(v.s < l.length / 2)
+  assert.ok(v.distanceAlong < l.length / 2)
   for (let i = 1; i < 90; i++) g.tick(dt)
   g.keys.clear()
   g.keys.add('KeyW')
   for (let i = 0; i < 1800 && v.lane === l; i++) g.tick(dt)
-  assert.equal(v.lane.d, (l.d + 1) % 4)
-  assert.ok(onStreet(g.p.x, g.p.z))
+  assert.equal(v.lane.direction, (l.direction + 1) % 4)
+  assert.ok(onStreet(g.position.x, g.position.z))
 })
 test('rain reduces cruising speed and seeded sessions repeat', () => {
   function sample(rain) {
@@ -297,8 +297,8 @@ test('rain reduces cruising speed and seeded sessions repeat', () => {
 function avenue() {
   const g = new Game(0),
     t = g.street.traffic
-  g.p.set(112, 0, 0)
-  t.stream(g.p)
+  g.position.set(112, 0, 0)
+  t.stream(g.position)
   const l = t.network.lane(t.network.node(96, 0), 0)
   t.cars = []
   t.walkers = []
@@ -347,7 +347,7 @@ test('surface traffic passes a stopped vehicle on a clear avenue', () => {
   stopped.speed = 0
   stopped.dwell = 10
   for (let i = 0; i < 360; i++) {
-    t.tick(dt, g.p)
+    t.tick(dt, g.position)
     assert.ok(!overlap(car, stopped))
     if (car.p.x > stopped.p.x) break
   }
@@ -359,7 +359,7 @@ test('straight traffic can cross an avenue junction side by side', () => {
     b = add(l.length - 4, true)
   let parallel = false
   for (let i = 0; i < 1800 && b.lane === l; i++) {
-    t.tick(dt, g.p)
+    t.tick(dt, g.position)
     if (a.turn && b.turn) parallel = true
     assert.ok(!overlap(a, b))
   }
@@ -371,7 +371,7 @@ function freeCar(speed = 0, kind = 'coupe') {
   const { g, t, add } = avenue()
   const v = add(10, false, kind)
   v.speed = speed
-  g.p.copy(v.p)
+  g.position.copy(v.p)
   g.street.seat = { car: v, drive: false, keys: g.keys }
   g.key('KeyG')
   assert.ok(v.free)
@@ -389,7 +389,7 @@ test('a parked car can be boarded and reversed out without respawning in its bay
   const v = t.parked.find((car) => car.kind === 'coupe')
   const bay = v.lane.key
   const origin = v.p.clone()
-  g.p.copy(origin).add(new V(0, 0, v.lane.X * 2))
+  g.position.copy(origin).add(new V(0, 0, v.lane.X * 2))
   const d = origin
     .clone()
     .setY(origin.y + v.height / 2)
@@ -397,7 +397,7 @@ test('a parked car can be boarded and reversed out without respawning in its bay
   g.yaw = Math.atan2(-d.x, -d.z)
   g.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z))
   assert.equal(g.street.focus(g)?.car, v)
-  assert.equal(g.street.nearest(g.p), v)
+  assert.equal(g.street.nearest(g.position), v)
   g.key('KeyF')
   assert.equal(g.street.seat.car, v)
   t.stream(origin.clone().add(new V(65, 0, 0)))
@@ -728,7 +728,7 @@ test('a parked garage cycles back to stock and hands each chassis to free drivin
     g.tick(dt)
     const t = g.street.traffic,
       v = t.parked.find((v) => v.kind === 'coupe')
-    g.p.copy(v.p)
+    g.position.copy(v.p)
     g.pitch = 1.5
     g.key('KeyF')
     assert.equal(g.street.seat.car, v)

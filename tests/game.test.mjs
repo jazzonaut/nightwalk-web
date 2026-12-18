@@ -4,7 +4,7 @@ import { Box3, Vector3 as V } from 'three'
 import { Game } from '../src/core/game.ts'
 import { World, generate, pickup } from '../src/core/world.ts'
 import { route, cable, blocked, crystal } from '../src/core/routing.ts'
-import { Traffic } from '../src/core/traffic.ts'
+import { AirTraffic } from '../src/core/traffic.ts'
 import { Resonance } from '../src/core/resonance.ts'
 const sourceRoof = (game) => game.world.sites.find((q) => q.id === '0/-1/1')
 const targetRoof = (game) => game.world.sites.find((q) => q.id === '4/-7/4')
@@ -26,39 +26,39 @@ test('walk, jump, jet drain, landing and recharge', () => {
   const g = new Game()
   advance(g, 100)
   assert.equal(g.ground, true)
-  const start = g.p.clone()
+  const start = g.position.clone()
   g.keys.add('KeyW')
   advance(g, 75)
-  assert.ok(g.p.distanceTo(start) > 4)
+  assert.ok(g.position.distanceTo(start) > 4)
   g.keys.clear()
   g.key('Space')
   g.keys.add('Space')
   advance(g, 100)
-  assert.ok(g.p.y > 10)
+  assert.ok(g.position.y > 10)
   assert.ok(g.energy < 11)
   g.keys.clear()
   advance(g, 600)
   assert.equal(g.energy, 50)
-  assert.equal(g.p.y, 0)
+  assert.equal(g.position.y, 0)
 })
 test('landing triggers climb, hard fall resets combo, building blocks walk', () => {
   const g = new Game(),
     site = sourceRoof(g)
   g.score = 500
   g.combo = 3
-  g.p.copy(site.p)
-  g.p.y += 20
+  g.position.copy(site.p)
+  g.position.y += 20
   advance(g, 150)
   assert.ok(g.cues.includes('FallPenalty'))
   assert.ok(g.climbed.has(site.id))
-  assert.equal(g.p.y, site.p.y)
+  assert.equal(g.position.y, site.p.y)
   assert.ok(g.score < 500)
   assert.equal(g.combo, 1)
-  g.p.set(0, 0, 21)
+  g.position.set(0, 0, 21)
   g.yaw = 0
   g.keys.add('KeyD')
   advance(g, 400)
-  assert.ok(g.p.x < 16 && g.p.x > 14)
+  assert.ok(g.position.x < 16 && g.position.x > 14)
 })
 test('starting pickup pays once and flight costs scale', () => {
   for (const [level, points, loss] of [
@@ -68,7 +68,7 @@ test('starting pickup pays once and flight costs scale', () => {
     [3, 75, 200],
   ]) {
     const g = new Game(level)
-    g.p.copy(generate(0, -1).sites.find((q) => q.p.y === 0).p)
+    g.position.copy(generate(0, -1).sites.find((q) => q.p.y === 0).p)
     advance(g, 5)
     assert.equal(g.score, points)
     assert.equal(g.collected.size, 1)
@@ -84,23 +84,23 @@ test('zipline rejects obstructed path, attaches and detaches', () => {
     line = cable(new V(0, 8, 0), new V(30, 10, 0))
   assert.equal(blocked(g.world, line), false)
   assert.ok(blocked(g.world, cable(new V(0, 8, 21), new V(45, 10, 21))))
-  g.lines = [line]
-  g.p.set(0, 6, 0)
+  g.cables = [line]
+  g.position.set(0, 6, 0)
   advance(g, 1)
-  assert.equal(g.ride, line)
+  assert.equal(g.riddenCable, line)
   g.key('Space')
-  assert.equal(g.ride, undefined)
+  assert.equal(g.riddenCable, undefined)
   assert.ok(g.velocity.y > 0)
 })
 test('activation charges once, POV only aims and zooms, drag edits and removal does not refund', () => {
   const g = new Game()
-  g.p.copy(sourceRoof(g).p)
+  g.position.copy(sourceRoof(g).p)
   g.key('KeyE')
   assert.equal(g.source, undefined)
   g.score = 40
   g.key('KeyE')
   assert.equal(g.score, 30)
-  const prism = g.pov
+  const prism = g.viewPrism
   const old = g.dir
   g.look(0.5, -0.4)
   assert.ok(old.distanceTo(g.dir) > 0.2)
@@ -109,7 +109,7 @@ test('activation charges once, POV only aims and zooms, drag edits and removal d
   g.click()
   assert.equal(g.prisms.length, 1)
   g.key('KeyE')
-  g.p.z += 2
+  g.position.z += 2
   g.yaw = 0
   g.pitch = Math.atan2(3 - g.eyeHeight, 2)
   assert.equal(g.hovered, prism)
@@ -130,9 +130,9 @@ test('real seeded sync follows bent path, rewards and starts flyby', () => {
   assert.equal(target.frequency, source.frequency)
   assert.ok(target)
   g.score = 50
-  g.p.copy(source.p)
+  g.position.copy(source.p)
   g.key('KeyE')
-  const first = g.pov
+  const first = g.viewPrism
   const path = [first.p]
   const a = first.p.clone(),
     b = crystal(target)
@@ -184,7 +184,7 @@ test('Warden dispatch, scanning, lure, exposed core, reward and calm', () => {
   assert.equal(mode.seekers.length, 0)
 })
 test('traffic retains pool and cycles through landing and takeoff', () => {
-  const traffic = new Traffic(),
+  const traffic = new AirTraffic(),
     w = new World(),
     p = new V()
   w.update(p)
@@ -204,12 +204,12 @@ test('free prism placement requires a surface or a visible beam within reach', (
   g.wheel(1)
   assert.equal(g.tool, 'Prism')
   assert.ok(!g.light)
-  g.p.set(0, 0, 0)
+  g.position.set(0, 0, 0)
   g.yaw = 0
   g.pitch = -0.3
   g.click()
   assert.equal(g.prisms[0].p.y, 3)
-  g.p.set(0, 420, 0)
+  g.position.set(0, 420, 0)
   g.pitch = 0
   g.click()
   assert.equal(g.prisms.length, 1)
@@ -225,7 +225,7 @@ test('oblique wall placement uses the surface normal', () => {
   g.tool = 'Prism'
   g.yaw = -0.25
   g.pitch = 0
-  g.p.set(4, 5, 20)
+  g.position.set(4, 5, 20)
   g.world.cells.set('0,0', {
     blocks: [{ box: new Box3(new V(2, 0, 5), new V(15, 10, 10)) }],
     sites: [],
@@ -239,7 +239,7 @@ test('oblique wall placement uses the surface normal', () => {
 test('decoy needs steady surface aim and can be recalled', () => {
   const g = new Game(0, true)
   g.wheel(-1)
-  g.p.set(0, 0, 0)
+  g.position.set(0, 0, 0)
   g.pitch = 0.4
   g.yaw = 0
   g.click()
@@ -264,10 +264,10 @@ test('two surface clicks create a paid cable and cancel removes it', () => {
   game.click()
   game.release()
   assert.deepEqual(game.cues, ['AnchorPlace', 'AnchorPlace', 'CableCreated'])
-  assert.equal(game.lines.length, 1)
+  assert.equal(game.cables.length, 1)
   assert.equal(game.score, 15)
   game.click(true)
-  assert.equal(game.lines.length, 0)
+  assert.equal(game.cables.length, 0)
 })
 
 test('activate, snap a second prism from the side, drag it to a matching beacon and lock only the route', () => {
@@ -277,12 +277,12 @@ test('activate, snap a second prism from the side, drag it to a matching beacon 
   g.world.sites = [source, target]
   const unused = { p: new V(20, 420, 55), dir: new V(1, 0, 0) }
   g.prisms.push(unused)
-  g.p.copy(source.p)
+  g.position.copy(source.p)
   g.flight = true
   g.key('KeyE')
-  assert.ok(g.pov)
+  assert.ok(g.viewPrism)
   g.key('KeyE')
-  g.p.set(8, 423 - g.eyeHeight, 10)
+  g.position.set(8, 423 - g.eyeHeight, 10)
   g.yaw = Math.PI / 2
   g.pitch = 0
   g.click()
@@ -300,26 +300,26 @@ test('activate, snap a second prism from the side, drag it to a matching beacon 
 })
 test('cancel leaves an editable lens and the zipline tool removes only the targeted cable', () => {
   const g = new Game(0)
-  g.p.copy(sourceRoof(g).p)
+  g.position.copy(sourceRoof(g).p)
   g.key('KeyE')
   g.key('KeyE')
   g.key('KeyE')
   assert.equal(g.source, undefined)
   assert.equal(g.prisms.length, 1)
   g.wheel(1)
-  g.p.set(0, 420, 0)
+  g.position.set(0, 420, 0)
   g.yaw = g.pitch = 0
   const span = (z) => cable(new V(-10, g.eye.y + 2.4, z), new V(10, g.eye.y + 2.4, z))
   const far = span(-35)
-  g.lines = [far, span(-10)]
+  g.cables = [far, span(-10)]
   g.click(true)
-  assert.deepEqual(g.lines, [far])
+  assert.deepEqual(g.cables, [far])
 })
 
 test('rejected tools explain the target and keep pending anchors and points', () => {
   const g = new Game(1, true)
   g.score = 100
-  g.p.set(0, 0, 0)
+  g.position.set(0, 0, 0)
   g.yaw = 0
   g.pitch = 0.4
   for (const tool of ['Decoy', 'Prism', 'Zipline']) {
@@ -334,12 +334,12 @@ test('rejected tools explain the target and keep pending anchors and points', ()
   assert.ok(first)
   g.click()
   assert.match(g.message, /Anchors too close/)
-  g.p.z += 55
+  g.position.z += 55
   g.click()
   assert.match(g.message, /Cable too long .*50 m/)
   assert.equal(g.anchor, first)
   assert.equal(g.score, 100)
-  assert.equal(g.lines.length, 0)
+  assert.equal(g.cables.length, 0)
   g.click(true)
   assert.equal(g.anchor, undefined)
 })
@@ -347,7 +347,7 @@ test('cable feedback uses the selected difficulty and reports a blocked span', (
   const g = new Game(0)
   g.tool = 'Zipline'
   g.anchor = { point: new V(0, 8, 21), normal: new V(0, 1, 0) }
-  g.p.set(45, 10, 21)
+  g.position.set(45, 10, 21)
   g.yaw = 0
   g.pitch = -1.5
   assert.equal(g.preview().range, 75)

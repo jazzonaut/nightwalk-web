@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { bridgeStyle, quayInterval, bridgeSide, portals } from '../src/render/crossings.ts'
+import { bridgeStyle, quayInterval, paintBridgeSide, paintPortals } from '../src/render/bridges.ts'
 import { Batch } from '../src/render/batch.ts'
 import { BoxGeometry, Scene } from 'three'
 import { worldgen } from '../src/core/config.ts'
@@ -135,19 +135,19 @@ test('a beam from water level meets the bank but crosses an open canal mouth', (
 
 test('the player starts dry, can wade and return to a crossing', () => {
   const game = new Game(1)
-  assert.equal(waterDepth(game.p.x, game.p.z), 0)
-  assert.deepEqual([game.p.x, game.p.z, game.yaw, game.pitch], w.spawn)
+  assert.equal(waterDepth(game.position.x, game.position.z), 0)
+  assert.deepEqual([game.position.x, game.position.z, game.yaw, game.pitch], w.spawn)
   const x = worldgen.roads.major_width / 2 + 3
   const { low, high } = banksAt(0, x)
-  game.p.set(x, 0, (low + high) / 2)
-  game.world.update(game.p)
+  game.position.set(x, 0, (low + high) / 2)
+  game.world.update(game.position)
   for (let i = 0; i < 120; i++) move(game, 1 / 60)
-  assert.equal(game.p.y, -w.water_drop_m - w.wading_depth)
-  assert.ok(Math.abs(waterDepth(game.p.x, game.p.z) - w.wading_depth) < 1e-6)
+  assert.equal(game.position.y, -w.water_drop_m - w.wading_depth)
+  assert.ok(Math.abs(waterDepth(game.position.x, game.position.z) - w.wading_depth) < 1e-6)
   game.yaw = 0
   game.keys.add('KeyA')
   for (let i = 0; i < 240; i++) move(game, 1 / 60)
-  assert.ok(game.p.y === 0 && game.ground)
+  assert.ok(game.position.y === 0 && game.ground)
 })
 
 test('the raised walk meets the edge of each road without covering the crossing', () => {
@@ -182,10 +182,10 @@ test('bridge families vary between adjacent spans and produce stable geometry on
       const x = n * worldgen.roads.major_spacing
       const draw = () => {
         batch.count = 0
-        if (style === 'suspension') portals(batch, id, x, half)
+        if (style === 'suspension') paintPortals(batch, id, x, half)
         for (const px of [x - half, x + half]) {
           const { low, high } = banksAt(id, px)
-          bridgeSide(batch, style, px, low, high)
+          paintBridgeSide(batch, style, px, low, high)
         }
         assert.ok(batch.count > 0 && batch.count < batch.instanceMatrix.count)
         const matrices = batch.instanceMatrix.array.slice(0, batch.count * 16)
@@ -245,26 +245,26 @@ test('the raised road can be crossed on foot and passed underneath', () => {
     deck = deckProfile(0, 1)
   assert.equal(deckProfile(0, 0), undefined)
   const game = new Game(0)
-  game.p.set(x, 0, deck.low - 2)
+  game.position.set(x, 0, deck.low - 2)
   game.yaw = Math.PI
   game.keys.add('KeyW')
   let peak = 0
-  for (let i = 0; i < 1800 && game.p.z < deck.high + 1; i++) {
+  for (let i = 0; i < 1800 && game.position.z < deck.high + 1; i++) {
     move(game, 1 / 60)
-    peak = Math.max(peak, game.p.y)
-    assert.ok(Math.abs(game.p.y - deck.height(game.p.z)) < 1e-6)
+    peak = Math.max(peak, game.position.y)
+    assert.ok(Math.abs(game.position.y - deck.height(game.position.z)) < 1e-6)
   }
-  assert.ok(game.p.z > deck.high)
+  assert.ok(game.position.z > deck.high)
   assert.equal(peak, deck.rise)
-  game.p.set(x - 16, -w.water_drop_m - w.wading_depth, (deck.low + deck.high) / 2)
+  game.position.set(x - 16, -w.water_drop_m - w.wading_depth, (deck.low + deck.high) / 2)
   game.velocity.setScalar(0)
   game.yaw = -Math.PI / 2
   for (let i = 0; i < 800; i++) {
     move(game, 1 / 60)
-    assert.ok(game.p.y < 0)
+    assert.ok(game.position.y < 0)
   }
-  assert.ok(game.p.x > x + 12)
-  const origin = new Vector3(x, 1, game.p.z)
+  assert.ok(game.position.x > x + 12)
+  const origin = new Vector3(x, 1, game.position.z)
   assert.ok(
     Math.abs(game.world.hit(origin, new Vector3(0, 1, 0), 20).y - (deck.rise - w.deck_thickness)) <
       1e-6,

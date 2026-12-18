@@ -79,7 +79,7 @@ export class Ziplines {
     this.spans.count = this.anchors.count = this.preview.count = 0
     const selected = game.hoveredCable
 
-    for (const line of game.lines) {
+    for (const line of game.cables) {
       const highlight = line === selected
       this.anchor(line[0], highlight, lights)
       this.anchor(line.at(-1)!, highlight, lights)
@@ -96,7 +96,14 @@ export class Ziplines {
     }
 
     if (game.anchor) this.anchor(game.anchor.point, false, lights)
-    if (playing && !game.bird && !game.flyby && !game.pov && game.tool === 'Zipline' && !selected) {
+    if (
+      playing &&
+      !game.overheadView &&
+      !game.flyby &&
+      !game.viewPrism &&
+      game.tool === 'Zipline' &&
+      !selected
+    ) {
       const { point, valid, obstructed } = game.preview()
       const color = valid
         ? zipline.valid_placement_color

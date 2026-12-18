@@ -8,7 +8,7 @@ import * as T from 'three'
 
 import { gameplay, resonance, roadTraffic, scenery } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
-import { Traffic, type Flight } from '../core/traffic.ts'
+import { AirTraffic, type RenderedFlight } from '../core/traffic.ts'
 import type { Shuttle } from '../core/transit.ts'
 
 import { Aliveness } from './aliveness.ts'
@@ -55,19 +55,27 @@ export class Effects {
   objects: Objects
 
   /** The air traffic drawn this frame, either the game's or the tour's. */
-  traffic = new Traffic()
+  traffic = new AirTraffic()
 
   /** Air traffic and shuttles passed to the fleet renderer this frame. */
-  flights: Flight[] = []
+  flights: RenderedFlight[] = []
 
-  private riddenPoses = new WeakMap<Flight, Flight>()
-  private shuttlePoses = new WeakMap<Shuttle, Flight & { occupied?: number }>()
+  private riddenPoses = new WeakMap<RenderedFlight, RenderedFlight>()
+  private shuttlePoses = new WeakMap<Shuttle, RenderedFlight & { occupied?: number }>()
   fleet: SkycraftRenderer
   activity: Aliveness
-  private tourTraffic = new Traffic()
+  private tourTraffic = new AirTraffic()
 
-  /** Cone, tetrahedron, octahedron and torus batches, in that order. */
-  batches: Batch[]
+  /** Seeker aiming cones. */
+  private readonly cones: Batch
+  /** Tetrahedral shards orbiting the Warden. */
+  private readonly shards: Batch
+  /** Octahedral Warden cores. */
+  private readonly cores: Batch
+  /** Seeker rings. */
+  private readonly rings: Batch
+  /** All four, for the per-frame reset and upload. */
+  private readonly batches: Batch[]
 
   rain = new Rain()
 
@@ -75,14 +83,14 @@ export class Effects {
     this.fleet = new SkycraftRenderer(scene, city.atmosphere)
     this.activity = new Aliveness(scene)
     this.objects = new Objects(scene, city.objectLights)
-    this.batches = [
-      new Batch(scene, new T.ConeGeometry(1, 1, 20), 0.16),
-      new Batch(scene, new T.TetrahedronGeometry()),
-      new Batch(scene, new T.OctahedronGeometry()),
-      new Batch(scene, new T.TorusGeometry(1, 0.07, 6, 24)),
-    ]
-    // Preserve the faceted shading on the Warden and its shards.
-    for (const mesh of this.batches.slice(0, 3)) {
+    // Creation order sets the scene order, so keep cones, shards, cores, rings.
+    this.cones = new Batch(scene, new T.ConeGeometry(1, 1, 20), 0.16)
+    this.shards = new Batch(scene, new T.TetrahedronGeometry())
+    this.cores = new Batch(scene, new T.OctahedronGeometry())
+    this.rings = new Batch(scene, new T.TorusGeometry(1, 0.07, 6, 24))
+    this.batches = [this.cones, this.shards, this.cores, this.rings]
+    // Preserve the faceted shading on the Warden, its shards and the seeker cones.
+    for (const mesh of [this.cones, this.shards, this.cores]) {
       const material = mesh.material as T.MeshBasicMaterial
       material.onBeforeCompile = (shader) => {
         shader.vertexShader =
@@ -135,7 +143,7 @@ export class Effects {
       // Inherit live flight state, overriding only the interpolated transform.
       let pose = this.riddenPoses.get(ridden)
       if (!pose) {
-        pose = Object.assign(Object.create(ridden), { p: new V() }) as Flight
+        pose = Object.assign(Object.create(ridden), { p: new V() }) as RenderedFlight
         this.riddenPoses.set(ridden, pose)
       }
       pose.p.copy(ridden.p).addScaledVector(game.renderOffset, lag)
@@ -154,7 +162,7 @@ export class Effects {
   private drawWarden(game: Game, t: number) {
     const mode = game.mode
     if (!mode?.warden) return
-    const [cones, shards, cores, rings] = this.batches
+    const { cones, shards, cores, rings } = this
     const collectibles = gameplay.collectibles
     const pink = bright(collectibles.glow_color, collectibles.glow_intensity * 0.28)
     spin.setFromEuler(

@@ -49,7 +49,7 @@ const segmentLight = new Color()
  * Evaluated purely from age, so it is independent of frame rate. `seed` rotates the globe
  * so neighbouring bursts differ; `eye` widens distant filaments to avoid dotted lines.
  */
-export function plasma(batch: Batch, origin: V, age: number, seed: number, eye: V) {
+export function drawPlasma(batch: Batch, origin: V, age: number, seed: number, eye: V) {
   const progress = age / collectibles.particle_duration
   const growth = Math.min(1, age / collectibles.effect_grow_duration)
   if (!growth || progress >= 1) return

@@ -6,7 +6,7 @@ import { Box3, Vector3 as V } from 'three'
 
 import type { generate } from './buildings.ts'
 import { worldgen, skycraft, scenery, roadTraffic } from './config.ts'
-import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './crossings.ts'
+import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './bridges.ts'
 import { lineAt, railSpan } from './rail.ts'
 import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
 import { lampHead } from './street.ts'
@@ -104,7 +104,7 @@ validateMotorway()
  * surface height in metres, and its half width. The profile is absolute, so
  * geometry, collision and vehicles agree across chunk edges.
  */
-export function section(x: number) {
+export function expresswaySection(x: number) {
   const angle = (x * 2 * Math.PI) / motorway.wave_m
   const [narrow, wide] = motorway.width_m
   return {
@@ -177,7 +177,7 @@ export function cord(x: number, z: number, k: number, n: number) {
 export type Contact = { box: Box3; id?: string; grade?: boolean }
 
 /** A collision box centred at (x, y, z) with width, height and depth (w, h, d) in metres. */
-export function solid(
+export function boxContact(
   x: number,
   y: number,
   z: number,
@@ -195,21 +195,21 @@ export function solid(
 /** Collision boxes for a market stall row, matching the model in src/render/viaduct.ts. */
 function marketSolids(out: Contact[], { x, z, side }: Market) {
   out.push(
-    solid(x + side * 0.17, 1.72, z, 3.69, 3.44, 14.16),
-    solid(x - side * 0.68, 3.8, z, 5.32, 0.76, 14.2),
+    boxContact(x + side * 0.17, 1.72, z, 3.69, 3.44, 14.16),
+    boxContact(x - side * 0.68, 3.8, z, 5.32, 0.76, 14.2),
   )
   for (const k of [-1, 0, 1]) {
     // Festoon lanterns hang from one side only.
     if (side < 0)
       for (let n = 0; n < 12; n++) {
         const p = cord(x, z, k, n + 0.5)
-        out.push(solid(p.x, p.y - 0.12, p.z, 1.24, 0.43, 0.88))
+        out.push(boxContact(p.x, p.y - 0.12, p.z, 1.24, 0.43, 0.88))
       }
-    out.push(solid(x - side * 2.08, 0.78, z + k * 4.6, 0.95, 1.56, 4.45))
+    out.push(boxContact(x - side * 2.08, 0.78, z + k * 4.6, 0.95, 1.56, 4.45))
     for (const a of [-1, 1]) {
-      out.push(solid(x - side * 2.7, 1.78, z + k * 4.6 + a * 2.17, 0.22, 3.56, 0.22))
-      out.push(solid(x - side * 2.74, 2.91, z + k * 4.6 + a * 1.68, 0.46, 0.9, 0.46))
-      out.push(solid(x - side * 3.15, 0.46, z + k * 4.6 + a * 0.82, 0.56, 0.92, 0.56))
+      out.push(boxContact(x - side * 2.7, 1.78, z + k * 4.6 + a * 2.17, 0.22, 3.56, 0.22))
+      out.push(boxContact(x - side * 2.74, 2.91, z + k * 4.6 + a * 1.68, 0.46, 0.9, 0.46))
+      out.push(boxContact(x - side * 3.15, 0.46, z + k * 4.6 + a * 0.82, 0.56, 0.92, 0.56))
     }
   }
 }
@@ -221,10 +221,13 @@ function lampSolids(out: Contact[], p: { x: number; z: number }) {
   const dx = Math.abs(end.x - p.x),
     dz = Math.abs(end.z - p.z)
   out.push(
-    solid((p.x + end.x) / 2, height, (p.z + end.z) / 2, dx + 0.22, 0.46, dz + 0.22),
-    solid(end.x, height + 0.15, end.z, dx ? 1.54 : 0.77, 0.45, dz ? 1.54 : 0.77),
+    boxContact((p.x + end.x) / 2, height, (p.z + end.z) / 2, dx + 0.22, 0.46, dz + 0.22),
+    boxContact(end.x, height + 0.15, end.z, dx ? 1.54 : 0.77, 0.45, dz ? 1.54 : 0.77),
   )
-  out.push(solid(p.x, height / 2, p.z, 0.32, height, 0.32), solid(p.x, 0.8, p.z, 0.72, 1.6, 0.72))
+  out.push(
+    boxContact(p.x, height / 2, p.z, 0.32, height, 0.32),
+    boxContact(p.x, 0.8, p.z, 0.72, 1.6, 0.72),
+  )
 }
 
 /** Collision boxes for the elevated rail line through a cell: trackbed, portal beams and legs. */
@@ -235,14 +238,14 @@ function railSolids(out: Contact[], cell: Cell) {
     height = scenery.blocks.rail_height
   // Written positively so a cell without grid coordinates (NaN) adds nothing.
   if (!(rail >= x0 && rail < x0 + chunkSize)) return
-  out.push(solid(rail, height - 0.8, z0 + chunkSize / 2, 4.55, 1.6, chunkSize))
+  out.push(boxContact(rail, height - 0.8, z0 + chunkSize / 2, 4.55, 1.6, chunkSize))
   const edge = roads.major_width / 2 + 0.45
   for (let z = z0; z < z0 + chunkSize; z += railSpan) {
     const cross = nearestRoad(z)
     if (Math.abs(z - cross.position) < cross.half + 1) continue
-    out.push(solid(rail, height - 2.05, z, 2 * edge + 0.72, 0.9, 1.4))
+    out.push(boxContact(rail, height - 2.05, z, 2 * edge + 0.72, 0.9, 1.4))
     for (const a of [-1, 1])
-      out.push(solid(rail + a * edge, (height - 2.5) / 2, z, 0.65, height - 2.5, 1))
+      out.push(boxContact(rail + a * edge, (height - 2.5) / 2, z, 0.65, height - 2.5, 1))
   }
 }
 
@@ -261,24 +264,31 @@ export function spans(i: number) {
   const out: Contact[] = []
   // One metre contact slices bound the chord error to a few centimetres.
   for (let k = 0; k < chunkSize; k++) {
-    const { x, y, z, half } = section(i * chunkSize + k + 0.5)
-    out.push(solid(x, y - motorway.deck_m / 2, z, 1, motorway.deck_m, 2 * half, true))
+    const { x, y, z, half } = expresswaySection(i * chunkSize + k + 0.5)
+    out.push(boxContact(x, y - motorway.deck_m / 2, z, 1, motorway.deck_m, 2 * half, true))
     for (const side of [-1, 1])
-      out.push(solid(x, y - motorway.deck_m - 0.25, z + side * half * 0.62, 1, 0.56, 0.95))
+      out.push(boxContact(x, y - motorway.deck_m - 0.25, z + side * half * 0.62, 1, 0.56, 0.95))
     for (const side of [-1, 1])
       out.push(
-        solid(x, y + motorway.barrier_m / 2, z + side * (half - 0.22), 1, motorway.barrier_m, 0.44),
+        boxContact(
+          x,
+          y + motorway.barrier_m / 2,
+          z + side * (half - 0.22),
+          1,
+          motorway.barrier_m,
+          0.44,
+        ),
       )
   }
 
   for (const x of supports(i)) {
-    const { y, z } = section(x),
+    const { y, z } = expresswaySection(x),
       top = y - motorway.deck_m
     for (const side of [-1, 1]) {
       const foot = side * pierOffset
       const columnHeight = top - crownDepth
       out.push(
-        solid(
+        boxContact(
           x,
           columnHeight / 2,
           foot,
@@ -287,17 +297,24 @@ export function spans(i: number) {
           2 * motorway.pier_radius_m,
         ),
       )
-      out.push(solid(x, 0.85, foot, 2 * pierBase, 1.7, 2 * pierBase))
+      out.push(boxContact(x, 0.85, foot, 2 * pierBase, 1.7, 2 * pierBase))
       // The crown curves quadratically from the pier towards the deck edge.
       for (let j = 0; j < crownDepth; j++) {
         const a = (j + 0.5) / crownDepth
         const end = foot + (z + side * 3 - foot) * a * a
         out.push(
-          solid(x, columnHeight + j + 0.5, (foot + end) / 2, 2.1, 1, Math.abs(end - foot) + 1.65),
+          boxContact(
+            x,
+            columnHeight + j + 0.5,
+            (foot + end) / 2,
+            2.1,
+            1,
+            Math.abs(end - foot) + 1.65,
+          ),
         )
       }
     }
-    out.push(solid(x, top - 0.7, 0, 2.35, 1.4, pierOffset * 2 + 2))
+    out.push(boxContact(x, top - 0.7, 0, 2.35, 1.4, pierOffset * 2 + 2))
   }
   return out
 }
@@ -318,10 +335,10 @@ export function motorwayCars(
   for (const direction of [-1, 1]) {
     const phase = direction * (time * roadTraffic.motorway_speed_mps + gap * 0.23)
     // Each direction keeps to its own side of the centre line.
-    const laneZ = (p: ReturnType<typeof section>) => p.z - direction * p.half * 0.45
+    const laneZ = (p: ReturnType<typeof expresswaySection>) => p.z - direction * p.half * 0.45
     for (let i = Math.ceil((x - range - phase) / gap); i <= (x + range - phase) / gap; i++) {
-      const a = section(i * gap + phase),
-        b = section(a.x + direction)
+      const a = expresswaySection(i * gap + phase),
+        b = expresswaySection(a.x + direction)
       visit(
         new V(a.x, a.y, laneZ(a)),
         Math.atan2(direction, laneZ(b) - laneZ(a)),
@@ -378,7 +395,7 @@ function bridgeContacts(out: Contact[], x: number, z: number) {
       p.z - size.z / 2 > z + chunkSize
     )
       return
-    out.push(solid(p.x, p.y, p.z, size.x, size.y, size.z))
+    out.push(boxContact(p.x, p.y, p.z, size.x, size.y, size.z))
   }
   const pieces: BridgeParts = {
     put,

@@ -25,7 +25,7 @@ try {
       game.pitch = 0
       const sizes = []
       for (const x of [0, 12, 14.1, 14.2]) {
-        game.p.set(x, 0.05, 18)
+        game.position.set(x, 0.05, 18)
         view.draw(game, 0, 4, 'game', true)
         const dot = view.effects.objects.dot
         const distance = game.preview().point.distanceTo(view.camera.position)
@@ -68,39 +68,39 @@ try {
     }
     window.pose = (name) => {
       let t = 4
-      if (name === 'gem') g.p.set(26.75, 0, -24.1)
+      if (name === 'gem') g.position.set(26.75, 0, -24.1)
       if (name === 'plasma') {
-        g.p.z = -26.75
+        g.position.z = -26.75
         g.tick(1 / 60)
-        g.p.z = -21
+        g.position.z = -21
         for (let i = 0; i < 15; i++) g.tick(1 / 60)
         t += 0.25
       }
       if (name === 'beacon') {
         for (let i = 0; i < 60; i++) g.tick(1 / 60)
-        g.p.copy(site.p)
-        g.p.z += 4
+        g.position.copy(site.p)
+        g.position.z += 4
         g.pitch = -0.52
       }
       if (name === 'pov') {
         g.pitch = 0
-        g.p.z = site.p.z + 1.75
+        g.position.z = site.p.z + 1.75
         g.key('KeyE')
         view.draw(g, 0, t, 'game', true)
         for (let i = 0; i < 21; i++) g.tick(1 / 60)
       }
       if (name === 'side') {
         g.key('KeyE')
-        g.p.copy(site.p)
-        g.p.x += 3
-        g.p.z += 4
+        g.position.copy(site.p)
+        g.position.x += 3
+        g.position.z += 4
         g.yaw = 0.64
         view.draw(g, 0, t, 'game', true)
         for (let i = 0; i < 21; i++) g.tick(1 / 60)
       }
       if (name === 'sky') {
         g.key('KeyE')
-        if (!g.pov) throw Error('Returning to prism view failed')
+        if (!g.viewPrism) throw Error('Returning to prism view failed')
         g.look(0, -0.85)
         view.draw(g, 0, t, 'game', true)
         for (let i = 0; i < 21; i++) g.tick(1 / 60)
@@ -128,9 +128,9 @@ try {
         gold,
         violet,
         bolts: objects.bolts.count,
-        glass: objects.pov.count,
+        glass: objects.povLens.count,
         frames: objects.cage.count,
-        markers: objects.rays.count,
+        markers: objects.beamSegments.count,
       }
     }
   })

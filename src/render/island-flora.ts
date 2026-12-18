@@ -232,7 +232,7 @@ export function islandPlant(grass: boolean) {
  * metres, exposed as the `plantEnd` uniform so it can be changed live.
  */
 export function plantMaterial(
-  shared: string,
+  atmosphereShader: string,
   uniforms: Record<string, T.IUniform>,
   end: number,
   grass: boolean,
@@ -253,7 +253,7 @@ export function plantMaterial(
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
     fragmentShader:
-      shared +
+      atmosphereShader +
       fade +
       `
  varying vec3 tint;

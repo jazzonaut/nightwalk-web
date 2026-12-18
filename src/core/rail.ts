@@ -4,7 +4,7 @@
 import { worldgen } from './config.ts'
 
 /** Spacing between major roads (boulevards) in metres. */
-export const boulevard = worldgen.roads.major_spacing
+export const boulevardSpacing = worldgen.roads.major_spacing
 
 /** Stagger trains on parallel lines by a fixed number of metres per world metre. */
 export const linePhase = 0.32
@@ -14,10 +14,10 @@ export const linePhase = 0.32
  * north-south boulevard carries the night line.
  */
 export const lineAt = (x: number) =>
-  boulevard * (1 + 2 * Math.round((x - boulevard) / (2 * boulevard)))
+  boulevardSpacing * (1 + 2 * Math.round((x - boulevardSpacing) / (2 * boulevardSpacing)))
 
 /** Distance between rail portals in metres: five spans per boulevard. */
-export const railSpan = boulevard / 5
+export const railSpan = boulevardSpacing / 5
 
 /** Carriage length in metres, including its coupler. */
 export const carriageLength = 14
@@ -31,6 +31,8 @@ export const carriageCount = 5
  * residential interior blocks.
  */
 export function district(x: number, z: number) {
-  if (Math.abs(x - lineAt(x)) < boulevard * 0.3) return 1
-  return Math.abs(z - Math.round(z / boulevard) * boulevard) < boulevard * 0.28 ? 0 : 2
+  if (Math.abs(x - lineAt(x)) < boulevardSpacing * 0.3) return 1
+  return Math.abs(z - Math.round(z / boulevardSpacing) * boulevardSpacing) < boulevardSpacing * 0.28
+    ? 0
+    : 2
 }

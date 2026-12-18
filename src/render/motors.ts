@@ -8,7 +8,7 @@ import { core, roadTraffic, scenery, worldgen } from '../core/config.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { robots, robotAt } from '../core/cycles.ts'
 import { timestep, type Game } from '../core/game.ts'
-import { aspect, directions } from '../core/lanes.ts'
+import { signalAspect, directions } from '../core/lanes.ts'
 import { garage, type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
 import { fraction } from '../core/seed.ts'
 import { laneHalf } from '../core/street-plan.ts'
@@ -933,7 +933,7 @@ export class Motors {
           node.z + (z - x) * (node.row.half + 0.44),
         )
         orient(Math.atan2(x, z))
-        const light = aspect(node, d, time)
+        const light = signalAspect(node, d, time)
         this.put('signal', position, white, signalLamp[light])
         const amount =
           1 -
@@ -958,7 +958,7 @@ export class Motors {
   /** Bus and air-shuttle platforms, waiting riders and the guidance marker on the next stop. */
   private drawPlatforms(game: Game, time: number) {
     const { traffic } = this
-    const guided = traffic === game.street.traffic ? game.street.guide(game.p) : undefined
+    const guided = traffic === game.street.traffic ? game.street.guide(game.position) : undefined
     for (const stop of traffic.transit.platforms) {
       if (this.eye.distanceTo(stop.p) > drawRange) continue
       const air = stop.line === 'A02'

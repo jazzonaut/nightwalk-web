@@ -5,7 +5,7 @@
 import * as T from 'three'
 
 import { core, worldgen } from '../core/config.ts'
-import { crossing, sidewalkTop } from '../core/crosswalks.ts'
+import { crosswalkDirection, sidewalkTop } from '../core/crosswalks.ts'
 import { networkNear } from '../core/motorways.ts'
 import { chunkSize, roadsBetween, type Road } from '../core/roads.ts'
 import {
@@ -31,7 +31,7 @@ import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
 import { lampHead } from './lamp.ts'
 
-export { crossing, sidewalkTop }
+export { crosswalkDirection as crossing, sidewalkTop }
 
 const { roads, street_lights: lights, road_markings: paint } = worldgen
 
@@ -99,7 +99,7 @@ function junctionNode(col: Road, row: Road, index: number) {
     index,
     mask,
     closed: dryJunction(col, row) & ~mask,
-    direction: crossing(col, row),
+    direction: crosswalkDirection(col, row),
     horizontal: bend(col, row, east),
     vertical: bend(col, row, south),
   }
@@ -164,7 +164,7 @@ function slipMouths(cx: number, cz: number, extent: number) {
     for (const { street, streetS } of region.edges) {
       if (!street) continue
       const start = street.point(streetS).x
-      mouths.set(street.a.key + '/' + street.d, start)
+      mouths.set(street.a.key + '/' + street.direction, start)
     }
   return mouths
 }
@@ -224,7 +224,7 @@ export class Pavement {
   private wingScale = new T.Vector3()
 
   /** Pavement tile batch. The curb wing batches are its children. */
-  plots: T.InstancedMesh
+  tiles: T.InstancedMesh
 
   constructor(scene: T.Scene, material: T.ShaderMaterial, textures: T.TextureLoader) {
     const noise = textures.load('puddle.png')
@@ -240,15 +240,15 @@ export class Pavement {
     })
     const geometry = new T.BoxGeometry()
     geometry.setAttribute('roadEdges', this.edges)
-    this.plots = new T.InstancedMesh(geometry, material, this.edges.count)
-    this.plots.frustumCulled = false
+    this.tiles = new T.InstancedMesh(geometry, material, this.edges.count)
+    this.tiles.frustumCulled = false
     this.wings = [-1, 1].map((hand) => {
       const mesh = new T.InstancedMesh(curbWings(hand), material, 2 * tableSize ** 2)
       mesh.frustumCulled = false
-      this.plots.add(mesh)
+      this.tiles.add(mesh)
       return mesh
     })
-    scene.add(this.plots)
+    scene.add(this.tiles)
   }
 
   /** Junction node for `col` x `row`, recomputing it and its bend texel when the slot is stale. */
@@ -339,7 +339,7 @@ export class Pavement {
     matrix.makeScale(X - x, sidewalkTop, Z - z)
     matrix.elements[9] = endRise - startRise
     matrix.setPosition((x + X) / 2, (sidewalkTop + startRise + endRise) / 2, (z + Z) / 2)
-    this.plots.setMatrixAt(this.tileCount++, matrix)
+    this.tiles.setMatrixAt(this.tileCount++, matrix)
   }
 
   /** Rebuild tiles, curb wings and the street data textures around the streaming centre. */
@@ -478,8 +478,8 @@ export class Pavement {
     }
 
     this.lamps.needsUpdate = true
-    this.plots.count = this.tileCount
-    uploadInstances(this.plots.instanceMatrix, this.tileCount)
+    this.tiles.count = this.tileCount
+    uploadInstances(this.tiles.instanceMatrix, this.tileCount)
     uploadInstances(this.edges, this.tileCount)
     this.angles.needsUpdate = true
     for (const mesh of this.wings) uploadInstances(mesh.instanceMatrix, mesh.count)

@@ -71,7 +71,7 @@ export function medianPad(p: V) {
 }
 
 /** The rendered subset of an aircraft, shared by {@link Craft} and transit shuttles. */
-export type Flight = { shuttle?: boolean; lift?: number; door?: number } & Pick<
+export type RenderedFlight = { shuttle?: boolean; lift?: number; door?: number } & Pick<
   Craft,
   | 'p'
   | 'scale'
@@ -547,7 +547,7 @@ function flightClearance(world: World, craft: Craft) {
 }
 
 /** The aircraft pool around the player, kept to the configured density and profile mix. */
-export class Traffic {
+export class AirTraffic {
   pool: Craft[] = []
   private points = new Destinations()
 

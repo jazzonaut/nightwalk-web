@@ -77,5 +77,5 @@ export function setPreset(view: View, index: number) {
   view.bloom.threshold = preset.bloom_threshold
   view.bloom.strength = (graphics.bloom_strength * preset.bloom_intensity) / base.bloom_intensity
   view.effects.rain.setIntensity(index === 0 ? core.weather.rain_intensity : preset.rain_intensity)
-  view.aa.reset()
+  view.antiAlias.reset()
 }

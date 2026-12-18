@@ -33,7 +33,7 @@ try {
     const shuttle = g.street.traffic.transit.shuttles.find((s) => s.id === 'A02/0,0/0')
     aim(shuttle.p)
     const objective = () => document.querySelector('#objective').textContent
-    g.street.race = [g.p.clone()]
+    g.street.race = [g.position.clone()]
     g.street.deadline = 75
     g.flight = true
     read()
@@ -44,7 +44,7 @@ try {
     g.street.race = []
     const stop = read()
     const parked = g.street.traffic.parked.find((v) => v.kind === 'coupe')
-    g.p.copy(parked.p).add({ x: 0, y: 0, z: parked.lane.X * 2 })
+    g.position.copy(parked.p).add({ x: 0, y: 0, z: parked.lane.X * 2 })
     aim(parked.p.clone().setY(parked.p.y + parked.height / 2))
     const parkingHint = read()
     g.key('KeyF')
@@ -55,7 +55,7 @@ try {
     }
     g.key('KeyF')
     const car = g.street.traffic.cars.find((v) => v.kind === 'coupe')
-    g.p.copy(car.p).add({ x: 4, y: 0, z: 0 })
+    g.position.copy(car.p).add({ x: 4, y: 0, z: 0 })
     aim(car.p.clone().setY(car.roof / 2))
     const near = read()
     g.pitch = 1.5
@@ -69,7 +69,7 @@ try {
     g.key('KeyG')
     const drive = read()
     car.damage = 1
-    g.street.race = [g.p.clone()]
+    g.street.race = [g.position.clone()]
     read()
     const damaged = document.querySelector('#gear').textContent
     const gates = objective()
@@ -187,7 +187,7 @@ try {
     g.tick(1 / 60)
     const car = g.street.traffic.cars.find((v) => v.kind === 'coupe')
     // Approach from the side and look at the coupe, clear of the bus across the road.
-    g.p.copy(car.p).add({ x: -4, y: 0, z: 0 })
+    g.position.copy(car.p).add({ x: -4, y: 0, z: 0 })
     g.yaw = -Math.PI / 2
     g.pitch = Math.atan2(car.roof / 2 - g.eye.y, 4)
     g.key('KeyF')
@@ -209,8 +209,8 @@ try {
         distance: car.distance,
         driver: g.street.seat?.drive,
         error: v.renderer.getContext().getError(),
-        x: g.p.x,
-        z: g.p.z,
+        x: g.position.x,
+        z: g.position.z,
       }
     }
     window.checkNitro = () => {
@@ -218,7 +218,7 @@ try {
       const game = new Game(1)
       game.tick(1 / 60)
       const coupe = game.street.traffic.parked.find((car) => car.kind === 'coupe')
-      game.p.copy(coupe.p)
+      game.position.copy(coupe.p)
       game.pitch = 1.5
       game.key('KeyF')
       game.key('KeyG')
@@ -242,8 +242,8 @@ try {
       const game = new Game(1)
       for (let i = 0; i < 12; i++) game.tick(1 / 60)
       const c = game.aircraft.pool.find((c) => c.profile === 'drifter')
-      game.p.copy(c.p).setY(c.roof - c.height / 2 - game.eyeHeight)
-      game.p.x -= 4
+      game.position.copy(c.p).setY(c.roof - c.height / 2 - game.eyeHeight)
+      game.position.x -= 4
       game.yaw = -Math.PI / 2
       game.pitch = 0
       const hint = () => {
@@ -273,10 +273,10 @@ try {
       g.keys.clear()
       g.flight = false
       g.velocity.setScalar(0)
-      g.p.set(0, 0, 0)
+      g.position.set(0, 0, 0)
       g.tick(1 / 60)
       const stop = g.street.traffic.transit.platforms.find((s) => s.id === 'A02/0,0/0')
-      g.p.copy(stop.kerb)
+      g.position.copy(stop.kerb)
       g.key('KeyF')
       for (let i = 0; i < 60 * 60; i++) {
         g.tick(1 / 60)
@@ -298,10 +298,10 @@ try {
       g.flight = false
       const site = g.world.sites
         .filter((s) => s.p.y > 20 && s.p.y < 60)
-        .sort((a, b) => a.p.distanceToSquared(g.p) - b.p.distanceToSquared(g.p))[0]
-      g.p.copy(site.p)
-      g.p.y += 6
-      g.yaw = Math.atan2(g.p.x - car.p.x, g.p.z - car.p.z)
+        .sort((a, b) => a.p.distanceToSquared(g.position) - b.p.distanceToSquared(g.position))[0]
+      g.position.copy(site.p)
+      g.position.y += 6
+      g.yaw = Math.atan2(g.position.x - car.p.x, g.position.z - car.p.z)
       g.pitch = -0.83
       g.renderOffset.setScalar(0)
       return { flight, roof, rooftop: render() }
@@ -313,7 +313,7 @@ try {
     const far = v.motors.pools.get('distant')
     if (!far || !near.geometry.attributes._axle) throw new Error('Missing courier geometry')
     near.geometry.computeBoundingBox()
-    const size = near.geometry.boundingBox.getSize(g.p.clone())
+    const size = near.geometry.boundingBox.getSize(g.position.clone())
     const [length, width, height] = roadTraffic.fleet.bike
     if (
       size.x > width ||
@@ -338,24 +338,24 @@ try {
       [(1 + fade_start_fraction) / 2, 1, 1],
       [1.1, 0, 1],
     ]) {
-      sample.p.set(bike.p.x - model_end * fraction, 1.25 - sample.eyeHeight, bike.p.z)
-      sample.world.update(sample.p)
+      sample.position.set(bike.p.x - model_end * fraction, 1.25 - sample.eyeHeight, bike.p.z)
+      sample.world.update(sample.position)
       v.draw(sample, 0, 4, 'game', true)
       if (near.count !== high || far.count !== low || v.renderer.getContext().getError())
         throw new Error('Courier transition failed at ' + fraction)
       for (const mesh of [near, far]) {
         if (!mesh.count) continue
-        const scale = sample.p
+        const scale = sample.position
           .clone()
           .setFromMatrixScale(v.camera.matrix.clone().fromArray(mesh.instanceMatrix.array))
         const travel = mesh.geometry.attributes.state.getZ(0)
         if (
-          scale.distanceTo(sample.p.clone().setScalar(1.1)) > 1e-5 ||
+          scale.distanceTo(sample.position.clone().setScalar(1.1)) > 1e-5 ||
           Math.abs(travel * scale.z - bike.distance) > 1e-5
         )
           throw Error('Courier scale or wheel travel changed between levels of detail')
         mesh.geometry.computeBoundingBox()
-        const extent = mesh.geometry.boundingBox.getSize(sample.p.clone()).multiply(scale)
+        const extent = mesh.geometry.boundingBox.getSize(sample.position.clone()).multiply(scale)
         if (extent.x > width || extent.z > length || extent.y > height)
           throw Error('Scaled rider outside vehicle bounds')
       }

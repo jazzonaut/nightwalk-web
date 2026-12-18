@@ -55,7 +55,7 @@ export function cafeIndex(x: number, z: number) {
  * Draws the white lettering atlas: the quay sign in the top quarter, the
  * café signs in a 2 x 4 grid below it and the river service in the bottom quarter.
  */
-export function lettering() {
+export function letteringAtlas() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = atlasSize
   const context = canvas.getContext('2d')!

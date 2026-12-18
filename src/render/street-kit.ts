@@ -62,7 +62,7 @@ export class StreetKit extends Batch {
 
   constructor(
     private readonly scene: T.Scene,
-    shared: string,
+    atmosphereShader: string,
     uniforms: Record<string, T.IUniform>,
     capacity: number,
   ) {
@@ -109,7 +109,7 @@ export class StreetKit extends Batch {
  gl_Position=dot(delta,delta)>(spec.y+radius)*(spec.y+radius)?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
         fragmentShader:
-          shared +
+          atmosphereShader +
           shadowShader +
           finish +
           bevelShader +

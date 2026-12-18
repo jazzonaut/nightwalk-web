@@ -9,7 +9,7 @@ import { Lane, Network } from './lanes.ts'
 import { nextRoad } from './roads.ts'
 import { hash } from './seed.ts'
 import { approachClearance } from './street-plan.ts'
-import type { Flight } from './traffic.ts'
+import type { RenderedFlight } from './traffic.ts'
 import { touchesChannel } from './waterways.ts'
 
 const up = new V(0, 1, 0)
@@ -114,7 +114,7 @@ export const shuttleCapacity = (2 * Math.ceil(roadTraffic.radius / block) + 2) *
  * a pure function of absolute time, so timetable slots survive streaming,
  * including at negative block coordinates.
  */
-export class Shuttle implements Flight {
+export class Shuttle implements RenderedFlight {
   readonly shuttle = true
   profile = 'commuter' as const
   fleetId: number
@@ -128,7 +128,7 @@ export class Shuttle implements Flight {
   scale = 1
   hue = 0
   landingHeight = 0
-  phase: Flight['phase'] = 'rest'
+  phase: RenderedFlight['phase'] = 'rest'
 
   /** Index into `stops` of the platform the current half cycle departs from. */
   index = 0

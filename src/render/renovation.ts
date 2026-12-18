@@ -22,7 +22,7 @@ const SCAFFOLD_BASE = 6
  * The scaffold stands 1.55 m in front of the block's south face (min z) and the crane mast
  * rises 1 m further out, near the west end. All dimensions are in metres.
  */
-export function renovation(kit: StreetKit, block: Block) {
+export function addRenovation(kit: StreetKit, block: Block) {
   const { min, max } = block.box
   const centreX = (min.x + max.x) / 2,
     z = min.z - 1.55,

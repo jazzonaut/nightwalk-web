@@ -9,7 +9,7 @@ import {
   frameRange,
   windowBox,
 } from '../src/render/facade-models.ts'
-import { windows, FacadeParts } from '../src/render/facade-parts.ts'
+import { visitWindows, FacadeParts } from '../src/render/facade-parts.ts'
 
 const f = worldgen.facades
 const block = { seed: 0, box: new Box3(new Vector3(-6, 0, -4), new Vector3(6, 28, 4)) }
@@ -17,7 +17,7 @@ const plan = { front: 2, service: 3, area: 0 }
 const eye = new Vector3(0, 9, 10)
 function frames(b, fixtures = [], origin = eye, range = 80) {
   const out = []
-  windows(b, plan, fixtures, origin, range, (...a) => out.push(a))
+  visitWindows(b, plan, fixtures, origin, range, (...a) => out.push(a))
   return out
 }
 

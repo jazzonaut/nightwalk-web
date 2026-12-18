@@ -1,23 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { models, airframe, identity, landing, foldedDepth } from '../src/render/airframes.ts'
+import {
+  airframeNames,
+  airframe,
+  fleetLivery,
+  landing,
+  foldedDepth,
+} from '../src/render/airframes.ts'
 import { scenery, skycraft, worldgen } from '../src/core/config.ts'
 
 test('local drifters show every cab shape and retain their own paint and number', () => {
-  const local = [8, 9, 10, 11].map((i) => identity('drifter', i))
+  const local = [8, 9, 10, 11].map((i) => fleetLivery('drifter', i))
   assert.equal(new Set(local.map((c) => c.model)).size, 3)
   assert.equal(new Set(local.map((c) => c.paint)).size, 4)
   const fleet = Array.from({ length: skycraft.pool.max_pool_size }, (_, i) =>
-    identity('drifter', i),
+    fleetLivery('drifter', i),
   )
   assert.equal(new Set(fleet.map((c) => c.number)).size, fleet.length)
   assert.equal(new Set(fleet.map((c) => c.paint)).size, scenery.fleet.paint.length)
   assert.deepEqual(local, fleet.slice(8, 12))
-  assert.equal(models[identity('express', 7).model], 'Needle')
-  assert.equal(models[identity('commuter', 7).model], 'Northline')
+  assert.equal(airframeNames[fleetLivery('express', 7).model], 'Needle')
+  assert.equal(airframeNames[fleetLivery('commuter', 7).model], 'Northline')
 })
 test('each airframe is one indexed mesh with complete shader inputs', () => {
-  for (const name of models) {
+  for (const name of airframeNames) {
     const g = airframe(name)
     assert.ok(g.index.count % 3 === 0)
     for (const a of ['position', 'normal', 'surface', 'uv']) {

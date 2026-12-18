@@ -5,12 +5,12 @@
 import * as T from 'three'
 
 import { core, worldgen } from '../core/config.ts'
-import { railRuns } from '../core/crossings.ts'
+import { railRuns } from '../core/bridges.ts'
 import { chunkSize } from '../core/roads.ts'
 import { landform, retainingWalls, type Deck } from '../core/terrain.ts'
 import { bankSample, banksAt, bridgeDistance, crossingHalf, pairAt } from '../core/waterways.ts'
 import { Batch, uploadInstances } from './batch.ts'
-import { bridgeSide, bridgeStyle, portals, quayInterval } from './crossings.ts'
+import { paintBridgeSide, bridgeStyle, paintPortals, quayInterval } from './bridges.ts'
 import { pavementVertex, sidewalkTop } from './pavement.ts'
 import { RiverTerrain } from './river-terrain.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
@@ -71,7 +71,7 @@ const scratchPosition = new V()
 const scratchSize = new V()
 
 /** Stone retaining walls, wet near the waterline and lit by the quay lanterns. */
-function wallMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
+function wallMaterial(atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: { ...uniforms, stone: { value: stone }, quayGlow: { value: quayLight } },
@@ -84,7 +84,7 @@ function wallMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
     fragmentShader:
-      shared +
+      atmosphereShader +
       `
       uniform vec3 stone,quayGlow;
       varying vec2 metres;
@@ -119,7 +119,7 @@ function wallMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
  * bright tints are emissive light strips. The TURNED define adds the brass
  * and slatted shading used by the cylinder lanterns.
  */
-function furnitureMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
+function furnitureMaterial(atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
   return new T.ShaderMaterial({
     uniforms: { ...uniforms, bankEnd: { value: graphics.detail_end } },
     vertexShader: `
@@ -133,7 +133,7 @@ function furnitureMaterial(shared: string, uniforms: Record<string, T.IUniform>)
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
     fragmentShader:
-      shared +
+      atmosphereShader +
       finish +
       fade +
       `
@@ -223,13 +223,13 @@ export class Waterways {
 
   constructor(
     scene: T.Scene,
-    shared: string,
+    atmosphereShader: string,
     uniforms: Record<string, T.IUniform>,
     plots: T.InstancedMesh,
     groundFragment: string,
   ) {
     // Creation order sets scene order, which sets draw order. Keep it stable.
-    this.terrain = new RiverTerrain(scene, shared, uniforms)
+    this.terrain = new RiverTerrain(scene, atmosphereShader, uniforms)
 
     // Parent the walk to the pavement so both leave the mirror pass together.
     this.walk = new T.InstancedMesh(
@@ -257,14 +257,14 @@ export class Waterways {
     const crossings = Math.ceil((cols * river.sample_step) / worldgen.roads.major_spacing) + 2
     this.walls = new T.InstancedMesh(
       new T.PlaneGeometry(),
-      wallMaterial(shared, uniforms),
+      wallMaterial(atmosphereShader, uniforms),
       2 * rows * (cols + crossings),
     )
     this.walls.name = 'Retaining walls'
     this.walls.frustumCulled = false
     plots.add(this.walls)
 
-    const furniture = furnitureMaterial(shared, uniforms)
+    const furniture = furnitureMaterial(atmosphereShader, uniforms)
     this.furniture = new Batch(scene, new T.BoxGeometry(), 1, 4096, furniture)
     const turned = new T.ShaderMaterial({
       uniforms: furniture.uniforms,
@@ -560,7 +560,7 @@ export class Waterways {
         Math.abs(river.first_center + id * river.spacing - z) <
           bridgeReach + river.bend + river.river_width[1] / 2
       )
-        portals(this.structures, id, roadIndex * spacing, half)
+        paintPortals(this.structures, id, roadIndex * spacing, half)
       for (const side of [-1, 1])
         this.placeBridgeSide(id, style, profile, roadIndex * spacing + side * half, x, z)
     }
@@ -577,7 +577,7 @@ export class Waterways {
   ) {
     const { low, high } = profile ?? banksAt(id, px)
     if (high < z - bridgeReach || low > z + bridgeReach) return
-    bridgeSide(this.structures, style, px, low, high, profile)
+    paintBridgeSide(this.structures, style, px, low, high, profile)
 
     const length = high - low,
       mid = (low + high) / 2

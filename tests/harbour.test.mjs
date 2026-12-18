@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  harbour,
+  ferryRoute,
   sailing,
   berth,
-  landing,
+  pierLanding,
   passengerDeck,
   freightDeck,
   pierOffset,
@@ -37,7 +37,7 @@ test('Night Line hull and fittings fit the berth and have complete shader attrib
       assert.ok(min.z > -berth + 2 && max.z < berth - 2)
       mesh.dispose()
     }
-    const route = harbour(0, cargo ? -2 : 0)
+    const route = ferryRoute(0, cargo ? -2 : 0)
     for (let i = 0; i < 160; i++) {
       const p = sailing(route, i * 0.1)
       assert.ok(main.boundingBox.min.y + p.y < waterY)
@@ -49,7 +49,7 @@ test('Night Line hull and fittings fit the berth and have complete shader attrib
 })
 
 test('Night Line eases out of the berth and the wake follows actual travel speed', () => {
-  const route = harbour(0, 0)
+  const route = ferryRoute(0, 0)
   const cycle = scenery.blocks.ferry_seconds
   const start = sailing(route, 0),
     middle = sailing(route, cycle / 4),
@@ -66,7 +66,7 @@ test('river services stay clear of islands, banks and confluences across signed 
   let services = 0
   for (let id = -8; id <= 8; id++) {
     for (let n = -15; n <= 15; n++) {
-      const r = harbour(id, n)
+      const r = ferryRoute(id, n)
       if (!r) continue
       services++
       assert.equal(Math.abs(id % 4), 0)
@@ -77,7 +77,7 @@ test('river services stay clear of islands, banks and confluences across signed 
         assert.ok(r.low + berth - 8.4 > low && r.high - berth + 8.4 < high)
       }
       for (const low of [false, true]) {
-        const dock = landing(r, low)
+        const dock = pierLanding(r, low)
         assert.equal(dock.top(0), sidewalkTop + 0.04)
         assert.ok(dock.rampStart < dock.rampEnd && dock.rampEnd < dock.gate)
         assert.ok(dock.gate > 6.5 && dock.gate < 12.2)
@@ -92,8 +92,8 @@ test('river services stay clear of islands, banks and confluences across signed 
     }
   }
   assert.ok(services > 10)
-  assert.equal(harbour(0, 0).cargo, false)
-  assert.equal(harbour(0, -2).cargo, true)
+  assert.equal(ferryRoute(0, 0).cargo, false)
+  assert.equal(ferryRoute(0, -2).cargo, true)
 })
 test('invalid cloud spans, activity cycles and fractions fail before shader setup', () => {
   for (const bad of [

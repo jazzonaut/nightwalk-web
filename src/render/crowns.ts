@@ -63,7 +63,7 @@ function parapetHeight(style: number, t: number, side: number) {
  * approach to the beacon, follows the perimeter even on very long, narrow
  * roofs and wraps the frame onto the facade with four corner legs.
  */
-export function roofFrame(batch: Batch, block: Block, steel: Color, bronze: Color) {
+export function addRoofCrown(batch: Batch, block: Block, steel: Color, bronze: Color) {
   const center = block.box.getCenter(new V()),
     size = block.box.getSize(new V())
   const area = quarter(center.x, center.z),

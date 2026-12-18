@@ -5,7 +5,7 @@ import * as T from 'three'
 
 import { scenery } from '../core/config.ts'
 
-export { boulevard, district, lineAt, linePhase } from '../core/rail.ts'
+export { boulevardSpacing as boulevard, district, lineAt, linePhase } from '../core/rail.ts'
 
 /** Height in pixels of one row of the street atlas. */
 const stripHeight = 256

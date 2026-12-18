@@ -10,11 +10,11 @@ import { core, scenery, tools, worldgen } from '../core/config.ts'
 import type { CraftLights } from './craft-lights.ts'
 import { frameRange } from './facade-models.ts'
 import { localTint, noticeAtlas, streetAtlas } from './districts.ts'
-import { lettering } from './lettering.ts'
+import { letteringAtlas } from './lettering.ts'
 import type { ObjectLights } from './object-lights.ts'
 import type { CityShadows } from './shadows.ts'
 import type { SkyMap } from './sky.ts'
-import { wayfinding } from './skywalks.ts'
+import { wayfindingTexture } from './skywalks.ts'
 import aggregateUrl from './textures/aggregate.webp'
 import bladesUrl from './textures/blades.webp'
 import broadsidesUrl from './textures/broadsides.webp'
@@ -117,7 +117,7 @@ export function createCityUniforms(sources: CityUniformSources) {
     portalY: { value: new T.Vector2() },
     shopGlass: { value: new T.Vector4() },
     glassFade: { value: 0 },
-    wayfinding: { value: wayfinding() },
+    wayfinding: { value: wayfindingTexture() },
     ...shadows.uniforms,
     ...Object.fromEntries(
       Object.entries(interiorUniforms()).map(([key, value]) => [key, { value }]),
@@ -147,7 +147,7 @@ export function createCityUniforms(sources: CityUniformSources) {
         anisotropy: 8,
       }),
     },
-    lettering: { value: lettering() },
+    lettering: { value: letteringAtlas() },
     nightCycle: { value: scenery.blocks.night_cycle_seconds },
     masonryDetail: { value: scenery.blocks.masonry_detail },
     rooms: artwork(textures, roomsUrl),

@@ -11,7 +11,7 @@ import { chunkSize } from '../core/roads.ts'
 import { marketLot } from '../core/viaduct.ts'
 import type { World } from '../core/world.ts'
 import { Batch } from './batch.ts'
-import { roofFrame } from './crowns.ts'
+import { addRoofCrown } from './crowns.ts'
 import { type Crown, civicPlots, landmarks } from './hierarchy.ts'
 import { sidewalkTop } from './pavement.ts'
 import { RiverLandmarks } from './river-landmarks.ts'
@@ -44,8 +44,8 @@ export class Landmarks {
   private pieces: Batch
   private river: RiverLandmarks
 
-  constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
-    this.river = new RiverLandmarks(scene, shared, uniforms, crownRange)
+  constructor(scene: T.Scene, atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
+    this.river = new RiverLandmarks(scene, atmosphereShader, uniforms, crownRange)
     this.pieces = new Batch(
       scene,
       new T.BoxGeometry(),
@@ -64,7 +64,7 @@ export class Landmarks {
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
         fragmentShader:
-          shared +
+          atmosphereShader +
           finish +
           fade +
           `
@@ -153,7 +153,7 @@ export class Landmarks {
     const winners = landmarks(world.cells)
     for (const [block, kind] of winners) {
       if (block.seed % 4 === 0) this.crown(block, kind)
-      else roofFrame(this.pieces, block, steel, bronze)
+      else addRoofCrown(this.pieces, block, steel, bronze)
     }
 
     // Squares only within facade range (in chunks), plus one for slack.

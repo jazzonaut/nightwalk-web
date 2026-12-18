@@ -120,7 +120,7 @@ function shelter(kit: StreetKit, x: number, y: number, z: number, roof: boolean,
  * Furnishes a refuge with a booth and pavilion. Street-level booths also get
  * a café sign on the canopy; its light position is appended to `lights`.
  */
-export function furnish(kit: StreetKit, site: Refuge, cups: V[], lights: V[]) {
+export function furnishRefuge(kit: StreetKit, site: Refuge, cups: V[], lights: V[]) {
   const {
     center: { x, y: floor, z },
     roof,
@@ -142,7 +142,7 @@ export function furnish(kit: StreetKit, site: Refuge, cups: V[], lights: V[]) {
  * its east with awnings, a clerestory and lantern festoons every 6 m. Only
  * even-seeded ground blocks qualify; lamp positions go to `lights`.
  */
-export function gathering(kit: StreetKit, block: Block, blocks: Block[], lights: V[]) {
+export function coveredLane(kit: StreetKit, block: Block, blocks: Block[], lights: V[]) {
   const { min, max } = block.box
   if (min.y !== 0) return
   if (block.seed % 2) return

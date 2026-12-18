@@ -264,7 +264,7 @@ function labelled(model: Model) {
         new T.BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2),
       )
   }
-  return model.finish()
+  return model.build()
 }
 
 /** Delivery scooter with a top box. */
@@ -1257,7 +1257,7 @@ export function cyclist() {
   model.box(0, 1.14, -0.27, 0.31, 0.42, 0.21, 0x26445d)
   model.box(0, 1.12, -0.38, 0.28, 0.04, 0.025, amber)
   model.ball(0, 1.08, 0.59, 0.055, 0.055, 0.055, ice)
-  return model.finish()
+  return model.build()
 }
 
 /** Octagonal stop sign on a 2.5 m pole, facing +Z. */
@@ -1586,7 +1586,7 @@ export function bayMark(air: boolean) {
         model.box(x, 0.023, (end * j * (z - 1)) / 4, 0.06, 0.02, 0.23, ivory)
     }
   }
-  return model.finish()
+  return model.build()
 }
 
 /** Roadworks barrier on two weighted feet with flashing beacons. */
@@ -1609,7 +1609,7 @@ export function worksModel() {
   model.box(0, 0.78, 0, 2.24, 0.5, 0.1, ivory)
   for (let j = -3; j <= 3; j++)
     model.part(new T.BoxGeometry(0.15, 0.49, 0.108).rotateZ(-0.42), 0xcc4220, 0.29 * j, 0.78, 0)
-  return model.finish()
+  return model.build()
 }
 
 /** Six-wheeled pavement delivery robot, about 0.76 m tall, facing +Z. */
@@ -1676,5 +1676,5 @@ export function robot() {
       model.box(side * 0.354, 0.521, i * 0.048, 0.018, 0.054, 0.023, ink)
     model.box(side * 0.354, 0.65, 0.27, 0.021, 0.024, 0.106, amber)
   }
-  return model.finish()
+  return model.build()
 }

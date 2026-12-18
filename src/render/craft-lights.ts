@@ -5,7 +5,7 @@ import * as T from 'three'
 
 import { skycraft } from '../core/config.ts'
 import type { Motor } from '../core/motor.ts'
-import type { Flight as Craft } from '../core/traffic.ts'
+import type { RenderedFlight as Craft } from '../core/traffic.ts'
 import { landing } from './airframes.ts'
 
 const lampConfig = skycraft.render
@@ -88,7 +88,7 @@ export class CraftLights {
  * GLSL for `craftLight(normal)`: summed headlight cones and tail glows at the
  * fragment world position `P`. Declares the uniforms in `CraftLights.uniforms`.
  */
-export const craftLightShader = `
+export const vehicleLightShader = `
 uniform int craftCount;
 uniform vec4 craftPosition[${maxLights}],craftForward[${maxLights}];
 uniform vec3 headColor,tailColor;

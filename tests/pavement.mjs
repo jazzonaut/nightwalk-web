@@ -30,10 +30,10 @@ try {
     v.renderer.domElement.style.cssText = 'display:block;width:100vw;height:100vh'
     window.view = v
     window.pose = ([x, y, z, yaw, pitch], wet = true) => {
-      g.p.set(x, y - g.eyeHeight, z)
+      g.position.set(x, y - g.eyeHeight, z)
       g.yaw = yaw
       g.pitch = pitch
-      g.world.update(g.p)
+      g.world.update(g.position)
       v.draw(g, 0, 4, 'game', wet)
     }
     // Look along the slats at the end of the riverwalk bench.
@@ -184,7 +184,7 @@ try {
       const limit = core.graphics.bloom_peak_limit
       lamp.material.color.setRGB(8192, 4096, 2048)
       window.pose([0, 3.4, 0, 0, 0])
-      const raw = peakMagnitude(v.renderer, v.aa.target)
+      const raw = peakMagnitude(v.renderer, v.antiAlias.target)
       const bright = peakMagnitude(v.renderer, v.bloom.renderTargetBright)
       if (!(raw > 1000 && bright > limit / 2 && bright <= limit))
         throw Error('Unbounded bloom from synthetic emitter ' + [raw, bright])
@@ -353,7 +353,7 @@ try {
     const at = (x, z) =>
       new Raycaster(new Vector3(x, 2, z), new Vector3(0, -1, 0)).intersectObjects([
         ground,
-        pavement.plots,
+        pavement.tiles,
       ])[0].point.y
     const { laneHalf, onStreet } = await import('/src/core/street-plan.ts')
     // Compare both hands of each bend, plus the two pedestrian links
@@ -433,9 +433,9 @@ try {
     c.height = 72
     const ctx = c.getContext('2d', { willReadFrequently: true })
     const values = []
-    for (const mode of v.aa.supported) {
+    for (const mode of v.antiAlias.supported) {
       for (const taa of [false, true]) {
-        v.aa.configure(mode, taa, taa)
+        v.antiAlias.configure(mode, taa, taa)
         v.resize(taa ? 0.75 : 0.85)
         for (let i = 0; i < 9; i++) window.pose([1, 2, 8 - i * 0.04, -0.25, -0.21])
         ctx.drawImage(v.renderer.domElement, 0, 0, 128, 72)
@@ -458,8 +458,8 @@ try {
     const { checkHighlights } = await import('/tests/hdr.mjs')
     const v = window.view
     v.resize(1.5)
-    v.aa.configure(4, true, false)
-    const target = v.aa.target
+    v.antiAlias.configure(4, true, false)
+    const target = v.antiAlias.target
     const region = [
       Math.floor(target.width / 2) - 360,
       Math.floor(target.height / 2) - 180,
@@ -487,7 +487,7 @@ try {
   const borders = await page.evaluate(() => {
     const v = window.view
     v.resize(1)
-    v.aa.configure(4, true, false)
+    v.antiAlias.configure(4, true, false)
     v.bloom.enabled = false
     const batch = v.scene.getObjectByName('Neighbourhood details')
     batch.layers.enable(1)

@@ -13,11 +13,11 @@ import {
   trainPulse,
 } from '../src/core/city-life.ts'
 import {
-  harbour,
-  jetty,
+  ferryRoute,
+  jettyPassenger,
   sailing,
   doorOffset,
-  landing,
+  pierLanding,
   passengerDeck,
   pierHalfWidth,
   pierOffset,
@@ -67,9 +67,9 @@ test('district journeys remain legal after graph eviction and keep turns off sho
       if (
         lane.major &&
         lane.length < roadTraffic.fleet.bus[0] + roadTraffic.gap &&
-        exits[0].d === lane.d
+        exits[0].direction === lane.direction
       )
-        assert.equal(next.d, lane.d)
+        assert.equal(next.direction, lane.direction)
       lane = next
     }
   }
@@ -105,7 +105,7 @@ test('a parked driver visits a building, comes back to the same car and leaves t
     conversation = false,
     shopping = false
   for (let i = 0; i < 30 * 75; i++) {
-    t.tick(1 / 30, g.p)
+    t.tick(1 / 30, g.position)
     for (const w of f.walkers) {
       if (w.conversation) {
         assert.ok(!w.edge?.cross)
@@ -231,7 +231,7 @@ test('a real neighbourhood feeds multiple services without duplicating people or
   let pairs = 0,
     parked = 0
   for (let i = 0; i < 1800; i++) {
-    t.tick(1 / 30, g.p)
+    t.tick(1 / 30, g.position)
     if (i % 10) continue
     const ids = f.walkers.map((w) => w.id)
     for (const [v, load] of f.loads) {
@@ -259,13 +259,13 @@ test('a real neighbourhood feeds multiple services without duplicating people or
 })
 
 test('jetty transfers only step onto a stationary passenger ferry', () => {
-  const r = { ...harbour(0, 0), phase: 0.7 }
+  const r = { ...ferryRoute(0, 0), phase: 0.7 }
   let count = 0
   for (let t = 0; t < 2 * scenery.blocks.ferry_seconds; t += 0.2)
     for (const low of [false, true]) {
-      const p = jetty(r, t, low)
+      const p = jettyPassenger(r, t, low)
       if (!p) continue
-      const dock = landing(r, low)
+      const dock = pierLanding(r, low)
       const x = p.x - r.x
       if (x >= pierOffset - pierHalfWidth) {
         const along = (p.z - dock.shore) * dock.sign
@@ -279,7 +279,7 @@ test('jetty transfers only step onto a stationary passenger ferry', () => {
       count++
     }
   assert.ok(count)
-  assert.equal(jetty({ ...r, cargo: true }, 0, false), undefined)
+  assert.equal(jettyPassenger({ ...r, cargo: true }, 0, false), undefined)
 })
 
 test('a trip outside the pavement graph returns on a later inbound service', () => {

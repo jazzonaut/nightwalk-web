@@ -106,7 +106,7 @@ export class View {
   /** The camera reflected below the road plane for the wet-street pass. */
   mirror = this.camera.clone()
 
-  aa = new AntiAlias(this.renderer)
+  antiAlias = new AntiAlias(this.renderer)
   grade = gradingPass()
 
   // Fraction of the padded render target that the canvas displays, per axis.
@@ -125,13 +125,13 @@ export class View {
   readonly courierReady: Promise<void>
 
   /** The flyby spline built from `path`. */
-  flight?: T.CatmullRomCurve3
+  flybyCurve?: T.CatmullRomCurve3
 
-  path?: T.Vector3[]
+  flybyPath?: T.Vector3[]
   private playerView?: Game
 
   // Blend from the previous camera pose when the prism point of view changes.
-  private prism?: Game['pov']
+  private prism?: Game['viewPrism']
   private blendStart = -Infinity
   private blendPosition = new V()
   private blendRotation = new T.Quaternion()
@@ -173,10 +173,10 @@ export class View {
 
     // All composer passes are fullscreen. Scene depth stays in the AA target.
     this.composer.renderTarget1.depthBuffer = this.composer.renderTarget2.depthBuffer = false
-    this.composer.addPass(this.aa.input)
+    this.composer.addPass(this.antiAlias.input)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
-    this.composer.addPass(this.aa.fxaa)
+    this.composer.addPass(this.antiAlias.fxaa)
     this.grade.material.depthTest = this.grade.material.depthWrite = false
     this.composer.addPass(this.grade)
     setPreset(this, 0)
@@ -205,7 +205,7 @@ export class View {
     this.crop.set(canvasWidth / width, canvasHeight / height)
     this.grade.uniforms.crop.value.copy(this.crop)
     this.composer.setSize(width, height)
-    this.aa.resize(width, height)
+    this.antiAlias.resize(width, height)
     this.camera.aspect = canvasWidth / canvasHeight
 
     // Keep the first four mip reductions exact 2:1 averages on both axes.
@@ -246,14 +246,14 @@ export class View {
     const camera = this.camera
     const player = screen === 'game' && !game.flyby
     if (!player || this.playerView !== game) this.blendStart = -Infinity
-    else if (this.prism !== game.pov) {
+    else if (this.prism !== game.viewPrism) {
       this.blendStart = game.time
       this.blendPosition.copy(camera.position)
       this.blendRotation.copy(camera.quaternion)
     }
-    if (this.playerView !== (player ? game : undefined)) this.aa.reset()
+    if (this.playerView !== (player ? game : undefined)) this.antiAlias.reset()
     this.playerView = player ? game : undefined
-    this.prism = game.pov
+    this.prism = game.viewPrism
     camera.fov = physics.flight.base_fov
     const { showRain, reflect } = this.populate(game, dt, t, screen, wet)
     this.render(game, t, dt, player, showRain, reflect)
@@ -271,7 +271,7 @@ export class View {
     this.traffic = screen === 'tour' ? this.tourTraffic : game.street.traffic
     this.traffic.world = game.world
     if (screen === 'tour') this.traffic.tick(dt, camera.position)
-    else if (!this.traffic.cars.length) this.traffic.stream(game.p)
+    else if (!this.traffic.cars.length) this.traffic.stream(game.position)
     this.traffic.cityOffset = t - this.traffic.time
     this.city.update(game, camera.position, t)
     this.updateStopRoof()
@@ -303,11 +303,11 @@ export class View {
     if (screen === 'tour') {
       this.tour.move(camera, dt)
     } else if (game.flyby) {
-      if (this.path !== game.flyby) {
-        this.path = game.flyby
-        this.flight = new T.CatmullRomCurve3(this.path)
+      if (this.flybyPath !== game.flyby) {
+        this.flybyPath = game.flyby
+        this.flybyCurve = new T.CatmullRomCurve3(this.flybyPath)
       }
-      const curve = this.flight!
+      const curve = this.flybyCurve!
       game.progress = Math.min(
         1,
         game.progress + (dt * gameplay.flyby_camera.base_speed) / curve.getLength(),
@@ -316,8 +316,8 @@ export class View {
       camera.position.y += flybyCameraLift
       camera.lookAt(curve.getPointAt(Math.min(1, game.progress + flybyLookAhead)))
       if (game.progress >= 1) game.flyby = undefined
-    } else if (game.bird) {
-      camera.position.copy(game.p)
+    } else if (game.overheadView) {
+      camera.position.copy(game.position)
       camera.position.y += T.MathUtils.lerp(
         game.camera.height,
         game.camera.previousHeight,
@@ -329,8 +329,8 @@ export class View {
         game.interpolationLag,
       )
       camera.fov = game.camera.fov
-    } else if (game.pov) {
-      this.placePrismCamera(game, game.pov)
+    } else if (game.viewPrism) {
+      this.placePrismCamera(game, game.viewPrism)
     } else {
       camera.position.copy(game.eye).addScaledVector(game.renderOffset, game.interpolationLag)
       camera.position.y += game.walkOffset
@@ -341,7 +341,7 @@ export class View {
   }
 
   /** Look along the beam from behind a prism, stopping short of walls. */
-  private placePrismCamera(game: Game, pov: NonNullable<Game['pov']>) {
+  private placePrismCamera(game: Game, pov: NonNullable<Game['viewPrism']>) {
     const camera = this.camera
     const index = game.beam.indexOf(pov.p)
     const next = index >= 0 ? game.beam[index + 1] : undefined
@@ -399,7 +399,7 @@ export class View {
     camera.projectionMatrix.elements[0] *= this.crop.x
     camera.projectionMatrix.elements[5] *= this.crop.y
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-    this.aa.jitter(camera)
+    this.antiAlias.jitter(camera)
   }
 
   /** Align the dry patch with the local -X offset of the closest platform canopy. */
@@ -434,7 +434,7 @@ export class View {
     const active = player ? game.room : undefined
     // The scenery editor positions an unticked game at each preset.
     // Leave those display bays available for editing the facade shaders.
-    if (player && game.time > 0 && !active && !game.street.aboard && !game.ride)
+    if (player && game.time > 0 && !active && !game.street.aboard && !game.riddenCable)
       this.previewRoom = windowRoom(
         game,
         camera.position,
@@ -450,13 +450,13 @@ export class View {
       uniforms.portal.value.set(
         room.door.x,
         room.door.z,
-        room.X ? doorwayCutHalfDepth : jamb,
-        room.Z ? doorwayCutHalfDepth : jamb,
+        room.inwardX ? doorwayCutHalfDepth : jamb,
+        room.inwardZ ? doorwayCutHalfDepth : jamb,
       )
       uniforms.portalY.value.set(sidewalkTop, sidewalkTop + lintel)
       if (room.glass) {
         const { left, right, sill, head } = room.glass
-        const sign = room.Z - room.X
+        const sign = room.inwardZ - room.inwardX
         uniforms.shopGlass.value.set(
           sign > 0 ? left : -right,
           sign > 0 ? right : -left,
@@ -662,7 +662,7 @@ export class View {
     uniforms.wet.value = 0
     if (reflect) {
       // The mirror pass omits rain and the ground itself.
-      this.city.pavement.plots.visible = this.city.ground.visible = false
+      this.city.pavement.tiles.visible = this.city.ground.visible = false
       rain.visible = false
       this.renderer.setRenderTarget(this.city.mirror)
       this.renderer.render(this.scene, this.mirror)
@@ -671,11 +671,11 @@ export class View {
         this.mirror.matrixWorldInverse,
       )
       this.renderer.setRenderTarget(null)
-      this.city.pavement.plots.visible = this.city.ground.visible = true
+      this.city.pavement.tiles.visible = this.city.ground.visible = true
       uniforms.wet.value = uniforms.baseWetness.value * uniforms.mirrorFade.value
     }
     rain.visible = showRain
-    this.aa.render(this.renderer, this.scene, camera)
+    this.antiAlias.render(this.renderer, this.scene, camera)
     rain.visible = rainVisible
 
     // Fullscreen passes overwrite every pixel. Bloom handles its own

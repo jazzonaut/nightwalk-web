@@ -428,13 +428,25 @@ validateVisualSettings()
  * scoring off), `cap` scales the combo ceiling and safe fall speed, `damage` scales fall and
  * flight score loss, and `range` scales zipline reach. `lines` is the zipline count limit.
  */
-export const difficulties = [
+/** One difficulty level. See `difficulties` for what each multiplier scales. */
+export type Difficulty = {
+  name: string
+  cost: number
+  jetpackCost: number
+  reward: number
+  ceiling: number
+  damage: number
+  range: number
+  lines: number
+}
+
+export const difficulties: Difficulty[] = [
   {
     name: 'Observer',
     cost: 0,
-    jet: 0.3,
+    jetpackCost: 0.3,
     reward: 0,
-    cap: 1,
+    ceiling: 1,
     damage: 0,
     range: 1.5,
     lines: Infinity,
@@ -442,9 +454,9 @@ export const difficulties = [
   {
     name: 'Explorer',
     cost: 1,
-    jet: 1,
+    jetpackCost: 1,
     reward: 1,
-    cap: 1,
+    ceiling: 1,
     damage: 1,
     range: 1,
     lines: tools.zipline.max_ziplines,
@@ -452,14 +464,23 @@ export const difficulties = [
   {
     name: 'Wanderer',
     cost: 1.5,
-    jet: 1.2,
+    jetpackCost: 1.2,
     reward: 0.75,
-    cap: 0.85,
+    ceiling: 0.85,
     damage: 1.3,
     range: 0.85,
     lines: 4,
   },
-  { name: 'Architect', cost: 2, jet: 1.5, reward: 0.5, cap: 0.7, damage: 2, range: 0.7, lines: 2 },
+  {
+    name: 'Architect',
+    cost: 2,
+    jetpackCost: 1.5,
+    reward: 0.5,
+    ceiling: 0.7,
+    damage: 2,
+    range: 0.7,
+    lines: 2,
+  },
 ]
 
 if (!Number.isInteger(core.ui.default_difficulty) || !difficulties[core.ui.default_difficulty])

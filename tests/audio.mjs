@@ -29,8 +29,8 @@ try {
     document.querySelector('button').onclick = () => {
       sound.start(mix)
       const analyser = sound.ctx.createAnalyser()
-      sound.bus.connect(analyser)
-      sound.environment.connect(analyser)
+      sound.effectsBus.connect(analyser)
+      sound.ambienceBus.connect(analyser)
       const data = new Float32Array(analyser.fftSize)
       window.peak = () => {
         analyser.getFloatTimeDomainData(data)
@@ -50,7 +50,7 @@ try {
       () =>
         sound.music.current.loop &&
         Math.abs(sound.music.current.volume - 0.02) < 1e-9 &&
-        sound.bus.gain.value === 1 &&
+        sound.effectsBus.gain.value === 1 &&
         peak() === 0,
     ),
   )
@@ -85,7 +85,7 @@ try {
     () =>
       sound.music.current !== first &&
       Math.abs(sound.music.current.volume - 0.02) < 1e-9 &&
-      sound.bus.gain.value === 1,
+      sound.effectsBus.gain.value === 1,
     null,
     { timeout: 4000 },
   )
@@ -99,7 +99,7 @@ try {
     mix.sfx = 0
     update()
   })
-  await page.waitForFunction(() => sound.bus.gain.value < 0.0001 && peak() > 0.001)
+  await page.waitForFunction(() => sound.effectsBus.gain.value < 0.0001 && peak() > 0.001)
   await page.evaluate(() => {
     mix.ambienceVolume = 0
     mix.sfx = 0.5
@@ -132,9 +132,9 @@ try {
     async function render(wet, level) {
       const ctx = new OfflineAudioContext(2, 8820, 44100)
       const scene = new Sound()
-      scene.bus = ctx.createGain()
-      scene.bus.connect(ctx.destination)
-      scene.environment = ctx.createGain()
+      scene.effectsBus = ctx.createGain()
+      scene.effectsBus.connect(ctx.destination)
+      scene.ambienceBus = ctx.createGain()
       scene.ctx = ctx
       scene.ambience(ctx)
       player.footstep_volume = level
@@ -178,9 +178,9 @@ try {
       const ctx = new OfflineAudioContext(2, 44100 * 3, 44100)
       const scene = new Sound()
       scene.ctx = ctx
-      scene.bus = ctx.createGain()
-      scene.environment = ctx.createGain()
-      scene.environment.connect(ctx.destination)
+      scene.effectsBus = ctx.createGain()
+      scene.ambienceBus = ctx.createGain()
+      scene.ambienceBus.connect(ctx.destination)
       const mix = { ...defaults, rainNoiseVolume, rain: true, spatial: false }
       applySettings(mix)
       scene.update(g, true, mix)
@@ -205,10 +205,10 @@ try {
     const ctx = new OfflineAudioContext(2, 44100 * 9, 44100)
     const scene = new Sound()
     scene.ctx = ctx
-    scene.bus = ctx.createGain()
-    scene.bus.connect(ctx.destination)
-    scene.environment = ctx.createGain()
-    scene.environment.connect(ctx.destination)
+    scene.effectsBus = ctx.createGain()
+    scene.effectsBus.connect(ctx.destination)
+    scene.ambienceBus = ctx.createGain()
+    scene.ambienceBus.connect(ctx.destination)
     const view = {
       camera: { position: { y: 1.95 } },
       weather: { rain: 0 },

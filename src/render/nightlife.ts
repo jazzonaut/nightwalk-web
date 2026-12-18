@@ -24,7 +24,7 @@ import {
   garden,
   parcel,
 } from './night-models.ts'
-import { nightShift, shutterLip, truckX, truckZ } from './night-shift.ts'
+import { nightShiftModel, shutterLip, truckX, truckZ } from './night-shift.ts'
 import { sidewalkTop } from './pavement.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { places, courierAt, walkAt, type Places } from './places.ts'
@@ -251,7 +251,7 @@ export class Nightlife {
     return this.sites?.shelters ?? []
   }
 
-  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
+  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
     const material = new T.ShaderMaterial({
       vertexColors: true,
       side: T.DoubleSide,
@@ -261,7 +261,7 @@ export class Nightlife {
         schedulePlate: { value: timetableTexture() },
       },
       vertexShader: vertex,
-      fragmentShader: shared + shadowShader + finish + fade + fragment,
+      fragmentShader: atmosphereShader + shadowShader + finish + fade + fragment,
     })
     const createBatch = (geometry: T.BufferGeometry, name: string) => {
       const batch = new Batch(scene, geometry, 1, BATCH_CAPACITY, material)
@@ -286,7 +286,7 @@ export class Nightlife {
     castCityShadow(this.batches.stop)
     castCityShadow(this.batches.dock)
 
-    const crew = nightShift()
+    const crew = nightShiftModel()
     crew.computeBoundingSphere()
     const sphere = crew.boundingSphere!
     this.crewRadius = sphere.radius + sphere.center.length()
@@ -331,7 +331,7 @@ export class Nightlife {
   updateCrew(stops: readonly T.Vector3[], eye: T.Vector3, time: number, people?: Pedestrians) {
     if (people && !this.truckOnly) {
       this.crew.geometry.dispose()
-      this.crew.geometry = nightShift(false)
+      this.crew.geometry = nightShiftModel(false)
       this.truckOnly = true
     }
     const range = scenery.visibility.facade_end

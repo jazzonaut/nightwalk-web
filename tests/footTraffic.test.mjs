@@ -1,4 +1,4 @@
-import { outfit } from '../src/render/outfits.ts'
+import { regularProp } from '../src/render/outfits.ts'
 import { walkingModel, regular, regulars } from '../src/core/wardrobe.ts'
 import { Game } from '../src/core/game.ts'
 import assert from 'node:assert/strict'
@@ -11,10 +11,10 @@ import {
   safeToCross,
   validateCrowd,
 } from '../src/core/foot-traffic.ts'
-import { cycleLinks, cycles } from '../src/core/cycles.ts'
+import { cycleLinks, seedRiders } from '../src/core/cycles.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { scenery, roadTraffic, worldgen } from '../src/core/config.ts'
-import { aspect, Node } from '../src/core/lanes.ts'
+import { signalAspect, Node } from '../src/core/lanes.ts'
 import { touchesChannel } from '../src/core/waterways.ts'
 import { Obstacles } from '../src/core/obstacles.ts'
 
@@ -35,7 +35,7 @@ test('a short segment crossing signed tile boundaries finds the first footprint 
 test('indexed cyclist positions match arc length interpolation through the seam', () => {
   for (const link of cycleLinks(-128, 64, 85)) {
     for (const t of [-100, -0.001, 0, 172.5, 500]) {
-      for (const rider of cycles(link, t)) {
+      for (const rider of seedRiders(link, t)) {
         const s = ((rider.travel % link.length) + link.length) % link.length
         const i = link.points.findLastIndex((p) => p.s <= s)
         const a = link.points[i],
@@ -51,14 +51,16 @@ test('indexed cyclist positions match arc length interpolation through the seam'
 test('cyclist slots are repeatable, separated, face along their travel and honour density', () => {
   const links = [...cycleLinks(0, 0, 140)]
   const riders = () =>
-    links.flatMap((l) => [...cycles(l, 0)]).filter((p) => !p.robot && Math.hypot(p.x, p.z) < 90)
+    links.flatMap((l) => [...seedRiders(l, 0)]).filter((p) => !p.robot && Math.hypot(p.x, p.z) < 90)
   const count = riders().length
   assert.ok(count >= 10)
-  assert.ok(links.some((l) => !l.avenue && [...cycles(l, 0)].filter((p) => !p.robot).length >= 2))
+  assert.ok(
+    links.some((l) => !l.avenue && [...seedRiders(l, 0)].filter((p) => !p.robot).length >= 2),
+  )
   for (const link of links)
     for (let t = 0; t < roadTraffic.cycle_seconds; t += 0.37) {
-      const a = [...cycles(link, t)],
-        b = [...cycles(link, t + 0.001)]
+      const a = [...seedRiders(link, t)],
+        b = [...seedRiders(link, t + 0.001)]
       for (const [i, p] of a.entries()) {
         const q = b[i]
         assert.ok((q.x - p.x) * Math.sin(p.yaw) + (q.z - p.z) * Math.cos(p.yaw) > 0)
@@ -146,8 +148,8 @@ test('walkers wait for green and a gap in approaching traffic', () => {
   const signal = new Node(0, 0)
   const gate = { walk: { x: 0, z: 13.45, alongX: true, half: 7.5 }, signal }
   const times = Array.from({ length: 60 }, (_, i) => i)
-  const green = times.find((t) => aspect(signal, 0, t) === 'green')
-  const red = times.find((t) => aspect(signal, 0, t) === 'red')
+  const green = times.find((t) => signalAspect(signal, 0, t) === 'green')
+  const red = times.find((t) => signalAspect(signal, 0, t) === 'red')
   assert.ok(signal.signal)
   assert.equal(safeToCross(gate, red, []), false)
   assert.equal(safeToCross(gate, green, []), true)
@@ -270,7 +272,7 @@ test('regulars keep compatible head and torso props when it rains', () => {
   }
   assert.deepEqual(roles, new Set(regulars))
   for (const role of roles) {
-    const mesh = outfit(role)
+    const mesh = regularProp(role)
     mesh.computeBoundingSphere()
     assert.ok(Number.isFinite(mesh.boundingSphere.radius) && mesh.boundingSphere.radius > 0)
     assert.ok(mesh.attributes._rig.array.every((v) => v === 8 || v === 9))

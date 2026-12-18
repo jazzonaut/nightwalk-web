@@ -11,7 +11,7 @@ import { CycleTraffic } from './cycles.ts'
 import { FreeDrive, clearanceAhead } from './driving.ts'
 import { ExpressTraffic, exitHold } from './express-traffic.ts'
 import { FootTraffic } from './foot-traffic.ts'
-import { aspect, Lane, Network, Turn, roadHeight, type Node } from './lanes.ts'
+import { signalAspect, Lane, Network, Turn, roadHeight, type Node } from './lanes.ts'
 import {
   Motor,
   laneVehicleKind,
@@ -195,8 +195,8 @@ export class MotorTraffic {
    * avenue car going straight in its lane, or -1 for any other movement.
    */
   private throughMovement(v: Motor) {
-    return v.lane.major && v.next.d === v.lane.d && v.destinationInner === v.inner
-      ? 2 * v.lane.d + Number(v.inner)
+    return v.lane.major && v.next.direction === v.lane.direction && v.destinationInner === v.inner
+      ? 2 * v.lane.direction + Number(v.inner)
       : -1
   }
 
@@ -642,7 +642,7 @@ export class MotorTraffic {
       !this.committed(v) &&
       !this.express.entries.has(lane.key) &&
       !this.express.exits.has(lane.key) &&
-      v.s + roadTraffic.street_lane_change_m + v.length / 2 < lane.length
+      v.distanceAlong + roadTraffic.street_lane_change_m + v.length / 2 < lane.length
     )
   }
 
@@ -664,9 +664,9 @@ export class MotorTraffic {
       q.some(
         (other) =>
           other.kind === 'rescue' &&
-          other.s < v.s &&
+          other.distanceAlong < v.distanceAlong &&
           other.inner === v.inner &&
-          v.s - other.s < roadTraffic.pedestrian_lookahead_m,
+          v.distanceAlong - other.distanceAlong < roadTraffic.pedestrian_lookahead_m,
       )
     )
       desired = !v.inner
@@ -689,7 +689,7 @@ export class MotorTraffic {
     // vehicle approaching from behind at their respective closing speeds.
     for (const other of q) {
       if (other === v) continue
-      const delta = other.s - v.s,
+      const delta = other.distanceAlong - v.distanceAlong,
         gap = (other.length + v.length) / 2 + roadTraffic.gap
       if (!other.occupies(desired)) {
         if (delta > 0 && delta < gap + run && other.speed < roadTraffic.stopped_mps) return
@@ -711,13 +711,13 @@ export class MotorTraffic {
         if (
           entering.turn?.to.key === lane.key &&
           !!entering.turn.toInner === desired &&
-          v.s <
+          v.distanceAlong <
             (v.length + entering.length) / 2 +
               roadTraffic.gap +
               entering.speed * roadTraffic.headway_seconds
         )
           return
-    v.changingAt = v.s
+    v.changingAt = v.distanceAlong
   }
 
   /** Whether `v` holds or is granted the junction ahead. Granting records the reservation. */
@@ -763,7 +763,8 @@ export class MotorTraffic {
 
     // A driver looks a block ahead. Sort every receiving queue before
     // planning, then reserve both lanes before granting any junction.
-    for (const q of this.queues.values()) if (q.length > 1) q.sort((a, b) => b.s - a.s)
+    for (const q of this.queues.values())
+      if (q.length > 1) q.sort((a, b) => b.distanceAlong - a.distanceAlong)
     for (const q of this.queues.values())
       for (const v of q) this.changeLane(v, q, control?.car === v && control.drive)
     for (const q of this.queues.values()) for (const v of q) this.requestJunction(v, q, control)
@@ -828,7 +829,7 @@ export class MotorTraffic {
       control.drive &&
       v.speed === 0 &&
       !control.keys.has('KeyW') &&
-      lane.length - v.s >= v.length / 2 - 0.001
+      lane.length - v.distanceAlong >= v.length / 2 - 0.001
     ) {
       this.releaseJunction(node.key, v)
       return
@@ -836,23 +837,23 @@ export class MotorTraffic {
     // Give up a reservation when the light changes and the car can still stop.
     if (
       this.committed(v) &&
-      lane.length - v.s >= v.length / 2 + v.speed ** 2 / (2 * roadTraffic.braking) &&
+      lane.length - v.distanceAlong >= v.length / 2 + v.speed ** 2 / (2 * roadTraffic.braking) &&
       v.kind !== 'rescue' &&
-      aspect(node, lane.d, this.time) !== 'green'
+      signalAspect(node, lane.direction, this.time) !== 'green'
     )
       this.releaseJunction(node.key, v)
     if (this.committed(v) || this.junctionConflicts(v)) return
 
     // Only cars about to reach the stop line ask, and only on a usable light.
-    const room = lane.length - v.s - v.length / 2
+    const room = lane.length - v.distanceAlong - v.length / 2
     const stop = v.speed ** 2 / (2 * roadTraffic.braking)
     if (room > stop + Math.max(3, v.speed * roadTraffic.headway_seconds)) return
-    const light = aspect(node, lane.d, this.time)
+    const light = signalAspect(node, lane.direction, this.time)
     const emergency = v.kind === 'rescue'
     if (
       !emergency &&
       light === 'amber' &&
-      aspect(node, lane.d, this.time + room / Math.max(0.01, v.speed)) === 'red'
+      signalAspect(node, lane.direction, this.time + room / Math.max(0.01, v.speed)) === 'red'
     )
       return
     if (!emergency && (light === 'red' || (light === 'amber' && room >= stop))) return
@@ -863,7 +864,7 @@ export class MotorTraffic {
       return
 
     const tail = this.receiving(v)
-    if (tail && tail.s - tail.length / 2 < v.length + roadTraffic.gap) {
+    if (tail && tail.distanceAlong - tail.length / 2 < v.length + roadTraffic.gap) {
       if (
         v.waiting > roadTraffic.green_seconds * v.style &&
         v !== control?.car &&
@@ -888,7 +889,7 @@ export class MotorTraffic {
       this.express.cars.some((other) => {
         const edge = other.journey!.edge
         if (edge.kind !== 'exit' || edge.street?.key !== v.next.key) return false
-        const left = edge.length - other.s
+        const left = edge.length - other.distanceAlong
         return (
           left < exitHold ||
           (left <= exitHold + roadTraffic.stop_line_tolerance_m && other.waiting > v.waiting)
@@ -981,7 +982,8 @@ export class MotorTraffic {
     if (v.waiting && !v.turn && !v.dwell) {
       const queue = this.queues.get(lane.key)!
       if (this.leader(queue, v)) v.delay = 'queued behind traffic'
-      else if (aspect(lane.b, lane.d, this.time) !== 'green') v.delay = 'waiting at lights'
+      else if (signalAspect(lane.b, lane.direction, this.time) !== 'green')
+        v.delay = 'waiting at lights'
       else if (this.junctionConflicts(v)) v.delay = 'waiting for junction'
       else if (this.receiving(v)) v.delay = 'waiting for space'
       else v.delay = 'yielding'
@@ -1001,7 +1003,7 @@ export class MotorTraffic {
       !this.committed(v) &&
       v.changingAt === undefined &&
       !v.pull &&
-      v.s > v.length / 2 + roadTraffic.gap &&
+      v.distanceAlong > v.length / 2 + roadTraffic.gap &&
       v.speed === 0
     const old = v.speed
     v.speed += clamp(
@@ -1020,12 +1022,15 @@ export class MotorTraffic {
     if (v.reverse > 0) {
       const behind = this.queues
         .get(lane.key)!
-        .find((other) => other.s < v.s && other.occupies(v.inner))
-      const clearance = v.s - v.length / 2 - roadTraffic.gap
+        .find((other) => other.distanceAlong < v.distanceAlong && other.occupies(v.inner))
+      const clearance = v.distanceAlong - v.length / 2 - roadTraffic.gap
       const speed = v.reverse
       if (
         !behind ||
-        behind.s + behind.length / 2 + behind.speed * roadTraffic.headway_seconds + speed * dt <
+        behind.distanceAlong +
+          behind.length / 2 +
+          behind.speed * roadTraffic.headway_seconds +
+          speed * dt <
           clearance
       ) {
         v.step = -Math.min(clearance, speed * dt)
@@ -1043,21 +1048,21 @@ export class MotorTraffic {
         plan.target,
         Math.sqrt(roadTraffic.braking * roadTraffic.street_lane_change_m),
       )
-    const line = lane.length - v.s - v.length / 2
+    const line = lane.length - v.distanceAlong - v.length / 2
 
     // Pull in at a stop the car serves and start dwelling on arrival.
     const service =
       serves(v, lane) &&
       (v.kind !== 'taxi' || this.foot.loads.get(v)?.length || this.foot.waitingForTaxi(lane.key))
     if (service && !v.served && !driver) {
-      const gap = lane.length / 2 - v.s
+      const gap = lane.length / 2 - v.distanceAlong
       if (gap < roadTraffic.stop_arrival_tolerance_m) {
         v.stops++
         v.incident =
           v.kind === 'coupe' && fraction(hash(v.id, v.stops), 919) < cityLife.incident_fraction
         v.stopDuration =
           v.kind === 'bus'
-            ? this.foot.dwell(v)
+            ? this.foot.busDwellSeconds(v)
             : v.incident
               ? cityLife.incident_seconds
               : v.kind === 'coupe'
@@ -1073,7 +1078,8 @@ export class MotorTraffic {
         v.incident &&
         q.some(
           (other) =>
-            other.kind === 'rescue' && Math.abs(other.s - v.s) < roadTraffic.minimum_bay_length,
+            other.kind === 'rescue' &&
+            Math.abs(other.distanceAlong - v.distanceAlong) < roadTraffic.minimum_bay_length,
         )
       )
         v.dwell = Math.min(v.dwell, roadTraffic.dwell_seconds)
@@ -1083,7 +1089,8 @@ export class MotorTraffic {
     }
 
     if (leader) {
-      const gap = leader.s - v.s - (v.length + leader.length) / 2 - roadTraffic.gap
+      const gap =
+        leader.distanceAlong - v.distanceAlong - (v.length + leader.length) / 2 - roadTraffic.gap
       plan.limit(gap, leader.speed)
       plan.room = Math.min(plan.room, gap)
       // Cautious drivers leave more space. Keep the hard braking limit
@@ -1104,19 +1111,28 @@ export class MotorTraffic {
       for (const crossing of group.keys())
         if (crossing.turn && crossing.lane.key === lane.key && crossing.occupies(v.inner))
           plan.limit(
-            lane.length - v.s + crossing.s - (v.length + crossing.length) / 2 - roadTraffic.gap,
+            lane.length -
+              v.distanceAlong +
+              crossing.distanceAlong -
+              (v.length + crossing.length) / 2 -
+              roadTraffic.gap,
           )
 
     if (v.indicator || v.next.span) plan.limit(line, roadTraffic.turn_mps)
     if (
       leader ||
       !this.canEnter(v) ||
-      (line >= 0 && v.kind !== 'rescue' && aspect(lane.b, lane.d, this.time) === 'red')
+      (line >= 0 &&
+        v.kind !== 'rescue' &&
+        signalAspect(lane.b, lane.direction, this.time) === 'red')
     )
       plan.limit(line)
 
     // Release the junction behind once the tail has cleared it.
-    if (v.exit && v.s >= Math.min(v.length / 2, Math.max(0, lane.length - approachClearance))) {
+    if (
+      v.exit &&
+      v.distanceAlong >= Math.min(v.length / 2, Math.max(0, lane.length - approachClearance))
+    ) {
       this.releasePreviousJunction(v)
       v.exit = undefined
     }
@@ -1127,10 +1143,13 @@ export class MotorTraffic {
     const turn = v.turn!
     if (v.indicator || this.express.entries.has(v.next.key))
       plan.target = Math.min(plan.target, roadTraffic.turn_mps)
-    const remaining = turn.length - v.s
+    const remaining = turn.length - v.distanceAlong
     const tail = this.receiving(v)
     if (tail)
-      plan.limit(remaining + tail.s - (tail.length + v.length) / 2 - roadTraffic.gap, tail.speed)
+      plan.limit(
+        remaining + tail.distanceAlong - (tail.length + v.length) / 2 - roadTraffic.gap,
+        tail.speed,
+      )
     if (v.next.span) plan.limit(remaining, roadTraffic.turn_mps)
     plan.limit(
       remaining + (serves(v, v.next) && !driver ? v.next.length / 2 : v.next.length - v.length / 2),
@@ -1185,9 +1204,12 @@ export class MotorTraffic {
   private move(v: Motor, dt: number, control?: Controls) {
     const lane = v.lane,
       driver = control?.car === v && control.drive
-    v.s += v.step
+    v.distanceAlong += v.step
     v.distance += v.step
-    if (v.changingAt !== undefined && v.s >= v.changingAt + roadTraffic.street_lane_change_m) {
+    if (
+      v.changingAt !== undefined &&
+      v.distanceAlong >= v.changingAt + roadTraffic.street_lane_change_m
+    ) {
       v.inner = !v.inner
       v.changingAt = undefined
       v.requestedInner = undefined
@@ -1197,14 +1219,14 @@ export class MotorTraffic {
       this.releaseJunction(v.lane.b.key, v)
       return
     }
-    if (!v.turn && v.s >= lane.length) {
+    if (!v.turn && v.distanceAlong >= lane.length) {
       this.releasePreviousJunction(v)
       v.requestedInner = undefined
       v.turn = new Turn(lane, v.next, +v.inner, +v.destinationInner)
-      v.s -= lane.length
+      v.distanceAlong -= lane.length
     }
-    if (v.turn && v.s >= v.turn.length) {
-      v.s -= v.turn.length
+    if (v.turn && v.distanceAlong >= v.turn.length) {
+      v.distanceAlong -= v.turn.length
       v.inner = !!v.turn.toInner
       v.turn = undefined
       v.exit = lane.b.key
@@ -1215,7 +1237,7 @@ export class MotorTraffic {
       v.served = false
     }
     if (!v.turn && serves(v, v.lane) && (!driver || v.pull > 0)) {
-      v.pull = pullOver(v.s / v.lane.length)
+      v.pull = pullOver(v.distanceAlong / v.lane.length)
     } else v.pull = Math.max(0, v.pull - dt)
     v.pose()
 

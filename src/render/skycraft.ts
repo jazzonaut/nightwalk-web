@@ -4,9 +4,9 @@
 import * as T from 'three'
 
 import { roadTraffic, scenery, skycraft } from '../core/config.ts'
-import type { Flight as Craft } from '../core/traffic.ts'
+import type { RenderedFlight as Craft } from '../core/traffic.ts'
 import { shuttleCapacity } from '../core/transit.ts'
-import { airframe, landing, identity, models, ends } from './airframes.ts'
+import { airframe, landing, fleetLivery, airframeNames, airframeEnds } from './airframes.ts'
 import { uploadInstances } from './batch.ts'
 import type { City } from './city.ts'
 import { DriveEffects } from './drive-effects.ts'
@@ -218,7 +218,7 @@ export class SkycraftRenderer {
 
   constructor(scene: T.Scene, atmosphere: City['atmosphere']) {
     this.material = fleetMaterial(atmosphere)
-    this.batches = models.map((name) => {
+    this.batches = airframeNames.map((name) => {
       const geometry = airframe(name)
       geometry.setAttribute(
         'occupied',
@@ -285,7 +285,7 @@ export class SkycraftRenderer {
 
     for (const craft of crafts) {
       const { p, yaw, pitch, profile, scale } = craft
-      const { model, paint, number } = identity(profile, craft.fleetId)
+      const { model, paint, number } = fleetLivery(profile, craft.fleetId)
       const mesh = this.batches[model]
       rotation.setFromEuler(this.angles.set(pitch, yaw + Math.PI, 0, 'YXZ'))
       const { idle, travel, drop } = landing(craft)
@@ -337,7 +337,7 @@ export class SkycraftRenderer {
         )
       if (!fade) continue
       if (profile === 'drifter' || craft.shuttle)
-        this.drives.add(craft, models[model], this.origin, rotation, fade, idle)
+        this.drives.add(craft, airframeNames[model], this.origin, rotation, fade, idle)
 
       // Headlights brighten as the nose turns towards the camera, tail lights as it turns away.
       const facing = this.direction
@@ -352,7 +352,7 @@ export class SkycraftRenderer {
             renderConfig.headlight_range * 0.5,
             renderConfig.headlight_range,
           ))
-      const [front, back] = ends[models[model]]
+      const [front, back] = airframeEnds[airframeNames[model]]
       for (const side of [-1, 1]) {
         if (strength > 0)
           this.addLampGlow(

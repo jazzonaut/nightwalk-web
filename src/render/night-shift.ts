@@ -277,7 +277,7 @@ function cleaner(model: Model) {
  * Builds the night-shift model: the truck on the road and, unless excluded,
  * the integrated cleaner on the pavement at the shared worker position.
  */
-export function nightShift(includeCleaner = true) {
+export function nightShiftModel(includeCleaner = true) {
   const model = new Model()
   truck(model)
   for (const part of model.parts) part.translate(truckX, worldgen.roads.road_height, truckZ)
@@ -285,5 +285,5 @@ export function nightShift(includeCleaner = true) {
   if (includeCleaner) cleaner(model)
   for (const part of model.parts.slice(firstCleanerPart))
     part.translate(workerX, sidewalkTop, workerZ)
-  return model.finish()
+  return model.build()
 }

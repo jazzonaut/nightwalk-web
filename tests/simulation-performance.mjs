@@ -10,9 +10,9 @@ function run(game, ticks, travel) {
   for (let i = 0; i < ticks; i++) {
     const start = performance.now()
     game.flight = true
-    game.p.set(1, travel ? 258 : 1, 8 - (travel ? i : 0))
+    game.position.set(1, travel ? 258 : 1, 8 - (travel ? i : 0))
     game.velocity.setScalar(0)
-    game.world.update(game.p)
+    game.world.update(game.position)
     game.advance(timestep)
     times.push(performance.now() - start)
   }
