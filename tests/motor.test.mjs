@@ -6,8 +6,20 @@ import { Game } from '../src/core/game.ts'
 import { garage, isGarageVehicle, Motor, MotorTraffic, validateTraffic } from '../src/core/motor.ts'
 import { signalAspect, Network, Turn } from '../src/core/lanes.ts'
 import { onStreet, junction } from '../src/core/street-plan.ts'
-import { roadTraffic as c } from '../src/core/config.ts'
+import { roadTraffic as c, scenery } from '../src/core/config.ts'
 const dt = 1 / 60
+test('street density follows the city clock through the night', () => {
+  const count = (cityOffset) => {
+    const t = new MotorTraffic()
+    t.cityOffset = cityOffset
+    t.stream(new V())
+    return t.cars.filter((car) => car.kind !== 'bus').length
+  }
+  // Halfway through the night cycle the density is lowest.
+  const dusk = count(0),
+    midnight = count(scenery.blocks.night_cycle_seconds / 2)
+  assert.ok(midnight < dusk, midnight + ' cars at midnight vs ' + dusk + ' at dusk')
+})
 test('all garage builds appear in moving street and motorway traffic', () => {
   const streets = new Set(),
     motorways = new Set()
