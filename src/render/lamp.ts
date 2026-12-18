@@ -9,7 +9,7 @@ import { worldgen } from '../core/config.ts'
 export { lampHead } from '../core/street.ts'
 
 // Lamp height and arm reach in metres. The arm must clear half a minor street.
-const { light_height: h, arm_reach: reach, light_color } = worldgen.street_lights
+const { light_height: lampHeight, arm_reach: reach, light_color } = worldgen.street_lights
 if (!(reach > 0 && reach < worldgen.roads.minor_width / 2))
   throw RangeError('Invalid light arm length')
 
@@ -78,12 +78,12 @@ export function lampGeometry() {
 
   // Shaft, arm and hood.
   post(0.25, 0.14, 1.42, 1.64, brass)
-  post(0.135, 0.074, 1.64, h + 0.38)
-  post(0.155, 0.155, h - 1.18, h - 1.08, brass)
+  post(0.135, 0.074, 1.64, lampHeight + 0.38)
+  post(0.155, 0.155, lampHeight - 1.18, lampHeight - 1.08, brass)
   const arm = new T.QuadraticBezierCurve3(
-    new T.Vector3(0, h - 1.1, 0),
-    new T.Vector3(0.32, h + 0.5, 0),
-    new T.Vector3(reach, h + 0.31, 0),
+    new T.Vector3(0, lampHeight - 1.1, 0),
+    new T.Vector3(0.32, lampHeight + 0.5, 0),
+    new T.Vector3(reach, lampHeight + 0.31, 0),
   )
   piece(new T.TubeGeometry(arm, 20, 0.083, 10))
   // A rounded slab at the arm's end, `y` metres above the lamp height.
@@ -98,21 +98,21 @@ export function lampGeometry() {
     piece(
       mergeVertices(
         new RoundedBoxGeometry(width, height, depth, 1, Math.min(0.1, height * 0.48)),
-      ).translate(reach, h + y, 0),
+      ).translate(reach, lampHeight + y, 0),
       color,
       power,
     )
   // Vented cover, support cable and cast finial.
-  post(0.103, 0.065, h + 0.36, h + 0.53, brass)
-  piece(new T.SphereGeometry(0.078, 12, 6).translate(0, h + 0.53, 0), brass)
+  post(0.103, 0.065, lampHeight + 0.36, lampHeight + 0.53, brass)
+  piece(new T.SphereGeometry(0.078, 12, 6).translate(0, lampHeight + 0.53, 0), brass)
   const stay = new T.QuadraticBezierCurve3(
-    new T.Vector3(0, h - 0.73, 0),
-    new T.Vector3(reach * 0.25, h + 0.16, 0),
-    new T.Vector3(reach * 0.87, h + 0.19, 0),
+    new T.Vector3(0, lampHeight - 0.73, 0),
+    new T.Vector3(reach * 0.25, lampHeight + 0.16, 0),
+    new T.Vector3(reach * 0.87, lampHeight + 0.19, 0),
   )
   piece(new T.TubeGeometry(stay, 10, 0.032, 6), brass)
   for (let i = -3; i <= 3; i++)
-    piece(new T.BoxGeometry(0.045, 0.083, 0.54).translate(reach + i * 0.165, h + 0.342, 0))
+    piece(new T.BoxGeometry(0.045, 0.083, 0.54).translate(reach + i * 0.165, lampHeight + 0.342, 0))
   hood(1.46, 0.72, 0.22, 0.21)
   hood(1.54, 0.77, 0.12, 0.055, brass)
   hood(1.26, 0.53, 0.015, 0.16, light, 4)
