@@ -1,4 +1,8 @@
 // Adapted from Nightwalk shaders/billboard_sign.gdshader
+// Advertising billboard program for signage.ts. Appended after panel.glsl and
+// the shared city chunk; defines display(), which returns the emitted colour.
+// One of ten seeded layouts fills the framed content area, then the whole
+// sign flickers, dims on back layers and glitches when broken.
 const vec3 frame_color = vec3(0.15, 0.15, 0.2);
 
 const bool has_frame = true;
@@ -7,6 +11,8 @@ const float frame_width = 0.04;
 const bool animate = true;
 const float scroll_speed = 0.15;
 
+// Glitches for broken billboards: scanlines, black bands, channel shifts,
+// dropouts, colour swaps, rolling blackouts and tears. Scales by emission.
 vec3 apply_broken_effects(vec3 color, float emission, vec2 content_uv, float time) {
     if (!is_broken) return color * emission;
 
@@ -256,17 +262,16 @@ vec3 display() {
     // Layer opacity (back layers slightly dimmer)
     float layer_opacity = 1.0 - float(current_layer) * 0.12;
 
-    // Apply broken display effects (reuse content_uv calculated at line 98)
+    // Apply broken display effects. The frame stays unlit. content_uv is
+    // scoped to the branch above, so the same coordinates are recomputed here.
     vec3 emission_result;
     if (in_frame) {
         emission_result = vec3(0.0);
     } else {
-        // content_uv is already computed in the else branch at line 98
         vec2 broken_uv = (uv - frame_width) / (1.0 - 2.0 * frame_width);
         emission_result = apply_broken_effects(final_color, final_emission * flicker * layer_opacity, broken_uv, time);
     }
 
     // Black albedo to look unlit, all color from emission
-
     return emission_result;
 }

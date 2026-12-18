@@ -1,13 +1,24 @@
+// Builder for the merged landmark meshes (observation wheel, river and plaza
+// structures). Parts are transformed primitives baked into one indexed geometry
+// with per-vertex paint and motion attributes for the river landmark shader.
+
 import * as T from 'three'
 
+/** A position or size in metres as [x, y, z]. */
 export type Point = [number, number, number]
+
 export const tau = 2 * Math.PI
+
+/** The two signs used to mirror a part across an axis. */
 export const sides = [-1, 1]
+
+// Positive paint values are sRGB hex colours.
 export const steel = 0x65758a,
   brass = 0xbe8850,
   slate = 0x303951,
   porcelain = 0xcad6de,
   copper = 0x427f82
+
 // Negative paint indices select optical finishes in the river shader.
 export const glass = -1,
   warm = -2,
@@ -16,101 +27,146 @@ export const glass = -1,
   bulb = -5,
   retainingWall = -6,
   pitch = -7
+
 const V = T.Vector3
 const up = new V(0, 1, 0)
-const cylinder = new T.CylinderGeometry(1, 1, 1, 48),
-  bar = new T.CylinderGeometry(1, 1, 1, 8)
-const cube = new T.BoxGeometry(),
-  sphere = new T.SphereGeometry(1, 48, 24),
-  lens = new T.SphereGeometry(1, 14, 8)
-const origin = new V(),
-  rotation = new T.Quaternion(),
-  scale = new V(),
-  normal = new T.Matrix3(),
-  p = new V(),
-  color = new T.Color()
-// Bake one indexed mesh per design. The two motion components encode the
-// cabin pivot, or a sentinel for the rotating rim and stationary structure.
+const xAxis = new V(1, 0, 0)
+
+// Shared unit primitives. Drums use 48 sides, rods only 8.
+const drumShape = new T.CylinderGeometry(1, 1, 1, 48),
+  rodShape = new T.CylinderGeometry(1, 1, 1, 8)
+const boxShape = new T.BoxGeometry(),
+  sphereShape = new T.SphereGeometry(1, 48, 24),
+  lensShape = new T.SphereGeometry(1, 14, 8)
+
+/** Orbs smaller than this in every dimension (metres) use the coarse lens sphere. */
+const lensLimit = 0.6
+
+// Scratch values reused while recording and baking parts.
+const partOrigin = new V(),
+  partRotation = new T.Quaternion(),
+  partScale = new V(),
+  normalMatrix = new T.Matrix3(),
+  vertex = new V(),
+  paintColor = new T.Color()
+
+type Part = {
+  shape: T.BufferGeometry
+  transform: T.Matrix4
+  finish: number
+  pivot: number[]
+}
+
+/**
+ * Records transformed parts and bakes them into one indexed mesh per design.
+ * The two motion components of each vertex encode the cabin pivot, or a
+ * sentinel for the rotating rim and stationary structure.
+ */
 export class Metalwork {
-  private parts: {
-    shape: T.BufferGeometry
-    transform: T.Matrix4
-    finish: number
-    pivot: number[]
-  }[] = []
-  private count = 0
-  private triangles = 0
+  private parts: Part[] = []
+  private vertexCount = 0
+  private triangleCount = 0
+
+  /** Motion value stamped on parts added from now on. Assign a new array to change it. */
   pivot = [0, 0]
+
+  /** Adds `shape` scaled by `size` and rotated by `turn` about its centre at `at`. */
   part(shape: T.BufferGeometry, at: Point, size: Point, finish: number, turn = new T.Quaternion()) {
-    const transform = new T.Matrix4().compose(origin.set(...at), turn, scale.set(...size))
+    const transform = new T.Matrix4().compose(partOrigin.set(...at), turn, partScale.set(...size))
     this.parts.push({ shape, transform, finish, pivot: this.pivot })
-    this.count += shape.attributes.position.count
-    this.triangles += shape.index!.count / 3
+    this.vertexCount += shape.attributes.position.count
+    this.triangleCount += shape.index!.count / 3
   }
+
+  /** Adds a box with Euler rotation (rx, ry, rz) in radians. */
   box(at: Point, size: Point, finish: number, rx = 0, ry = 0, rz = 0) {
-    this.part(cube, at, size, finish, rotation.setFromEuler(new T.Euler(rx, ry, rz)))
+    this.part(boxShape, at, size, finish, partRotation.setFromEuler(new T.Euler(rx, ry, rz)))
   }
-  drum(at: Point, r: number, h: number, finish: number, top = r, rx = 0) {
-    const shape = top === r ? cylinder : new T.CylinderGeometry(top / r, 1, 1, 48)
-    this.part(shape, at, [r, h, r], finish, rotation.setFromAxisAngle(new V(1, 0, 0), rx))
+
+  /**
+   * Adds a vertical cylinder of radius `radius` and height `height`, optionally
+   * tapering to `top` and tilted by `rx` radians about x.
+   */
+  drum(at: Point, radius: number, height: number, finish: number, top = radius, rx = 0) {
+    const shape = top === radius ? drumShape : new T.CylinderGeometry(top / radius, 1, 1, 48)
+    this.part(shape, at, [radius, height, radius], finish, partRotation.setFromAxisAngle(xAxis, rx))
   }
-  deck(r: number, depth: number, height: number) {
+
+  /** Adds an elliptical landing of radius `radius` (z scaled by `depth`) over a retaining wall `height` deep. */
+  deck(radius: number, depth: number, height: number) {
     this.part(
-      cylinder,
+      drumShape,
       [0, -height / 2, 0],
-      [r - 1.15, height - 0.2, (r - 1.15) * depth],
+      [radius - 1.15, height - 0.2, (radius - 1.15) * depth],
       retainingWall,
     )
-    this.part(cylinder, [0, -0.81, 0], [r, 1.64, r * depth], slate)
+    this.part(drumShape, [0, -0.81, 0], [radius, 1.64, radius * depth], slate)
   }
+
+  /** Adds an ellipsoid with radii `size`. */
   orb(at: Point, size: Point, finish: number) {
-    this.part(Math.max(...size) < 0.6 ? lens : sphere, at, size, finish)
+    this.part(Math.max(...size) < lensLimit ? lensShape : sphereShape, at, size, finish)
   }
-  rod(a: Point, b: Point, r: number, finish: number) {
-    const d = new V(...b).sub(new V(...a))
+
+  /** Adds a thin cylinder of radius `radius` from `a` to `b`. */
+  rod(a: Point, b: Point, radius: number, finish: number) {
+    const direction = new V(...b).sub(new V(...a))
     this.part(
-      bar,
+      rodShape,
       [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
-      [r, d.length(), r],
+      [radius, direction.length(), radius],
       finish,
-      rotation.setFromUnitVectors(up, d.normalize()),
+      partRotation.setFromUnitVectors(up, direction.normalize()),
     )
   }
-  ring(at: Point, r: number, tube: number, finish: number, flat = false, depth = 1) {
+
+  /**
+   * Adds a torus of radius `radius` and tube radius `tube`, upright in the xy
+   * plane or laid flat in the xz plane with its z extent scaled by `depth`.
+   */
+  ring(at: Point, radius: number, tube: number, finish: number, flat = false, depth = 1) {
     this.part(
-      new T.TorusGeometry(r, tube, 8, 96),
+      new T.TorusGeometry(radius, tube, 8, 96),
       at,
       flat ? [1, depth, 1] : [1, 1, 1],
       finish,
-      rotation.setFromAxisAngle(new V(1, 0, 0), flat ? Math.PI / 2 : 0),
+      partRotation.setFromAxisAngle(xAxis, flat ? Math.PI / 2 : 0),
     )
   }
+
+  /**
+   * Bakes every recorded part into a new geometry with `position`, `normal`,
+   * `paint` (rgb colour, w = optical finish index) and `pivot` attributes.
+   */
   build() {
     // Allocate once. Pushing each vertex into growing JS arrays causes a
     // noticeable garbage collection pause on the first wheel approach.
-    const vertices = new Float32Array(this.count * 3),
-      normals = new Float32Array(this.count * 3)
-    const paint = new Float32Array(this.count * 4),
-      motion = new Float32Array(this.count * 2)
+    const vertices = new Float32Array(this.vertexCount * 3),
+      normals = new Float32Array(this.vertexCount * 3)
+    const paint = new Float32Array(this.vertexCount * 4),
+      motion = new Float32Array(this.vertexCount * 2)
     const indices =
-      this.count >= 65535
-        ? new Uint32Array(this.triangles * 3)
-        : new Uint16Array(this.triangles * 3)
+      this.vertexCount >= 65535
+        ? new Uint32Array(this.triangleCount * 3)
+        : new Uint16Array(this.triangleCount * 3)
+
     let offset = 0,
       index = 0
     for (const { shape, transform, finish, pivot } of this.parts) {
-      normal.getNormalMatrix(transform)
-      const { position, normal: n } = shape.attributes
-      color.setHex(Math.max(0, finish))
+      normalMatrix.getNormalMatrix(transform)
+      const { position, normal } = shape.attributes
+      paintColor.setHex(Math.max(0, finish))
       for (let i = 0; i < position.count; i++) {
         const v = offset + i
-        p.fromBufferAttribute(position, i)
+        vertex
+          .fromBufferAttribute(position, i)
           .applyMatrix4(transform)
           .toArray(vertices, 3 * v)
-        p.fromBufferAttribute(n, i)
-          .applyNormalMatrix(normal)
+        vertex
+          .fromBufferAttribute(normal, i)
+          .applyNormalMatrix(normalMatrix)
           .toArray(normals, 3 * v)
-        color.toArray(paint, 4 * v)
+        paintColor.toArray(paint, 4 * v)
         paint[4 * v + 3] = Math.max(0, -finish)
         motion[2 * v] = pivot[0]
         motion[2 * v + 1] = pivot[1]
@@ -118,16 +174,17 @@ export class Metalwork {
       for (const i of shape.index!.array) indices[index++] = offset + i
       offset += position.count
     }
-    const g = new T.BufferGeometry()
+
+    const geometry = new T.BufferGeometry()
     for (const [name, data, size] of [
       ['position', vertices, 3],
       ['normal', normals, 3],
       ['paint', paint, 4],
       ['pivot', motion, 2],
     ] as const)
-      g.setAttribute(name, new T.BufferAttribute(data, size))
-    g.setIndex(new T.BufferAttribute(indices, 1))
-    g.computeBoundingSphere()
-    return g
+      geometry.setAttribute(name, new T.BufferAttribute(data, size))
+    geometry.setIndex(new T.BufferAttribute(indices, 1))
+    geometry.computeBoundingSphere()
+    return geometry
   }
 }

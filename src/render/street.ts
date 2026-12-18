@@ -1,14 +1,27 @@
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { StaticInstances } from './visibility.ts'
-import { castCityShadow } from './shadows.ts'
-import finish from './shaders/finish.glsl?raw'
-import * as T from 'three'
-import { lampGeometry, lampHead } from './lamp.ts'
-import { worldgen as cfg } from '../core/config.ts'
-import type { streetFurniture } from '../core/street.ts'
+// Instanced street lamps (with an offscreen shadow copy) and drain covers for the streamed cells.
 
-const c = cfg.street_lights,
-  cover = cfg.manholes
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+import { worldgen } from '../core/config.ts'
+import type { streetFurniture } from '../core/street.ts'
+import { lampGeometry, lampHead } from './lamp.ts'
+import { castCityShadow } from './shadows.ts'
+import { StaticInstances } from './visibility.ts'
+import finish from './shaders/finish.glsl?raw'
+
+const lights = worldgen.street_lights,
+  cover = worldgen.manholes
+
+/** Instance capacity for both lamps and covers. */
+const capacity = 1024
+
+/** Lamps are kept this far (metres) beyond the light LOD distance so their poles stay visible. */
+const lampMargin = 64
+
+/** Drain covers farther than this from the streaming centre (metres) are skipped. */
+const coverRange = 165
+
 const vertexShader = `
 varying vec3 P,tint,N;
 varying vec2 originXZ;
@@ -21,29 +34,38 @@ void main(){
  #endif
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
+
+/** Round cast drain cover: plate, two rim tori and eight raised studs, lying flat at y = 0. */
 function drainCover() {
-  const r = cover.cover_diameter / 2,
+  const radius = cover.cover_diameter / 2,
     lip = cover.rim_width
-  const parts: T.BufferGeometry[] = [new T.CircleGeometry(r, 40).rotateX(-Math.PI / 2)]
-  for (const radius of [r - lip, r - lip * 0.1])
-    parts.push(new T.TorusGeometry(radius, lip * 0.081, 5, 40).rotateX(-Math.PI / 2))
+  const parts: T.BufferGeometry[] = [new T.CircleGeometry(radius, 40).rotateX(-Math.PI / 2)]
+  for (const ringRadius of [radius - lip, radius - lip * 0.1])
+    parts.push(new T.TorusGeometry(ringRadius, lip * 0.081, 5, 40).rotateX(-Math.PI / 2))
   for (let j = 0; j < 8; j++) {
     const angle = (j * Math.PI) / 4
     parts.push(
       new T.CylinderGeometry(0.21 * lip, 0.24 * lip, 0.011, 6).translate(
-        (r - lip * 0.56) * Math.sin(angle),
+        (radius - lip * 0.56) * Math.sin(angle),
         0.004,
-        (r - lip * 0.56) * Math.cos(angle),
+        (radius - lip * 0.56) * Math.cos(angle),
       ),
     )
   }
   return mergeGeometries(parts)
 }
+
+/** Street lamps and drain covers near the streaming centre. */
 export class Street {
+  /** Per-camera visibility selection over the full captured lamp set. */
   readonly visibleLamps: StaticInstances
+
+  /** Copy of every placed lamp on a shadow-only layer, so offscreen lamps still cast shadows. */
   private lampShadows: T.InstancedMesh
+
   lamps: T.InstancedMesh
   covers: T.InstancedMesh
+
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, shared: string) {
     this.lamps = new T.InstancedMesh(
       lampGeometry(),
@@ -51,6 +73,8 @@ export class Street {
         uniforms,
         vertexColors: true,
         vertexShader,
+        // Bright vertex colours (red >= 0.8) mark the lit lens; the dark cast body gets the
+        // shared metal finish and darkens towards its base.
         fragmentShader:
           shared +
           finish +
@@ -66,8 +90,9 @@ export class Street {
           gl_FragColor=vec4(fog(c),1.);
         }`,
       }),
-      1024,
+      capacity,
     )
+
     // Offscreen lamps can still cast visible shadows.
     this.visibleLamps = new StaticInstances(this.lamps)
     this.lampShadows = new T.InstancedMesh(
@@ -79,6 +104,8 @@ export class Street {
     this.lampShadows.layers.disable(0)
     this.lampShadows.frustumCulled = false
     scene.add(this.lampShadows)
+
+    // The cover grating is a square grid of bars inside a solid rim, measured from the centre.
     this.covers = new T.InstancedMesh(
       drainCover(),
       new T.ShaderMaterial({
@@ -102,35 +129,38 @@ export class Street {
  gl_FragColor=vec4(fog(c),1.);
  }`,
       }),
-      1024,
+      capacity,
     )
+
     for (const mesh of [this.lamps, this.covers]) {
       mesh.frustumCulled = false
       scene.add(mesh)
     }
   }
+
+  /** Rebuild lamp and cover instances from `cells` around the streaming centre `(cx, cz)`. */
   update(cells: Iterable<{ street?: ReturnType<typeof streetFurniture> }>, cx: number, cz: number) {
-    let lights = 0,
-      covers = 0
-    const m = new T.Matrix4()
+    let lampCount = 0,
+      coverCount = 0
+    const matrix = new T.Matrix4()
     for (const { street } of cells) {
       if (!street) continue
       for (const { x, z } of street.lamps)
-        if (Math.hypot(x - cx, z - cz) < c.lod_light_distance + 64)
+        if (Math.hypot(x - cx, z - cz) < lights.lod_light_distance + lampMargin)
           this.lamps.setMatrixAt(
-            lights++,
-            m.makeRotationY(lampHead(x, z).angle).setPosition(x, 0, z),
+            lampCount++,
+            matrix.makeRotationY(lampHead(x, z).angle).setPosition(x, 0, z),
           )
       for (const { x, y, z } of street.covers)
-        if (Math.hypot(x - cx, z - cz) < 165)
-          this.covers.setMatrixAt(covers++, m.makeTranslation(x, y + cover.cover_depth, z))
+        if (Math.hypot(x - cx, z - cz) < coverRange)
+          this.covers.setMatrixAt(coverCount++, matrix.makeTranslation(x, y + cover.cover_depth, z))
     }
-    this.lamps.count = lights
-    this.covers.count = covers
+    this.lamps.count = lampCount
+    this.covers.count = coverCount
     this.visibleLamps.capture()
-    this.lampShadows.count = lights
+    this.lampShadows.count = lampCount
     this.lampShadows.instanceMatrix.array.set(
-      this.lamps.instanceMatrix.array.subarray(0, lights * 16),
+      this.lamps.instanceMatrix.array.subarray(0, lampCount * 16),
     )
     this.lampShadows.instanceMatrix.needsUpdate = this.covers.instanceMatrix.needsUpdate = true
   }
