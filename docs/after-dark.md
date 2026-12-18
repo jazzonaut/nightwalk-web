@@ -37,4 +37,4 @@ The two local sheets below contain all eight new illustrations. They were genera
 
 | Street prints                                                              | Late shifts                                                                        |
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| ![Ramen, Northline, jazz and coffee prints](../src/render/broadsides.webp) | ![Scooter repair, laundry, florist and music repair](../src/render/workshops.webp) |
+| ![Ramen, Northline, jazz and coffee prints](../src/render/textures/broadsides.webp) | ![Scooter repair, laundry, florist and music repair](../src/render/textures/workshops.webp) |

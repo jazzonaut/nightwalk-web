@@ -8,7 +8,7 @@ import { Game } from './core/game.ts'
 import { defaults, normalizeSettings, applySettings } from './ui/preferences.ts'
 import { presets, beacons } from './core/config.ts'
 import { View } from './render/view.ts'
-import { Sound } from './audio.ts'
+import { Sound } from './audio/sound.ts'
 import { restoreLevels } from './audio/levels.ts'
 // Keep the startup screen independent of the main stylesheet request.
 const sheet = document.createElement('style')

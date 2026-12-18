@@ -13,7 +13,7 @@ try {
   )
   await page.goto('http://localhost:5181/fixture.html')
   await page.evaluate(async () => {
-    const { Sound } = await import('/src/audio.ts')
+    const { Sound } = await import('/src/audio/sound.ts')
     const { Game } = await import('/src/core/game.ts')
     const sound = (window.sound = new Sound()),
       g = (window.g = new Game()),
@@ -125,7 +125,7 @@ try {
   assert.ok(protectedSamples[3] > 0.8 && protectedSamples[3] < 1)
   assert.equal(protectedSamples[4], -protectedSamples[3])
   const steps = await page.evaluate(async () => {
-    const { Sound } = await import('/src/audio.ts')
+    const { Sound } = await import('/src/audio/sound.ts')
     const { audio } = await import('/src/core/config.ts')
     const player = audio.sfx.player
     const volume = player.footstep_volume
@@ -172,7 +172,7 @@ try {
   )
   // Compare identical rain patterns with and without the steady noise.
   const rain = await page.evaluate(async () => {
-    const { Sound } = await import('/src/audio.ts')
+    const { Sound } = await import('/src/audio/sound.ts')
     const { defaults, applySettings } = await import('/src/ui/preferences.ts')
     async function render(rainNoiseVolume) {
       const ctx = new OfflineAudioContext(2, 44100 * 3, 44100)
@@ -200,7 +200,7 @@ try {
   console.log('Rain RMS and steady noise gain', rain)
   assert.ok(Math.abs(rain.ratio - 0.12) < 0.001 && rain.normal < 0.0015)
   const levels = await page.evaluate(async () => {
-    const { Sound } = await import('/src/audio.ts')
+    const { Sound } = await import('/src/audio/sound.ts')
     const { defaults } = await import('/src/ui/preferences.ts')
     const ctx = new OfflineAudioContext(2, 44100 * 9, 44100)
     const scene = new Sound()

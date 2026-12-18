@@ -1,13 +1,13 @@
-import { audio, gameplay, presets } from './core/config.ts'
-import type { Game } from './core/game.ts'
-import { Rng } from './core/seed.ts'
-import { Music } from './audio/music.ts'
-import { sfxGain, protectPeaks } from './audio/levels.ts'
-import { Atmosphere, rainDrops } from './audio/atmosphere.ts'
-import { Soundscape } from './audio/soundscape.ts'
-import type { View } from './render/view.ts'
-import type { Cue } from './audio/synth.ts'
-import motionUrl from './audio/motion.js?url&no-inline'
+import { audio, gameplay, presets } from '../core/config.ts'
+import type { Game } from '../core/game.ts'
+import { Rng } from '../core/seed.ts'
+import { Music } from './music.ts'
+import { sfxGain, protectPeaks } from './levels.ts'
+import { Atmosphere, rainDrops } from './atmosphere.ts'
+import { Soundscape } from './soundscape.ts'
+import type { View } from '../render/view.ts'
+import type { Cue } from './synth.ts'
+import motionUrl from './motion.js?url&no-inline'
 
 const { sfx } = audio
 const { player } = sfx
@@ -68,7 +68,7 @@ export class Sound {
       bus.connect(output)
       this.environment.connect(output)
       protectPeaks(ctx, output).connect(ctx.destination)
-      this.bank = new Worker(new URL('./audio/bank.worker.ts', import.meta.url), { type: 'module' })
+      this.bank = new Worker(new URL('./bank.worker.ts', import.meta.url), { type: 'module' })
       this.bank.onmessage = ({ data }: { data: { cue: Cue; pcm: Float32Array<ArrayBuffer> } }) => {
         const buffer = ctx.createBuffer(1, data.pcm.length, 44100)
         buffer.copyToChannel(data.pcm, 0)

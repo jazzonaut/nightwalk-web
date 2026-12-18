@@ -1,4 +1,4 @@
-import { eyeHeight } from './player-camera.ts'
+import { eyeHeight } from './playerCamera.ts'
 import { worldgen } from './config.ts'
 import { hash, Rng } from './seed.ts'
 import { chunkSize } from './roads.ts'
