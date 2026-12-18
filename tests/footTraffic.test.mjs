@@ -17,6 +17,7 @@ import { scenery, roadTraffic, worldgen } from '../src/core/config.ts'
 import { signalAspect, Node } from '../src/core/lanes.ts'
 import { touchesChannel } from '../src/core/waterways.ts'
 import { Obstacles } from '../src/core/obstacles.ts'
+import { passingSide } from '../src/core/foot-traffic-walker.ts'
 
 test('a short segment crossing signed tile boundaries finds the first footprint in travel order', () => {
   const field = new Obstacles()
@@ -277,4 +278,14 @@ test('regulars keep compatible head and torso props when it rains', () => {
     assert.ok(Number.isFinite(mesh.boundingSphere.radius) && mesh.boundingSphere.radius > 0)
     assert.ok(mesh.attributes._rig.array.every((v) => v === 8 || v === 9))
   }
+})
+
+test('walkers pass head-on meetings on the right and step away from off-centre obstacles', () => {
+  // +1 is the walker's left and -1 its right; the obstacle offset is positive on the left.
+  assert.equal(passingSide(0, 0), -1)
+  assert.equal(passingSide(0.5, 0), -1)
+  assert.equal(passingSide(-0.5, 0), 1)
+  // A walker already committed to a side keeps it.
+  assert.equal(passingSide(-0.5, -0.6), -1)
+  assert.equal(passingSide(0.5, 0.6), 1)
 })

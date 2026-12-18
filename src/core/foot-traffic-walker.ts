@@ -207,6 +207,18 @@ export function safeToCross(
  * is the smallest squared gap minus squared radius, with the matching body
  * centre and radius in `x`, `z` and `clearance`.
  */
+/**
+ * Sidestep direction for passing something ahead: +1 is the walker's left, -1 its right.
+ * `side` is the obstacle's offset across the direction of travel in metres, positive on the
+ * left. A walker already committed to a side (`lateral` beyond 0.35 m) keeps it; otherwise it
+ * steps away from an off-centre obstacle and passes head-on meetings on the right, matching
+ * the right-hand road lanes so two walkers meeting head-on pick opposite sides.
+ */
+export function passingSide(side: number, lateral: number) {
+  if (Math.abs(lateral) > 0.35) return Math.sign(lateral)
+  return side < -0.1 ? 1 : -1
+}
+
 const avoidance = { pace: 0, shift: 0, nearest: Infinity, x: 0, z: 0, clearance: 0 }
 
 /** Proposed position for this step, in world metres. */
@@ -530,8 +542,8 @@ export class Walker {
     }
 
     // Steer early, then constrain the proposed step against the nearest
-    // body. Sidestepping left by default (see `avoid`) also separates
-    // opposing flows on stripes.
+    // body. Passing head-on meetings on the right (see `passingSide`) also
+    // separates opposing flows on stripes.
     const state = avoidance
     state.pace = pace
     state.shift = 0
@@ -653,7 +665,7 @@ export class Walker {
     }
     // Keep the chosen side while passing. Switch only when that
     // side leads into a wall or a street fixture.
-    const sign = Math.abs(this.lateral) > 0.35 ? Math.sign(this.lateral) : side > 0.1 ? -1 : 1
+    const sign = passingSide(side, this.lateral)
     let strafe = sign * (radius + 0.18)
     if (!onCrossing && blocks && front > 0) {
       if (this.strafeBlocked(blocks, q, dx, dz, strafe))
