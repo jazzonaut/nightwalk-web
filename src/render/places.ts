@@ -1,71 +1,104 @@
+// Seeded sites for the night shift props: bus shelters, rooftop gardens, pedestrian walks and
+// delivery routes between facing frontages. Selection reads existing plots, road markings and
+// roof bounds and never advances a world generator.
+
 import { MathUtils, Vector3 as V } from 'three'
+
 import { scenery, worldgen } from '../core/config.ts'
 import { localLinks } from '../core/streetPlan.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { hash, fraction } from '../core/seed.ts'
 import type { World } from '../core/world.ts'
 import type { Block } from '../core/buildings.ts'
-import { footways, clear, type Cell } from './footways.ts'
 import { ceiling } from '../core/motorways.ts'
+import { crossings, shelterAt as baseShelterAt, type Walk } from '../core/crosswalks.ts'
+import { footways, clear, type Cell } from './footways.ts'
 import { district } from './districts.ts'
-import { crossings, sidewalkTop, type Walk } from '../core/crosswalks.ts'
+
 export { walkAt, type Walk } from '../core/crosswalks.ts'
+
 const { roads } = worldgen
+
+/** Minimum facing frontage overlap in metres before a delivery route is considered. */
+const minDeliveryOverlap = 9
+
+/** Metres between each frontage and the courier's turning point on its landing. */
+const landingInset = 2.55
+
+/** Smallest roof footprint side in metres for a rooftop garden. */
+const minGardenSide = 14
+
+/** Minimum clearance in metres between a shelter and any motorway deck overhead. */
+const shelterHeadroom = 4
+
+/**
+ * A courier route across a secondary road between two facing frontages. `left` and `right`
+ * are the landing x coordinates, `y` the landing height and `z` the route line, all in metres.
+ * `offset` in [0, 1) staggers the delivery cycle.
+ */
 export type Route = { left: number; right: number; y: number; z: number; offset: number }
+
+/** Night shift sites near the eye, gathered by `places`. */
 export type Places = { gardens: V[]; shelters: V[]; waiting: V[]; walks: Walk[]; routes: Route[] }
 
+/**
+ * Bus shelter position for plot `[x, z, X, Z]` in metres, or undefined when the plot has none.
+ * Extends core `shelterAt` (which only checks the plot and seed and is shared with navigation)
+ * with render-only checks: the shelter footprint must clear reserved footways and any
+ * motorway deck overhead must leave at least 4 m of headroom.
+ */
 export function shelterAt(x: number, z: number, X: number, Z: number, cell: Cell) {
-  return x % chunkSize !== 0 &&
-    X - x >= 10 &&
-    Z - z >= 18 &&
-    cell.chunkSeed % 3 === 2 &&
+  const shelter = baseShelterAt(x, z, X, Z, cell.chunkSeed)
+  return shelter &&
     clear(
       footways(cell),
-      x + 1.9,
-      (z + Z) / 2,
+      shelter.x,
+      shelter.z,
       0.64 * scenery.model_scale.shelter,
       0.89 * scenery.model_scale.shelter,
     ) &&
-    ceiling(cell.corridor, x, z, x + 4, Z) > 4
-    ? new V(x + 1.9, sidewalkTop, (z + Z) / 2)
+    ceiling(cell.corridor, x, z, x + 4, Z) > shelterHeadroom
+    ? shelter
     : undefined
+}
+
+/** True when a panel (sign, mural) on `block` blocks a delivery landing at height `y`, line `z`. */
+function panelNear(block: Block, y: number, z: number) {
+  return block.panels?.some(
+    (panel) => Math.abs(panel.z - z) < panel.w / 2 + 2 && Math.abs(panel.y - y) < panel.h / 2 + 3,
+  )
 }
 
 // Only match the first solid frontage on either side of a secondary road.
 // Clipping the search to the road setback rules out recessed internal walls.
 function deliveryRoutes(blocks: Block[], x: number, half: number) {
   const setback = half + roads.sidewalk_width
-  const left = blocks.filter((b) => Math.abs(b.box.max.x - (x - setback)) < 0.05)
-  const right = blocks.filter((b) => Math.abs(b.box.min.x - (x + setback)) < 0.05)
+  const left = blocks.filter((block) => Math.abs(block.box.max.x - (x - setback)) < 0.05)
+  const right = blocks.filter((block) => Math.abs(block.box.min.x - (x + setback)) < 0.05)
   const routes: Route[] = []
-  for (const a of left)
-    for (const b of right) {
-      const front = Math.max(a.box.min.z, b.box.min.z)
-      const back = Math.min(a.box.max.z, b.box.max.z)
-      if (back - front < 9) continue
-      const seed = hash(a.seed, b.seed, 711)
+  const { ground_floor_height, floor_height } = worldgen.facades
+  const lowest = ground_floor_height + floor_height * 3
+
+  for (const west of left)
+    for (const east of right) {
+      const front = Math.max(west.box.min.z, east.box.min.z)
+      const back = Math.min(west.box.max.z, east.box.max.z)
+      if (back - front < minDeliveryOverlap) continue
+      const seed = hash(west.seed, east.seed, 711)
       if (fraction(seed, 29) >= scenery.blocks.delivery_chance) continue
+
       const z = (front + back) * 0.5
-      const height = Math.min(a.box.max.y, b.box.max.y)
+      const height = Math.min(west.box.max.y, east.box.max.y)
       // Prefer the original floor. A new setback or sign can leave a lower
       // pair of windows clear even when the preferred landing no longer fits.
-      const { ground_floor_height, floor_height } = worldgen.facades
       let y = ground_floor_height + floor_height * (3 + (seed % 4))
-      const lowest = ground_floor_height + floor_height * 3
-      while (
-        y >= lowest &&
-        (height < y + 4 ||
-          [a, b].some((block) =>
-            block.panels?.some(
-              (p) => Math.abs(p.z - z) < p.w / 2 + 2 && Math.abs(p.y - y) < p.h / 2 + 3,
-            ),
-          ))
-      )
+      while (y >= lowest && (height < y + 4 || panelNear(west, y, z) || panelNear(east, y, z)))
         y -= floor_height
       if (y < lowest) continue
+
       routes.push({
-        left: a.box.max.x + 2.55,
-        right: b.box.min.x - 2.55,
+        left: west.box.max.x + landingInset,
+        right: east.box.min.x - landingInset,
         y,
         z,
         offset: fraction(seed, 460),
@@ -74,9 +107,14 @@ function deliveryRoutes(blocks: Block[], x: number, half: number) {
   return routes
 }
 
+/**
+ * Gather shelters, rooftop gardens, pedestrian walks and delivery routes within `radius`
+ * metres of `eye` from the streamed cells. Order follows cell iteration and is stable.
+ */
 export function places(world: World, eye: V, radius: number): Places {
   const out: Places = { gardens: [], shelters: [], waiting: [], walks: [], routes: [] }
-  const blocks: Block[] = []
+  const groundBlocks: Block[] = []
+
   for (const cell of world.cells.values()) {
     if (
       Math.abs(cell.i * chunkSize - eye.x) > radius + chunkSize ||
@@ -92,14 +130,22 @@ export function places(world: World, eye: V, radius: number): Places {
     }
     for (const [i, block] of cell.blocks.entries()) {
       const { min, max } = block.box
-      if (min.y === 0) blocks.push(block)
-      if (cell.blocks[i + 1]?.id === block.id || max.x - min.x < 14 || max.z - min.z < 14) continue
+      if (min.y === 0) groundBlocks.push(block)
+      // Only the top section of a stacked building owns the roof.
+      if (
+        cell.blocks[i + 1]?.id === block.id ||
+        max.x - min.x < minGardenSide ||
+        max.z - min.z < minGardenSide
+      )
+        continue
       const x = (min.x + max.x) / 2,
         z = min.z + 2.15
+      // District 2 is residential.
       if (district(x, z) === 2 && fraction(block.seed, 6021) < scenery.blocks.garden_chance)
         out.gardens.push(new V(x, max.y, z))
     }
   }
+
   // Stagger walkers on opposite sides of the pedestrian spine. Keep
   // the turning points on the raised paving, clear of both carriageways.
   for (const { across, axis, start, end, span } of localLinks(eye.x, eye.z, radius)) {
@@ -121,14 +167,20 @@ export function places(world: World, eye: V, radius: number): Places {
       })
     }
   }
-  const xs = roadsBetween(eye.x - radius, eye.x + radius)
-  for (const rx of xs) {
-    if (rx.half === roads.minor_width / 2)
-      out.routes.push(...deliveryRoutes(blocks, rx.position, rx.half))
+
+  for (const road of roadsBetween(eye.x - radius, eye.x + radius)) {
+    if (road.half === roads.minor_width / 2)
+      out.routes.push(...deliveryRoutes(groundBlocks, road.position, road.half))
   }
   out.walks.push(...crossings(eye, radius))
   return out
 }
+
+/**
+ * Courier pose on `route` at `time` seconds. The cycle lasts `delivery_seconds`: lift the load,
+ * carry it across, set it down and return empty. Returns position in metres, `yaw` in radians,
+ * and `load` / `lift` blend weights in [0, 1].
+ */
 export function courierAt(route: Route, time: number) {
   const duration = scenery.blocks.delivery_seconds
   if (!(duration > 0)) throw new RangeError('Delivery duration must be positive')

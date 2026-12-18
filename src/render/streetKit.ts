@@ -1,35 +1,65 @@
-import { Runoff } from './runoff.ts'
-import { StaticInstances } from './visibility.ts'
-import { shadowShader } from './shadows.ts'
+// Shared instanced kit for opaque street scenery: boxes and bars in one batch, round fittings
+// in a second batch and optional gutter runoff. Per-instance tags select a stencil, texture or
+// perforated finish in one shared shader.
+
 import * as T from 'three'
+
+import { scenery } from '../core/config.ts'
 import { Batch, captureRun, uploadInstances } from './batch.ts'
+import { Runoff } from './runoff.ts'
+import { shadowShader } from './shadows.ts'
+import { StaticInstances } from './visibility.ts'
 import bevelShader from './shaders/bevel.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
-import { scenery } from '../core/config.ts'
 
-// One ceiling light per structural truss. The shader uses the same UV subdivisions.
+/** One ceiling light per structural truss. The shader uses the same UV subdivisions. */
 export const bridgeTrusses = 10
+
 export const V = T.Vector3
+
+/** Shared palette. Callers compare by identity: `wood` switches untagged parts to timber. */
 export const iron = new T.Color('#34374a'),
   wood = new T.Color('#694334'),
   concrete = new T.Color('#535467'),
   amber = new T.Color(1.7, 0.76, 0.24),
   teal = new T.Color(0.08, 0.78, 0.91)
-// Preserve the original Blue Hour and Kissa tags. Later signs follow the other street details.
+
+/** Preserve the original Blue Hour and Kissa tags. Later signs follow the other street details. */
 export const cafeTags = [1, 2, 29, 30, 31, 32, 33, 34] as const
+
+/** Detail tags for a sign pier stencil and a perforated net. */
 export const signPier = 3,
   net = 4
 
-// A single shared material handles all opaque parts. Per-instance data
-// selects a stencil or a perforated mesh.
+/** Detail tag for plain timber. Applied automatically to untagged `wood` parts. */
+const timberTag = 6
+
+/**
+ * Batch of street scenery with a per-instance `spec` attribute: x is the detail tag and y the
+ * fade range in metres. Tags read by the shader:
+ * - 0 plain lit surface; 6 timber; 24 timber bridge deck with lamp pools; 28 covered walk soffit
+ * - 1-2 and 29-34 lettered panels (`cafeTags`); 3 sign pier stencil; 4 perforated net
+ * - 7-10 broadsides; 11 curtain and 25 planter (both sway in the wind); 12 blinking lamp
+ * - 13-20, 26-27 wayfinding rows; 21-23 board rows
+ */
 export class StreetKit extends Batch {
+  /** Per-box `spec` (tag, fade range). */
   readonly details: T.InstancedBufferAttribute
+
+  /** Fade range in metres stamped on every part added from now on. */
   range = scenery.visibility.facade_end
+
+  /** Cylinders, tubes and other round fittings, sharing this batch's material. */
   readonly rounds: Batch
+
   readonly visibleRounds: StaticInstances
+
   private roundSpec: T.InstancedBufferAttribute
   private transformPart = new T.Matrix4()
+  private partScale = new T.Vector3()
+  private drops?: Runoff
+
   constructor(
     private readonly scene: T.Scene,
     shared: string,
@@ -230,6 +260,24 @@ export class StreetKit extends Batch {
     this.visibleRounds = new StaticInstances(this.rounds, this.roundSpec)
     this.rounds.name = 'Round fittings'
   }
+
+  /** Stamp the next box slot with `tag` and the current range. */
+  private tagBox(tag: number) {
+    if (this.count >= this.details.count) throw RangeError('Street scenery capacity exceeded')
+    this.details.setXY(this.count, tag, this.range)
+  }
+
+  /** Stamp the next round fitting slot, using the timber tag for `wood`. */
+  private tagRound(color: T.Color) {
+    if (this.rounds.count >= this.roundSpec.count)
+      throw RangeError('Round fitting capacity exceeded')
+    this.roundSpec.setXY(this.rounds.count, color === wood ? timberTag : 0, this.range)
+  }
+
+  /**
+   * Add an axis-aligned box centred at `(x, y, z)` with size `w x h x d` metres. `riseZ` shears
+   * the box so its top climbs `riseZ` metres per unit of depth.
+   */
   box(
     x: number,
     y: number,
@@ -237,31 +285,34 @@ export class StreetKit extends Batch {
     w: number,
     h: number,
     d: number,
-    c: T.Color,
+    color: T.Color,
     kind = 0,
     riseZ = 0,
   ) {
-    if (this.count >= this.details.count) throw RangeError('Street scenery capacity exceeded')
-    this.details.setXY(this.count, c === wood && kind === 0 ? 6 : kind, this.range)
+    this.tagBox(color === wood && kind === 0 ? timberTag : kind)
     this.transformPart.makeScale(w, h, d).setPosition(x, y, z)
     // A sheared gangway joins level platforms with vertical end faces.
     this.transformPart.elements[9] = riseZ
-    this.putMatrix(this.transformPart, c)
+    this.putMatrix(this.transformPart, color)
   }
-  tube(a: T.Vector3, b: T.Vector3, diameter: number, c: T.Color) {
-    if (this.rounds.count >= this.roundSpec.count)
-      throw RangeError('Round fitting capacity exceeded')
-    this.roundSpec.setXY(this.rounds.count, c === wood ? 6 : 0, this.range)
-    this.rounds.link(a, b, diameter, c)
+
+  /** Add a round tube of `diameter` metres from `a` to `b`. */
+  tube(a: T.Vector3, b: T.Vector3, diameter: number, color: T.Color) {
+    this.tagRound(color)
+    this.rounds.link(a, b, diameter, color)
   }
-  bar(a: T.Vector3, b: T.Vector3, r: number, c: T.Color) {
-    if (this.count >= this.details.count) throw RangeError('Street scenery capacity exceeded')
-    this.details.setXY(this.count, c === wood ? 6 : 0, this.range)
-    this.link(a, b, r, c)
+
+  /** Add a square bar of width `width` metres from `a` to `b`. */
+  bar(a: T.Vector3, b: T.Vector3, width: number, color: T.Color) {
+    this.tagBox(color === wood ? timberTag : 0)
+    this.link(a, b, width, color)
   }
-  private drops?: Runoff
-  // Capture before flush, while the round fittings still contain the
-  // full set, including those outside both cameras.
+
+  /**
+   * Run `build` and return a function that re-appends exactly the parts it added. Capture
+   * before flush, while the round fittings still contain the full set, including those outside
+   * both cameras.
+   */
   record(build: () => void) {
     const boxes = this.count,
       rounds = this.rounds.count,
@@ -276,6 +327,8 @@ export class StreetKit extends Batch {
       appendDrops?.()
     }
   }
+
+  /** Add a gutter outlet at `(x, z)` dripping from `top` down to `base` metres. */
   spout(x: number, top: number, z: number, base: number) {
     if (top <= base) return
     const drops = (this.drops ??= new Runoff(
@@ -289,29 +342,32 @@ export class StreetKit extends Batch {
       this.transformPart.makeScale(top - base, this.range, 1).setPosition(x, top, z),
     )
   }
+
+  /** Empty every batch before a rebuild. */
   reset() {
     if (this.drops) this.drops.count = 0
     this.count = this.rounds.count = 0
   }
+
+  /** Add a cylinder centred at `(x, y, z)` with its `length` (metres) along `axis`. */
   cylinder(
     x: number,
     y: number,
     z: number,
     diameter: number,
     length: number,
-    c: T.Color,
+    color: T.Color,
     axis: 'x' | 'y' | 'z' = 'y',
   ) {
-    const m = this.transformPart
-    if (axis === 'x') m.makeRotationZ(Math.PI / 2)
-    else if (axis === 'z') m.makeRotationX(Math.PI / 2)
-    else m.identity()
-    m.scale(new V(diameter, length, diameter)).setPosition(x, y, z)
-    if (this.rounds.count >= this.roundSpec.count)
-      throw RangeError('Round fitting capacity exceeded')
-    this.roundSpec.setXY(this.rounds.count, c === wood ? 6 : 0, this.range)
-    this.rounds.putMatrix(m, c)
+    const matrix = this.transformPart
+    if (axis === 'x') matrix.makeRotationZ(Math.PI / 2)
+    else if (axis === 'z') matrix.makeRotationX(Math.PI / 2)
+    else matrix.identity()
+    matrix.scale(this.partScale.set(diameter, length, diameter)).setPosition(x, y, z)
+    this.tagRound(color)
+    this.rounds.putMatrix(matrix, color)
   }
+
   override flush() {
     this.drops?.flush()
     this.visibleRounds.capture()
