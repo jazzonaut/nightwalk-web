@@ -1,124 +1,188 @@
+// Player seat on the roof of an aircraft: rides along with the autopilot or,
+// when piloting, flies the craft manually against the city's collision boxes.
+
 import { MathUtils } from 'three'
+
 import { physics, roadTraffic, skycraft } from './config.ts'
 import type { Game } from './game.ts'
-import type { Craft } from './traffic.ts'
 import { groundHeight } from './terrain.ts'
+import type { Craft } from './traffic.ts'
 
-// Use the same yaw-expanded footprint as the player collision pass.
-// Reserve headroom for leaving the controls onto the roof.
-function blocked(g: Game, c: Craft, previousY = c.p.y) {
-  const { x, y, z } = c.p
-  const sin = Math.abs(Math.sin(c.yaw)),
-    cos = Math.abs(Math.cos(c.yaw))
-  const dx = (sin * c.length + cos * c.width) / 2
-  const dz = (cos * c.length + sin * c.width) / 2
-  const bottom = y - c.height / 2,
-    top = c.roof + physics.body.height
+/** +1 when only `positive` is held, -1 when only `negative` is held, otherwise 0. */
+function keyAxis(keys: Set<string>, positive: string, negative: string) {
+  return Number(keys.has(positive)) - Number(keys.has(negative))
+}
+
+/**
+ * Whether the vertical span [bottom, top] blocks against an obstacle spanning
+ * [low, high]. A moving vehicle or a pad can already overlap the envelope on
+ * takeover, so vertical motion out of that overlap is allowed as long as it
+ * does not cross a new face.
+ */
+function overlapsVertically(
+  craft: Craft,
+  bottom: number,
+  top: number,
+  previousY: number,
+  low: number,
+  high: number,
+) {
+  const y = craft.p.y
+  if (bottom >= high || top <= low) return false
+  const middle = (low + high) / 2
+  if (
+    y > previousY &&
+    previousY + craft.height / 2 + physics.body.height > low &&
+    previousY >= middle
+  )
+    return false
+  if (y < previousY && previousY - craft.height / 2 < high && previousY < middle) return false
+  return true
+}
+
+/**
+ * Whether the craft's collision envelope intersects terrain, a static box or
+ * another vehicle. Uses the same yaw-expanded footprint as the player
+ * collision pass and reserves headroom above the roof for the player to step
+ * off. `previousY` is the craft centre height before the move being tested.
+ */
+function blocked(game: Game, craft: Craft, previousY = craft.p.y) {
+  const { x, y, z } = craft.p
+  const sin = Math.abs(Math.sin(craft.yaw)),
+    cos = Math.abs(Math.cos(craft.yaw))
+  const halfX = (sin * craft.length + cos * craft.width) / 2
+  const halfZ = (cos * craft.length + sin * craft.width) / 2
+  const bottom = y - craft.height / 2,
+    top = craft.roof + physics.body.height
+
   if (bottom < groundHeight(x, z, true) && y <= previousY) return true
-  // A moving vehicle or a pad can already overlap the envelope on takeover.
-  // Allow vertical motion out of that overlap without crossing a new face.
-  function overlaps(low: number, high: number) {
-    if (bottom >= high || top <= low) return false
-    if (
-      y > previousY &&
-      previousY + c.height / 2 + physics.body.height > low &&
-      previousY >= (low + high) / 2
-    )
-      return false
-    if (y < previousY && previousY - c.height / 2 < high && previousY < (low + high) / 2)
-      return false
-    return true
-  }
-  for (const group of [g.world.near, g.world.obstacles, ...g.world.skywalks.map((s) => s.parts)])
+
+  const world = game.world
+  for (const group of [world.near, world.obstacles, ...world.skywalks.map((s) => s.parts)])
     for (const {
       box: { min, max },
     } of group) {
       if (
-        x + dx > min.x &&
-        x - dx < max.x &&
-        z + dz > min.z &&
-        z - dz < max.z &&
-        overlaps(min.y, max.y)
+        x + halfX > min.x &&
+        x - halfX < max.x &&
+        z + halfZ > min.z &&
+        z - halfZ < max.z &&
+        overlapsVertically(craft, bottom, top, previousY, min.y, max.y)
       )
         return true
     }
-  const traffic = g.street.traffic
+
+  const traffic = game.street.traffic
   for (const fleet of [
     traffic.cars,
     traffic.parked,
     traffic.express.cars,
     traffic.transit.shuttles,
-    g.aircraft.pool,
+    game.aircraft.pool,
   ])
-    for (const v of fleet) {
-      if (v === c || Math.abs(x - v.p.x) > dx + v.length || Math.abs(z - v.p.z) > dz + v.length)
-        continue
-      const low = 'shuttle' in v ? v.p.y - v.width / 2 : 'profile' in v ? v.roof - v.height : v.p.y
-      if (!overlaps(low, v.roof)) continue
-      const s = Math.abs(Math.sin(v.yaw)),
-        k = Math.abs(Math.cos(v.yaw))
+    for (const other of fleet) {
       if (
-        Math.abs(x - v.p.x) < dx + (s * v.length + k * v.width) / 2 &&
-        Math.abs(z - v.p.z) < dz + (k * v.length + s * v.width) / 2
+        other === craft ||
+        Math.abs(x - other.p.x) > halfX + other.length ||
+        Math.abs(z - other.p.z) > halfZ + other.length
+      )
+        continue
+      // Shuttles hang from their centre, aircraft extend below the roof and
+      // road vehicles stand on their position.
+      const low =
+        'shuttle' in other
+          ? other.p.y - other.width / 2
+          : 'profile' in other
+            ? other.roof - other.height
+            : other.p.y
+      if (!overlapsVertically(craft, bottom, top, previousY, low, other.roof)) continue
+      const otherSin = Math.abs(Math.sin(other.yaw)),
+        otherCos = Math.abs(Math.cos(other.yaw))
+      if (
+        Math.abs(x - other.p.x) < halfX + (otherSin * other.length + otherCos * other.width) / 2 &&
+        Math.abs(z - other.p.z) < halfZ + (otherCos * other.length + otherSin * other.width) / 2
       )
         return true
     }
   return false
 }
 
+/** The player's place on an aircraft roof, optionally with manual control. */
 export class SkySeat {
   craft: Craft
   piloting = false
+
+  /** Manual forward speed in m/s. */
   private forward = 0
+
+  /** Manual climb rate in m/s. */
   private vertical = 0
 
   constructor(craft: Craft) {
     this.craft = craft
   }
+
+  /** Switch between riding along and piloting. Either way the craft stops to hover. */
   toggle() {
     this.piloting = !this.piloting
     this.forward = this.piloting ? this.craft.speed : 0
     this.vertical = 0
     this.craft.hover()
   }
-  private fly(g: Game, dt: number) {
-    const c = this.craft,
-      cfg = skycraft.pilot
-    const axis = (a: string, b: string) => Number(g.keys.has(a)) - Number(g.keys.has(b))
-    const thrust = cfg.acceleration_mps2 * dt
-    const speed = skycraft[c.profile].speed * (g.keys.has('ShiftLeft') ? cfg.boost_multiplier : 1)
-    this.forward += MathUtils.clamp(axis('KeyW', 'KeyS') * speed - this.forward, -thrust, thrust)
-    this.vertical += MathUtils.clamp(
-      axis('Space', 'KeyQ') * cfg.vertical_speed_mps - this.vertical,
+
+  /** Move one axis by `distance` metres. Returns whether the craft actually moved. */
+  private tryMove(game: Game, axis: 'x' | 'y' | 'z', distance: number) {
+    if (!distance) return false
+    const position = this.craft.p
+    const before = position[axis]
+    position[axis] += distance
+    if (!blocked(game, this.craft, axis === 'y' ? before : position.y))
+      return position[axis] !== before
+    position[axis] = before
+    return false
+  }
+
+  private fly(game: Game, dt: number) {
+    const craft = this.craft,
+      pilot = skycraft.pilot,
+      keys = game.keys
+    const thrust = pilot.acceleration_mps2 * dt
+    const speed =
+      skycraft[craft.profile].speed * (keys.has('ShiftLeft') ? pilot.boost_multiplier : 1)
+
+    this.forward += MathUtils.clamp(
+      keyAxis(keys, 'KeyW', 'KeyS') * speed - this.forward,
       -thrust,
       thrust,
     )
-    const turn = axis('KeyA', 'KeyD') * cfg.turn_radians_per_second * dt
+    this.vertical += MathUtils.clamp(
+      keyAxis(keys, 'Space', 'KeyQ') * pilot.vertical_speed_mps - this.vertical,
+      -thrust,
+      thrust,
+    )
+
+    const turn = keyAxis(keys, 'KeyA', 'KeyD') * pilot.turn_radians_per_second * dt
     if (turn) {
-      c.yaw += turn
-      if (blocked(g, c)) c.yaw = c.lastYaw
+      craft.yaw += turn
+      if (blocked(game, craft)) craft.yaw = craft.lastYaw
     }
-    const move = (axis: 'x' | 'y' | 'z', distance: number) => {
-      if (!distance) return false
-      const before = c.p[axis]
-      c.p[axis] += distance
-      if (!blocked(g, c, axis === 'y' ? before : c.p.y)) return c.p[axis] !== before
-      c.p[axis] = before
-      return false
-    }
-    const x = move('x', Math.sin(c.yaw) * this.forward * dt)
-    const z = move('z', Math.cos(c.yaw) * this.forward * dt)
-    if (!x && !z) this.forward = 0
-    if (!move('y', this.vertical * dt)) this.vertical = 0
-    c.speed = Math.abs(this.forward)
+
+    // Resolve each axis separately so the craft slides along walls.
+    const movedX = this.tryMove(game, 'x', Math.sin(craft.yaw) * this.forward * dt)
+    const movedZ = this.tryMove(game, 'z', Math.cos(craft.yaw) * this.forward * dt)
+    if (!movedX && !movedZ) this.forward = 0
+    if (!this.tryMove(game, 'y', this.vertical * dt)) this.vertical = 0
+    craft.speed = Math.abs(this.forward)
   }
-  advance(g: Game, dt: number) {
-    if (this.piloting) this.fly(g, dt)
-    const c = this.craft
-    g.p.copy(c.p).setY(c.roof)
-    g.yaw = c.yaw + Math.PI
-    g.pitch = -roadTraffic.driver_pitch_radians
-    g.velocity.setScalar(0)
-    g.ground = true
+
+  /** Fly if piloting, then place the player on the roof facing forward. */
+  advance(game: Game, dt: number) {
+    if (this.piloting) this.fly(game, dt)
+    const craft = this.craft
+    game.p.copy(craft.p).setY(craft.roof)
+    game.yaw = craft.yaw + Math.PI
+    game.pitch = -roadTraffic.driver_pitch_radians
+    game.velocity.setScalar(0)
+    game.ground = true
   }
 }
