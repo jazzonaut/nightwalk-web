@@ -1,59 +1,72 @@
-import { dashConstants } from './pavement.ts'
-import bridgeRoad from './shaders/bridge-road.glsl?raw'
+// Streamed river islands and high bridge decks: one dynamic terrain mesh built
+// from the collision triangles, plus instanced pines, grass, outcrops, trail
+// lamps and deck piers around the current chunk.
+
 import * as T from 'three'
-import { forestFloor, islandPlant, plantMaterial } from './islandFlora.ts'
-import { islandSurface, outcrop, scatterIsland } from './islandGround.ts'
-import terrainShader from './shaders/island.glsl?raw'
-import { StaticInstances, type CameraVolumes } from './visibility.ts'
-import { core, worldgen, scenery } from '../core/config.ts'
-import { foundations, riverSites } from '../core/places.ts'
-import { landform } from '../core/terrain.ts'
-import { pairAt, crossingHalf } from '../core/waterways.ts'
+
+import { core, scenery, worldgen } from '../core/config.ts'
+import { foundations, riverSites, type Monument } from '../core/places.ts'
 import { chunkSize } from '../core/roads.ts'
 import { hash, Rng } from '../core/seed.ts'
-import fade from './shaders/detail-fade.glsl?raw'
+import { landform, type Deck, type Landform } from '../core/terrain.ts'
+import { crossingHalf, pairAt } from '../core/waterways.ts'
 import { Batch } from './batch.ts'
+import { forestFloor, islandPlant, plantMaterial } from './islandFlora.ts'
+import { islandSurface, outcrop, scatterIsland } from './islandGround.ts'
+import { dashConstants } from './pavement.ts'
+import { StaticInstances, type CameraVolumes } from './visibility.ts'
+import bridgeRoad from './shaders/bridge-road.glsl?raw'
+import fade from './shaders/detail-fade.glsl?raw'
+import terrainShader from './shaders/island.glsl?raw'
 
-const look = core.graphics.waterways,
-  road = worldgen.roads
-const [short, tall] = look.island_tree_height
-if (!(short > 0 && tall >= short && look.island_path_glow >= 0))
+const graphics = core.graphics.waterways,
+  roads = worldgen.roads
+
+const [shortestTree, tallestTree] = graphics.island_tree_height
+if (!(shortestTree > 0 && tallestTree >= shortestTree && graphics.island_path_glow >= 0))
   throw new RangeError('Invalid tree height range')
+
 const V = T.Vector3
-const reach = look.bridge_structure_end + chunkSize + tall
-const steel = new T.Color(look.bridge_steel).multiplyScalar(0.55)
-const light = new T.Color(look.quay_light).multiplyScalar(2)
-const foliage = new T.Color(look.island_pine)
-// One streamed surface for rock and road. Use the collision triangles verbatim.
-export class RiverTerrain {
-  private mesh: T.Mesh
-  private needles: Batch
-  private rocks: Batch
-  private grass: Batch
-  private pineView: StaticInstances
-  private rockView: StaticInstances
-  private grassView: StaticInstances
-  private solids: Batch
-  private geometry = new T.BufferGeometry()
-  constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
-    const material = new T.ShaderMaterial({
-      uniforms: {
-        ...uniforms,
-        bankEnd: { value: look.bridge_structure_end },
-        litter: { value: forestFloor() },
-        waterY: { value: road.road_height - worldgen.waterways.water_drop_m },
-        trailWidth: { value: scenery.islands.trail_width_m },
-        rock: { value: new T.Color(look.island_rock) },
-        moss: { value: new T.Color(look.island_moss) },
-        steel: { value: steel },
-        rim: { value: new T.Color(look.bridge_light) },
-        bay: { value: look.bridge_bay_length },
-        paint: { value: light },
-        glow: { value: look.island_path_glow },
-        stepSize: { value: worldgen.waterways.sample_step },
-        lane: { value: new T.Vector2(road.major_spacing, crossingHalf) },
-      },
-      vertexShader: `
+const up = new V(0, 1, 0)
+
+/** Distance (metres) from the chunk centre within which landforms are streamed. */
+const reach = graphics.bridge_structure_end + chunkSize + tallestTree
+
+const steel = new T.Color(graphics.bridge_steel).multiplyScalar(0.55)
+const light = new T.Color(graphics.quay_light).multiplyScalar(2)
+const foliage = new T.Color(graphics.island_pine)
+const rockTint = new T.Color(1, 1, 1)
+
+/** Scratch values for instance placement; `Batch.put` copies them immediately. */
+const scratchPosition = new V()
+const scratchSize = new V()
+const scratchTint = new T.Color()
+const scratchRotation = new T.Quaternion()
+
+/** Callback shape expected by `scatterIsland`. */
+type Scatter = Parameters<typeof scatterIsland>[3]
+
+/** Ground, steel deck undersides and lit trail for the streamed terrain mesh. */
+function groundMaterial(shared: string, uniforms: Record<string, T.IUniform>) {
+  return new T.ShaderMaterial({
+    uniforms: {
+      ...uniforms,
+      bankEnd: { value: graphics.bridge_structure_end },
+      litter: { value: forestFloor() },
+      waterY: { value: roads.road_height - worldgen.waterways.water_drop_m },
+      trailWidth: { value: scenery.islands.trail_width_m },
+      rock: { value: new T.Color(graphics.island_rock) },
+      moss: { value: new T.Color(graphics.island_moss) },
+      steel: { value: steel },
+      rim: { value: new T.Color(graphics.bridge_light) },
+      bay: { value: graphics.bridge_bay_length },
+      paint: { value: light },
+      glow: { value: graphics.island_path_glow },
+      stepSize: { value: worldgen.waterways.sample_step },
+      lane: { value: new T.Vector2(roads.major_spacing, crossingHalf) },
+    },
+    // surface = (is deck, lamp column, signed trail offset in metres, under canopy).
+    vertexShader: `
  varying vec3 P;
  varying float deck,lantern;
  varying vec3 slope;
@@ -64,10 +77,10 @@ export class RiverTerrain {
  P=position;deck=surface.x;lantern=surface.y;slope=terrainNormal;track=surface.zw;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
-      fragmentShader:
-        shared +
-        fade +
-        `
+    fragmentShader:
+      shared +
+      fade +
+      `
  ${terrainShader}
  ${dashConstants}
  ${bridgeRoad}
@@ -101,7 +114,7 @@ export class RiverTerrain {
  // MSAA can shade an edge pixel outside the deck. Keep the rail
  // falloff decreasing on both sides, even at grazing angles.
  float railGlow=exp(-abs(x-lane.y)*.75);
- if(n.y>.5)color=bridgeRoad(x,P.z,aa,lane.y-${road.bridge_footway_width.toFixed(3)},grain,paint*.825)*(.81+.19*joint)+rim*.045*railGlow;
+ if(n.y>.5)color=bridgeRoad(x,P.z,aa,lane.y-${roads.bridge_footway_width.toFixed(3)},grain,paint*.825)*(.81+.19*joint)+rim*.045*railGlow;
  }else{
  float offset=abs(track.x)+.39*(noise(P.xz*4.)-.5);
  float path=(1.-smoothstep(.34*trailWidth,.64*trailWidth,offset))*smoothstep(.0,.42,lantern);
@@ -112,31 +125,91 @@ export class RiverTerrain {
  }
  gl_FragColor=vec4(fog(color),1.);
  }`,
-    })
-    this.mesh = new T.Mesh(this.geometry, material)
-    this.mesh.name = 'Islands and high roads'
-    this.mesh.frustumCulled = false
-    scene.add(this.mesh)
-    const detail = new T.ShaderMaterial({
-      uniforms: material.uniforms,
-      vertexShader: `varying vec3 P,tint;
+  })
+}
+
+/** Flat-tinted boxes for trail lamps and deck piers. Shares the ground uniforms. */
+function solidMaterial(shared: string, groundUniforms: Record<string, T.IUniform>) {
+  return new T.ShaderMaterial({
+    uniforms: groundUniforms,
+    vertexShader: `varying vec3 P,tint;
  void main(){
  P=(instanceMatrix*vec4(position,1.)).xyz;
  tint=instanceColor*(.8+.2*normal.y+.18*normal.x);
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
-      fragmentShader:
-        shared +
-        fade +
-        `varying vec3 tint;uniform float bankEnd;
+    fragmentShader:
+      shared +
+      fade +
+      `varying vec3 tint;uniform float bankEnd;
  void main(){fadeDetail(bankEnd);gl_FragColor=vec4(fog(tint),1.);}`,
-    })
+  })
+}
+
+/** Instanced outcrops shaded with the island ground model. Shares the ground uniforms. */
+function rockMaterial(shared: string, groundUniforms: Record<string, T.IUniform>) {
+  return new T.ShaderMaterial({
+    uniforms: groundUniforms,
+    vertexShader: `varying vec3 P,N,tint;
+      void main(){
+        P=(instanceMatrix*vec4(position,1.)).xyz;
+        mat3 basis=mat3(instanceMatrix);
+        N=normalize(basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]))));
+        tint=instanceColor;
+        gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      }`,
+    fragmentShader:
+      shared +
+      fade +
+      terrainShader +
+      `
+      varying vec3 N,tint;
+      uniform float bankEnd;
+      void main(){
+        fadeDetail(bankEnd);
+        gl_FragColor=vec4(fog(tint*islandSurface(normalize(N),.54,0.,0.)),1.);
+      }`,
+  })
+}
+
+/** Whether a tree position falls inside the foundation ellipse of a river site. */
+function onFoundation(p: T.Vector3, sites: Monument[]) {
+  return sites.some((site) => {
+    const [radiusX, radiusZ] = foundations[site.kind]
+    return ((p.x - site.x) / radiusX) ** 2 + ((p.z - site.z) / radiusZ) ** 2 <= 1
+  })
+}
+
+/**
+ * One streamed surface for rock and road. Uses the collision triangles
+ * verbatim, so what the player walks on is exactly what is drawn.
+ */
+export class RiverTerrain {
+  private mesh: T.Mesh
+  private geometry = new T.BufferGeometry()
+  private needles: Batch
+  private grass: Batch
+  private rocks: Batch
+  private solids: Batch
+  private pineView: StaticInstances
+  private grassView: StaticInstances
+  private rockView: StaticInstances
+
+  constructor(scene: T.Scene, shared: string, uniforms: Record<string, T.IUniform>) {
+    // Creation order sets scene order, which sets draw order. Keep it stable.
+    const material = groundMaterial(shared, uniforms)
+    this.mesh = new T.Mesh(this.geometry, material)
+    this.mesh.name = 'Islands and high roads'
+    this.mesh.frustumCulled = false
+    scene.add(this.mesh)
+
+    const detail = solidMaterial(shared, material.uniforms)
     this.needles = new Batch(
       scene,
       islandPlant(false),
       1,
       4096,
-      plantMaterial(shared, uniforms, look.bridge_structure_end, false),
+      plantMaterial(shared, uniforms, graphics.bridge_structure_end, false),
     )
     this.grass = new Batch(
       scene,
@@ -145,151 +218,165 @@ export class RiverTerrain {
       32768,
       plantMaterial(shared, uniforms, scenery.visibility.model_end, true),
     )
-    this.rocks = new Batch(
-      scene,
-      outcrop(),
-      1,
-      8192,
-      new T.ShaderMaterial({
-        uniforms: material.uniforms,
-        vertexShader: `varying vec3 P,N,tint;
-      void main(){
-        P=(instanceMatrix*vec4(position,1.)).xyz;
-        mat3 basis=mat3(instanceMatrix);
-        N=normalize(basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]))));
-        tint=instanceColor;
-        gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
-      }`,
-        fragmentShader:
-          shared +
-          fade +
-          terrainShader +
-          `
-      varying vec3 N,tint;
-      uniform float bankEnd;
-      void main(){
-        fadeDetail(bankEnd);
-        gl_FragColor=vec4(fog(tint*islandSurface(normalize(N),.54,0.,0.)),1.);
-      }`,
-      }),
-    )
+    this.rocks = new Batch(scene, outcrop(), 1, 8192, rockMaterial(shared, material.uniforms))
     this.needles.name = 'Island pines'
     this.grass.name = 'Island grasses'
     this.rocks.name = 'Island outcrops'
+
     this.pineView = new StaticInstances(this.needles)
     this.grassView = new StaticInstances(this.grass)
     this.rockView = new StaticInstances(this.rocks)
     this.solids = new Batch(scene, new T.BoxGeometry(), 1, 4096, detail)
   }
+
+  /** Re-read live scenery settings (trail width, grass fade distance). */
   refresh() {
     const ground = this.mesh.material as T.ShaderMaterial
     const grass = this.grass.material as T.ShaderMaterial
     ground.uniforms.trailWidth.value = scenery.islands.trail_width_m
     grass.uniforms.plantEnd.value = scenery.visibility.model_end
   }
+
+  /** Cull captured plant and rock instances to the camera volumes. */
   filter(view: CameraVolumes, eye: T.Vector3) {
-    this.pineView.filter(view, eye, look.bridge_structure_end)
-    this.rockView.filter(view, eye, look.bridge_structure_end)
+    this.pineView.filter(view, eye, graphics.bridge_structure_end)
+    this.rockView.filter(view, eye, graphics.bridge_structure_end)
     this.grassView.filter(view, eye, scenery.visibility.model_end)
   }
+
+  /**
+   * Rebuild everything around the chunk centre (x, z) in metres: scatter
+   * decoration per landform in pair then road order, then upload the
+   * terrain triangles. Called when the eye crosses a chunk boundary.
+   */
   update(x: number, z: number) {
-    const forms = []
+    const forms: Landform[] = []
     const sites = riverSites(x, z, reach + chunkSize)
-    const spacing = road.major_spacing
+    const spacing = roads.major_spacing
     this.needles.count = this.grass.count = this.rocks.count = this.solids.count = 0
-    const axis = new V(0, 1, 0),
-      rot = new T.Quaternion(),
-      size = new V(),
-      pos = new V(),
-      tint = new T.Color()
-    const scatter =
-      (batch: Batch, color: T.Color) =>
-      (p: T.Vector3, w: number, h: number, d: number, yaw: number, brightness: number) => {
-        pos.copy(p).y += road.road_height
-        batch.put(
-          pos,
-          size.set(w, h, d),
-          tint.copy(color).multiplyScalar(brightness),
-          rot.setFromAxisAngle(axis, yaw),
-        )
-      }
-    const stone = scatter(this.rocks, new T.Color(1, 1, 1))
-    const herb = scatter(
+
+    const stone = this.scatterInto(this.rocks, rockTint)
+    const herb = this.scatterInto(
       this.grass,
-      new T.Color(look.island_moss).multiply(new T.Color(1.6, 1.1, 0.64)),
+      new T.Color(graphics.island_moss).multiply(new T.Color(1.6, 1.1, 0.64)),
     )
+    const noGrass: Scatter = () => {}
+
     let vertices = 0
-    for (let id = pairAt(z - reach); id <= pairAt(z + reach); id += 2) {
+    for (let pairId = pairAt(z - reach); pairId <= pairAt(z + reach); pairId += 2) {
       for (
-        let n = Math.floor((x - reach) / spacing);
-        n <= Math.floor((x + reach + crossingHalf) / spacing);
-        n++
+        let roadIndex = Math.floor((x - reach) / spacing);
+        roadIndex <= Math.floor((x + reach + crossingHalf) / spacing);
+        roadIndex++
       ) {
-        const land = landform(id, n)
+        const land = landform(pairId, roadIndex)
         if (land.bounds.isEmpty() || land.bounds.max.z < z - reach || land.bounds.min.z > z + reach)
           continue
         forms.push(land)
         if (!land.hill.isEmpty()) {
+          // Grass only near the eye; stones are scattered regardless.
           const close =
-            land.hill.distanceToPoint(pos.set(x, 0, z)) <
+            land.hill.distanceToPoint(scratchPosition.set(x, 0, z)) <
             scenery.visibility.model_end + chunkSize + 2
-          scatterIsland(land, id, n, stone, close ? herb : () => {})
+          scatterIsland(land, pairId, roadIndex, stone, close ? herb : noGrass)
         }
         vertices += land.faces.length * 3
-        const rng = new Rng(hash(worldgen.seed, id, n, 47))
-        for (const [i, p] of land.trail.entries()) {
-          const h = i === 0 || i === land.trail.length - 1 ? 3.2 : 1.05
-          const lamp = (y: number, width: number, height: number, color: T.Color) => {
-            this.solids.put(new V(p.x, p.y + y, p.z), new V(width, height, width), color)
-          }
-          lamp(h * 0.42, 0.16, h * 1.1, steel)
-          lamp(0.06, 0.31, 0.16, steel)
-          lamp(h - 0.17, 0.36, 0.065, steel)
-          lamp(h, 0.29, 0.28, light)
-          lamp(h + 0.17, 0.43, 0.065, steel)
-          lamp(h + 0.23, 0.27, 0.065, steel)
-        }
-        for (const p of land.trees) {
-          const h = rng.range(short, tall)
-          const tint = foliage.clone().multiplyScalar(rng.range(0.65, 1.55))
-          const rotation = new T.Quaternion().setFromAxisAngle(
-            new V(0, 1, 0),
-            rng.double() * Math.PI * 2,
-          )
-          // Consume the original tree draws before excluding the deck.
-          if (
-            sites.some((site) => {
-              const [rx, rz] = foundations[site.kind]
-              return ((p.x - site.x) / rx) ** 2 + ((p.z - site.z) / rz) ** 2 <= 1
-            })
-          )
-            continue
-          const width = h * (0.76 + 0.42 * Math.abs(rotation.y))
-          this.needles.put(p, new V(width, h, width), tint, rotation)
-        }
-        if (land.deck) {
-          for (const u of land.deck.knots.slice(1, -1)) {
-            const h = land.deck.height(u)
-            for (const sign of [-1, 1]) {
-              const px = n * spacing + sign * (crossingHalf - 2)
-              this.solids.put(
-                new V(px, (h - worldgen.waterways.water_drop_m) * 0.5, u),
-                new V(2.35, h + worldgen.waterways.water_drop_m, 3.6),
-                steel,
-              )
-              this.solids.put(new V(px, h * 0.19, u), new V(3.25, 0.35, 4.5), light)
-              this.solids.put(new V(px, h * 0.8, u), new V(3.7, h * 0.2, 5), steel)
-            }
-          }
-        }
+        this.placeTrailLamps(land)
+        this.placePines(land, new Rng(hash(worldgen.seed, pairId, roadIndex, 47)), sites)
+        if (land.deck) this.placePiers(land.deck, roadIndex * spacing)
       }
     }
+
     this.pineView.capture()
     this.grassView.capture()
     this.rockView.capture()
     this.solids.flush()
     this.mesh.visible = vertices > 0
-    if (!vertices) return
+    if (vertices) this.uploadSurface(forms, vertices)
+  }
+
+  /** Scatter callback that lifts landform positions to world height and tints by brightness. */
+  private scatterInto(batch: Batch, color: T.Color): Scatter {
+    return (p, width, height, depth, yaw, brightness) => {
+      scratchPosition.copy(p).y += roads.road_height
+      batch.put(
+        scratchPosition,
+        scratchSize.set(width, height, depth),
+        scratchTint.copy(color).multiplyScalar(brightness),
+        scratchRotation.setFromAxisAngle(up, yaw),
+      )
+    }
+  }
+
+  /** Stacked boxes forming a lamp post at each trail point; the ends are taller. */
+  private placeTrailLamps(land: Landform) {
+    for (const [i, p] of land.trail.entries()) {
+      const height = i === 0 || i === land.trail.length - 1 ? 3.2 : 1.05
+      this.lampPart(p, height * 0.42, 0.16, height * 1.1, steel) // post
+      this.lampPart(p, 0.06, 0.31, 0.16, steel) // foot
+      this.lampPart(p, height - 0.17, 0.36, 0.065, steel) // lower collar
+      this.lampPart(p, height, 0.29, 0.28, light) // lantern
+      this.lampPart(p, height + 0.17, 0.43, 0.065, steel) // cap
+      this.lampPart(p, height + 0.23, 0.27, 0.065, steel) // finial
+    }
+  }
+
+  private lampPart(base: T.Vector3, y: number, width: number, height: number, color: T.Color) {
+    this.solids.put(
+      scratchPosition.set(base.x, base.y + y, base.z),
+      scratchSize.set(width, height, width),
+      color,
+    )
+  }
+
+  /**
+   * Seeded pines at the landform's tree sites. All draws for a tree happen
+   * before the foundation test, so excluding a tree never shifts the next.
+   */
+  private placePines(land: Landform, rng: Rng, sites: Monument[]) {
+    for (const p of land.trees) {
+      const height = rng.range(shortestTree, tallestTree)
+      const tint = scratchTint.copy(foliage).multiplyScalar(rng.range(0.65, 1.55))
+      const rotation = scratchRotation.setFromAxisAngle(up, rng.double() * Math.PI * 2)
+      if (onFoundation(p, sites)) continue
+      // Vary crown width with the yaw quaternion for cheap per-tree variety.
+      const width = height * (0.76 + 0.42 * Math.abs(rotation.y))
+      this.needles.put(p, scratchSize.set(width, height, width), tint, rotation)
+    }
+  }
+
+  /** Piers on both sides of a high deck at each interior knot, centred on road x. */
+  private placePiers(deck: NonNullable<Deck>, roadX: number) {
+    const drop = worldgen.waterways.water_drop_m
+    for (const u of deck.knots.slice(1, -1)) {
+      const height = deck.height(u)
+      for (const sign of [-1, 1]) {
+        const px = roadX + sign * (crossingHalf - 2)
+        // Column from the water up to the deck, a lit band and a capital.
+        this.solids.put(
+          scratchPosition.set(px, (height - drop) * 0.5, u),
+          scratchSize.set(2.35, height + drop, 3.6),
+          steel,
+        )
+        this.solids.put(
+          scratchPosition.set(px, height * 0.19, u),
+          scratchSize.set(3.25, 0.35, 4.5),
+          light,
+        )
+        this.solids.put(
+          scratchPosition.set(px, height * 0.8, u),
+          scratchSize.set(3.7, height * 0.2, 5),
+          steel,
+        )
+      }
+    }
+  }
+
+  /**
+   * Write every landform triangle into the terrain buffers, growing them to
+   * the next power of two when needed, and upload only the used range.
+   */
+  private uploadSurface(forms: Landform[], vertices: number) {
     if (!this.geometry.attributes.position || this.geometry.attributes.position.count < vertices) {
       this.geometry.dispose()
       this.geometry = new T.BufferGeometry()
@@ -302,31 +389,33 @@ export class RiverTerrain {
         new T.BufferAttribute(new Float32Array(size * 3), 3),
       )
     }
-    const { position, terrainNormal, surface: kind } = this.geometry.attributes
+
+    const { position, terrainNormal, surface } = this.geometry.attributes
     let i = 0
     for (const land of forms) {
       const { slopes, path, canopy, offset } = islandSurface(land)
       for (const [j, face] of land.faces.entries()) {
-        for (const v of [face.a, face.b, face.c]) {
-          position.setXYZ(i, v.x, v.y + road.road_height, v.z)
-          const normal = slopes.get(v) ?? axis
+        for (const vertex of [face.a, face.b, face.c]) {
+          position.setXYZ(i, vertex.x, vertex.y + roads.road_height, vertex.z)
+          const normal = slopes.get(vertex) ?? up
           terrainNormal.setXYZ(i, normal.x, normal.y, normal.z)
-          kind.setXYZW(
+          surface.setXYZW(
             i++,
             Number(j < land.deckFaces),
-            Number(path.has(v.x)),
-            offset(v),
-            Number(canopy.has(v)),
+            Number(path.has(vertex.x)),
+            offset(vertex),
+            Number(canopy.has(vertex)),
           )
         }
       }
     }
+
     this.geometry.setDrawRange(0, vertices)
-    for (const a of [position, kind, terrainNormal]) {
-      if (a instanceof T.BufferAttribute) {
-        a.clearUpdateRanges()
-        a.addUpdateRange(0, vertices * a.itemSize)
-        a.needsUpdate = true
+    for (const attribute of [position, surface, terrainNormal]) {
+      if (attribute instanceof T.BufferAttribute) {
+        attribute.clearUpdateRanges()
+        attribute.addUpdateRange(0, vertices * attribute.itemSize)
+        attribute.needsUpdate = true
       }
     }
   }

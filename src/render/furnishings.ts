@@ -1,38 +1,47 @@
-import { refineProp } from './refineProp.ts'
+// Street and rooftop props loaded from GLB models: vending machines, kiosks,
+// shelters, cooling plant, dishes, ducts and kerbside clutter. Each model is
+// one instanced batch with a contact shadow, refilled near the eye.
+
+import * as T from 'three'
+
+import { ceiling } from '../core/motorways.ts'
+import { modelEffects, scenery } from '../core/config.ts'
+import { kerbProps } from '../core/obstacles.ts'
+import { refuges } from '../core/refuges.ts'
+import { chunkSize } from '../core/roads.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
+import { footways, clear } from '../core/reservations.ts'
+import type { World } from '../core/world.ts'
+import { uploadInstances } from './batch.ts'
+import { shelterAt } from './places.ts'
+import { refineProp } from './refineProp.ts'
 import { castCityShadow, shadowShader } from './shadows.ts'
+import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
-import * as T from 'three'
-import type { World } from '../core/world.ts'
-
-import { uploadInstances } from './batch.ts'
-import { StaticInstances, type CameraVolumes } from './visibility.ts'
-import vending from './models/vending.glb?url'
-import cooling from './models/cooling.glb?url'
-import shelter from './models/shelter.glb?url'
-import { ceiling } from '../core/motorways.ts'
-import kiosk from './models/kiosk.glb?url'
+import bin from './models/bin.glb?url'
 import cabinet from './models/cabinet.glb?url'
+import cooling from './models/cooling.glb?url'
 import dish from './models/dish.glb?url'
 import duct from './models/duct.glb?url'
-import bin from './models/bin.glb?url'
+import kiosk from './models/kiosk.glb?url'
 import parcels from './models/parcels.glb?url'
 import sacks from './models/sacks.glb?url'
-import { kerbProps } from '../core/obstacles.ts'
-import { modelEffects, scenery } from '../core/config.ts'
-import { chunkSize } from '../core/roads.ts'
-import { refuges } from '../core/refuges.ts'
-import { footways, clear } from '../core/reservations.ts'
-import { shelterAt } from './places.ts'
+import shelter from './models/shelter.glb?url'
+import vending from './models/vending.glb?url'
 
 const { visibility, hologram } = scenery
-type Model = keyof typeof scenery.model_scale
+
+/** Name of a GLB prop. Also its batch name and its shader define, upper-cased. */
+type PropModel = keyof typeof scenery.model_scale
+
 // Fixed GLB-to-effect coordinates for the painted screens and footprint masks
 // below. The scene scale cancels this transform at draw time. Deriving it from
 // the saved settings would shift the masks after exporting and reloading.
 const effectSpace = modelEffects.glb_to_effect_space
-const models: Record<Model, string> = {
+
+/** GLB URL of each prop. Key order sets the request order. */
+const modelUrls: Record<PropModel, string> = {
   vending,
   cooling,
   shelter,
@@ -44,8 +53,17 @@ const models: Record<Model, string> = {
   parcels,
   sacks,
 }
-const names = Object.keys(models) as Model[]
 
+const propNames = Object.keys(modelUrls) as PropModel[]
+
+/** Instances per model batch. */
+const batchCapacity = 128
+
+/** Scratch for distance checks while refilling batches. */
+const instancePosition = new T.Vector3()
+
+// Scales the GLB by `scaleFactor` (scene scale over effect-space scale) and
+// passes a tangent frame for the normal map.
 const vertexShader = `
 attribute vec4 tangent;
 uniform float scaleFactor;
@@ -63,7 +81,8 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
 
-const fragment = `
+// Shared prop lighting. Each model's define adds its own emissive detail.
+const fragmentShader = `
 uniform sampler2D paint,relief,finish;
 uniform float modelEnd;
 uniform float fanSpeed;
@@ -134,18 +153,24 @@ void main(){
   gl_FragColor=vec4(fog(col),1.);
 }`
 
-// Share the model transforms with a soft contact shadow. On the sidewalk
-// the lit display also casts a shallow pool beyond the front of the cabinet.
+/**
+ * Soft contact shadow sharing the batch's instance transforms. Vending
+ * machines and kiosks also cast a shallow pool of display light beyond the
+ * front of the cabinet. Must be the batch's first child.
+ */
 function footprint(
   batch: T.InstancedMesh,
-  name: Model,
+  name: PropModel,
   size: T.Vector3,
   uniforms: Record<string, T.IUniform>,
 ) {
   const litDisplay = name === 'vending' || name === 'kiosk'
+  // Half extents of the fully dark core, in effect-space metres.
   const half = new T.Vector2(size.x, size.z).multiplyScalar(0.44)
   if (name === 'dish') half.multiplyScalar(0.6)
   if (name === 'shelter') half.set(1.25, 0.55)
+  // The plane extends 0.5 m past the core for the soft edge, and lifts
+  // 12 mm off the ground. The shelter shadow is centred 0.65 m behind its origin.
   const surface = new T.PlaneGeometry(
     litDisplay ? 3 : half.x * 2 + 1,
     litDisplay ? 3.6 : half.y * 2 + 1,
@@ -198,7 +223,7 @@ function footprint(
   return plane
 }
 
-// A transparent latitude grid rotates above the projector, sharing its transforms.
+/** A transparent latitude grid that spins and bobs above the kiosk projector. */
 function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
   const material = new T.ShaderMaterial({
     uniforms,
@@ -240,37 +265,70 @@ function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
   return orb
 }
 
-// Each GLB contains a single indexed primitive with its front along +Z.
+/**
+ * Instanced GLB props placed around the player. Each GLB contains a single
+ * indexed primitive with its front along +Z. Placements are rebuilt when the
+ * world's cells change and batches refill whenever the eye moves `model_step`.
+ */
 export class Furnishings {
+  /** World positions of each cooling unit's fan deck, where the mist plumes rise. */
   coolingOutlets: T.Vector3[] = []
-  private placements = new Map(names.map((name) => [name, [] as T.Matrix4[]]))
-  private batches = new Map<Model, T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>>()
+  /** Optional hook to compile each batch before it joins the scene. */
+  prepare?: (mesh: T.InstancedMesh) => Promise<unknown>
+  /** Resolves once every model has loaded and joined the scene. */
+  readonly ready: Promise<void[]>
+
+  private placements = new Map(propNames.map((name) => [name, [] as T.Matrix4[]]))
+  private batches = new Map<PropModel, T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>>()
   private selection = new Map<
-    Model,
+    PropModel,
     { visible: StaticInstances; shadow: T.InstancedMesh; bounds: T.Box3 }
   >()
-  private drawn = new Set<Model>()
-  restoreGraphics() {
-    this.drawn.clear()
-    this.lastEye.x = Infinity
-  }
-  // Include the furthest model vertex even when its base is outside the fade.
+  /** Models that have been drawn at least once, so their textures are on the GPU. */
+  private drawn = new Set<PropModel>()
+  /**
+   * Largest reach of any model from its origin, in metres. Pads the refill
+   * radius so the furthest vertex still draws when its base is outside the fade.
+   */
   private modelRadius = 0
-  private sizes = new Map<Model, number>()
+  /** Bounding box diagonal of each model in effect-space metres. */
+  private sizes = new Map<PropModel, number>()
+  /** Uniforms refreshed from the scenery settings. */
   private live = {
     modelEnd: { value: visibility.model_end },
     orbShape: { value: new T.Vector3() },
     orbMotion: { value: new T.Vector4() },
   }
+  /** Eye at the last refill. x = Infinity forces the next refill. */
+  private lastEye = new T.Vector3(Infinity, 0, 0)
+  /** Cell map the placements were built from. */
+  private cells?: World['cells']
+
+  constructor(
+    scene: T.Scene,
+    uniforms: Record<string, T.IUniform>,
+    lighting: string,
+    texturesReady: Promise<void>,
+  ) {
+    this.ready = this.loadModels(scene, uniforms, lighting, texturesReady)
+    this.ready.catch((error) => console.warn('City model unavailable', error))
+  }
+
+  /** Force texture uploads and a refill after the WebGL context is restored. */
+  restoreGraphics() {
+    this.drawn.clear()
+    this.lastEye.x = Infinity
+  }
+
+  /** Apply model scales and hologram settings, then rebuild placements. */
   refreshScenery() {
-    const h = hologram
     this.live.modelEnd.value = visibility.model_end
-    this.live.orbShape.value.set(h.radius, h.height, h.bob_amplitude)
+    this.live.orbShape.value.set(hologram.radius, hologram.height, hologram.bob_amplitude)
     this.live.orbMotion.value.set(
-      h.grid_cells_per_second,
-      h.bob_radians_per_second,
-      h.fade_start,
-      h.fade_end,
+      hologram.grid_cells_per_second,
+      hologram.bob_radians_per_second,
+      hologram.fade_start,
+      hologram.fade_end,
     )
     this.modelRadius = 0
     for (const [name, batch] of this.batches) {
@@ -285,29 +343,21 @@ export class Furnishings {
       bounds.min.multiplyScalar(ratio)
       bounds.max.multiplyScalar(ratio)
       if (name === 'kiosk') {
-        const reach = h.radius + Math.abs(h.bob_amplitude)
-        bounds.expandByPoint(new T.Vector3(-h.radius, h.height - reach, -h.radius))
-        bounds.expandByPoint(new T.Vector3(h.radius, h.height + reach, h.radius))
-        this.modelRadius = Math.max(this.modelRadius, Math.abs(h.height) + reach)
+        const reach = hologram.radius + Math.abs(hologram.bob_amplitude)
+        bounds.expandByPoint(
+          new T.Vector3(-hologram.radius, hologram.height - reach, -hologram.radius),
+        )
+        bounds.expandByPoint(
+          new T.Vector3(hologram.radius, hologram.height + reach, hologram.radius),
+        )
+        this.modelRadius = Math.max(this.modelRadius, Math.abs(hologram.height) + reach)
       }
       this.modelRadius = Math.max(this.modelRadius, this.sizes.get(name)! * ratio)
     }
     this.lastEye.x = Infinity
     this.cells = undefined
   }
-  private lastEye = new T.Vector3(Infinity, 0, 0)
-  private cells?: World['cells']
-  prepare?: (mesh: T.InstancedMesh) => Promise<unknown>
-  readonly ready: Promise<void[]>
-  constructor(
-    scene: T.Scene,
-    uniforms: Record<string, T.IUniform>,
-    lighting: string,
-    texturesReady: Promise<void>,
-  ) {
-    this.ready = this.loadModels(scene, uniforms, lighting, texturesReady)
-    this.ready.catch((error) => console.warn('City model unavailable', error))
-  }
+
   private async loadModels(
     scene: T.Scene,
     uniforms: Record<string, T.IUniform>,
@@ -318,12 +368,12 @@ export class Furnishings {
     // Give the surface textures the connection before requesting optional props.
     await texturesReady
     const loader = new GLTFLoader()
-    const load = async (name: Model) => {
-      const url = models[name],
-        scale = effectSpace[name]
-      const { scene: asset } = await loader.loadAsync(url)
+    const load = async (name: PropModel) => {
+      const scale = effectSpace[name]
+      const { scene: asset } = await loader.loadAsync(modelUrls[name])
       const mesh = asset.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
       const { geometry, material } = mesh
+      // Stand the model on y = 0 in effect space.
       geometry.computeBoundingBox()
       geometry.translate(0, -geometry.boundingBox!.min.y, 0)
       geometry.scale(scale, scale, scale)
@@ -331,6 +381,7 @@ export class Furnishings {
       this.sizes.set(name, size.length())
       refineProp(geometry)
       geometry.computeTangents()
+
       const shader = new T.ShaderMaterial({
         defines: { [name.toUpperCase()]: 1 },
         uniforms: {
@@ -342,9 +393,9 @@ export class Furnishings {
           finish: { value: material.metalnessMap },
         },
         vertexShader,
-        fragmentShader: lighting + shadowShader + finish + detailFade + fragment,
+        fragmentShader: lighting + shadowShader + finish + detailFade + fragmentShader,
       })
-      const batch = new T.InstancedMesh(geometry, shader, 128)
+      const batch = new T.InstancedMesh(geometry, shader, batchCapacity)
       batch.count = 0
       batch.name = name
       batch.frustumCulled = false
@@ -360,6 +411,7 @@ export class Furnishings {
       footprint(batch, name, size, shader.uniforms)
       if (name === 'kiosk') globe(batch, shader.uniforms)
       if (this.prepare) await this.prepare(batch)
+
       this.batches.set(name, batch)
       this.selection.set(name, {
         visible: new StaticInstances(batch),
@@ -369,88 +421,105 @@ export class Furnishings {
       scene.add(batch, shadow)
       this.refreshScenery()
     }
-    return Promise.all(names.map(load))
+    return Promise.all(propNames.map(load))
   }
+
+  /**
+   * Rebuild placements when the world's cells change, then refill each
+   * batch with the placements within reach once the eye has moved far enough.
+   */
   update(world: World, eye: T.Vector3) {
     const { model_end: modelEnd, model_step: modelStep } = visibility
     if (this.cells !== world.cells) {
       this.cells = world.cells
-      this.coolingOutlets = []
-      for (const list of this.placements.values()) list.length = 0
-      let occupied: ReturnType<typeof footways>
-      const put = (name: Model, x: number, y: number, z: number, angle: number) => {
-        const matrix = new T.Matrix4().makeRotationY(angle).setPosition(x, y, z)
-        const box = this.batches.get(name)?.geometry.boundingBox
-        if (y === sidewalkTop && box) {
-          const bounds = box.clone()
-          bounds.min.multiplyScalar(scenery.model_scale[name] / effectSpace[name])
-          bounds.max.multiplyScalar(scenery.model_scale[name] / effectSpace[name])
-          bounds.applyMatrix4(matrix)
-          const orb = name === 'kiosk' ? hologram.radius : 0
-          const w = Math.max(orb, bounds.max.x - x, x - bounds.min.x),
-            d = Math.max(orb, bounds.max.z - z, z - bounds.min.z)
-          if (name !== 'shelter' && !clear(occupied, x, z, w, d)) return
-          occupied.push({ x, z, w, d })
-        }
-        this.placements.get(name)!.push(matrix)
-        if (name === 'cooling' && box) {
-          const scale = scenery.model_scale.cooling / effectSpace.cooling
-          this.coolingOutlets.push(
-            new T.Vector3(0.1, box.max.y, -0.07).multiplyScalar(scale).applyMatrix4(matrix),
-          )
-        }
-      }
-      const cells = Math.ceil((modelEnd + modelStep + this.modelRadius) / chunkSize) + 1
-      for (const cell of world.cells.values()) {
-        if (Math.abs(cell.i - world.center.x) > cells || Math.abs(cell.j - world.center.z) > cells)
-          continue
-        occupied = footways(cell).slice()
-        // Only true roadside plot edges have a pavement. Chunk seams do not.
-        for (const [x, z, X, Z] of cell.plots) {
-          const w = X - x,
-            d = Z - z
-          const shelter = shelterAt(x, z, X, Z, cell)
-          if (shelter) put('shelter', shelter.x, shelter.y, shelter.z, -Math.PI / 2)
-          if (
-            z % chunkSize !== 0 &&
-            d >= 10 &&
-            w >= 16 &&
-            cell.chunkSeed % 4 < 2 &&
-            ceiling(cell.corridor, x, z, X, z + 3) > 5
-          )
-            put('kiosk', x + w * 0.71, sidewalkTop, z + 1.15, Math.PI)
-        }
-        for (const [i, { seed, box, id }] of cell.blocks.entries()) {
-          const { min, max } = box
-          const w = max.x - min.x,
-            d = max.z - min.z
-          kerbProps(cell.blocks[i], put)
-          // Sections are contiguous. Only the top one has an unobstructed roof.
-          if (cell.blocks[i + 1]?.id === id || Math.min(w, d) < 9) continue
-          const yaw = ((seed % 4) * Math.PI) / 2
-          // Leave the pavilion's benches and front opening clear of plant.
-          const terrace = refuges(cell).some((r) => r.roof && r.seed === seed)
-          if (!terrace || w > 17) put('cooling', max.x - 2, max.y, max.z - 2, yaw)
-          if (w > (terrace ? 24 : 15) && seed % 2 === 0)
-            put('cooling', max.x - 5.25, max.y, max.z - 2, yaw)
-          if ((!terrace || w > 17) && seed % 3 === 1) put('dish', min.x + 2, max.y, max.z - 2, -0.5)
-          if (seed % 5 >= 2) put('duct', max.x - 2, max.y, min.z + 2, Math.PI / 2)
-        }
-      }
+      this.placeModels(world)
       this.lastEye.x = Infinity
     }
     if (this.lastEye.distanceToSquared(eye) < modelStep ** 2) return
     this.lastEye.copy(eye)
-    const p = new T.Vector3()
+    this.refill(eye, (modelEnd + modelStep + this.modelRadius) ** 2)
+  }
+
+  /** Collect every prop placement in the cells within reach of the world centre. */
+  private placeModels(world: World) {
+    const { model_end: modelEnd, model_step: modelStep } = visibility
+    this.coolingOutlets = []
+    for (const list of this.placements.values()) list.length = 0
+    // Reserved pavement areas in the current cell, including props placed so far.
+    let occupied: ReturnType<typeof footways>
+    const put = (name: PropModel, x: number, y: number, z: number, angle: number) => {
+      const matrix = new T.Matrix4().makeRotationY(angle).setPosition(x, y, z)
+      const box = this.batches.get(name)?.geometry.boundingBox
+      if (y === sidewalkTop && box) {
+        // Keep pavement props clear of each other and of reserved footways.
+        const bounds = box.clone()
+        bounds.min.multiplyScalar(scenery.model_scale[name] / effectSpace[name])
+        bounds.max.multiplyScalar(scenery.model_scale[name] / effectSpace[name])
+        bounds.applyMatrix4(matrix)
+        const orb = name === 'kiosk' ? hologram.radius : 0
+        const halfWidth = Math.max(orb, bounds.max.x - x, x - bounds.min.x),
+          halfDepth = Math.max(orb, bounds.max.z - z, z - bounds.min.z)
+        if (name !== 'shelter' && !clear(occupied, x, z, halfWidth, halfDepth)) return
+        occupied.push({ x, z, w: halfWidth, d: halfDepth })
+      }
+      this.placements.get(name)!.push(matrix)
+      if (name === 'cooling' && box) {
+        // Fan deck centre in the cooling GLB's effect space (see the COOLING shader).
+        const scale = scenery.model_scale.cooling / effectSpace.cooling
+        this.coolingOutlets.push(
+          new T.Vector3(0.1, box.max.y, -0.07).multiplyScalar(scale).applyMatrix4(matrix),
+        )
+      }
+    }
+
+    const reach = Math.ceil((modelEnd + modelStep + this.modelRadius) / chunkSize) + 1
+    for (const cell of world.cells.values()) {
+      if (Math.abs(cell.i - world.center.x) > reach || Math.abs(cell.j - world.center.z) > reach)
+        continue
+      occupied = footways(cell).slice()
+      // Only true roadside plot edges have a pavement. Chunk seams do not.
+      for (const [x, z, X, Z] of cell.plots) {
+        const width = X - x,
+          depth = Z - z
+        const shelter = shelterAt(x, z, X, Z, cell)
+        if (shelter) put('shelter', shelter.x, shelter.y, shelter.z, -Math.PI / 2)
+        if (
+          z % chunkSize !== 0 &&
+          depth >= 10 &&
+          width >= 16 &&
+          cell.chunkSeed % 4 < 2 &&
+          ceiling(cell.corridor, x, z, X, z + 3) > 5
+        )
+          put('kiosk', x + width * 0.71, sidewalkTop, z + 1.15, Math.PI)
+      }
+      for (const [i, { seed, box, id }] of cell.blocks.entries()) {
+        const { min, max } = box
+        const width = max.x - min.x,
+          depth = max.z - min.z
+        kerbProps(cell.blocks[i], put)
+        // Sections are contiguous. Only the top one has an unobstructed roof.
+        if (cell.blocks[i + 1]?.id === id || Math.min(width, depth) < 9) continue
+        const yaw = ((seed % 4) * Math.PI) / 2
+        // Leave the pavilion's benches and front opening clear of plant.
+        const terrace = refuges(cell).some((refuge) => refuge.roof && refuge.seed === seed)
+        if (!terrace || width > 17) put('cooling', max.x - 2, max.y, max.z - 2, yaw)
+        if (width > (terrace ? 24 : 15) && seed % 2 === 0)
+          put('cooling', max.x - 5.25, max.y, max.z - 2, yaw)
+        if ((!terrace || width > 17) && seed % 3 === 1)
+          put('dish', min.x + 2, max.y, max.z - 2, -0.5)
+        if (seed % 5 >= 2) put('duct', max.x - 2, max.y, min.z + 2, Math.PI / 2)
+      }
+    }
+  }
+
+  /** Copy placements within `reachSquared` of the eye into each batch and its shadow. */
+  private refill(eye: T.Vector3, reachSquared: number) {
     for (const [name, batch] of this.batches) {
       const placements = this.placements.get(name)!
       const hidden = batch.count > 0 && !batch.visible
       batch.count = 0
       for (const matrix of placements) {
-        if (
-          p.setFromMatrixPosition(matrix).distanceToSquared(eye) >
-          (modelEnd + modelStep + this.modelRadius) ** 2
-        )
+        if (instancePosition.setFromMatrixPosition(matrix).distanceToSquared(eye) > reachSquared)
           continue
         batch.setMatrixAt(batch.count++, matrix)
         if (batch.count === batch.instanceMatrix.count) break
@@ -468,6 +537,8 @@ export class Furnishings {
       if (!this.drawn.has(name)) uploadInstances(batch.instanceMatrix, batch.count)
     }
   }
+
+  /** Cull each drawn batch against the camera volumes and sync its overlays' counts. */
   filter(view: CameraVolumes, eye: T.Vector3) {
     for (const [name, batch] of this.batches) {
       // Culling always sets count to zero. A populated batch can also
