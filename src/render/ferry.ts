@@ -1,26 +1,36 @@
+// River ferry renderer: pools a group per visible boat and shades hulls and fittings with the
+// shared city lighting plus hull lettering.
+
 import * as T from 'three'
+
 import fade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
+
 import { ferryModel, finishId } from './ferryModel.ts'
 
+/** Hull lettering atlas: the line name on the top half and the destination board below. */
 function paintwork() {
   const sheet = document.createElement('canvas')
   sheet.width = 1024
   sheet.height = 256
-  const ctx = sheet.getContext('2d')!
-  ctx.fillStyle = 'white'
-  ctx.textAlign = 'center'
-  ctx.font = 'bold 82px Georgia'
-  ctx.fillText('◆   N I G H T   L I N E    ·    07   ◆', 512, 95, 950)
-  ctx.lineWidth = 4
-  ctx.strokeStyle = 'white'
-  ctx.strokeRect(9, 7, 1006, 114)
-  ctx.font = 'bold 95px monospace'
-  ctx.fillText('07   SOUTH QUAY', 512, 223, 950)
+  const context = sheet.getContext('2d')!
+  context.fillStyle = 'white'
+  context.textAlign = 'center'
+  context.font = 'bold 82px Georgia'
+  context.fillText('◆   N I G H T   L I N E    ·    07   ◆', 512, 95, 950)
+  context.lineWidth = 4
+  context.strokeStyle = 'white'
+  context.strokeRect(9, 7, 1006, 114)
+  context.font = 'bold 95px monospace'
+  context.fillText('07   SOUTH QUAY', 512, 223, 950)
   return new T.CanvasTexture(sheet)
 }
 
-const shader = `
+/**
+ * Ferry fragment shader body. `part` holds a `finishId`; the cabin glass draws a parallax
+ * row of passengers, and painted hull sides get salt bloom, rivets and lamp spill.
+ */
+const ferryFragment = `
 uniform sampler2D insignia;
 uniform float boatEnd,squareEnd;
 varying vec3 N,local,paint;
@@ -96,34 +106,8 @@ void main(){
  gl_FragColor=vec4(fog(c),1.);
 }`
 
-// Reuse both draw calls across voyages. Each mesh's bounding sphere includes
-// its full silhouette. No per-frame vertex or material allocation.
-export class RiverFleet {
-  private passenger = ferryModel()
-  private freight = ferryModel(true)
-  private materials: T.ShaderMaterial[]
-  private pool: { boat: T.Group; hull: T.Mesh; detail: T.Mesh }[] = []
-  begin() {
-    this.used = 0
-    this.exhaust.length = 0
-  }
-  readonly exhaust: T.Vector3[] = []
-  private used = 0
-  constructor(
-    private scene: T.Scene,
-    lighting: string,
-    uniforms: Record<string, T.IUniform>,
-  ) {
-    const live = { ...uniforms, insignia: { value: paintwork() } }
-    this.passenger.fittings.computeBoundingSphere()
-    this.freight.fittings.computeBoundingSphere()
-    this.materials = [false, true].map(
-      (fine) =>
-        new T.ShaderMaterial({
-          uniforms: live,
-          vertexColors: true,
-          defines: fine ? { FITTINGS: 1 } : {},
-          vertexShader: `
+/** Passes the finish ID, hull-local position and world position to the fragment stage. */
+const ferryVertex = `
  attribute float kind;
  flat out float part;
  varying vec3 N,P,local,paint;
@@ -133,11 +117,61 @@ export class RiverFleet {
  N=mat3(modelMatrix)*normal;
  P=(modelMatrix*vec4(position,1.)).xyz;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
- }`,
-          fragmentShader: lighting + fade + finish + shader,
+ }`
+
+type Boat = { boat: T.Group; hull: T.Mesh; detail: T.Mesh }
+
+/**
+ * Draws the river ferries. Call `begin()`, then `place()` once per visible ferry, then
+ * `flush()` each frame. Boats are pooled and reuse both geometries and both materials, so
+ * nothing is allocated per frame once the pool is warm. Each fittings mesh's bounding
+ * sphere includes its full silhouette for the distance cull.
+ */
+export class RiverFleet {
+  /** Positions of passenger ferries placed this frame, for funnel smoke. Reused objects. */
+  readonly exhaust: T.Vector3[] = []
+
+  private passenger = ferryModel()
+  private freight = ferryModel(true)
+  /** [hull material, fittings material]; they share one uniform object. */
+  private materials: T.ShaderMaterial[]
+  private pool: Boat[] = []
+  private used = 0
+
+  /**
+   * `lighting` is the shared city lighting GLSL prefix and `uniforms` its uniforms; they
+   * must provide `boatEnd` and `squareEnd` fade distances in metres.
+   */
+  constructor(
+    private scene: T.Scene,
+    lighting: string,
+    uniforms: Record<string, T.IUniform>,
+  ) {
+    const live = { ...uniforms, insignia: { value: paintwork() } }
+    this.passenger.fittings.computeBoundingSphere()
+    this.freight.fittings.computeBoundingSphere()
+    this.materials = [false, true].map(
+      (fittings) =>
+        new T.ShaderMaterial({
+          uniforms: live,
+          vertexColors: true,
+          defines: fittings ? { FITTINGS: 1 } : {},
+          vertexShader: ferryVertex,
+          fragmentShader: lighting + fade + finish + ferryFragment,
         }),
     )
   }
+
+  /** Starts a frame: forgets the boats placed last frame. */
+  begin() {
+    this.used = 0
+    this.exhaust.length = 0
+  }
+
+  /**
+   * Shows a ferry with its origin at (x, y, z) in metres. Fittings are hidden once the
+   * camera at `eye` is beyond the fittings fade distance plus the mesh's extent.
+   */
   place(x: number, y: number, z: number, eye: T.Vector3, cargo: boolean) {
     const models = cargo ? this.freight : this.passenger
     if (!this.pool[this.used]) {
@@ -148,6 +182,7 @@ export class RiverFleet {
       this.scene.add(boat)
       this.pool.push({ boat, hull, detail })
     }
+
     const { boat, hull, detail } = this.pool[this.used++]
     boat.visible = true
     boat.position.set(x, y, z)
@@ -155,11 +190,14 @@ export class RiverFleet {
     if (!cargo) this.exhaust.push(boat.position)
     hull.geometry = models.main
     detail.geometry = models.fittings
+
     const sphere = detail.geometry.boundingSphere!
     detail.visible =
       eye.distanceTo(boat.position) <=
       this.materials[1].uniforms.squareEnd.value + sphere.radius + sphere.center.length()
   }
+
+  /** Hides pooled boats that were not placed this frame. */
   flush() {
     for (let i = this.used; i < this.pool.length; i++) this.pool[i].boat.visible = false
   }
