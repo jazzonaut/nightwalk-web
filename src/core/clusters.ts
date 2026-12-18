@@ -1,11 +1,23 @@
+// Seeded height clusters that raise districts of taller towers, ported from the C# cluster
+// generator in float32. Super-chunks are populated ring by ring outwards from the origin.
+
 import { worldgen } from './config.ts'
 import { Rng } from './seed.ts'
-const b = worldgen.buildings,
-  c = b.clusters,
-  g = c.generation,
-  o = c.origin
-const size = c.super_chunk_size,
-  f = Math.fround
+
+const buildingSettings = worldgen.buildings,
+  clusterSettings = buildingSettings.clusters,
+  generation = clusterSettings.generation,
+  originSettings = clusterSettings.origin
+
+/** Super-chunk size in metres. */
+const size = clusterSettings.super_chunk_size
+
+const fround = Math.fround
+
+/**
+ * A height cluster centred at (`x`, `z`) with `radius` in metres. `height` multiplies tower
+ * height at the centre, fading out along `curve`; `scale` weights density multipliers.
+ */
 type Cluster = {
   x: number
   z: number
@@ -14,68 +26,99 @@ type Cluster = {
   curve: string
   scale: number
 }
+
+/** The downtown cluster at the world origin. */
 const origin: Cluster = {
   x: 0,
   z: 0,
-  radius: o.radius,
-  height: o.height_multiplier,
-  curve: o.falloff,
-  scale: new Rng(worldgen.seed).range(g.multiplier_min, g.multiplier_max),
+  radius: originSettings.radius,
+  height: originSettings.height_multiplier,
+  curve: originSettings.falloff,
+  scale: new Rng(worldgen.seed).range(generation.multiplier_min, generation.multiplier_max),
 }
+
+/** Generated clusters per super-chunk key. */
 const cache = new Map<string, Cluster[]>()
-const weights = Object.entries(g.falloff_weights)
-const total = weights.reduce((sum, [, v]) => sum + v, 0)
+
+const weights = Object.entries(generation.falloff_weights)
+const totalWeight = weights.reduce((sum, [, weight]) => sum + weight, 0)
+
+/** Falloff from 1 at the centre to 0 at the edge for normalised distance `t` in [0, 1]. */
 function falloff(curve: string, t: number) {
-  const x = f(1 - t)
+  const x = fround(1 - t)
   switch (curve) {
     case 'linear':
       return x
     case 'exponential':
-      return f((f(Math.exp(f(-3 * t))) - f(Math.exp(-3))) / (1 - f(Math.exp(-3))))
+      return fround(
+        (fround(Math.exp(fround(-3 * t))) - fround(Math.exp(-3))) / (1 - fround(Math.exp(-3))),
+      )
     case 'inverse_square':
-      return f((f(1 / f(1 + f(4 * t * t))) - f(0.2)) / f(0.8))
+      return fround((fround(1 / fround(1 + fround(4 * t * t))) - fround(0.2)) / fround(0.8))
     default:
-      return f(f(x * x) * f(3 - 2 * x))
+      // Smoothstep.
+      return fround(fround(x * x) * fround(3 - 2 * x))
   }
 }
-function squared(q: Cluster, x: number, z: number) {
-  return f(f(f(q.x - x) ** 2) + f(f(q.z - z) ** 2))
+
+/** Squared distance in float32 from a cluster centre to (x, z). */
+function squared(cluster: Cluster, x: number, z: number) {
+  return fround(fround(fround(cluster.x - x) ** 2) + fround(fround(cluster.z - z) ** 2))
 }
+
+/**
+ * Generates the clusters of super-chunk (i, j). The count is Poisson distributed (Knuth's
+ * product method) and candidates too close to known clusters are rejected after their draw.
+ */
 function populate(i: number, j: number) {
   const rng = new Rng(Math.imul(Math.imul(worldgen.seed, 31) + i, 31) + j)
   let count = 0,
     product = 1
-  const stop = Math.exp(-c.average_clusters_per_super_chunk)
+  const stop = Math.exp(-clusterSettings.average_clusters_per_super_chunk)
   while ((product *= rng.double()) > stop) count++
-  const neighbors: Cluster[] = o.enabled ? [origin] : []
-  const reach = Math.ceil(c.minimum_spacing / size)
+
+  const neighbours: Cluster[] = originSettings.enabled ? [origin] : []
+  const reach = Math.ceil(clusterSettings.minimum_spacing / size)
   for (let x = i - reach; x <= i + reach; x++)
-    for (let z = j - reach; z <= j + reach; z++) neighbors.push(...(cache.get(x + ',' + z) ?? []))
+    for (let z = j - reach; z <= j + reach; z++) neighbours.push(...(cache.get(x + ',' + z) ?? []))
+
   const result: Cluster[] = []
   for (let k = 0; k < count; k++) {
-    const x = f(i * size + rng.range(0, size)),
-      z = f(j * size + rng.range(0, size))
-    if (neighbors.some((q) => squared(q, x, z) < c.minimum_spacing ** 2)) continue
-    const radius = rng.range(g.radius_min, g.radius_max),
-      height = rng.range(g.height_multiplier_min, g.height_multiplier_max)
-    let roll = rng.range(0, total)
-    const curve = weights.find(([, w]) => (roll = f(roll - w)) < 0)?.[0] ?? 'inverse_square'
+    const x = fround(i * size + rng.range(0, size)),
+      z = fround(j * size + rng.range(0, size))
+    if (
+      neighbours.some(
+        (neighbour) => squared(neighbour, x, z) < clusterSettings.minimum_spacing ** 2,
+      )
+    )
+      continue
+    const radius = rng.range(generation.radius_min, generation.radius_max),
+      height = rng.range(generation.height_multiplier_min, generation.height_multiplier_max)
+    // Weighted choice of falloff curve.
+    let roll = rng.range(0, totalWeight)
+    const curve =
+      weights.find(([, weight]) => (roll = fround(roll - weight)) < 0)?.[0] ?? 'inverse_square'
     const cluster = {
       x,
       z,
       radius,
       height,
       curve,
-      scale: rng.range(g.multiplier_min, g.multiplier_max),
+      scale: rng.range(generation.multiplier_min, generation.multiplier_max),
     }
     result.push(cluster)
-    neighbors.push(cluster)
+    neighbours.push(cluster)
   }
   cache.set(i + ',' + j, result)
 }
-// Earlier super-chunks get priority for minimum spacing. Complete each
-// Chebyshev ring in X/Z order before generating the next one.
+
+/** Largest Chebyshev ring of super-chunks already populated. */
 let ready = -1
+
+/**
+ * Populates super-chunks out to Chebyshev `radius`. Earlier super-chunks get priority for
+ * minimum spacing. Complete each Chebyshev ring in X/Z order before generating the next one.
+ */
 function ensure(radius: number) {
   while (ready < radius) {
     const ring = ++ready
@@ -88,38 +131,50 @@ function ensure(radius: number) {
     }
   }
 }
-if (c.enabled) ensure(c.pre_warm_radius)
+
+if (clusterSettings.enabled) ensure(clusterSettings.pre_warm_radius)
+
+/**
+ * Cluster influence at world point (x, z): `height` multiplies tower height, `scale` is the
+ * weighted density scale and `originWeight` the downtown cluster's share of it. Without
+ * clusters, height falls off linearly from downtown.
+ */
 export function influence(x: number, z: number) {
   const distance = Math.hypot(x, z)
-  if (!c.enabled)
+  if (!clusterSettings.enabled)
     return {
       height:
-        1 + Math.max(0, 1 - distance / b.downtown_radius) * (b.downtown_height_multiplier - 1),
+        1 +
+        Math.max(0, 1 - distance / buildingSettings.downtown_radius) *
+          (buildingSettings.downtown_height_multiplier - 1),
       scale: 1,
       originWeight: 0,
     }
   const i = Math.floor(x / size),
     j = Math.floor(z / size)
-  const reach = Math.ceil(Math.max(o.radius, g.radius_max) / size)
+  const reach = Math.ceil(Math.max(originSettings.radius, generation.radius_max) / size)
   ensure(Math.max(Math.abs(i), Math.abs(j)) + reach)
+
   let bonus = 0,
     sum = 0,
     weighted = 0,
     originWeight = 0
-  function add(q: Cluster) {
-    const d2 = squared(q, x, z)
-    if (d2 >= q.radius * q.radius) return
-    const weight = falloff(q.curve, f(f(Math.sqrt(d2)) / q.radius))
-    bonus = f(bonus + f(weight * f(q.height - 1)))
-    weighted += weight * q.scale
+  function add(cluster: Cluster) {
+    const distanceSq = squared(cluster, x, z)
+    if (distanceSq >= cluster.radius * cluster.radius) return
+    const weight = falloff(cluster.curve, fround(fround(Math.sqrt(distanceSq)) / cluster.radius))
+    bonus = fround(bonus + fround(weight * fround(cluster.height - 1)))
+    weighted += weight * cluster.scale
     sum += weight
-    if (q === origin) originWeight = weight * q.scale
+    if (cluster === origin) originWeight = weight * cluster.scale
   }
-  for (let a = i - reach; a <= i + reach; a++)
-    for (let b = j - reach; b <= j + reach; b++) for (const q of cache.get(a + ',' + b)!) add(q)
-  if (o.enabled) add(origin)
+  for (let u = i - reach; u <= i + reach; u++)
+    for (let v = j - reach; v <= j + reach; v++)
+      for (const cluster of cache.get(u + ',' + v)!) add(cluster)
+  if (originSettings.enabled) add(origin)
+
   return {
-    height: f(1 + bonus),
+    height: fround(1 + bonus),
     scale: sum ? weighted / sum : 1,
     originWeight: sum ? originWeight / sum : 0,
   }

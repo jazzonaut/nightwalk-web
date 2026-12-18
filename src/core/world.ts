@@ -1,101 +1,149 @@
-import { planSkywalks, type Station } from './skywalks.ts'
-import { motorwayContacts, oldEnd } from './motorways.ts'
-import { fixtures, spans, type Contact } from './viaduct.ts'
-import { shoreDistance, bridgeDistance } from './waterways.ts'
-import { deckAt, terrainHit } from './terrain.ts'
-import { Vector3 as V, Ray } from 'three'
-import { worldgen as cfg, beacons, gameplay, scenery } from './config.ts'
-import { chunkSize as step } from './roads.ts'
+// Streams generated city chunks around the player, keeps beacon frequencies consistent across
+// chunks, and answers raycasts against streets, water, buildings, fixtures and terrain.
+
+import { Ray, Vector3 } from 'three'
+
 import { generate, type Block, type Site } from './buildings.ts'
+import { beacons, gameplay, scenery, worldgen } from './config.ts'
+import { motorwayContacts, oldEnd } from './motorways.ts'
+import { chunkSize } from './roads.ts'
+import { planSkywalks, type Station } from './skywalks.ts'
+import { deckAt, terrainHit } from './terrain.ts'
+import { fixtures, spans, type Contact } from './viaduct.ts'
+import { bridgeDistance, shoreDistance } from './waterways.ts'
+
 export { generate, type Site } from './buildings.ts'
-export function random(x: number, z: number, s = cfg.seed) {
-  let v = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ s
+
+/** A generated chunk. */
+type Cell = ReturnType<typeof generate>
+
+/** Map key of chunk (i, j). */
+const cellKey = (i: number, j: number) => i + ',' + j
+
+/**
+ * Seeded generator for one integer grid cell, returning floats in [0, 1). Hashes the cell into
+ * a 32-bit state, then steps a mulberry32-style mixer. Draw order defines the seeded layout.
+ */
+export function random(x: number, z: number, seed = worldgen.seed) {
+  let state = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ seed
   return () => {
-    v = (v + 0x6d2b79f5) | 0
-    let t = Math.imul(v ^ (v >>> 15), 1 | v)
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
     t ^= t + Math.imul(t ^ (t >>> 7), 61 | t)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-export function pickup(s: Site) {
-  return s.p
+
+/** Where a collectible floats above its site. Empty plots float at their own height. */
+export function pickup(site: Site) {
+  return site.p
     .clone()
     .add(
-      new V(
+      new Vector3(
         0,
-        s.p.y ? gameplay.collectibles.float_height : gameplay.collectibles.empty_plot_float_height,
+        site.p.y
+          ? gameplay.collectibles.float_height
+          : gameplay.collectibles.empty_plot_float_height,
         0,
       ),
     )
 }
+
+/** The streamed city around the player. Chunk coordinates are `floor(world / chunkSize)`. */
 export class World {
-  // Resolve frequency conflicts against already generated neighbors. Retain
-  // the assignments when buildings stream out, including remote sync targets.
+  // Resolve frequency conflicts against already generated neighbours. Retain the assignments
+  // when buildings stream out, including remote sync targets.
   private beaconCache = new Map<string, Site[]>()
+
+  /**
+   * Beacons of chunk (i, j) with final frequencies. The first call for a chunk assigns each
+   * beacon the first channel, counting up from its own, unused by any cached neighbour within
+   * the minimum same-frequency distance. When `sites` is given, they are updated in place.
+   */
   private beaconsIn(i: number, j: number, sites?: Site[]) {
-    const key = i + ',' + j
+    const key = cellKey(i, j)
     const known = this.beaconCache.get(key)
     if (known) {
       if (sites)
-        for (const q of sites)
-          if (q.frequency >= 0) q.frequency = known.find((p) => p.id === q.id)?.frequency ?? -1
+        for (const site of sites)
+          if (site.frequency >= 0)
+            site.frequency = known.find((cached) => cached.id === site.id)?.frequency ?? -1
       return known
     }
+
     const result: Site[] = []
     const minimum = beacons.beacon.min_same_frequency_distance
-    const reach = Math.ceil(minimum / step)
-    const n = beacons.beacon.frequencies.length
+    const reach = Math.ceil(minimum / chunkSize)
+    const channelCount = beacons.beacon.frequencies.length
     this.beaconCache.set(key, result)
-    for (const q of sites ?? generate(i, j, false).sites) {
-      if (q.frequency < 0) continue
+    for (const site of sites ?? generate(i, j, false).sites) {
+      if (site.frequency < 0) continue
       const used = new Set<number>()
       for (let x = i - reach; x <= i + reach; x++)
         for (let z = j - reach; z <= j + reach; z++) {
-          const neighbors = this.beaconCache.get(x + ',' + z)
-          if (neighbors)
-            for (const other of neighbors)
-              if ((q.p.x - other.p.x) ** 2 + (q.p.z - other.p.z) ** 2 < minimum ** 2)
+          const neighbours = this.beaconCache.get(cellKey(x, z))
+          if (neighbours)
+            for (const other of neighbours)
+              if ((site.p.x - other.p.x) ** 2 + (site.p.z - other.p.z) ** 2 < minimum ** 2)
                 used.add(other.frequency)
         }
       // Godot keeps the initial frequency when every channel is in use.
-      for (let k = 0; k < n; k++) {
-        const candidate = (q.frequency + k) % n
+      for (let offset = 0; offset < channelCount; offset++) {
+        const candidate = (site.frequency + offset) % channelCount
         if (!used.has(candidate)) {
-          q.frequency = candidate
+          site.frequency = candidate
           break
         }
       }
-      result.push(q)
+      result.push(site)
     }
     return result
   }
+
+  /** Beacons outside the loaded chunks that share the active frequency, for the HUD. */
   markers: Site[] = []
+
+  /** Frequency `markers` was built for; -2 forces a rebuild after streaming. */
   markerFrequency = -1
+
+  /** Rebuilds `markers` for `frequency` (negative clears them). Cheap when unchanged. */
   updateMarkers(frequency: number) {
     if (frequency === this.markerFrequency) return
     this.markerFrequency = frequency
     this.markers = []
     if (frequency < 0) return
-    const radius = Math.ceil(beacons.interaction.active_frequency_despawn_distance / step) + 1
+    const radius = Math.ceil(beacons.interaction.active_frequency_despawn_distance / chunkSize) + 1
     const { x, z } = this.center
     for (let i = x - radius; i <= x + radius; i++)
       for (let j = z - radius; j <= z + radius; j++) {
-        if (this.cells.has(i + ',' + j) || Math.hypot(x - i, z - j) > radius) continue
+        if (this.cells.has(cellKey(i, j)) || Math.hypot(x - i, z - j) > radius) continue
         for (const site of this.beaconsIn(i, j))
           if (site.frequency === frequency) this.markers.push(site)
       }
   }
-  cells = new Map<string, ReturnType<typeof generate>>()
+
+  /** Loaded chunks by `cellKey`. */
+  cells = new Map<string, Cell>()
+
+  /** Every site in the loaded chunks. */
   sites: Site[] = []
+
+  /** Building blocks in the 3x3 chunks around the player. */
   near: Block[] = []
+
+  /** Rail height the cached fixtures were built for; a change invalidates them. */
   private railHeight = scenery.blocks.rail_height
-  private furniture = new WeakMap<ReturnType<typeof generate>, Contact[]>()
-  contacts(cell: ReturnType<typeof generate>) {
+
+  private furniture = new WeakMap<Cell, Contact[]>()
+
+  /** Street fixtures, motorway and viaduct contacts of a chunk, built once and cached. */
+  contacts(cell: Cell) {
     let found = this.furniture.get(cell)
     if (!found) {
       found = fixtures(cell)
       if (cell.corridor?.length) found.push(...motorwayContacts(cell.corridor))
-      if (Math.abs((cell.i + 0.5) * step) < oldEnd && (cell.j === 0 || cell.j === -1))
+      // The old viaduct crosses z = 0, so split its spans between the two bordering rows.
+      if (Math.abs((cell.i + 0.5) * chunkSize) < oldEnd && (cell.j === 0 || cell.j === -1))
         found.push(
           ...spans(cell.i).filter(({ box }) => (cell.j === 0 ? box.max.z >= 0 : box.min.z <= 0)),
         )
@@ -103,26 +151,37 @@ export class World {
     }
     return found
   }
+
   skywalks: Station[] = []
+
+  /** Fixture contacts in the 3x3 chunks around the player. */
   obstacles: Contact[] = []
-  center = new V(Infinity, 0, Infinity)
-  update(p: V) {
-    const x = Math.floor(p.x / step),
-      z = Math.floor(p.z / step)
+
+  /** Chunk coordinates of the player in x and z; y is unused. */
+  center = new Vector3(Infinity, 0, Infinity)
+
+  /**
+   * Streams chunks around `p` when it enters a new chunk or the rail height changes. Returns
+   * whether anything was rebuilt.
+   */
+  update(p: Vector3) {
+    const x = Math.floor(p.x / chunkSize),
+      z = Math.floor(p.z / chunkSize)
     if (this.railHeight !== scenery.blocks.rail_height) {
       this.railHeight = scenery.blocks.rail_height
       this.furniture = new WeakMap()
     } else if (this.center.x === x && this.center.z === z) return false
+
     this.center.set(x, 0, z)
     this.markerFrequency = -2
-    const next = new Map<string, ReturnType<typeof generate>>()
+    const next = new Map<string, Cell>()
     this.sites = []
     this.near = []
     this.obstacles = []
-    const radius = cfg.chunks.load_radius
+    const radius = worldgen.chunks.load_radius
     for (let i = x - radius; i <= x + radius; i++)
       for (let j = z - radius; j <= z + radius; j++) {
-        const key = i + ',' + j,
+        const key = cellKey(i, j),
           cell = this.cells.get(key) ?? generate(i, j, true)
         next.set(key, cell)
         this.sites.push(...cell.sites)
@@ -131,6 +190,7 @@ export class World {
           this.obstacles.push(...this.contacts(cell))
         }
       }
+
     // Assign the nearest chunks first, independently of rendering traversal.
     for (let ring = 0; ring <= radius; ring++)
       for (let dx = -ring; dx <= ring; dx++)
@@ -138,20 +198,29 @@ export class World {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue
           const i = x + dx,
             j = z + dz,
-            key = i + ',' + j
+            key = cellKey(i, j)
           if (!this.cells.has(key)) this.beaconsIn(i, j, next.get(key)!.sites)
         }
+
     this.cells = next
-    this.skywalks = planSkywalks(next, (x + 0.5) * step, (z + 0.5) * step, this.skywalks)
+    this.skywalks = planSkywalks(next, (x + 0.5) * chunkSize, (z + 0.5) * chunkSize, this.skywalks)
     return true
   }
-  hit(origin: V, dir: V, range: number, normal?: V) {
+
+  /**
+   * First surface hit along a ray within `range` metres: open street, water, blocks, fixtures
+   * and terrain. Returns the hit point (or the ray end) and writes the outward face normal to
+   * `normal`, which stays zero when nothing was hit. `dir` must be normalised.
+   */
+  hit(origin: Vector3, dir: Vector3, range: number, normal?: Vector3) {
     const ray = new Ray(origin, dir),
-      point = new V()
+      point = new Vector3()
     let distance = range
+
+    // Street level (y = 0) outside the water and off bridges, and the water surface.
     if (dir.y < 0) {
       const street = -origin.y / dir.y
-      const water = (-cfg.waterways.water_drop_m - origin.y) / dir.y
+      const water = (-worldgen.waterways.water_drop_m - origin.y) / dir.y
       if (street >= 0 && street < range) {
         const { x, z } = ray.at(street, point)
         if (shoreDistance(x, z) >= 0 || (bridgeDistance(x) <= 0 && !deckAt(x, z))) distance = street
@@ -159,23 +228,26 @@ export class World {
       if (water >= 0) distance = Math.min(distance, water)
     }
     normal?.set(0, distance < range ? 1 : 0, 0)
-    // A 150 m beam crosses only a few cells. Reconstruct distant geometry
-    // for older links when a prism camera moves beyond the streaming window.
-    const end = ray.at(distance, new V())
-    const minX = Math.floor(Math.min(origin.x, end.x) / step)
-    const minZ = Math.floor(Math.min(origin.z, end.z) / step)
-    const maxX = Math.floor(Math.max(origin.x, end.x) / step)
-    const maxZ = Math.floor(Math.max(origin.z, end.z) / step)
+
+    // A 150 m beam crosses only a few cells. Reconstruct distant geometry for older links when
+    // a prism camera moves beyond the streaming window.
+    const end = ray.at(distance, new Vector3())
+    const minX = Math.floor(Math.min(origin.x, end.x) / chunkSize)
+    const minZ = Math.floor(Math.min(origin.z, end.z) / chunkSize)
+    const maxX = Math.floor(Math.max(origin.x, end.x) / chunkSize)
+    const maxZ = Math.floor(Math.max(origin.z, end.z) / chunkSize)
     for (let x = minX; x <= maxX; x++)
       for (let z = minZ; z <= maxZ; z++) {
-        const cell = this.cells.get(x + ',' + z) ?? generate(x, z, true)
+        const cell = this.cells.get(cellKey(x, z)) ?? generate(x, z, true)
         for (const group of [cell.blocks, this.contacts(cell)])
           for (const { box } of group)
             if (ray.intersectBox(box, point)) {
-              const d = point.distanceTo(origin)
-              if (d >= distance) continue
-              distance = d
+              const boxDistance = point.distanceTo(origin)
+              if (boxDistance >= distance) continue
+              distance = boxDistance
               if (normal) {
+                // The face nearest the hit point gives the normal: index / 2 is the axis and
+                // odd indices face the positive direction.
                 const { min, max } = box
                 const sides = [
                   point.x - min.x,
