@@ -1,19 +1,29 @@
+// Wet-road spray and burnout smoke behind rear tyres, animated entirely in the
+// vertex shader from one instance per contact patch.
+
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { roadTraffic, scenery } from '../core/config.ts'
 import { Batch } from './batch.ts'
 import noise from './shaders/noise.glsl?raw'
 
-// One instance per rear contact patch. A fine ballistic fan and a softer
-// wake share the car's interpolated transform, even in the pavement mirror.
+/** Camera-facing particle quads per instance: the first 5 are mist, the rest droplets. */
+const particlesPerWheel = 20
+
+/**
+ * One instance per rear contact patch. A fine ballistic fan and a softer
+ * wake share the car's interpolated transform, even in the pavement mirror.
+ * The instance colour packs (gain, random seed, hue mix) where a negative hue marks smoke.
+ */
 export class TyreSpray extends Batch {
   private size = new T.Vector3()
-  private power = new T.Color()
+  private packed = new T.Color()
+
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>) {
     const quad = new T.PlaneGeometry()
     super(
       scene,
-      mergeGeometries(Array(20).fill(quad)),
+      mergeGeometries(Array(particlesPerWheel).fill(quad)),
       1,
       roadTraffic.capacity * 4,
       new T.ShaderMaterial({
@@ -62,6 +72,12 @@ export class TyreSpray extends Batch {
     )
     this.name = 'Tyre spray'
   }
+
+  /**
+   * Emit spray for one rear wheel at `p` with the car's `rot`. `side` is -1 or 1,
+   * `speed` in m/s, `wet` the road wetness 0-1. Braking tints the spray red and
+   * `smoke` switches to grey burnout smoke.
+   */
   wheel(
     p: T.Vector3,
     rot: T.Quaternion,
@@ -76,12 +92,13 @@ export class TyreSpray extends Batch {
     const amount = T.MathUtils.smoothstep(speed, 0, roadTraffic.speed_mps)
     const gain = amount * wet * scenery.street.tyre_spray
     if (gain <= 0) return
+    // Lateral spread, rise and rearward reach, all growing with speed.
     this.size.set(
       side * (0.28 + 0.52 * amount),
       0.14 + 0.64 * amount,
       (reverse ? -1 : 1) * (0.71 + 2.58 * amount),
     )
-    this.power.setRGB(gain, (Math.abs(id) % 317) + side * 0.71, smoke ? -1 : brake ? 0.7 : 0.18)
-    this.put(p, this.size, this.power, rot)
+    this.packed.setRGB(gain, (Math.abs(id) % 317) + side * 0.71, smoke ? -1 : brake ? 0.7 : 0.18)
+    this.put(p, this.size, this.packed, rot)
   }
 }

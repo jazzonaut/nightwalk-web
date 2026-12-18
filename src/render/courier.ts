@@ -1,14 +1,19 @@
-import lampShader from './shaders/vehicle-lamps.glsl?raw'
+// The delivery courier scooter loaded from a GLB: a detailed near mesh with
+// spinning wheels and a vertex-coloured distant mesh, each one instanced batch.
+
 import * as T from 'three'
+
 import { roadTraffic } from '../core/config.ts'
 import { Batch } from './batch.ts'
+import courierUrl from './models/courier.glb?url'
 import { shadowShader } from './shadows.ts'
+import detailFadeShader from './shaders/detail-fade.glsl?raw'
+import finishShader from './shaders/finish.glsl?raw'
 import paintedPeople from './shaders/painted-people.glsl?raw'
-import finish from './shaders/finish.glsl?raw'
-import fade from './shaders/detail-fade.glsl?raw'
-import courier from './models/courier.glb?url'
+import lampShader from './shaders/vehicle-lamps.glsl?raw'
 
-const vertex = `
+/** Shared vertex shader; `DISTANT` selects the low-detail vertex-colour path. */
+const vertexShader = `
 attribute vec4 state;
 #ifndef DISTANT
 attribute vec4 tangent;
@@ -52,7 +57,13 @@ void main(){
   #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
-const fragment = `
+
+/**
+ * Fragment shader. The near and distant meshes dither against each other using
+ * `state.w` as the distant-mesh coverage (0 near only, 1 distant only), so the swap
+ * never pops.
+ */
+const fragmentShader = `
 uniform float motorTime;
 uniform sampler2D paint, relief, finish;
 varying vec3 N;
@@ -117,6 +128,13 @@ void main(){
   gl_FragColor=vec4(fog(col),1.);
 }`
 
+/**
+ * Load the courier GLB and return its `[near, distant]` batches, added to `scene`
+ * with `capacity` instances each. The instanced `state` attribute is
+ * (lamp mode: negative off, 1 braking; indicator side -1, 1 or 2 for hazards;
+ * wheel roll distance in model metres; distant-mesh coverage 0-1).
+ * `prepare` is awaited per batch, e.g. to precompile its shader.
+ */
 export async function loadCourier(
   scene: T.Scene,
   lighting: string,
@@ -125,8 +143,9 @@ export async function loadCourier(
   prepare: (mesh: T.Object3D) => Promise<unknown>,
 ) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-  const asset = await new GLTFLoader().loadAsync(courier)
-  const { material } = asset.scene.getObjectByName('courier') as T.Mesh<
+  const asset = await new GLTFLoader().loadAsync(courierUrl)
+  // Both meshes sample the near mesh's texture set.
+  const { material: source } = asset.scene.getObjectByName('courier') as T.Mesh<
     T.BufferGeometry,
     T.MeshStandardMaterial
   >
@@ -139,23 +158,30 @@ export async function loadCourier(
       'state',
       new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4),
     )
-    const shader = new T.ShaderMaterial({
+    const material = new T.ShaderMaterial({
       vertexColors: distant,
       defines: distant ? { DISTANT: 1 } : {},
       uniforms: {
         ...uniforms,
-        paint: { value: material.map },
-        relief: { value: material.normalMap },
-        finish: { value: material.metalnessMap },
+        paint: { value: source.map },
+        relief: { value: source.normalMap },
+        finish: { value: source.metalnessMap },
       },
-      vertexShader: vertex,
+      vertexShader,
       fragmentShader:
-        lighting + shadowShader + finish + paintedPeople + lampShader + fade + fragment,
+        lighting +
+        shadowShader +
+        finishShader +
+        paintedPeople +
+        lampShader +
+        detailFadeShader +
+        fragmentShader,
     })
-    const batch = new Batch(scene, geometry, 1, capacity, shader)
+    const batch = new Batch(scene, geometry, 1, capacity, material)
     batch.name = name
     return batch
   })
+
   for (const batch of batches) await prepare(batch)
   return batches
 }
