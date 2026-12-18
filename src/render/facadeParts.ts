@@ -6,7 +6,7 @@ import { sidewalkTop } from '../core/crosswalks.ts'
 import { boothFront } from '../core/refuges.ts'
 import { hash } from '../core/seed.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
-import type { Frontage } from './frontage.ts'
+import type { Frontage } from '../core/frontage.ts'
 import {
   windowSizes,
   frameRange,

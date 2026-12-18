@@ -1,4 +1,4 @@
-import type { Frontage } from './frontage.ts'
+import type { Frontage } from '../core/frontage.ts'
 import { Color } from 'three'
 import type { Block } from '../core/buildings.ts'
 import { worldgen, scenery } from '../core/config.ts'

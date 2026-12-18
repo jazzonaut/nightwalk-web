@@ -14,7 +14,7 @@ import { laneHalf, laneWidth, passingCenter, outsideCenter } from '../src/core/s
 import { rejoin } from '../src/core/driving.ts'
 import { sample } from '../src/core/expressTraffic.ts'
 import { generate, World } from '../src/core/world.ts'
-import { clear, footways } from '../src/render/footways.ts'
+import { clear, footways } from '../src/core/reservations.ts'
 import { fixtures, pierBase, pierOffset, supports, portalFits } from '../src/core/viaduct.ts'
 import { Game } from '../src/core/game.ts'
 const cfg = worldgen.motorway.network

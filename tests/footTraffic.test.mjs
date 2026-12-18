@@ -1,5 +1,5 @@
 import { outfit } from '../src/render/outfits.ts'
-import { walkingModel, regular, regulars } from '../src/render/wardrobe.ts'
+import { walkingModel, regular, regulars } from '../src/core/wardrobe.ts'
 import { Game } from '../src/core/game.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'

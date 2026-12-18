@@ -23,7 +23,7 @@ import { kerbProps } from '../core/obstacles.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { chunkSize } from '../core/roads.ts'
 import { refuges } from '../core/refuges.ts'
-import { footways, clear } from './footways.ts'
+import { footways, clear } from '../core/reservations.ts'
 import { shelterAt } from './places.ts'
 
 const { visibility, hologram } = scenery

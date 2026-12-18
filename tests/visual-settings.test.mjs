@@ -13,7 +13,7 @@ import {
   skycraft,
   validateVisualSettings,
 } from '../src/core/config.ts'
-import { shopPower } from '../src/render/shopHours.ts'
+import { shopPower } from '../src/core/shopHours.ts'
 import { DriveEffects } from '../src/render/driveEffects.ts'
 test('night effects allow zero but reject invalid gain', () => {
   for (const key of ['tyre_spray', 'shop_spill', 'lamp_shafts']) {

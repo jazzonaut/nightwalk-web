@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 } from 'three'
-import { frontage } from '../src/render/frontage.ts'
+import { frontage } from '../src/core/frontage.ts'
 import { relief, reliefPalette } from '../src/render/relief.ts'
 import { bankExtent } from '../src/core/waterways.ts'
 import { generate } from '../src/core/buildings.ts'
