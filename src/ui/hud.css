@@ -119,12 +119,12 @@
   display: none;
 }
 
-#hud:not(.with-optics):has(.equipment:not([hidden])) #hud-bottom,
+#hud:has(.equipment:not([hidden])) #hud-bottom,
 #fuel:not([hidden]) ~ #hud-bottom {
   inset-inline: calc(var(--inset) + clamp(168px, 15vw, 248px));
 }
 @media (max-width: 800px) {
-  #hud:not(.with-optics):has(.equipment:not([hidden])) #hud-bottom,
+  #hud:has(.equipment:not([hidden])) #hud-bottom,
   #fuel:not([hidden]) ~ #hud-bottom {
     inset-inline: 12px;
     bottom: calc(max(8vmin, 46px) + 34px);
@@ -136,22 +136,6 @@
 }
 #hud.can-board:not([hidden]) ~ #range-hud aside b:last-child {
   display: none;
-}
-#hud.with-optics #hud-bottom {
-  inset-inline: 12px;
-  bottom: 1.5vmin;
-}
-#hud.with-optics #hint {
-  font-size: clamp(12px, 1vw, 16px);
-  gap: 5px 14px;
-}
-#hud.with-optics #hint kbd {
-  font-size: inherit;
-  padding: 2px 4px;
-}
-#hud.with-optics #hint kbd:not([data-action]) {
-  border-color: #8affe355;
-  color: var(--accent);
 }
 #hud.with-optics #mode {
   top: 13vmin;

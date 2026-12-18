@@ -226,6 +226,7 @@ try {
   await page.keyboard.press('j')
   await capture('silence')
   assert.equal(await page.locator('#score').textContent(), '')
+  let toolHintStyle
   for (const tool of ['Spotlight', 'Prism', 'Rifle', 'Zipline', '']) {
     await page.mouse.wheel(0, 50)
     await page.waitForFunction(
@@ -239,6 +240,23 @@ try {
     assert.equal(await page.locator(overlay + ' .crosshair').isVisible(), !!tool)
     assert.equal(await page.locator('#gear').textContent(), '')
     if (tool) {
+      const style = await page.locator('#hint').evaluate((el) => {
+        const bar = getComputedStyle(el)
+        const key = getComputedStyle(el.querySelector('kbd:not([data-action])'))
+        const bottom = getComputedStyle(el.parentElement)
+        return [
+          bar.fontSize,
+          bar.gap,
+          key.font,
+          key.padding,
+          key.color,
+          key.borderColor,
+          bottom.bottom,
+          bottom.left,
+        ]
+      })
+      toolHintStyle ??= style
+      assert.deepEqual(style, toolHintStyle, tool)
       if (tool === 'Rifle') {
         assert.match(await page.locator('#hint').innerText(), /Fire/)
         assert.doesNotMatch(
