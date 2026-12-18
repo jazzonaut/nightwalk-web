@@ -1,21 +1,36 @@
+// Road centrelines on the world grid. Major roads repeat at
+// `major_spacing`; minor roads fill in at `minor_spacing` except where
+// they would crowd a major road.
+
 import { worldgen } from './config.ts'
-const { roads: r } = worldgen
+
+const { roads } = worldgen
+
+/** Edge length of a world chunk, in metres. */
 export const chunkSize = worldgen.chunks.size
-export const clearance = (r.major_width + r.minor_width) / 2 + r.sidewalk_width * 2 + 8
+
+/**
+ * Minimum distance between a minor road and the nearest major road, in
+ * metres: both half-widths, two pavements and an 8 m building strip.
+ */
+export const clearance = (roads.major_width + roads.minor_width) / 2 + roads.sidewalk_width * 2 + 8
+
+/** A road centreline at `position` with carriageway half-width `half`, in metres. */
 export type Road = { position: number; half: number }
 
 /** Sorted centerlines, including roads on either boundary of a chunk. */
 export function roadsBetween(min: number, max: number): Road[] {
   const result: Road[] = []
   for (const major of [true, false]) {
-    const spacing = major ? r.major_spacing : r.minor_spacing
-    const half = (major ? r.major_width : r.minor_width) / 2
+    const spacing = major ? roads.major_spacing : roads.minor_spacing
+    const half = (major ? roads.major_width : roads.minor_width) / 2
     for (let i = Math.floor(min / spacing); i * spacing <= max; i++) {
       const position = i * spacing
       if (position < min - half) continue
       if (
         !major &&
-        Math.abs(position - Math.round(position / r.major_spacing) * r.major_spacing) < clearance
+        Math.abs(position - Math.round(position / roads.major_spacing) * roads.major_spacing) <
+          clearance
       )
         continue
       result.push({ position, half })
@@ -23,19 +38,29 @@ export function roadsBetween(min: number, max: number): Road[] {
   }
   return result.sort((a, b) => a.position - b.position)
 }
+
+/** The road whose centreline is closest to `value`. */
 export function nearestRoad(value: number) {
-  return roadsBetween(value - r.major_spacing, value + r.major_spacing).reduce((a, b) =>
+  return roadsBetween(value - roads.major_spacing, value + roads.major_spacing).reduce((a, b) =>
     Math.abs(value - a.position) < Math.abs(value - b.position) ? a : b,
   )
 }
+
+/** Position of the next road centreline after `value` in direction `sign` (±1). */
 export function nextRoad(value: number, sign: number) {
-  const candidates = roadsBetween(value - r.major_spacing, value + r.major_spacing)
+  const candidates = roadsBetween(value - roads.major_spacing, value + roads.major_spacing)
   const road =
     sign > 0
       ? candidates.find((q) => q.position > value)
       : candidates.findLast((q) => q.position < value)
   return road!.position
 }
+
+/**
+ * The open intervals between roads across chunk `index` along one axis.
+ * `min`/`max` are the kerbs and `from`/`to` the buildable range inside
+ * the pavements, or inside the edge margin where a chunk boundary cuts a block.
+ */
 export function spans(index: number) {
   const start = index * chunkSize,
     end = start + chunkSize
@@ -51,8 +76,8 @@ export function spans(index: number) {
       return {
         min,
         max,
-        from: min + (a.half ? r.sidewalk_width : worldgen.buildings.edge_margin),
-        to: max - (b.half ? r.sidewalk_width : worldgen.buildings.edge_margin),
+        from: min + (a.half ? roads.sidewalk_width : worldgen.buildings.edge_margin),
+        to: max - (b.half ? roads.sidewalk_width : worldgen.buildings.edge_margin),
       }
     })
     .filter((s) => s.min < s.max)

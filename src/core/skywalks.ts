@@ -1,32 +1,56 @@
-import { MathUtils, Vector3 as V } from 'three'
+// Skywalk stations over pedestrianised streets: the collision parts of
+// each lift hall, stair, bridge and market balcony, station planning from
+// the streamed city, and the lift cars, escalators and benches in play.
+
+import { MathUtils, Vector3 } from 'three'
+
 import { gameplay, worldgen } from './config.ts'
-import { localLinks } from './streetPlan.ts'
-import { chunkSize } from './roads.ts'
+import type { Game } from './game.ts'
 import { lineAt } from './rail.ts'
+import { chunkSize } from './roads.ts'
+import { hash } from './seed.ts'
+import { localLinks } from './streetPlan.ts'
 import { solid, type Contact } from './viaduct.ts'
 import type { World } from './world.ts'
-import type { Game } from './game.ts'
-import { hash } from './seed.ts'
 
-const cfg = worldgen.skywalks,
-  drive = gameplay.lifts
-export const rise = cfg.level_height_m
-// Dimensions of a single paired flight and a three-metre lift car.
-// The public decks all meet the north end of the stair.
+const settings = worldgen.skywalks,
+  liftDrive = gameplay.lifts
+
+/** Height between public levels, in metres. */
+export const rise = settings.level_height_m
+
+/**
+ * Dimensions of a single paired flight and a three-metre lift car, in metres
+ * relative to the station centre. The public decks all meet the north end
+ * of the stair.
+ */
 export const hall = {
+  /** Half-width of the hall across the street. */
   half: 7.6,
+  /** Z of the hall's south edge and the lift doors. */
   front: -4,
+  /** Z of the hall's north edge. */
   back: -8,
+  /** X of the lift shaft centre. */
   lift: 5.5,
+  /** Half-size of the lift car. */
   car: 1.5,
+  /** Length of one stair flight. */
   flight: 8,
+  /** X of the stair centreline. */
   stair: -5.6,
+  /** Half-width of the stair. */
   lane: 2,
+  /** Half-width of the bridge to the next station. */
   link: 1.8,
+  /** Clear height under each canopy. */
   ceiling: 3.35,
 }
-// Paired shop balconies fit between the escalator exit and the next station.
-// Offsets are measured from the bridge axis and the middle of the shop bay.
+
+/**
+ * Paired shop balconies fit between the escalator exit and the next station.
+ * Offsets are measured from the bridge axis and the middle of the shop bay.
+ */
 export const arcade = {
   edge: 6.3,
   half: 5.6,
@@ -36,27 +60,40 @@ export const arcade = {
   bench: 5.62,
   seat: 3.55,
 }
+
+/** A collision box with the role that decides how it is drawn. */
 export type DeckPart = Contact & {
   role: 'deck' | 'step' | 'rail' | 'wall' | 'glazing' | 'canopy' | 'belt'
 }
-type Cell = ReturnType<World['cells']['get']>
-const { half, front, back, lift, car, flight, stair, lane, link, ceiling } = hall
+
+/** Names of the four levels, street first. */
 export const floorNames = ['Street', 'Market', 'Skywalk', 'Roof']
+
+type Cell = ReturnType<World['cells']['get']>
+
+const { half, front, back, lift, car, flight, stair, lane, link, ceiling } = hall
+
+/** Balustrade thickness, in metres. */
+const railThickness = 0.12
+
+/**
+ * A lift hall over a pedestrian street at (x, z), with levels at street,
+ * market, skywalk and roof height. `next` is the station a bridge leads to.
+ */
 export class Station {
   readonly x: number
   readonly z: number
   readonly seed: number
+  /** Floor heights in metres: street, market, skywalk and roof or top deck. */
   readonly levels: number[]
   parts: DeckPart[] = []
+  /** True when the top level lands on a building roof. */
   readonly roof: boolean
   readonly id: string
   next?: Station
-  get marketZ() {
-    const end = this.next && this.next.z + back
-    const start = this.z + arcade.start
-    if (end === undefined || end - start < 2 * arcade.half) return
-    return start + arcade.half
-  }
+  /** True when another station's bridge arrives here. */
+  incoming = false
+
   constructor(x: number, z: number, roof?: number) {
     this.x = x
     this.z = z
@@ -65,145 +102,201 @@ export class Station {
     this.roof = roof !== undefined
     this.levels = [0, rise, rise * 2, roof ?? rise * 3]
   }
+
+  /** World Z of the market balconies on the bridge, if the bridge is long enough. */
+  get marketZ() {
+    const end = this.next && this.next.z + back
+    const start = this.z + arcade.start
+    if (end === undefined || end - start < 2 * arcade.half) return
+    return start + arcade.half
+  }
+
+  /** Generate the collision parts. Part order is the draw order. */
   build() {
-    const [, , upper, top] = this.levels
-    const put = (
-      role: DeckPart['role'],
-      x: number,
-      y: number,
-      z: number,
-      w: number,
-      h: number,
-      d: number,
-    ) => {
-      const part = solid(this.x + x, y, this.z + z, w, h, d, role === 'step' || role === 'belt')
-      this.parts.push({ ...part, role })
+    this.buildShaft()
+    for (let n = 0; n < 4; n++) {
+      const y = this.levels[n]
+      if (n) this.buildLanding(n, y)
+      if (n < 2) this.buildStairs(y)
     }
-    const deck = (left: number, right: number, start: number, end: number, y: number) =>
-      put('deck', (left + right) / 2, y - 0.18, (start + end) / 2, right - left, 0.36, end - start)
-    const rail = (x: number, z: number, y: number, w: number, d: number) =>
-      put('rail', x, y + 0.56, z, w, 1.12, d)
-    // The shaft is closed between stops. A moving gate seals each opening.
+    if (this.next) this.buildBridge(this.next)
+  }
+
+  /** Add a part centred at local (x, y, z) with full size (w, h, d). */
+  private put(
+    role: DeckPart['role'],
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) {
+    const part = solid(this.x + x, y, this.z + z, w, h, d, role === 'step' || role === 'belt')
+    this.parts.push({ ...part, role })
+  }
+
+  /** A 0.36 m floor slab with its top at `y`. */
+  private deck(left: number, right: number, start: number, end: number, y: number) {
+    this.put(
+      'deck',
+      (left + right) / 2,
+      y - 0.18,
+      (start + end) / 2,
+      right - left,
+      0.36,
+      end - start,
+    )
+  }
+
+  /** A 1.12 m balustrade standing on `y`. */
+  private rail(x: number, z: number, y: number, w: number, d: number) {
+    this.put('rail', x, y + 0.56, z, w, 1.12, d)
+  }
+
+  /** The shaft is closed between stops. A moving gate seals each opening. */
+  private buildShaft() {
+    const top = this.levels[3]
     for (const s of [-1, 1])
-      put('glazing', lift + s * car, (top + ceiling) / 2, front + car, 0.12, top + ceiling, 2 * car)
-    put('glazing', lift, (top + ceiling) / 2, front + 2 * car, 2 * car, top + ceiling, 0.12)
-    put('canopy', lift, top + ceiling, front + car, 2 * car, 0.18, 2 * car)
+      this.put(
+        'glazing',
+        lift + s * car,
+        (top + ceiling) / 2,
+        front + car,
+        0.12,
+        top + ceiling,
+        2 * car,
+      )
+    this.put('glazing', lift, (top + ceiling) / 2, front + 2 * car, 2 * car, top + ceiling, 0.12)
+    this.put('canopy', lift, top + ceiling, front + car, 2 * car, 0.18, 2 * car)
     for (let i = 0; i < 3; i++) {
       const lo = this.levels[i] + ceiling,
         hi = this.levels[i + 1]
-      put('glazing', lift, (lo + hi) / 2, front, 2 * car, hi - lo, 0.1)
-    }
-    for (let n = 0; n < 4; n++) {
-      const y = this.levels[n]
-      if (n) {
-        const west =
-          n === 3 && this.roof
-            ? -(worldgen.roads.minor_width / 2 + worldgen.roads.sidewalk_width)
-            : -half
-        deck(west, half, back, front, y)
-        if (n !== 3 || !this.roof) rail(west, -6, y, 0.12, 4)
-        rail(half, -6, y, 0.12, 4)
-        if (n === 1) {
-          deck(-4.35, 4.35, -11, back, y)
-          rail(0, -11, y, 8.7, 0.12)
-          for (const s of [-1, 1]) {
-            rail(s * 4.35, -9.5, y, 0.12, 3)
-            rail(s * 5.98, back, y, 3.24, 0.12)
-          }
-        } else {
-          const incoming = n === 2 && this.incoming
-          if (!incoming) rail(0, back, y, half * 2, 0.12)
-          else for (const s of [-1, 1]) rail((s * (half + link)) / 2, back, y, half - link, 0.12)
-        }
-        if (n === 3) rail((lift - car + west) / 2, front, y, lift - car - west, 0.12)
-        else {
-          rail((half + lift + car) / 2, front, y, half - lift - car, 0.12)
-          if (n === 2) rail(stair - lane / 2, front, y, lane, 0.12)
-          const start = stair + lane,
-            end = lift - car
-          if (!this.next) rail((start + end) / 2, front, y, end - start, 0.12)
-          else if (n === 2) {
-            rail((link + end) / 2, front, y, end - link, 0.12)
-            rail((start - link) / 2, front, y, -link - start, 0.12)
-          } else rail((start + end) / 2 + 1, front, y, end - start - 2, 0.12)
-        }
-        if (n !== 3) put('canopy', 0, y + ceiling, -6, half * 2, 0.18, 4)
-      }
-      if (n >= 2) continue
-      deck(stair - lane, stair + lane, 4, 6.6, y + rise / 2)
-      rail(stair, 6.6, y + rise / 2, 4, 0.12)
-      for (const side of [-1, 1]) rail(stair + lane * side, 5.3, y + rise / 2, 0.12, 2.6)
-      for (const up of [0, 1]) {
-        const steps = cfg.treads_per_flight,
-          run = flight / steps
-        for (let i = 0; i < steps; i++) {
-          const h = y + (rise * (up + (i + 1) / steps)) / 2
-          const z = (front + (i + 0.5) * run) * (up ? -1 : 1)
-          const x = stair + (up ? 1 : -1)
-          put('step', x, h - 0.12, z, lane, 0.24, run)
-          for (const sign of [-1, 1]) rail(x + sign, z, h, 0.08, run)
-        }
-      }
-    }
-    if (this.next) {
-      const end = this.next.z - this.z + back
-      deck(-link, link, front, end, upper)
-      put('canopy', 0, upper + ceiling, (end + front) / 2, link * 2, 0.18, end - front)
-      for (const side of [-1, 1]) {
-        // A gap in the west balustrade opens onto the escalator landing.
-        const split = side < 0
-        if (split) rail(-link, 4, upper, 0.1, 16)
-        const start = split ? 14.8 : front
-        if (this.marketZ === undefined) {
-          rail(side * link, (start + end) / 2, upper, 0.1, end - start)
-          continue
-        }
-        const mid = this.marketZ - this.z,
-          lo = mid - arcade.half,
-          hi = mid + arcade.half
-        const depth = arcade.edge - link,
-          cx = side * (link + depth / 2)
-        rail(side * link, (start + lo) / 2, upper, 0.1, lo - start)
-        if (end > hi) rail(side * link, (hi + end) / 2, upper, 0.1, end - hi)
-        deck(cx - depth / 2, cx + depth / 2, lo, hi, upper)
-        put('canopy', cx, upper + ceiling, mid, depth, 0.18, 2 * arcade.half)
-        for (const edge of [lo, hi]) rail(cx, edge, upper, depth, 0.1)
-        rail(side * arcade.edge, mid, upper, 0.1, 2 * arcade.half)
-        // The counter and return panels separate staff from the public floor.
-        const shop = mid + side * arcade.stall
-        put('wall', side * arcade.counter, upper + 0.52, shop, 0.78, 1.04, 4.6)
-        put('wall', side * (arcade.edge - 0.1), upper + ceiling / 2, shop, 0.16, ceiling, 4.6)
-        for (const edge of [-2.22, 2.22])
-          put(
-            'wall',
-            (side * (arcade.edge + arcade.counter)) / 2,
-            upper + 0.52,
-            shop + edge,
-            arcade.edge - arcade.counter,
-            1.04,
-            0.16,
-          )
-        put('wall', side * arcade.bench, upper + 0.27, mid - side * arcade.seat, 0.6, 0.54, 2.36)
-      }
-      // A separate ascending escalator. Moving treads use the same grade
-      // as the fixed contact surface. The west stairs remain bidirectional.
-      const count = cfg.treads_per_flight * 2
-      for (let i = 0; i < count; i++) {
-        const h = rise + (rise * (i + 1)) / count,
-          z = front + (16 * (i + 0.5)) / count
-        put('belt', -2.7, h - 0.12, z, 1.8, 0.24, 16 / count)
-        for (const s of [-1, 1]) rail(-2.7 + s * 0.9, z, h, 0.08, 16 / count)
-      }
-      deck(-3.6, -link, 12, 14.8, upper)
-      rail(-3.6, 13.4, upper, 0.1, 2.8)
-      rail(-2.7, 14.8, upper, 1.8, 0.1)
+      this.put('glazing', lift, (lo + hi) / 2, front, 2 * car, hi - lo, 0.1)
     }
   }
-  incoming = false
+
+  /** The hall floor, balustrades and canopy of upper level `n` at height `y`. */
+  private buildLanding(n: number, y: number) {
+    const west =
+      n === 3 && this.roof
+        ? -(worldgen.roads.minor_width / 2 + worldgen.roads.sidewalk_width)
+        : -half
+    this.deck(west, half, back, front, y)
+    if (n !== 3 || !this.roof) this.rail(west, -6, y, railThickness, 4)
+    this.rail(half, -6, y, railThickness, 4)
+    if (n === 1) {
+      // The market level extends north over the stair head.
+      this.deck(-4.35, 4.35, -11, back, y)
+      this.rail(0, -11, y, 8.7, railThickness)
+      for (const s of [-1, 1]) {
+        this.rail(s * 4.35, -9.5, y, railThickness, 3)
+        this.rail(s * 5.98, back, y, 3.24, railThickness)
+      }
+    } else {
+      const incoming = n === 2 && this.incoming
+      if (!incoming) this.rail(0, back, y, half * 2, railThickness)
+      else
+        for (const s of [-1, 1])
+          this.rail((s * (half + link)) / 2, back, y, half - link, railThickness)
+    }
+    if (n === 3) this.rail((lift - car + west) / 2, front, y, lift - car - west, railThickness)
+    else {
+      this.rail((half + lift + car) / 2, front, y, half - lift - car, railThickness)
+      if (n === 2) this.rail(stair - lane / 2, front, y, lane, railThickness)
+      const start = stair + lane,
+        end = lift - car
+      if (!this.next) this.rail((start + end) / 2, front, y, end - start, railThickness)
+      else if (n === 2) {
+        this.rail((link + end) / 2, front, y, end - link, railThickness)
+        this.rail((start - link) / 2, front, y, -link - start, railThickness)
+      } else this.rail((start + end) / 2 + 1, front, y, end - start - 2, railThickness)
+    }
+    if (n !== 3) this.put('canopy', 0, y + ceiling, -6, half * 2, 0.18, 4)
+  }
+
+  /** A pair of flights with a half landing, rising one level from `y`. */
+  private buildStairs(y: number) {
+    this.deck(stair - lane, stair + lane, 4, 6.6, y + rise / 2)
+    this.rail(stair, 6.6, y + rise / 2, 4, railThickness)
+    for (const side of [-1, 1])
+      this.rail(stair + lane * side, 5.3, y + rise / 2, railThickness, 2.6)
+    for (const up of [0, 1]) {
+      const steps = settings.treads_per_flight,
+        run = flight / steps
+      for (let i = 0; i < steps; i++) {
+        const h = y + (rise * (up + (i + 1) / steps)) / 2
+        const z = (front + (i + 0.5) * run) * (up ? -1 : 1)
+        const x = stair + (up ? 1 : -1)
+        this.put('step', x, h - 0.12, z, lane, 0.24, run)
+        for (const sign of [-1, 1]) this.rail(x + sign, z, h, 0.08, run)
+      }
+    }
+  }
+
+  /** The covered bridge to `next`, its market balconies and the escalator up to it. */
+  private buildBridge(next: Station) {
+    const upper = this.levels[2]
+    const end = next.z - this.z + back
+    this.deck(-link, link, front, end, upper)
+    this.put('canopy', 0, upper + ceiling, (end + front) / 2, link * 2, 0.18, end - front)
+    for (const side of [-1, 1]) {
+      // A gap in the west balustrade opens onto the escalator landing.
+      const split = side < 0
+      if (split) this.rail(-link, 4, upper, 0.1, 16)
+      const start = split ? 14.8 : front
+      if (this.marketZ === undefined) {
+        this.rail(side * link, (start + end) / 2, upper, 0.1, end - start)
+        continue
+      }
+      const mid = this.marketZ - this.z,
+        lo = mid - arcade.half,
+        hi = mid + arcade.half
+      const depth = arcade.edge - link,
+        cx = side * (link + depth / 2)
+      this.rail(side * link, (start + lo) / 2, upper, 0.1, lo - start)
+      if (end > hi) this.rail(side * link, (hi + end) / 2, upper, 0.1, end - hi)
+      this.deck(cx - depth / 2, cx + depth / 2, lo, hi, upper)
+      this.put('canopy', cx, upper + ceiling, mid, depth, 0.18, 2 * arcade.half)
+      for (const edge of [lo, hi]) this.rail(cx, edge, upper, depth, 0.1)
+      this.rail(side * arcade.edge, mid, upper, 0.1, 2 * arcade.half)
+      // The counter and return panels separate staff from the public floor.
+      const shop = mid + side * arcade.stall
+      this.put('wall', side * arcade.counter, upper + 0.52, shop, 0.78, 1.04, 4.6)
+      this.put('wall', side * (arcade.edge - 0.1), upper + ceiling / 2, shop, 0.16, ceiling, 4.6)
+      for (const edge of [-2.22, 2.22])
+        this.put(
+          'wall',
+          (side * (arcade.edge + arcade.counter)) / 2,
+          upper + 0.52,
+          shop + edge,
+          arcade.edge - arcade.counter,
+          1.04,
+          0.16,
+        )
+      this.put('wall', side * arcade.bench, upper + 0.27, mid - side * arcade.seat, 0.6, 0.54, 2.36)
+    }
+    // A separate ascending escalator. Moving treads use the same grade
+    // as the fixed contact surface. The west stairs remain bidirectional.
+    const count = settings.treads_per_flight * 2
+    for (let i = 0; i < count; i++) {
+      const h = rise + (rise * (i + 1)) / count,
+        z = front + (16 * (i + 0.5)) / count
+      this.put('belt', -2.7, h - 0.12, z, 1.8, 0.24, 16 / count)
+      for (const s of [-1, 1]) this.rail(-2.7 + s * 0.9, z, h, 0.08, 16 / count)
+    }
+    this.deck(-3.6, -link, 12, 14.8, upper)
+    this.rail(-3.6, 13.4, upper, 0.1, 2.8)
+    this.rail(-2.7, 14.8, upper, 1.8, 0.1)
+  }
 }
 
-// Use pedestrianised north-south streets only. The centre lane remains
-// open below. Match the western landing to a real, exposed roof edge.
+/**
+ * Plan stations around chunk centre (cx, cz) and link neighbours one minor
+ * block apart. Use pedestrianised north-south streets only. The centre lane
+ * remains open below. Match the western landing to a real, exposed roof
+ * edge. Parts are reused from `previous` when a station is unchanged.
+ */
 export function planSkywalks(
   cells: World['cells'],
   cx: number,
@@ -216,32 +309,34 @@ export function planSkywalks(
   const radius = chunkSize * (worldgen.chunks.load_radius - 2)
   const face = worldgen.roads.minor_width / 2 + worldgen.roads.sidewalk_width
   for (const { across, span, start, end, axis: x } of localLinks(cx, cz, radius)) {
-    if (across || span || end - start < cfg.minimum_street_m || Math.abs(lineAt(x) - x) < 12)
+    if (across || span || end - start < settings.minimum_street_m || Math.abs(lineAt(x) - x) < 12)
       continue
     const z = (start + end) / 2
     if (Math.abs(z - cz) > radius || Math.abs(x - cx) > radius) continue
-    const l = cellAt(x - face - 0.1, z - 6),
-      r = cellAt(x + face + 0.1, z - 6)
-    if (!l || !r || l.corridor.length || r.corridor.length) continue
-    const west = l.blocks.filter(
+    const westCell = cellAt(x - face - 0.1, z - 6),
+      eastCell = cellAt(x + face + 0.1, z - 6)
+    if (!westCell || !eastCell || westCell.corridor.length || eastCell.corridor.length) continue
+    // Both street walls must be built up beside the hall.
+    const west = westCell.blocks.filter(
       (b) =>
         Math.abs(b.box.max.x - (x - face)) < 0.01 && b.box.min.z <= z - 6 && b.box.max.z >= z - 6,
     )
     if (
       !west.length ||
-      !r.blocks.some(
+      !eastCell.blocks.some(
         (b) =>
           Math.abs(b.box.min.x - (x + face)) < 0.01 && b.box.min.z <= z + 4 && b.box.max.z >= z - 8,
       )
     )
       continue
+    // An exposed roof edge across the whole hall, above the skywalk canopy.
     const target = west.find(
       (b) =>
         b.box.min.z <= z - 7.6 &&
         b.box.max.z >= z - 4.4 &&
         b.box.max.y > rise * 2 + ceiling + 1 &&
-        b.box.max.y <= cfg.maximum_roof_m &&
-        !l.blocks.some((a) => a.id === b.id && a.box.min.y >= b.box.max.y),
+        b.box.max.y <= settings.maximum_roof_m &&
+        !westCell.blocks.some((a) => a.id === b.id && a.box.min.y >= b.box.max.y),
     )
     out.push(new Station(x, z, target?.box.max.y))
   }
@@ -265,40 +360,49 @@ export function planSkywalks(
   return out
 }
 
+/**
+ * One lift car. `door` is the open fraction in [0, 1] and `y` the car
+ * floor height in metres. Doors close before travel and open on arrival.
+ */
 export class Lift {
   floor = 0
   target = 0
   door = 1
   y = 0
+  /** Car height on the previous tick, in metres. */
   previous = 0
-  private elapsed = 0
   moving = false
+  private elapsed = 0
+
+  /** Send the car to `floor` unless it is already moving or there. */
   request(floor: number) {
     if (this.moving || floor === this.floor) return
     this.target = floor
     this.elapsed = 0
     this.moving = true
   }
+
+  /** Advance by `dt` seconds with a trapezoidal speed profile between `levels`. */
   tick(dt: number, levels: number[]) {
     this.previous = this.y
     if (!this.moving) {
-      this.door = Math.min(1, this.door + dt / drive.door_seconds)
+      this.door = Math.min(1, this.door + dt / liftDrive.door_seconds)
       return
     }
     if (this.door > 0) {
-      this.door = Math.max(0, this.door - dt / drive.door_seconds)
+      this.door = Math.max(0, this.door - dt / liftDrive.door_seconds)
       return
     }
     const start = levels[this.floor],
       end = levels[this.target],
       distance = Math.abs(end - start)
-    const ramp = Math.min(drive.acceleration_seconds, distance / drive.speed_mps)
-    const total = distance / drive.speed_mps + ramp
+    const ramp = Math.min(liftDrive.acceleration_seconds, distance / liftDrive.speed_mps)
+    const total = distance / liftDrive.speed_mps + ramp
     this.elapsed += dt
     const t = Math.min(this.elapsed, total),
       edge = Math.min(t, total - t)
     const travel = edge < ramp ? (edge * edge) / (2 * ramp) : edge - ramp / 2
-    const f = (travel * drive.speed_mps) / distance
+    const f = (travel * liftDrive.speed_mps) / distance
     this.y = MathUtils.lerp(start, end, t < total / 2 ? f : 1 - f)
     if (t >= total) {
       this.y = end
@@ -307,128 +411,166 @@ export class Lift {
     }
   }
 }
+
+/** Player interaction with skywalk lifts, escalators, benches and canopies. */
 export class VerticalTravel {
+  /** Lift car state by station ID. */
   cars = new Map<string, Lift>()
+  /** Floor index selected on the car panel. */
   selected = 1
+  /** The station whose car the player is riding. */
   riding?: Station
+  /** Count of arrivals near the player, for the chime. */
   arrivals = 0
-  car(s: Station) {
-    let state = this.cars.get(s.id)
+
+  /** The lift car of `station`, created on first use. */
+  car(station: Station) {
+    let state = this.cars.get(station.id)
     if (!state) {
       state = new Lift()
-      this.cars.set(s.id, state)
+      this.cars.set(station.id, state)
     }
     return state
   }
-  direction(g: Game) {
+
+  /** Directions to the nearest lift entrance, relative to the player's yaw. */
+  direction(game: Game) {
     let nearest: Station | undefined,
-      dist = Infinity
-    for (const s of g.world.skywalks) {
-      const d = Math.hypot(g.p.x - s.x - lift, g.p.z - s.z + 6)
-      if (d < dist) {
-        dist = d
-        nearest = s
+      nearestDistance = Infinity
+    for (const station of game.world.skywalks) {
+      const d = Math.hypot(game.p.x - station.x - lift, game.p.z - station.z + 6)
+      if (d < nearestDistance) {
+        nearestDistance = d
+        nearest = station
       }
     }
     if (!nearest) return 'No nearby skywalk'
-    if (dist < 3) return 'Lift entrance · Face the doors'
-    const bearing = Math.atan2(nearest.x + lift - g.p.x, g.p.z - nearest.z + 6) + g.yaw
+    if (nearestDistance < 3) return 'Lift entrance · Face the doors'
+    const bearing = Math.atan2(nearest.x + lift - game.p.x, game.p.z - nearest.z + 6) + game.yaw
     const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][
       MathUtils.euclideanModulo(Math.round((bearing * 4) / Math.PI), 8)
     ]
-    return arrow + '   Lift · ' + Math.round(dist) + ' m'
+    return arrow + '   Lift · ' + Math.round(nearestDistance) + ' m'
   }
-  nearby(g: Game) {
-    if (g.bird || g.flight || g.pov || g.street.aboard || g.ride || g.resting || g.flyby) return
-    for (const s of g.world.skywalks) {
-      const x = g.p.x - s.x - lift,
-        z = g.p.z - s.z - front
+
+  /**
+   * The lift the player is standing at or riding: its station `s`, car `c`,
+   * the floor index the player is on and whether they are inside the car.
+   */
+  nearby(game: Game) {
+    if (
+      game.bird ||
+      game.flight ||
+      game.pov ||
+      game.street.aboard ||
+      game.ride ||
+      game.resting ||
+      game.flyby
+    )
+      return
+    for (const station of game.world.skywalks) {
+      const x = game.p.x - station.x - lift,
+        z = game.p.z - station.z - front
       if (Math.abs(x) > car || z < -3 || z > 3) continue
-      const c = this.car(s)
-      const floor = s.levels.findIndex((y) => Math.abs(y - g.p.y) < 0.45)
-      if (this.riding?.id === s.id) return { s, c, floor, inside: true }
+      const liftCar = this.car(station)
+      const floor = station.levels.findIndex((y) => Math.abs(y - game.p.y) < 0.45)
+      if (this.riding?.id === station.id) return { s: station, c: liftCar, floor, inside: true }
       if (floor < 0) continue
-      return { s, c, floor, inside: z > 0.4 && Math.abs(x) < car - 0.36 && c.floor === floor }
+      const inside = z > 0.4 && Math.abs(x) < car - 0.36 && liftCar.floor === floor
+      return { s: station, c: liftCar, floor, inside }
     }
   }
-  select(g: Game, dir: number) {
-    const here = this.nearby(g)
+
+  /** Step the floor selection by `dir`, skipping the current floor. */
+  select(game: Game, dir: number) {
+    const here = this.nearby(game)
     if (!here?.inside || here.c.moving) return false
-    if (this.selected === here.floor) this.selected = (here.floor + 1) % here.s.levels.length
+    const floors = here.s.levels.length
+    if (this.selected === here.floor) this.selected = (here.floor + 1) % floors
     do {
-      this.selected = MathUtils.euclideanModulo(this.selected + dir, here.s.levels.length)
+      this.selected = MathUtils.euclideanModulo(this.selected + dir, floors)
     } while (this.selected === here.floor)
     return true
   }
-  use(g: Game) {
-    const here = this.nearby(g)
+
+  /** Call the car from outside, or ride to the selected floor from inside. */
+  use(game: Game) {
+    const here = this.nearby(game)
     if (!here) {
-      g.say(this.direction(g))
+      game.say(this.direction(game))
       return
     }
-    const { s, c, floor, inside } = here
-    if (c.moving) return
+    const { s: station, c: liftCar, floor, inside } = here
+    if (liftCar.moving) return
     if (!inside) {
-      if (c.floor !== floor) c.request(floor)
-      else g.say('Step inside the lift')
+      if (liftCar.floor !== floor) liftCar.request(floor)
+      else game.say('Step inside the lift')
       return
     }
-    if (this.selected === floor) this.selected = (floor + 1) % s.levels.length
-    g.release()
-    g.velocity.setScalar(0)
-    this.riding = s
-    c.request(this.selected)
+    if (this.selected === floor) this.selected = (floor + 1) % station.levels.length
+    game.release()
+    game.velocity.setScalar(0)
+    this.riding = station
+    liftCar.request(this.selected)
   }
-  tick(g: Game, dt: number) {
-    for (const s of g.world.skywalks) {
-      const c = this.cars.get(s.id)
-      if (!c) continue
-      const wasMoving = c.moving
-      c.tick(dt, s.levels)
-      if (this.riding?.id === s.id) {
-        g.p.y = c.y
-        g.velocity.setScalar(0)
-        g.ground = true
-        if (!c.moving && c.door === 1) {
+
+  /** Advance every active car and carry the riding player. */
+  tick(game: Game, dt: number) {
+    for (const station of game.world.skywalks) {
+      const liftCar = this.cars.get(station.id)
+      if (!liftCar) continue
+      const wasMoving = liftCar.moving
+      liftCar.tick(dt, station.levels)
+      if (this.riding?.id === station.id) {
+        game.p.y = liftCar.y
+        game.velocity.setScalar(0)
+        game.ground = true
+        if (!liftCar.moving && liftCar.door === 1) {
           this.riding = undefined
-          this.selected = c.floor === 0 ? 1 : 0
+          this.selected = liftCar.floor === 0 ? 1 : 0
         }
       }
       if (
         wasMoving &&
-        !c.moving &&
-        Math.hypot(g.p.x - s.x - lift, g.p.z - s.z - front, g.p.y - c.y) < 6
+        !liftCar.moving &&
+        Math.hypot(
+          game.p.x - station.x - lift,
+          game.p.z - station.z - front,
+          game.p.y - liftCar.y,
+        ) < 6
       ) {
         this.arrivals++
-        g.say(floorNames[c.floor] + ' · ' + Math.round(c.y) + ' m')
+        game.say(floorNames[liftCar.floor] + ' · ' + Math.round(liftCar.y) + ' m')
       }
     }
   }
-  bench(g: Game) {
-    if (Math.abs(g.p.y - 2 * rise) > 0.1) return
-    for (const s of g.world.skywalks) {
-      const z = s.marketZ
+
+  /** The market bench seat within reach of the player, if on the skywalk level. */
+  bench(game: Game) {
+    if (Math.abs(game.p.y - 2 * rise) > 0.1) return
+    for (const station of game.world.skywalks) {
+      const z = station.marketZ
       if (z === undefined) continue
-      const side = Math.sign(g.p.x - s.x)
-      const seat = new V(s.x + side * arcade.bench, 2 * rise, z - side * arcade.seat)
-      if (side && seat.distanceTo(g.p) <= gameplay.on_foot.seat_reach_m) return { seat, side }
+      const side = Math.sign(game.p.x - station.x)
+      const seat = new Vector3(station.x + side * arcade.bench, 2 * rise, z - side * arcade.seat)
+      if (side && seat.distanceTo(game.p) <= gameplay.on_foot.seat_reach_m) return { seat, side }
     }
   }
-  // Return the nearest overhead surface. A single volume follows the
-  // physical eye so rain outside the covered route remains visible.
-  cover(p: V, stations: Station[]) {
-    for (const s of stations) {
-      const x = p.x - s.x,
-        z = p.z - s.z
+
+  /**
+   * The nearest overhead surface above `p` as [x, z, halfX, halfZ, height].
+   * A single volume follows the physical eye so rain outside the covered
+   * route remains visible.
+   */
+  cover(p: Vector3, stations: Station[]) {
+    for (const station of stations) {
+      const x = p.x - station.x,
+        z = p.z - station.z
       if (Math.abs(x) > half) continue
-      if (
-        Math.abs(x - lift) < car &&
-        z >= front &&
-        z < front + 2 * car &&
-        p.y < s.levels[3] + ceiling
-      )
-        return [s.x + lift, s.z + front + car, car, car, s.levels[3] + ceiling]
-      const market = s.marketZ
+      const top = station.levels[3] + ceiling
+      if (Math.abs(x - lift) < car && z >= front && z < front + 2 * car && p.y < top)
+        return [station.x + lift, station.z + front + car, car, car, top]
+      const market = station.marketZ
       if (
         market !== undefined &&
         Math.abs(p.z - market) <= arcade.half &&
@@ -436,27 +578,27 @@ export class VerticalTravel {
         p.y < rise * 2 + ceiling
       )
         return [
-          s.x,
+          station.x,
           market,
           arcade.edge,
           arcade.half,
           p.y < rise * 2 ? rise * 2 : rise * 2 + ceiling,
         ]
       if (z >= back && z <= front) {
-        for (const h of [rise, rise + ceiling, rise * 2, rise * 2 + ceiling, s.levels[3]])
-          if (p.y < h) return [s.x, s.z - 6, half, 2, h]
+        for (const h of [rise, rise + ceiling, rise * 2, rise * 2 + ceiling, station.levels[3]])
+          if (p.y < h) return [station.x, station.z - 6, half, 2, h]
       }
       if (
-        s.next &&
+        station.next &&
         Math.abs(x) < link &&
         z > front &&
-        p.z < s.next.z + back &&
+        p.z < station.next.z + back &&
         p.y < rise * 2 + ceiling
       ) {
-        const end = s.next.z + back,
-          start = s.z + front
+        const end = station.next.z + back,
+          start = station.z + front
         return [
-          s.x,
+          station.x,
           (start + end) / 2,
           link,
           (end - start) / 2,
@@ -465,43 +607,56 @@ export class VerticalTravel {
       }
     }
   }
-  // Only test the nearby installation. Do not force the collision solver
-  // to scan whole districts or add skywalks to optical puzzle occlusion.
-  contacts(g: Game, near: Contact[], dt: number) {
-    for (const s of g.world.skywalks) {
-      const x = g.p.x - s.x,
-        z = g.p.z - s.z
-      if (Math.abs(x) > 11 || z < -14 || z > Math.max(17, (s.next?.z ?? s.z) - s.z)) continue
-      const c = this.car(s)
+
+  /**
+   * Push nearby station parts, the car floor and closed doors into `near`,
+   * and carry the player up the escalator. Only test the nearby installation.
+   * Do not force the collision solver to scan whole districts or add
+   * skywalks to optical puzzle occlusion.
+   */
+  contacts(game: Game, near: Contact[], dt: number) {
+    for (const station of game.world.skywalks) {
+      const x = game.p.x - station.x,
+        z = game.p.z - station.z
       if (
-        s.next &&
-        g.ground &&
-        !g.flight &&
+        Math.abs(x) > 11 ||
+        z < -14 ||
+        z > Math.max(17, (station.next?.z ?? station.z) - station.z)
+      )
+        continue
+      const liftCar = this.car(station)
+      // The escalator rises one level over 16 m.
+      if (
+        station.next &&
+        game.ground &&
+        !game.flight &&
         x > -3.6 &&
         x < -1.8 &&
         z >= front &&
         z < 12 &&
-        Math.abs(g.p.y - rise * (1 + (z - front) / 16)) < 0.7
+        Math.abs(game.p.y - rise * (1 + (z - front) / 16)) < 0.7
       )
-        g.p.z += drive.escalator_mps * dt
-      const reach = 1 + dt * g.velocity.length()
-      for (const part of s.parts) {
+        game.p.z += liftDrive.escalator_mps * dt
+      const reach = 1 + dt * game.velocity.length()
+      for (const part of station.parts) {
         const { min, max } = part.box
         if (
-          g.p.x < min.x - reach ||
-          g.p.x > max.x + reach ||
-          g.p.z < min.z - reach ||
-          g.p.z > max.z + reach ||
-          g.p.y > max.y + reach ||
-          g.p.y + 3 < min.y - reach
+          game.p.x < min.x - reach ||
+          game.p.x > max.x + reach ||
+          game.p.z < min.z - reach ||
+          game.p.z > max.z + reach ||
+          game.p.y > max.y + reach ||
+          game.p.y + 3 < min.y - reach
         )
           continue
         near.push(part)
       }
-      near.push(solid(s.x + lift, c.y - 0.14, s.z + front + car, 3, 0.28, 3, true))
-      for (const [i, y] of s.levels.entries()) {
-        if (c.floor !== i || c.door < 0.95)
-          near.push(solid(s.x + lift, y + ceiling / 2, s.z + front, 3, ceiling, 0.1))
+      near.push(
+        solid(station.x + lift, liftCar.y - 0.14, station.z + front + car, 3, 0.28, 3, true),
+      )
+      for (const [i, y] of station.levels.entries()) {
+        if (liftCar.floor !== i || liftCar.door < 0.95)
+          near.push(solid(station.x + lift, y + ceiling / 2, station.z + front, 3, ceiling, 0.1))
       }
     }
   }
