@@ -390,15 +390,19 @@ c+=accent*trim*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
 bool blocked=painted;
 // Signs suppress whole overlapping windows, including the visible edges.
 vec2 windowCenter=vec2((abs(N.x)>.5?P.z:P.x)-q.x*spacingX,P.y-q.y*floorHeight);
+// D3D11 cannot index pixel shader inputs with a loop counter, and ANGLE then compiles this
+// whole program unoptimised. Copy the flat varyings into local arrays first.
+vec4 signs[3]=vec4[3](blockers[0],blockers[1],blockers[2]);
+vec3 tints[3]=vec3[3](spill[0],spill[1],spill[2]);
 for(int i=0;i<3;i++){
-    vec4 signBounds=blockers[i];
+    vec4 signBounds=signs[i];
     if(signBounds.z==0.)break;
     if(sign(signBounds.z)!=N.x+N.z||sign(signBounds.w)!=(abs(N.x)>.5?-1.:1.))continue;
     vec2 overlap=abs(windowCenter-signBounds.xy)-abs(signBounds.zw)-pane*vec2(spacingX,floorHeight);
     blocked=blocked||(overlap.x<0.&&overlap.y<=0.);
     vec2 separation=max(abs(vec2(abs(N.x)>.5?P.z:P.x,P.y)-signBounds.xy)-abs(signBounds.zw),0.);
     float light=exp(-length(separation)*.72)*(1.-smoothstep(30.,55.,distance(P,cameraPosition)));
-    c+=spill[i]*light;
+    c+=tints[i]*light;
 }
 float windowTop=ground+(cell.y+.5+pane.y)*floorHeight;
 if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
