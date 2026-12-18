@@ -1,4 +1,8 @@
 // Adapted from Nightwalk shaders/kanji_sign.gdshader
+// Vertical glyph sign program for signage.ts. Appended after panel.glsl and
+// the shared city chunk; defines display(), which returns the emitted colour.
+// Each grid cell draws a seeded pseudo-kanji from 3-7 strokes, modulated by
+// one of six flicker patterns and, on broken signs, failures and arcs.
 const vec3 background_color = vec3(0.02, 0.02, 0.03);
 
 const bool vertical_text = true;
@@ -9,6 +13,7 @@ const float flicker_speed = 1.0;
 const int arc_segments = 5;
 const float arc_speed = 8.0;
 
+// Brightness multiplier for broken signs: blackouts, failing cells and noise.
 float broken_flicker(float time, vec2 cell_id, float seed) {
     if (!is_broken) return 1.0;
 
@@ -26,6 +31,7 @@ float broken_flicker(float time, vec2 cell_id, float seed) {
     return 0.4 + noise * 0.6;
 }
 
+// Coverage of one jagged spark segment from p1 to p2, filtered to the pixel footprint.
 float draw_arc_segment(vec2 uv, vec2 p1, vec2 p2, float time, float seed, float thickness) {
     vec2 dir = p2 - p1;
     float len = length(dir);
@@ -53,6 +59,7 @@ float draw_arc_segment(vec2 uv, vec2 p1, vec2 p2, float time, float seed, float 
     return (1.0 - smoothstep(0.2 * width, width, dist)) * thickness / width;
 }
 
+// Sparks and flashes across broken signs, in sign UV.
 vec3 electrical_arc_effect(float time, vec2 uv) {
     if (!is_broken) return vec3(0.0);
 
@@ -156,6 +163,7 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
     return total_arcs;
 }
 
+// Antialiased stroke primitives in glyph UV. Each returns coverage in [0, 1].
 float smooth_line_h(vec2 uv, float y, float x1, float x2, float thickness, float softness) {
     float d = abs(uv.y - y);
     float line = 1.0 - smoothstep(thickness - softness, thickness + softness, d);
@@ -211,6 +219,7 @@ float smooth_hook_j(vec2 uv, vec2 top, float v_len, float curve_len, float thick
     return max(vert, curve);
 }
 
+// Coverage of a seeded pseudo-kanji in glyph UV [0, 1].
 float draw_glyph(vec2 uv, float seed) {
     float result = 0.0;
     float thickness = 0.055;
@@ -289,6 +298,7 @@ float draw_glyph(vec2 uv, float seed) {
     return clamp(result, 0.0, 1.0);
 }
 
+// Brightness of one cell for the sign's flicker pattern.
 float get_flicker_value(float time, float seed, vec2 cell_id) {
     float t = time * flicker_speed;
 
@@ -360,7 +370,8 @@ vec3 display() {
     // Layer opacity (back layers slightly dimmer)
     float layer_opacity = 1.0 - float(current_layer) * 0.12;
 
-    // Output - dark background, bright glyphs
+    // Output - dark background, bright glyphs. color is unused because the
+    // sign is drawn unlit from emission alone; kept from the original port.
     vec3 color = mix(background_color, sign_color, glyph);
     float emit = glyph * emission_strength * flicker * broken_mult * layer_opacity;
 
@@ -368,6 +379,5 @@ vec3 display() {
     vec3 arcs = electrical_arc_effect(time, uv);
 
     // Final output - use black albedo to look unlit, all color from emission
-
     return sign_color * emit + arcs;
 }

@@ -1,4 +1,6 @@
-// Panel data shared by both sign programs. The front layer changes with distance.
+// Panel data shared by both sign programs (kanji.glsl and billboard.glsl).
+// The front layer changes with distance. settings = (seed, broken intensity,
+// glyph columns, emission strength), written per instance by signage.ts.
 varying vec2 UV;
 flat in vec4 settings;
 flat in vec3 primary_color, secondary_color;
@@ -14,6 +16,7 @@ flat in float layer;
 #define flicker_pattern (int(settings.x) % 6)
 #define animation_style (int(settings.x) % 5)
 
+// Hashes from Dave Hoskins' "Hash without Sine", returning values in [0, 1).
 float hash11(float p) {
     p = fract(p * 0.1031);
     p *= p + 33.33;
