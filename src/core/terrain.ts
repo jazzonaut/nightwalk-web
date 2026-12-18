@@ -1,97 +1,139 @@
-import { Box3, Ray, Triangle, Vector3 as V } from 'three'
+// River terrain between the banks: raised bridge decks, seeded islands and headlands, quay
+// retaining walls, and the ground height and raycast queries that collide with them.
+
+import { Box3, Ray, Triangle, Vector3 } from 'three'
+
 import { worldgen } from './config.ts'
 import { hash, Rng } from './seed.ts'
 import {
-  banksAt,
   bankExtent,
+  banksAt,
   bankSample,
+  bridgeDistance,
   crossingHalf,
   pairAt,
   shoreDistance,
-  bridgeDistance,
 } from './waterways.ts'
 
-const w = worldgen.waterways
+const waterways = worldgen.waterways
+
+/** Major road spacing in metres; one landform tile spans one road span along x. */
 const spacing = worldgen.roads.major_spacing
-// Only alternate arterial roads on wide rivers lift above the water.
+
+/** Cross-section samples per island slice (an even count keeps a centre vertex). */
+const ISLAND_SLICES = 16
+
+/** Island heights in metres above which a vertex can carry the trail or a tree. */
+const TRAIL_MIN_HEIGHT_M = 0.35
+const TREE_MIN_HEIGHT_M = 1
+
+/** Most landform tiles kept in the cache. */
+const LANDFORM_CACHE_SIZE = 128
+
+/** Only alternate arterial roads on wide rivers lift above the water. */
 function raisedCrossing(id: number, n: number) {
   return id % 4 === 0 && n % 2 !== 0
 }
+
+/**
+ * The raised deck of crossing `n` over river `id`, or undefined when the crossing is flat.
+ * The deck ramps up at the configured grade from each bank to its full rise. `low`, `high`
+ * and `knots` are z positions in metres; `height(z)` is the deck top above the street.
+ */
 export function deckProfile(id: number, n: number) {
   if (!raisedCrossing(id, n)) return
   const x = n * spacing
   const { low, high } = bankExtent(id, x - crossingHalf, x + crossingHalf)
-  const ramp = Math.min(w.deck_rise / w.deck_grade, (high - low) / 3)
-  const rise = ramp * w.deck_grade
+  const ramp = Math.min(waterways.deck_rise / waterways.deck_grade, (high - low) / 3)
+  const rise = ramp * waterways.deck_grade
   return {
     low,
     high,
     rise,
     knots: [low, low + ramp, high - ramp, high],
     height: (z: number) =>
-      Math.max(0, Math.min(rise, (z - low) * w.deck_grade, (high - z) * w.deck_grade)),
+      Math.max(
+        0,
+        Math.min(rise, (z - low) * waterways.deck_grade, (high - z) * waterways.deck_grade),
+      ),
   }
 }
+
 export type Deck = ReturnType<typeof deckProfile>
+
+/**
+ * Terrain of one river tile. `faces` holds the deck triangles first (`deckFaces` of them),
+ * then the island. `hill` bounds the island alone, `bounds` everything. `trees` and `trail`
+ * are island surface points.
+ */
 export type Landform = {
   bounds: Box3
   hill: Box3
   faces: Triangle[]
   deckFaces: number
-  trees: V[]
-  trail: V[]
+  trees: Vector3[]
+  trail: Vector3[]
   deck: Deck
 }
+
+/** Builds the deck and seeded island of tile `n` on river `id`. */
 function build(id: number, n: number): Landform {
   const faces: Triangle[] = [],
-    trees: V[] = [],
-    trail: V[] = [],
+    trees: Vector3[] = [],
+    trail: Vector3[] = [],
     bounds = new Box3()
   const deck = deckProfile(id, n)
   const x = n * spacing
-  const strip = (a: V[], b: V[]) => {
+
+  /** Triangulates the band between two matching polylines. */
+  const strip = (a: Vector3[], b: Vector3[]) => {
     for (const p of a) bounds.expandByPoint(p)
     for (const p of b) bounds.expandByPoint(p)
     for (let i = 1; i < a.length; i++) {
       faces.push(new Triangle(a[i - 1], a[i], b[i - 1]), new Triangle(b[i - 1], a[i], b[i]))
     }
   }
+
   if (deck) {
-    // Cross sections run from right to left, keeping the top faces upward.
+    // Closed box cross sections at each knot. They run from right to left, keeping the top
+    // faces upward.
     const sections = deck.knots.map((z) => {
       const y = deck.height(z),
-        r = x + crossingHalf,
-        l = x - crossingHalf
+        right = x + crossingHalf,
+        left = x - crossingHalf
       return [
-        new V(r, y, z),
-        new V(l, y, z),
-        new V(l, y - w.deck_thickness, z),
-        new V(r, y - w.deck_thickness, z),
-        new V(r, y, z),
+        new Vector3(right, y, z),
+        new Vector3(left, y, z),
+        new Vector3(left, y - waterways.deck_thickness, z),
+        new Vector3(right, y - waterways.deck_thickness, z),
+        new Vector3(right, y, z),
       ]
     })
     for (let i = 1; i < sections.length; i++) strip(sections[i - 1], sections[i])
   }
+
   const hill = new Box3()
   const deckFaces = faces.length
   const rng = new Rng(hash(worldgen.seed, n, id, 45))
+  // Narrow canals get headlands against one bank; wide rivers get mid-channel islands.
   const headland = id % 4 !== 0
-  if (rng.double() < (headland ? w.headland_chance : w.island_chance)) {
+  if (rng.double() < (headland ? waterways.headland_chance : waterways.island_chance)) {
     const height =
-      rng.range(w.island_height[0], w.island_height[1]) *
-      (headland ? w.headland_height_fraction : 1)
-    const width = rng.range(w.island_width_fraction[0], w.island_width_fraction[1])
+      rng.range(waterways.island_height[0], waterways.island_height[1]) *
+      (headland ? waterways.headland_height_fraction : 1)
+    const width = rng.range(waterways.island_width_fraction[0], waterways.island_width_fraction[1])
     const bias = (rng.double() - 0.5) * (1 - width) * 0.55
     const phase = rng.double() * Math.PI * 2
-    const margin = crossingHalf + w.island_clearance
-    const first = Math.ceil((x + margin) / w.sample_step),
-      last = Math.floor((x + spacing - margin) / w.sample_step)
-    let previous: V[] = []
-    // Every section follows a bank knot. Convex interpolation keeps the entire
-    // triangulation inside the channel, even through the sharpest bends.
-    const slices = 16
+    const margin = crossingHalf + waterways.island_clearance
+    const first = Math.ceil((x + margin) / waterways.sample_step),
+      last = Math.floor((x + spacing - margin) / waterways.sample_step)
+    let previous: Vector3[] = []
+    // Every section follows a bank knot. Convex interpolation keeps the entire triangulation
+    // inside the channel, even through the sharpest bends.
+    const slices = ISLAND_SLICES
     const trailIndex = headland && bias > 0 ? 2 : slices - 2
     for (let k = first; k <= last; k++) {
+      // Slice k across the channel: a ridged, noisy profile under a sine envelope.
       const { low, high } = bankSample(id, k)
       const t = (k - first) / (last - first)
       const crest = 0.32 * Math.sin(phase + 5 * t)
@@ -106,21 +148,25 @@ function build(id: number, n: number): Landform {
           ? radius
           : 1 - radius
         : 0.5 + bias + 0.12 * (1 - width) * Math.sin(phase + 6 * t)
-      const row: V[] = []
+      const row: Vector3[] = []
       for (let j = 0; j <= slices; j++) {
         const u = (j * 2) / slices - 1
         const ridge = 1 - (Math.abs(u - crest) / (1 - Math.sign(u - crest) * crest)) ** 1.2
         const rock = 0.76 + 0.16 * Math.cos(9 * t + phase + u * 2) + 0.08 * Math.sin(23 * t + u * 4)
         const y = height * envelope * ridge * rock * rng.range(0.93, 1.07)
-        const p = new V(
-          k * w.sample_step,
-          j === 0 || j === slices || !envelope ? -w.water_drop_m : Math.max(0, y),
+        const p = new Vector3(
+          k * waterways.sample_step,
+          j === 0 || j === slices || !envelope ? -waterways.water_drop_m : Math.max(0, y),
           low + (high - low) * (center + radius * u),
         )
         hill.expandByPoint(p)
         row.push(p)
-        if (j === trailIndex && y > 0.35) trail.push(p)
-        if (y > 1 && Math.abs(j - trailIndex) > 1 && rng.double() < w.island_tree_chance)
+        if (j === trailIndex && y > TRAIL_MIN_HEIGHT_M) trail.push(p)
+        if (
+          y > TREE_MIN_HEIGHT_M &&
+          Math.abs(j - trailIndex) > 1 &&
+          rng.double() < waterways.island_tree_chance
+        )
           trees.push(p)
       }
       if (previous.length) strip(previous, row)
@@ -129,90 +175,111 @@ function build(id: number, n: number): Landform {
   }
   return { bounds, hill, faces, trees, trail, deck, deckFaces }
 }
-// Bounded reuse for streamed tiles and remote beam queries. No gameplay
-// state depends on residency or traversal order.
+
+// Bounded reuse for streamed tiles and remote beam queries. No gameplay state depends on
+// residency or traversal order.
 const cache = new Map<string, Landform>()
+
+/** The cached landform of tile `n` (x / major spacing) on river or canal `id`. */
 export function landform(id: number, n: number) {
   const key = id + ',' + n
   let land = cache.get(key)
   if (!land) {
-    if (cache.size >= 128) cache.delete(cache.keys().next().value!)
+    if (cache.size >= LANDFORM_CACHE_SIZE) cache.delete(cache.keys().next().value!)
     land = build(id, n)
     cache.set(key, land)
   }
   return land
 }
-// Close the two inner banks exactly where the linear bank segments intersect.
+
+/**
+ * Calls `wall` with each retaining wall segment (x1, z1)-(x2, z2) of river `id` and its paired
+ * canal `id + 1` between x = `lo` and `hi`. Close the two inner banks exactly where the linear
+ * bank segments intersect.
+ */
 export function retainingWalls(
   id: number,
   lo: number,
   hi: number,
-  wall: (x: number, z: number, X: number, Z: number) => void,
+  wall: (x1: number, z1: number, x2: number, z2: number) => void,
 ) {
-  let k = Math.floor(lo / w.sample_step)
-  let a = bankSample(id, k),
-    b = bankSample(id + 1, k)
-  for (; k <= Math.floor(hi / w.sample_step); k++) {
-    const x = k * w.sample_step,
-      X = x + w.sample_step
-    const c = bankSample(id, k + 1),
-      d = bankSample(id + 1, k + 1)
-    wall(x, a.low, X, c.low)
-    wall(x, b.high, X, d.high)
-    const left = b.low - a.high,
-      right = d.low - c.high
+  const step = waterways.sample_step
+  let k = Math.floor(lo / step)
+  let river = bankSample(id, k),
+    canal = bankSample(id + 1, k)
+  for (; k <= Math.floor(hi / step); k++) {
+    const x = k * step,
+      nextX = x + step
+    const nextRiver = bankSample(id, k + 1),
+      nextCanal = bankSample(id + 1, k + 1)
+    // Outer banks.
+    wall(x, river.low, nextX, nextRiver.low)
+    wall(x, canal.high, nextX, nextCanal.high)
+    // Inner banks, closed where the land between them pinches out.
+    const left = canal.low - river.high,
+      right = nextCanal.low - nextRiver.high
     if (left > 0 && right > 0) {
-      wall(x, a.high, X, c.high)
-      wall(x, b.low, X, d.low)
+      wall(x, river.high, nextX, nextRiver.high)
+      wall(x, canal.low, nextX, nextCanal.low)
     } else if (left > 0 || right > 0) {
       const t = left / (left - right),
-        u = x + t * w.sample_step,
-        v = a.high + t * (c.high - a.high)
+        meetX = x + t * step,
+        meetZ = river.high + t * (nextRiver.high - river.high)
       if (left > 0) {
-        wall(x, a.high, u, v)
-        wall(x, b.low, u, v)
+        wall(x, river.high, meetX, meetZ)
+        wall(x, canal.low, meetX, meetZ)
       } else {
-        wall(u, v, X, c.high)
-        wall(u, v, X, d.low)
+        wall(meetX, meetZ, nextX, nextRiver.high)
+        wall(meetX, meetZ, nextX, nextCanal.low)
       }
     }
-    a = c
-    b = d
+    river = nextRiver
+    canal = nextCanal
   }
+
   // Flat crossings are solid down to the water. Keep raised spans open.
   for (let n = Math.ceil((lo - crossingHalf) / spacing); n * spacing <= hi + crossingHalf; n++) {
     const raised = raisedCrossing(id, n)
     for (const side of [-1, 1]) {
       const x = n * spacing + side * crossingHalf
-      const river = banksAt(id, x),
-        canal = banksAt(id + 1, x)
-      if (!raised) wall(x, river.low, x, river.high)
-      wall(x, Math.max(canal.low, river.high), x, canal.high)
+      const riverBanks = banksAt(id, x),
+        canalBanks = banksAt(id + 1, x)
+      if (!raised) wall(x, riverBanks.low, x, riverBanks.high)
+      wall(x, Math.max(canalBanks.low, riverBanks.high), x, canalBanks.high)
     }
   }
 }
 
-export function terrainHit(ray: Ray, range: number, normal?: V) {
-  const end = ray.at(range, new V())
-  if (Math.min(ray.origin.y, end.y) > Math.max(w.deck_rise, w.island_height[1])) return range
+/**
+ * Distance along `ray` to the first retaining wall, deck or island within `range` metres, or
+ * `range` when nothing is hit. Writes the surface normal to `normal` on a hit.
+ */
+export function terrainHit(ray: Ray, range: number, normal?: Vector3) {
+  const end = ray.at(range, new Vector3())
+  if (Math.min(ray.origin.y, end.y) > Math.max(waterways.deck_rise, waterways.island_height[1]))
+    return range
   const lo = Math.min(ray.origin.x, end.x),
     hi = Math.max(ray.origin.x, end.x)
   const first = pairAt(Math.min(ray.origin.z, end.z)),
     last = pairAt(Math.max(ray.origin.z, end.z))
-  const p = new V()
+  const p = new Vector3()
   for (let id = first; id <= last; id += 2) {
     // Intersect the horizontal ray with each wall segment, then test its height.
-    if (Math.min(ray.origin.y, end.y) <= 0 && Math.max(ray.origin.y, end.y) >= -w.water_drop_m) {
-      retainingWalls(id, lo, hi, (x, z, X, Z) => {
-        const dx = X - x,
-          dz = Z - z
+    if (
+      Math.min(ray.origin.y, end.y) <= 0 &&
+      Math.max(ray.origin.y, end.y) >= -waterways.water_drop_m
+    ) {
+      retainingWalls(id, lo, hi, (x1, z1, x2, z2) => {
+        const dx = x2 - x1,
+          dz = z2 - z1
         const det = ray.direction.x * dz - ray.direction.z * dx
         if (!det) return
-        const t = ((x - ray.origin.x) * dz - (z - ray.origin.z) * dx) / det
+        const t = ((x1 - ray.origin.x) * dz - (z1 - ray.origin.z) * dx) / det
         if (t < 0 || t >= range) return
         ray.at(t, p)
-        const along = (p.x - x) * dx + (p.z - z) * dz
-        if (along < 0 || along > dx * dx + dz * dz || p.y > 0 || p.y < -w.water_drop_m) return
+        const along = (p.x - x1) * dx + (p.z - z1) * dz
+        if (along < 0 || along > dx * dx + dz * dz || p.y > 0 || p.y < -waterways.water_drop_m)
+          return
         range = t
         normal?.set(dz, 0, -dx).normalize().multiplyScalar(-Math.sign(det))
       })
@@ -222,15 +289,17 @@ export function terrainHit(ray: Ray, range: number, normal?: V) {
       if (bounds.isEmpty() || !ray.intersectsBox(bounds)) continue
       for (const face of faces) {
         if (!ray.intersectTriangle(face.a, face.b, face.c, false, p)) continue
-        const d = ray.origin.distanceTo(p)
-        if (d >= range) continue
-        range = d
+        const distance = ray.origin.distanceTo(p)
+        if (distance >= range) continue
+        range = distance
         if (normal) face.getNormal(normal)
       }
     }
   }
   return range
 }
+
+/** The raised deck under (x, z), if any. */
 export function deckAt(x: number, z: number) {
   if (bridgeDistance(x) > 0) return
   const id = pairAt(z)
@@ -238,24 +307,39 @@ export function deckAt(x: number, z: number) {
   const deck = landform(id, Math.round(x / spacing)).deck
   if (deck && z >= deck.low && z <= deck.high) return deck
 }
-const down = new Ray(new V(), new V(0, -1, 0))
+
+/** Scratch downward ray for island height queries. */
+const down = new Ray(new Vector3(), new Vector3(0, -1, 0))
+
+/**
+ * Walkable ground height at (x, z) in metres: street level, a deck, an island, or the wading
+ * riverbed below the water line. In `flight` water counts as street level; `below` ignores
+ * decks for a player underneath one.
+ */
 export function groundHeight(x: number, z: number, flight = false, below = false) {
   const id = pairAt(z)
   const edge = shoreDistance(x, z)
   const road = bridgeDistance(x)
-  if (below) return flight || edge >= 0 ? 0 : -w.water_drop_m - Math.min(-edge, w.wading_depth)
+  if (below)
+    return flight || edge >= 0
+      ? 0
+      : -waterways.water_drop_m - Math.min(-edge, waterways.wading_depth)
   if (road <= 0) return deckAt(x, z)?.height(z) ?? 0
   if (edge <= 0) {
     const { faces, hill: bounds } = landform(id, Math.floor(x / spacing))
     if (x >= bounds.min.x && x <= bounds.max.x && z >= bounds.min.z && z <= bounds.max.z) {
       down.origin.set(x, bounds.max.y + 1, z)
-      const hit = new V()
+      const hit = new Vector3()
       for (const face of faces)
         if (down.intersectTriangle(face.a, face.b, face.c, true, hit)) return hit.y
     }
   }
-  return flight || edge >= 0 ? 0 : -w.water_drop_m - Math.min(-edge, road, w.wading_depth)
+  return flight || edge >= 0
+    ? 0
+    : -waterways.water_drop_m - Math.min(-edge, road, waterways.wading_depth)
 }
+
+/** Water depth in metres at (x, z), 0 on land. */
 export function waterDepth(x: number, z: number) {
-  return Math.max(0, -w.water_drop_m - groundHeight(x, z))
+  return Math.max(0, -waterways.water_drop_m - groundHeight(x, z))
 }

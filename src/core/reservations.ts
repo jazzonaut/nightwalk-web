@@ -1,55 +1,94 @@
-import { laneHalf } from './streetPlan.ts'
-import { worldgen, roadTraffic } from './config.ts'
-import { chunkSize, roadsBetween } from './roads.ts'
-import { bayCentre, pierOffset, pierBase, stopHalf, supports } from './viaduct.ts'
+// Pavement areas reserved for street furniture (lamps, bus stops, rail and viaduct piers), so
+// decorative props and booths never block a footway.
+
+import type { generate } from './buildings.ts'
+import { roadTraffic, worldgen } from './config.ts'
 import { oldEnd } from './motorways.ts'
 import { lineAt, railSpan } from './rail.ts'
-import type { generate } from './buildings.ts'
+import { chunkSize, roadsBetween } from './roads.ts'
+import { laneHalf } from './streetPlan.ts'
+import { bayCentre, pierBase, pierOffset, stopHalf, supports } from './viaduct.ts'
 
 export type Cell = ReturnType<typeof generate>
+
+/** An axis-aligned reserved area: centre (`x`, `z`) and half extents `w` and `d`, in metres. */
 type Rect = { x: number; z: number; w: number; d: number }
+
 const reserved = new WeakMap<Cell, Rect[]>()
-const r = worldgen.roads
-// Reserve whole pavement sections, including the walking space behind a post
-// or shelter. Work from world coordinates, even when the stop is not streamed.
+
+const roads = worldgen.roads
+
+/** Half extent in metres of a lamp post base. */
+const LAMP_HALF_M = 0.4
+
+/** North-south bus shelter half width in metres: the 1.85 m roof extends 1.55 m behind the platform. */
+const SHELTER_HALF_M = 1.55
+
+/** Rail line catenary post: offset beyond the road edge and half extents, in metres. */
+const RAIL_POST_OFFSET_M = 0.45
+const RAIL_POST_HALF_X_M = 0.33
+const RAIL_POST_HALF_Z_M = 0.5
+
+/**
+ * Reserved pavement areas of a chunk, cached per cell. Reserve whole pavement sections,
+ * including the walking space behind a post or shelter. Work from world coordinates, even when
+ * the stop is not streamed.
+ */
 export function footways(cell: Cell) {
   const cached = reserved.get(cell)
   if (cached) return cached
   const areas: Rect[] = []
-  const x0 = cell.i * chunkSize,
-    z0 = cell.j * chunkSize
+  const chunkX = cell.i * chunkSize,
+    chunkZ = cell.j * chunkSize
   const add = (x: number, z: number, w: number, d: number) => areas.push({ x, z, w, d })
-  for (const { x, z } of cell.street?.lamps ?? []) add(x, z, 0.4, 0.4)
-  const width = r.sidewalk_width
-  const half = r.major_width / 2
+
+  for (const { x, z } of cell.street?.lamps ?? []) add(x, z, LAMP_HALF_M, LAMP_HALF_M)
+
+  // Bus stops on major roads, and rail posts on the rail boulevards.
+  const width = roads.sidewalk_width
+  const half = roads.major_width / 2
   for (const across of [true, false]) {
-    const u = across ? x0 : z0,
-      v = across ? z0 : x0
+    const alongStart = across ? chunkX : chunkZ,
+      acrossStart = across ? chunkZ : chunkX
     const margin = half + width
-    for (const road of roadsBetween(v - margin, v + chunkSize + margin)) {
+    for (const road of roadsBetween(acrossStart - margin, acrossStart + chunkSize + margin)) {
       if (road.half !== half) continue
       const axis = road.position
-      const along = roadsBetween(u - r.major_spacing, u + chunkSize + r.major_spacing)
+      const along = roadsBetween(
+        alongStart - roads.major_spacing,
+        alongStart + chunkSize + roads.major_spacing,
+      )
       for (let i = 1; i < along.length; i++) {
         const mid = bayCentre(along[i - 1], along[i])
-        if (mid < u - stopHalf || mid > u + chunkSize + stopHalf) continue
+        if (mid < alongStart - stopHalf || mid > alongStart + chunkSize + stopHalf) continue
         if (across) add(mid, axis + half + width / 2, stopHalf, width / 2)
         else {
-          // North–south buses pull up to the edge of the bridge-width
-          // lanes. Their 1.85 m roof extends 1.55 m behind the platform.
+          // North-south buses pull up to the edge of the bridge-width lanes.
           const centre = laneHalf + roadTraffic.platform_inset
-          for (const side of [-1, 1]) add(axis + side * centre, mid, 1.55, stopHalf)
+          for (const side of [-1, 1]) add(axis + side * centre, mid, SHELTER_HALF_M, stopHalf)
         }
       }
       if (!across && lineAt(axis) === axis)
-        for (let z = Math.floor(u / railSpan) * railSpan; z <= u + chunkSize; z += railSpan)
-          for (const side of [-1, 1]) add(axis + side * (half + 0.45), z, 0.33, 0.5)
+        for (
+          let z = Math.floor(alongStart / railSpan) * railSpan;
+          z <= alongStart + chunkSize;
+          z += railSpan
+        )
+          for (const side of [-1, 1])
+            add(
+              axis + side * (half + RAIL_POST_OFFSET_M),
+              z,
+              RAIL_POST_HALF_X_M,
+              RAIL_POST_HALF_Z_M,
+            )
     }
   }
-  // Reserve the wider base and a clear line past it to the shopfront.
+
+  // Viaduct and motorway piers. Reserve the wider base and a clear line past it to the
+  // shopfront.
   const post = (x: number, z: number, across: boolean) =>
     add(x, z, across ? pierBase : width, across ? width : pierBase)
-  if (Math.abs(z0 + chunkSize / 2) < chunkSize)
+  if (Math.abs(chunkZ + chunkSize / 2) < chunkSize)
     for (let i = cell.i - 1; i <= cell.i + 1; i++) {
       if (Math.abs((i + 0.5) * chunkSize) >= oldEnd) continue
       for (const x of supports(i)) for (const sign of [-1, 1]) post(x, sign * pierOffset, true)
@@ -67,11 +106,19 @@ export function footways(cell: Cell) {
         )
     else add(x, z, pierBase, pierBase)
   }
+
   reserved.set(cell, areas)
   return areas
 }
+
+/**
+ * Whether a rectangle centred at (x, z) with half extents `w` and `d` keeps a curb width
+ * clear of every reserved area.
+ */
 export function clear(areas: Rect[], x: number, z: number, w: number, d: number) {
   return !areas.some(
-    (p) => Math.abs(x - p.x) < w + p.w + r.curb_width && Math.abs(z - p.z) < d + p.d + r.curb_width,
+    (area) =>
+      Math.abs(x - area.x) < w + area.w + roads.curb_width &&
+      Math.abs(z - area.z) < d + area.d + roads.curb_width,
   )
 }

@@ -1,10 +1,19 @@
+// Seeded neon signs on tower facades, ported from NeonPlacementGenerator. Every draw comes from
+// a per-tower stream, so sign placement never shifts other generation.
+
+import type { Block } from './buildings.ts'
 import { worldgen } from './config.ts'
 import { hash, Rng } from './seed.ts'
-import type { Block } from './buildings.ts'
 
-const { neon: c, facades: f } = worldgen
-const { ground_floor_height: G, floor_height: F, window_spacing: S } = f
+const { neon: neonSettings, facades } = worldgen
+const {
+  ground_floor_height: groundFloorHeight,
+  floor_height: floorHeight,
+  window_spacing: windowSpacing,
+} = facades
+
 const basic = ['HorizontalBar', 'VerticalStrip', 'Outline', 'Sign'] as const
+
 type Shape =
   | (typeof basic)[number]
   | 'LargeSign'
@@ -12,6 +21,13 @@ type Shape =
   | 'FullHeightStrip'
   | 'Billboard'
   | 'KanjiSign'
+
+/**
+ * A placed sign. (`x`, `y`, `z`) is its centre in world metres, `w` by `h` its size and
+ * `angle` its facing in radians. Panel signs also carry a decoration `seed`, a `broken`
+ * flicker amount (0 when working), `layers`, `depth` in metres and a `secondary` colour;
+ * corner strips carry a `style`.
+ */
 export type Neon = {
   kind: Shape
   x: number
@@ -29,33 +45,63 @@ export type Neon = {
   depth?: number
   secondary?: string
 }
+
+/**
+ * Facing for faces 0-3: +z, -z, -x and +x. Faces 0 and 1 run along x, faces 2 and 3 along z.
+ */
 const angles = [0, Math.PI, -Math.PI / 2, Math.PI / 2]
+
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(x, max))
 
-/** Match NeonPlacementGenerator's independent per-tower stream. Rejected signs
- * consume the draws up to their fit check, including the initial floor estimate. */
+/**
+ * Neon signs for one tower made of stacked `sections` (lowest first), `height` metres tall.
+ * Match NeonPlacementGenerator's independent per-tower stream. Rejected signs consume the
+ * draws up to their fit check, including the initial floor estimate.
+ */
 export function towerNeons(chunkSeed: number, sections: Block[], height: number) {
   const result: Neon[] = []
-  if (!c.color_palette.length) return result
+  if (!neonSettings.color_palette.length) return result
   const { box, neon } = sections[0]
-  const cx = (box.min.x + box.max.x) / 2,
-    cz = (box.min.z + box.max.z) / 2
+  const centreX = (box.min.x + box.max.x) / 2,
+    centreZ = (box.min.z + box.max.z) / 2
   const rng = new Rng(
-    hash(chunkSeed, Math.trunc(Math.fround(cx * 1000)), Math.trunc(Math.fround(cz * 1000))),
+    hash(
+      chunkSeed,
+      Math.trunc(Math.fround(centreX * 1000)),
+      Math.trunc(Math.fround(centreZ * 1000)),
+    ),
   )
-  const color = () => c.color_palette[rng.int(c.color_palette.length)]
-  const intensity = () => rng.range(c.intensity_min, c.intensity_max)
-  const peak = c.intensity_max * 0.5
-  const floors = Math.trunc((height - G) / F)
-  const section = (y: number) => (sections.find((s) => s.box.max.y >= y) ?? sections.at(-1)!).box
+  const color = () => neonSettings.color_palette[rng.int(neonSettings.color_palette.length)]
+  const intensity = () => rng.range(neonSettings.intensity_min, neonSettings.intensity_max)
+  const peak = neonSettings.intensity_max * 0.5
+  const floors = Math.trunc((height - groundFloorHeight) / floorHeight)
+
+  /** The section box containing height `y`, or the top one. */
+  const section = (y: number) =>
+    (sections.find((candidate) => candidate.box.max.y >= y) ?? sections.at(-1)!).box
+
+  /** The window grid of `face` on the section at height `y`. `align` draws a column offset. */
   function grid(face: number, y: number) {
     const { min, max } = section(y)
     const width = face < 2 ? max.x - min.x : max.z - min.z
-    const base = min.y + (min.y === 0 ? G : 0)
-    const columns = Math.trunc((width - 2) / S)
-    const align = (span: number) => (rng.int(columns - span + 1) + (span - columns) / 2) * S
-    return { width, base, columns, align, end: max.y, levels: Math.trunc((max.y - base) / F) }
+    const base = min.y + (min.y === 0 ? groundFloorHeight : 0)
+    const columns = Math.trunc((width - 2) / windowSpacing)
+    const align = (span: number) =>
+      (rng.int(columns - span + 1) + (span - columns) / 2) * windowSpacing
+    return {
+      width,
+      base,
+      columns,
+      align,
+      end: max.y,
+      levels: Math.trunc((max.y - base) / floorHeight),
+    }
   }
+
+  /**
+   * Adds a sign on `face` at height `y`, offset along the face and standing `extra` metres
+   * proud of the facade inset. Signs wider than 90% of the face are rejected.
+   */
   function place(
     kind: Shape,
     face: number,
@@ -69,15 +115,21 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
   ) {
     const { min, max } = section(y)
     if (w > (face < 2 ? max.x - min.x : max.z - min.z) * 0.9) return
-    const gap = f.facade_inset + extra
+    const gap = facades.facade_inset + extra
     const x = face < 2 ? (min.x + max.x) / 2 + offset : face === 2 ? min.x - gap : max.x + gap
     const z = face >= 2 ? (min.z + max.z) / 2 + offset : face === 0 ? max.z + gap : min.z - gap
     const sign: Neon = { kind, x, y, z, w, h, angle: angles[face], color: tint, intensity: power }
     result.push(sign)
     return sign
   }
+
+  /** Draws a run of 1-4 rows or columns, at most `n - 1`. */
   const span = (n: number) => 1 + rng.int(clamp(n - 1, 1, 4))
+
+  /** Draws a starting index for a run of `length` among `n`. */
   const start = (n: number, length: number) => 1 + rng.int(Math.max(1, n - length))
+
+  /** A small bar, strip, window outline or sign near a window. */
   function small() {
     const face = rng.int(4),
       kind = basic[rng.int(4)],
@@ -87,33 +139,33 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
     const level = start(floors, estimate || 1) + estimate / 2
     const { base, width, end, columns, align, levels } = grid(
       face,
-      clamp(G + level * F, G + F, height - 2),
+      clamp(groundFloorHeight + level * floorHeight, groundFloorHeight + floorHeight, height - 2),
     )
     if (columns < 1) return
     let w, h, y, offset
     if (kind === 'HorizontalBar') {
       const cols = 1 + rng.int(Math.min(3, columns))
-      w = cols * S - 0.2
+      w = cols * windowSpacing - 0.2
       h = rng.range(0.15, 0.3)
-      y = base + start(levels, 1) * F
+      y = base + start(levels, 1) * floorHeight
       offset = align(cols)
     } else if (kind === 'VerticalStrip') {
       w = rng.range(0.12, 0.22)
       const rows = span(levels)
-      h = rows * F - 0.5
-      y = base + start(levels, rows) * F + h / 2
-      offset = (rng.int(columns + 1) - columns / 2) * S
+      h = rows * floorHeight - 0.5
+      y = base + start(levels, rows) * floorHeight + h / 2
+      offset = (rng.int(columns + 1) - columns / 2) * windowSpacing
     } else if (kind === 'Outline') {
       const cols = 1 + rng.int(Math.min(4, columns)),
         rows = span(levels)
-      w = (cols - 1) * S + f.window_width + 1.1
-      h = (rows - 1) * F + f.window_height + 1.1
+      w = (cols - 1) * windowSpacing + facades.window_width + 1.1
+      h = (rows - 1) * floorHeight + facades.window_height + 1.1
       offset = align(cols)
-      y = base + (start(levels, rows) + rows / 2) * F
+      y = base + (start(levels, rows) + rows / 2) * floorHeight
     } else {
-      w = f.window_width * rng.range(0.8, 1.4)
+      w = facades.window_width * rng.range(0.8, 1.4)
       h = rng.range(0.6, 1.4)
-      y = base + (start(levels, 1) + 0.75) * F
+      y = base + (start(levels, 1) + 0.75) * floorHeight
       offset = align(1)
     }
     const edge = width / 2 - 1
@@ -122,46 +174,66 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
       face,
       tint,
       power,
-      clamp(y, base + F, end - 1),
+      clamp(y, base + floorHeight, end - 1),
       w,
       h,
       clamp(offset, -edge, edge),
       kind === 'HorizontalBar' ? 0.32 : 0,
     )
   }
+
+  /** A large sign spanning several columns on the upper floors. */
   function large() {
     const face = rng.int(4),
       tint = color()
-    const low = Math.trunc(floors * c.large_sign_min_floor),
+    const low = Math.trunc(floors * neonSettings.large_sign_min_floor),
       high = floors - 2
     if (high <= low) return
-    const g = grid(face, clamp(G + (low + rng.int(high - low + 1)) * F, G, height - 2))
-    const min = Math.ceil(c.large_sign_min_width / S),
-      max = Math.min(Math.trunc(c.large_sign_max_width / S), g.columns)
-    if (g.columns < 2 || max < min) return
-    const cols = min + rng.int(max - min + 1),
-      w = cols * S - 0.4,
+    const faceGrid = grid(
+      face,
+      clamp(
+        groundFloorHeight + (low + rng.int(high - low + 1)) * floorHeight,
+        groundFloorHeight,
+        height - 2,
+      ),
+    )
+    const minColumns = Math.ceil(neonSettings.large_sign_min_width / windowSpacing),
+      maxColumns = Math.min(
+        Math.trunc(neonSettings.large_sign_max_width / windowSpacing),
+        faceGrid.columns,
+      )
+    if (faceGrid.columns < 2 || maxColumns < minColumns) return
+    const cols = minColumns + rng.int(maxColumns - minColumns + 1),
+      w = cols * windowSpacing - 0.4,
       rows = 1 + rng.int(2)
-    const h = clamp(rows * F - 1, c.large_sign_min_height, c.large_sign_max_height)
-    const first = Math.trunc(g.levels * c.large_sign_min_floor),
-      last = g.levels - rows
+    const h = clamp(
+      rows * floorHeight - 1,
+      neonSettings.large_sign_min_height,
+      neonSettings.large_sign_max_height,
+    )
+    const first = Math.trunc(faceGrid.levels * neonSettings.large_sign_min_floor),
+      last = faceGrid.levels - rows
     if (last <= first) return
     const y = Math.min(
-      g.base + (first + rng.int(last - first + 1) + rows / 2) * F,
-      g.end - h / 2 - 0.5,
+      faceGrid.base + (first + rng.int(last - first + 1) + rows / 2) * floorHeight,
+      faceGrid.end - h / 2 - 0.5,
     )
-    const offset = g.align(cols),
-      edge = (g.width - w - 1) / 2
+    const offset = faceGrid.align(cols),
+      edge = (faceGrid.width - w - 1) / 2
     if (edge >= 0) place('LargeSign', face, tint, peak, y, w, h, clamp(offset, -edge, edge), 0.05)
   }
+
+  /** One or two vertical strips on randomly ordered tower corners. */
   function corners() {
     const tint = color(),
       power = intensity() * 0.5,
       count = 1 + rng.int(2)
-    const order = [0, 1, 2, 3].map((i) => ({ i, key: rng.int() })).sort((a, b) => a.key - b.key)
-    for (const { i } of order.slice(0, count)) {
-      const x = i < 2 ? box.max.x - 0.15 : box.min.x + 0.15,
-        z = i % 2 ? box.min.z + 0.15 : box.max.z - 0.15
+    const order = [0, 1, 2, 3]
+      .map((corner) => ({ corner, key: rng.int() }))
+      .sort((a, b) => a.key - b.key)
+    for (const { corner } of order.slice(0, count)) {
+      const x = corner < 2 ? box.max.x - 0.15 : box.min.x + 0.15,
+        z = corner % 2 ? box.min.z + 0.15 : box.max.z - 0.15
       const top =
         sections.findLast(
           ({ box: { min, max } }) =>
@@ -176,7 +248,7 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
           x,
           y: bottom + h / 2,
           z,
-          w: c.corner_strip_width,
+          w: neonSettings.corner_strip_width,
           h,
           angle: 0,
           color: tint,
@@ -185,6 +257,8 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
         })
     }
   }
+
+  /** A strip running almost the full height near one edge of a face. */
   function full() {
     const face = rng.int(4),
       side = rng.int(2) ? 1 : -1,
@@ -197,11 +271,13 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
       tint,
       peak,
       2.5 + h / 2,
-      c.full_height_strip_width,
+      neonSettings.full_height_strip_width,
       h,
       side * (width / 2 - 0.5),
     )
   }
+
+  /** A wide two-colour billboard or a tall kanji sign, with decoration draws. */
   function panel(billboard: boolean) {
     const face = rng.int(4),
       tint = color(),
@@ -211,33 +287,37 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
       estimate
     if (billboard) {
       const rows = 1 + rng.int(2),
-        max = floors - rows
-      if (max <= 3) return
-      const target = clamp(Math.trunc(floors * 0.2 + rng.double() * floors * 0.5), 3, max)
-      estimate = clamp(G + (target + rows / 2) * F, G + 3 * F, height - 2)
-      h = clamp(rows * F - 0.5, 2, 6)
+        maxFloor = floors - rows
+      if (maxFloor <= 3) return
+      const target = clamp(Math.trunc(floors * 0.2 + rng.double() * floors * 0.5), 3, maxFloor)
+      estimate = clamp(
+        groundFloorHeight + (target + rows / 2) * floorHeight,
+        groundFloorHeight + 3 * floorHeight,
+        height - 2,
+      )
+      h = clamp(rows * floorHeight - 0.5, 2, 6)
     } else {
       w = rng.range(1.5, 3)
       h = rng.range(4, 12)
-      const min = G + 2 * F,
-        max = height - h / 2 - 1
-      if (max <= min) return
-      estimate = min + rng.double() * Math.min(max - min, 20)
+      const minY = groundFloorHeight + 2 * floorHeight,
+        maxY = height - h / 2 - 1
+      if (maxY <= minY) return
+      estimate = minY + rng.double() * Math.min(maxY - minY, 20)
     }
-    const g = grid(face, estimate),
-      y = Math.min(estimate, g.end - h / 2 - 0.5)
-    if (g.columns < 1) return
+    const faceGrid = grid(face, estimate),
+      y = Math.min(estimate, faceGrid.end - h / 2 - 0.5)
+    if (faceGrid.columns < 1) return
     let cols = 1
     if (billboard) {
-      if (y < g.base + 3 * F) return
-      const min = Math.max(2, Math.trunc(4 / S)),
-        max = Math.min(Math.trunc((g.width * 0.75) / S), g.columns)
-      if (max < min) return
-      cols = min + rng.int(max - min + 1)
-      w = clamp(cols * S - 0.5, 4, 16)
+      if (y < faceGrid.base + 3 * floorHeight) return
+      const minColumns = Math.max(2, Math.trunc(4 / windowSpacing)),
+        maxColumns = Math.min(Math.trunc((faceGrid.width * 0.75) / windowSpacing), faceGrid.columns)
+      if (maxColumns < minColumns) return
+      cols = minColumns + rng.int(maxColumns - minColumns + 1)
+      w = clamp(cols * windowSpacing - 0.5, 4, 16)
     }
-    const offset = g.align(cols),
-      edge = (g.width - w - 1) / 2
+    const offset = faceGrid.align(cols),
+      edge = (faceGrid.width - w - 1) / 2
     if (edge < 0) return
     const sign = place(
       billboard ? 'Billboard' : 'KanjiSign',
@@ -257,13 +337,18 @@ export function towerNeons(chunkSeed: number, sections: Block[], height: number)
     sign.depth = billboard ? rng.range(0.08, 0.16) : rng.range(0.1, 0.2)
     sign.seed = rng.int(10000)
   }
+
+  // Small signs scale with facade area and the block's neon weight; taller towers can add
+  // feature signs. Height thresholds are in metres.
   const area = (box.max.x - box.min.x + box.max.z - box.min.z) * 2 * height
-  const count = Math.trunc((area * c.placement_density * neon) / 500) + rng.int(3) - 1
+  const count = Math.trunc((area * neonSettings.placement_density * neon) / 500) + rng.int(3) - 1
   for (let i = 0; i < count; i++) small()
-  if (height > 40 && rng.double() < c.large_sign_chance) large()
-  if (height > 30 && rng.double() < c.corner_strip_chance) corners()
-  if (height > 50 && rng.double() < c.full_height_strip_chance) full()
-  if (height > c.kanji_sign_min_height && rng.double() < c.kanji_sign_chance) panel(false)
-  if (height > c.billboard_min_height && rng.double() < c.billboard_chance) panel(true)
+  if (height > 40 && rng.double() < neonSettings.large_sign_chance) large()
+  if (height > 30 && rng.double() < neonSettings.corner_strip_chance) corners()
+  if (height > 50 && rng.double() < neonSettings.full_height_strip_chance) full()
+  if (height > neonSettings.kanji_sign_min_height && rng.double() < neonSettings.kanji_sign_chance)
+    panel(false)
+  if (height > neonSettings.billboard_min_height && rng.double() < neonSettings.billboard_chance)
+    panel(true)
   return result
 }

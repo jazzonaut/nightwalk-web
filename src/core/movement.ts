@@ -1,32 +1,81 @@
-import { sidewalkTop } from './crosswalks.ts'
-import { jamb } from './interior.ts'
-import { solid, type Contact } from './viaduct.ts'
-import { lineAt, linePhase, carriageCount, carriageLength } from './rail.ts'
-import { Vector3 as V, MathUtils, Euler } from 'three'
-import type { Game } from './game.ts'
-import { groundHeight, deckAt } from './terrain.ts'
-import { physics, gameplay as cfg, tools, worldgen, scenery } from './config.ts'
-const { movement: m, flight: f, jetpack: j, body } = physics,
-  { zipline: z } = tools
-const { clamp } = MathUtils,
-  { fall_damage: fall } = cfg
+// Player locomotion: walking, flight, jetpack, zipline riding and the swept collision that
+// resolves the body against buildings, vehicles, trains, decks and interiors.
 
-function ride(game: Game, line: V[], dt: number, forward: number, run: boolean) {
+import { Euler, MathUtils, Vector3 } from 'three'
+
+import { gameplay, physics, scenery, tools, worldgen } from './config.ts'
+import { sidewalkTop } from './crosswalks.ts'
+import type { Game } from './game.ts'
+import { jamb } from './interior.ts'
+import { carriageCount, carriageLength, lineAt, linePhase } from './rail.ts'
+import { deckAt, groundHeight } from './terrain.ts'
+import { solid, type Contact } from './viaduct.ts'
+
+const { movement, flight, jetpack, body } = physics
+const { zipline } = tools
+const { clamp } = MathUtils
+const { fall_damage: fallDamage } = gameplay
+
+/** Largest anchor hold as a fraction of the cable, so start and end holds never overlap. */
+const MAX_HOLD_FRACTION = 0.49
+
+/** Climb angle in radians above which climbing loses efficiency instead of sliding freely. */
+const STEEP_CLIMB_RADIANS = 0.1
+
+/** Slide acceleration in m/s² below which an unpowered rider is also damped each step. */
+const FLAT_SLIDE_ACCELERATION = 0.5
+const FLAT_SLIDE_DAMPING = 0.98
+
+/** Vehicles further than this along either axis, in metres, cannot touch the player. */
+const AIRCRAFT_CONTACT_RANGE_M = 8
+
+/** Rail line proximity in metres within which the passing train is a solid. */
+const TRAIN_CONTACT_RANGE_M = 5
+
+/** Train collision box: centre height above the rail, width and height, in metres. */
+const TRAIN_CENTRE_ABOVE_RAIL_M = 1.7
+const TRAIN_WIDTH_M = 3.6
+const TRAIN_HEIGHT_M = 3.4
+
+/** How far outside a doorway jamb, in metres, the room floor still counts as indoors. */
+const DOORSTEP_DEPTH_M = 0.25
+
+/** 1 when `code` is held, else 0. */
+function held(game: Game, code: string) {
+  return Number(game.keys.has(code))
+}
+
+/** True when the player's body overlaps `box`, inflated by the body radius horizontally. */
+function bodyOverlaps(p: Vector3, { box }: Contact) {
+  return (
+    p.y < box.max.y &&
+    p.y + body.height > box.min.y &&
+    p.x >= box.min.x - body.radius &&
+    p.x <= box.max.x + body.radius &&
+    p.z >= box.min.z - body.radius &&
+    p.z <= box.max.z + body.radius
+  )
+}
+
+/** Moves the player along a zipline: anchor holds, climbing, sliding and the attach ease. */
+function ride(game: Game, line: Vector3[], dt: number, forward: number, run: boolean) {
   const last = line.length - 1
   const length = line[0].distanceTo(line[last])
-  const i = Math.min(last - 1, Math.floor(game.index))
-  const tangent = new V().subVectors(line[i + 1], line[i]).normalize()
-  const dir = game.dir
-  const input = forward * (tangent.x * dir.x + tangent.z * dir.z >= 0 ? 1 : -1)
-  const acceleration = -tangent.y * z.gravity_slide_acceleration
-  const boost = run ? z.run_speed_multiplier : 1
-  const max = z.max_slide_speed * boost
-  const hold = Math.min(0.49, z.anchor_hold_distance / length) * last
+  const segment = Math.min(last - 1, Math.floor(game.index))
+  const tangent = new Vector3().subVectors(line[segment + 1], line[segment]).normalize()
+  const view = game.dir
+  const input = forward * (tangent.x * view.x + tangent.z * view.z >= 0 ? 1 : -1)
+  const acceleration = -tangent.y * zipline.gravity_slide_acceleration
+  const boost = run ? zipline.run_speed_multiplier : 1
+  const maxSpeed = zipline.max_slide_speed * boost
+  const hold = Math.min(MAX_HOLD_FRACTION, zipline.anchor_hold_distance / length) * last
   const nearStart = game.index <= hold
-  if (game.attachTime >= z.attach_transition_duration) {
+
+  if (game.attachTime >= zipline.attach_transition_duration) {
     if (!input && (nearStart || game.index >= last - hold)) {
+      // Idle near an anchor: snap to the hold point.
       game.speed = 0
-      const offset = Math.min(hold, (z.anchor_hold_offset / length) * last)
+      const offset = Math.min(hold, (zipline.anchor_hold_offset / length) * last)
       const target = nearStart ? offset : last - offset
       if (game.index !== target) {
         game.index = target
@@ -36,182 +85,215 @@ function ride(game: Game, line: V[], dt: number, forward: number, run: boolean) 
     } else {
       if (input) {
         const angle = Math.asin(-tangent.y) * input
-        const efficiency = Math.max(z.min_climb_efficiency, 1 - (Math.abs(angle) * 2) / Math.PI)
+        const efficiency = Math.max(
+          zipline.min_climb_efficiency,
+          1 - (Math.abs(angle) * 2) / Math.PI,
+        )
         const speed =
-          angle > 0.1 ? z.climb_speed * boost * efficiency : angle > 0 ? max : z.climb_speed * boost
-        const step = z.climb_acceleration * dt
+          angle > STEEP_CLIMB_RADIANS
+            ? zipline.climb_speed * boost * efficiency
+            : angle > 0
+              ? maxSpeed
+              : zipline.climb_speed * boost
+        const step = zipline.climb_acceleration * dt
         game.speed += clamp(input * speed - game.speed, -step, step)
       } else {
         game.speed += acceleration * dt
-        if (Math.abs(acceleration) < 0.5) game.speed *= 0.98
+        if (Math.abs(acceleration) < FLAT_SLIDE_ACCELERATION) game.speed *= FLAT_SLIDE_DAMPING
       }
-      game.speed = clamp(game.speed, -max, max)
+      game.speed = clamp(game.speed, -maxSpeed, maxSpeed)
       game.index = clamp(game.index + (dt * game.speed * last) / length, 0, last)
       if (game.index === 0 || game.index === last) game.speed = 0
     }
   }
-  const k = Math.min(last - 1, Math.floor(game.index))
-  game.p.lerpVectors(line[k], line[k + 1], game.index - k)
+
+  // Hang below the cable, easing in from where the player attached.
+  const current = Math.min(last - 1, Math.floor(game.index))
+  game.p.lerpVectors(line[current], line[current + 1], game.index - current)
   game.p.y = Math.max(0, game.p.y - body.origin_height)
   game.attachTime += dt
-  if (game.attachTime < z.attach_transition_duration)
+  if (game.attachTime < zipline.attach_transition_duration)
     game.p.lerp(
       game.attachFrom,
-      1 - MathUtils.smoothstep(game.attachTime, 0, z.attach_transition_duration),
+      1 - MathUtils.smoothstep(game.attachTime, 0, zipline.attach_transition_duration),
     )
   game.velocity.setScalar(0)
   game.ground = false
 }
 
+/** Advances player movement by `dt` seconds from the held keys, then charges flight costs. */
 export function move(game: Game, dt: number) {
-  const key = (code: string) => Number(game.keys.has(code)),
-    forward = key('KeyW') - key('KeyS'),
-    right = key('KeyD') - key('KeyA'),
+  const forward = held(game, 'KeyW') - held(game, 'KeyS'),
+    right = held(game, 'KeyD') - held(game, 'KeyA'),
     run = game.keys.has('ShiftLeft') || game.keys.has('ShiftRight')
   const vel = game.velocity
   game.cooldown -= dt
   if (!game.flight && !game.ride && !game.detaching)
-    game.ride = game.findCable(z.attachment_distance)
+    game.ride = game.findCable(zipline.attachment_distance)
   const active = !!(forward || right)
+
   if (game.ride) {
+    // Drop off the cable if riding it would push the body into an obstacle.
     const start = game.p.clone()
     ride(game, game.ride, dt, forward, run)
-    if (
-      game.world.obstacles.some(({ box }) => {
-        const q = game.p
-        return (
-          q.y < box.max.y &&
-          q.y + body.height > box.min.y &&
-          q.x >= box.min.x - body.radius &&
-          q.x <= box.max.x + body.radius &&
-          q.z >= box.min.z - body.radius &&
-          q.z <= box.max.z + body.radius
-        )
-      })
-    ) {
+    if (game.world.obstacles.some((obstacle) => bodyOverlaps(game.p, obstacle))) {
       game.p.copy(start)
       game.ride = undefined
       game.detaching = true
     }
   } else {
-    const wish = new V(right, 0, -forward)
+    const wish = new Vector3(right, 0, -forward)
       .normalize()
       .applyEuler(new Euler(game.flight ? game.pitch : 0, game.yaw, 0, 'YXZ'))
     if (!game.detaching) {
       if (game.flight && !active) {
+        // Coasting in flight: friction on the full velocity, no gravity.
         const speed = vel.length()
-        if (speed) vel.multiplyScalar(Math.max(0, 1 - (m.friction * dt) / speed))
+        if (speed) vel.multiplyScalar(Math.max(0, 1 - (movement.friction * dt) / speed))
       } else {
-        const rate = (active ? m.acceleration : m.friction) * dt
+        const rate = (active ? movement.acceleration : movement.friction) * dt
         wish.multiplyScalar(
           game.flight
-            ? f.speed * (run ? f.sprint_multiplier : 1)
+            ? flight.speed * (run ? flight.sprint_multiplier : 1)
             : run
-              ? m.run_speed
-              : m.walk_speed,
+              ? movement.run_speed
+              : movement.walk_speed,
         )
         if (game.ground && !game.flight && game.p.y < -worldgen.waterways.water_drop_m)
           wish.multiplyScalar(worldgen.waterways.wading_speed_fraction)
         vel.x += clamp(wish.x - vel.x, -rate, rate)
         vel.z += clamp(wish.z - vel.z, -rate, rate)
+
+        // Vertical: steer in flight, jump on the ground, otherwise jetpack or fall.
         if (game.flight) vel.y += clamp(wish.y - vel.y, -rate, rate)
         else if (game.ground) {
           if (game.jumpPressed) vel.y = physics.jump.force
-        } else if (!game.walkingOnly && key('Space') && game.energy > 0) {
-          vel.y = Math.min(j.max_vertical_speed, vel.y + j.ascend_force * dt)
+        } else if (!game.walkingOnly && held(game, 'Space') && game.energy > 0) {
+          vel.y = Math.min(jetpack.max_vertical_speed, vel.y + jetpack.ascend_force * dt)
           game.energy = Math.max(
             0,
-            game.energy - dt * j.energy_cost_per_second * game.difficulty.jet,
+            game.energy - dt * jetpack.energy_cost_per_second * game.difficulty.jet,
           )
         } else
-          vel.y -= m.gravity * dt * (!game.walkingOnly && key('Space') ? j.hover_gravity_scale : 1)
+          vel.y -=
+            movement.gravity *
+            dt *
+            (!game.walkingOnly && held(game, 'Space') ? jetpack.hover_gravity_scale : 1)
       }
     }
     collide(game, dt)
   }
+
+  // Active flight drains whole points from the score.
   if (game.flight && active) {
-    game.flightDrain += dt * f.score_drain_rate * game.difficulty.damage
+    game.flightDrain += dt * flight.score_drain_rate * game.difficulty.damage
     const cost = Math.floor(game.flightDrain + 1e-9)
     game.flightDrain -= cost
     game.score = Math.max(0, game.score - cost)
   } else game.flightDrain = 0
-  if (!key('Space') && vel.y >= 0)
-    game.energy = Math.min(cfg.energy.max_energy, game.energy + dt * cfg.energy.regen_rate)
+  if (!held(game, 'Space') && vel.y >= 0)
+    game.energy = Math.min(
+      gameplay.energy.max_energy,
+      game.energy + dt * gameplay.energy.regen_rate,
+    )
 }
 
-// Sweep the circular footprint along each axis. Vertical contacts use flat caps.
+/**
+ * Adds a moving solid to the contact list and, if the player already overlaps it, pushes the
+ * player out along the shallower horizontal axis.
+ */
+function addMovingContact(contacts: Contact[], p: Vector3, contact: Contact) {
+  const radius = body.radius
+  contacts.push(contact)
+  const { min, max } = contact.box
+  if (
+    p.y >= max.y ||
+    p.y + body.height <= min.y ||
+    p.x <= min.x - radius ||
+    p.x >= max.x + radius ||
+    p.z <= min.z - radius ||
+    p.z >= max.z + radius
+  )
+    return
+  const x = p.x < (max.x + min.x) / 2 ? min.x - radius : max.x + radius,
+    z = p.z < (max.z + min.z) / 2 ? min.z - radius : max.z + radius
+  if (Math.abs(p.x - x) < Math.abs(p.z - z)) p.x = x
+  else p.z = z
+}
+
+/**
+ * Sweeps the circular footprint along each horizontal axis, then resolves vertical contacts
+ * with flat caps, landing and fall damage. Contacts without an `id` use the taller eye
+ * clearance; building contacts keep the original body capsule.
+ */
 function collide(game: Game, dt: number) {
   const { p, velocity: vel } = game
-  const { radius: r, height } = body
-  // Protect the first-person eye under suspended structures. Keep the original building capsule.
-  const clearance = Math.max(height, game.eyeHeight + r / 4)
+  const { radius, height } = body
+  // Protect the first-person eye under suspended structures.
+  const clearance = Math.max(height, game.eyeHeight + radius / 4)
   const grounded = game.ground
+
+  // Gather contacts: nearby structure, the open room's interior in place of its block, lifts
+  // and stairs, obstacles in sweep range, aircraft and the passing train.
   const close: Contact[] = [...game.world.near]
   const room = game.room
   if (room?.passable) {
-    const i = close.indexOf(room.block)
-    if (i >= 0) close.splice(i, 1, ...room.contacts)
+    const blockIndex = close.indexOf(room.block)
+    if (blockIndex >= 0) close.splice(blockIndex, 1, ...room.contacts)
   }
   game.vertical.contacts(game, close, dt)
   for (const hit of game.world.obstacles) {
     const { min, max } = hit.box
     if (
-      p.x < min.x - r - Math.abs(vel.x * dt) ||
-      p.x > max.x + r + Math.abs(vel.x * dt) ||
-      p.z < min.z - r - Math.abs(vel.z * dt) ||
-      p.z > max.z + r + Math.abs(vel.z * dt)
+      p.x < min.x - radius - Math.abs(vel.x * dt) ||
+      p.x > max.x + radius + Math.abs(vel.x * dt) ||
+      p.z < min.z - radius - Math.abs(vel.z * dt) ||
+      p.z > max.z + radius + Math.abs(vel.z * dt)
     )
       continue
     close.push(hit)
   }
-  const moving = (car: Contact) => {
-    close.push(car)
-    const { min, max } = car.box
+  for (const craft of game.aircraft.pool) {
     if (
-      p.y >= max.y ||
-      p.y + height <= min.y ||
-      p.x <= min.x - r ||
-      p.x >= max.x + r ||
-      p.z <= min.z - r ||
-      p.z >= max.z + r
+      Math.abs(craft.p.x - p.x) > AIRCRAFT_CONTACT_RANGE_M ||
+      Math.abs(craft.p.z - p.z) > AIRCRAFT_CONTACT_RANGE_M
     )
-      return
-    const x = p.x < (max.x + min.x) / 2 ? min.x - r : max.x + r,
-      z = p.z < (max.z + min.z) / 2 ? min.z - r : max.z + r
-    if (Math.abs(p.x - x) < Math.abs(p.z - z)) p.x = x
-    else p.z = z
-  }
-  for (const c of game.aircraft.pool) {
-    if (Math.abs(c.p.x - p.x) > 8 || Math.abs(c.p.z - p.z) > 8) continue
-    const si = Math.abs(Math.sin(c.yaw)),
-      co = Math.abs(Math.cos(c.yaw))
-    moving(
+      continue
+    const sin = Math.abs(Math.sin(craft.yaw)),
+      cos = Math.abs(Math.cos(craft.yaw))
+    addMovingContact(
+      close,
+      p,
       solid(
-        c.p.x,
-        c.roof - c.height / 2,
-        c.p.z,
-        si * c.length + co * c.width,
-        c.height,
-        co * c.length + si * c.width,
+        craft.p.x,
+        craft.roof - craft.height / 2,
+        craft.p.z,
+        sin * craft.length + cos * craft.width,
+        craft.height,
+        cos * craft.length + sin * craft.width,
       ),
     )
   }
   const rail = lineAt(p.x)
-  if (Math.abs(p.x - rail) < 5) {
+  if (Math.abs(p.x - rail) < TRAIN_CONTACT_RANGE_M) {
     const { train_speed, train_interval, rail_height } = scenery.blocks
     const phase = game.railTime * train_speed + rail * linePhase
     const repeat = train_speed * train_interval
-    moving(
+    addMovingContact(
+      close,
+      p,
       solid(
         rail,
-        rail_height + 1.7,
+        rail_height + TRAIN_CENTRE_ABOVE_RAIL_M,
         phase + repeat * Math.round((p.z - phase) / repeat),
-        3.6,
-        3.4,
+        TRAIN_WIDTH_M,
+        TRAIN_HEIGHT_M,
         carriageCount * carriageLength,
       ),
     )
   }
+
+  // Horizontal sweep, one axis at a time.
   const thickness = worldgen.waterways.deck_thickness
   const oldDeck = deckAt(p.x, p.z)
   const under = oldDeck && p.y + height <= oldDeck.height(p.z) - thickness + 1e-6
@@ -221,8 +303,8 @@ function collide(game: Game, dt: number) {
     const before = p[axis]
     const forward = vel[axis] > 0
     p[axis] += vel[axis] * dt
-    // Step onto a ramp from the bank, or pass under the raised span.
-    // Do not push a wading player up through the deck as the gap closes.
+    // Step onto a ramp from the bank, or pass under the raised span. Do not push a wading
+    // player up through the deck as the gap closes.
     const next = deckAt(p.x, p.z)
     if (
       next &&
@@ -240,11 +322,11 @@ function collide(game: Game, dt: number) {
       grade,
       id,
     } of close) {
-      if (grade && grounded && p.y >= max.y - r) continue
+      if (grade && grounded && p.y >= max.y - radius) continue
       if (p.y >= max.y || p.y + (id === undefined ? clearance : height) <= min.y) continue
       const gap = Math.max(0, min[other] - p[other], p[other] - max[other])
-      if (gap >= r) continue
-      const margin = gap ? Math.sqrt(r * r - gap * gap) : r
+      if (gap >= radius) continue
+      const margin = gap ? Math.sqrt(radius * radius - gap * gap) : radius
       const edge = forward ? min[axis] - margin : max[axis] + margin
       if (forward ? before <= edge && p[axis] > edge : before >= edge && p[axis] < edge) {
         p[axis] = edge
@@ -252,6 +334,8 @@ function collide(game: Game, dt: number) {
       }
     }
   }
+
+  // Vertical: deck ceilings, then the floor from terrain, room, contacts and street.
   const previous = p.y
   game.street.separate(game, previous)
   p.y += vel.y * dt
@@ -265,13 +349,13 @@ function collide(game: Game, dt: number) {
   let floor = groundHeight(p.x, p.z, game.flight, below),
     roof: string | undefined
   if (room?.passable) {
-    const x = room.across(p),
-      z = room.inward(p)
+    const across = room.across(p),
+      inward = room.inward(p)
     if (
-      z <= room.depth &&
-      x >= room.left &&
-      x <= room.right &&
-      (z >= 0 || (z >= -0.25 && Math.abs(x) < jamb))
+      inward <= room.depth &&
+      across >= room.left &&
+      across <= room.right &&
+      (inward >= 0 || (inward >= -DOORSTEP_DEPTH_M && Math.abs(across) < jamb))
     )
       floor = Math.max(floor, sidewalkTop)
   }
@@ -281,12 +365,12 @@ function collide(game: Game, dt: number) {
     grade,
   } of close) {
     const head = id === undefined ? clearance : height
-    const low = Math.min(p.y, previous) - (grade && grounded && vel.y <= 0 ? r : 0)
+    const low = Math.min(p.y, previous) - (grade && grounded && vel.y <= 0 ? radius : 0)
     if (low > max.y || Math.max(previous, p.y) + head < min.y) continue
     const dx = Math.max(0, min.x - p.x, p.x - max.x)
     const dz = Math.max(0, min.z - p.z, p.z - max.z)
-    if (dx * dx + dz * dz >= r * r - 1e-10) continue
-    if ((previous >= max.y || (grade && grounded && previous >= max.y - r)) && max.y > floor) {
+    if (dx * dx + dz * dz >= radius * radius - 1e-10) continue
+    if ((previous >= max.y || (grade && grounded && previous >= max.y - radius)) && max.y > floor) {
       floor = max.y
       roof = id
     } else if (previous + head <= min.y && p.y + head > min.y) {
@@ -295,22 +379,25 @@ function collide(game: Game, dt: number) {
     }
   }
   floor = game.street.floor(game, previous, floor)
+
   // Follow descending grades without alternating between falling and walking.
   if (grounded && vel.y <= 0 && previous > 0 && previous - floor <= body.radius)
     p.y = Math.min(p.y, floor)
   game.ground = p.y <= floor
   if (!game.ground) return
+
+  // Landed: record climbed roofs and charge for hard falls.
   if (roof && !game.flight) game.climbed.add(roof)
-  const excess = -vel.y - fall.velocity_threshold * game.difficulty.cap
+  const excess = -vel.y - fallDamage.velocity_threshold * game.difficulty.cap
   if (!grounded && excess > 0 && !game.flight && game.difficulty.damage) {
     game.cues.push('FallPenalty')
     game.combo = 1
     game.award(
       -Math.trunc(
         clamp(
-          excess * fall.points_per_velocity * game.difficulty.damage,
-          fall.min_penalty,
-          fall.max_penalty,
+          excess * fallDamage.points_per_velocity * game.difficulty.damage,
+          fallDamage.min_penalty,
+          fallDamage.max_penalty,
         ),
       ),
     )
