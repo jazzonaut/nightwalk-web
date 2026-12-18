@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/core/game.ts'
 import { CounterSniper } from '../src/core/counter-sniper.ts'
-import { duel, validateDuel } from '../src/core/config.ts'
+import { blacklist, duel, validateDuel } from '../src/core/config.ts'
 
 function match() {
   const game = new Game(0)
@@ -183,6 +183,24 @@ test('a visible flash triggers a delayed dodge at long range while cover stops t
   assert.equal(range.state, 'flight')
   until(game, () => range.state === 'complete')
   assert.equal(range.hit, false)
+})
+
+test('a lateral dodge is swept from the start of the frame and rounds stop at expiry', () => {
+  for (const expiresEarly of [false, true]) {
+    const game = match()
+    const rival = game.range.duel
+    const aim = game.eye
+    // The round reaches the player's edge before the strafe can clear it.
+    aim.x += blacklist.width_m / 2 - duel.strafe_mps / 120
+    rival.muzzle.copy(aim)
+    rival.muzzle.z -= 2
+    rival.fireAt(game, aim)
+    if (expiresEarly) rival.shotTime = 1 / blacklist.speed_mps
+    else game.keys.add('KeyA')
+    advance(game, 1)
+    assert.equal(game.range.health.loss > 0, !expiresEarly)
+    assert.equal(rival.shotTime, 0)
+  }
 })
 
 test('duel focus drains in real time and recharges under cover without changing practice', () => {

@@ -1,7 +1,7 @@
 // Beam routing between beacons through player-placed prisms, prism placement and picking, and
 // zipline cable shape and obstruction tests.
 
-import { Line3, Ray, Vector3 } from 'three'
+import { type Box3, Line3, Ray, Vector3 } from 'three'
 
 import { beacons, tools } from './config.ts'
 import type { Site, World } from './world.ts'
@@ -225,7 +225,13 @@ export function cable(a: Vector3, b: Vector3) {
  * Whether anything blocks a cable `path`. The end segments start just off their anchor
  * surfaces along the given normals.
  */
-export function blocked(world: World, path: Vector3[], startNormal?: Vector3, endNormal?: Vector3) {
+export function blocked(
+  world: World,
+  path: Vector3[],
+  startNormal?: Vector3,
+  endNormal?: Vector3,
+  cover?: readonly Box3[],
+) {
   for (let i = 1; i < path.length; i++) {
     let a = path[i - 1],
       b = path[i]
@@ -233,7 +239,7 @@ export function blocked(world: World, path: Vector3[], startNormal?: Vector3, en
     if (i === path.length - 1 && endNormal)
       b = b.clone().addScaledVector(endNormal, ANCHOR_CLEARANCE_M)
     if (
-      world.hit(a, b.clone().sub(a).normalize(), a.distanceTo(b)).distanceTo(b) >
+      world.hit(a, b.clone().sub(a).normalize(), a.distanceTo(b), undefined, cover).distanceTo(b) >
       CABLE_HIT_TOLERANCE_M
     )
       return true

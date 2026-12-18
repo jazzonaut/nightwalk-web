@@ -25,14 +25,11 @@ export class GuardRifle extends RivalRifle {
   private aimed = 0
   private ready = 0
 
-  constructor(
-    game: Game,
-    events: WorldEvents,
-    observer: SecurityObserver,
-    role: 'escort' | 'patrol',
-  ) {
-    super(new RifleEvents(events, role, Math.max(0, observer.person.index - 2)))
-    this.name = role === 'escort' ? 'Escort' : observer.person.index === 2 ? 'Patrol' : 'Sentry'
+  constructor(game: Game, events: WorldEvents, observer: SecurityObserver) {
+    const role =
+      observer.person.index === 1 ? 'escort' : observer.person.index === 2 ? 'patrol' : 'sentry'
+    super(new RifleEvents(events, role))
+    this.name = role[0].toUpperCase() + role.slice(1)
     this.observer = observer
     this.before.copy(game.position)
 
@@ -57,7 +54,8 @@ export class GuardRifle extends RivalRifle {
       if (sweptContact(this.muzzle, delta, p, p, 1, person.height) <= 1) return false
     }
     return (
-      solidDistance(game, this.muzzle, delta.normalize(), distance, terraceCover(game)) >= distance
+      solidDistance(game, this.muzzle, delta.normalize(), distance, terraceCover(game)) >=
+      distance - 1e-5
     )
   }
 

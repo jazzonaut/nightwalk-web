@@ -376,9 +376,7 @@ export class BlueHour {
     if (!security?.protect(dt)) this.pair(dt)
     if (this.patrol.present && !security?.investigate(dt)) this.perimeter(dt)
     this.aim(game)
-    if (security) {
-      this.patrol.seesGlint = security.patrol.seesGlint
-      this.escort.seesGlint = security.escort.seesGlint
-    }
+    if (security)
+      for (const observer of security.observers) observer.person.seesGlint = observer.seesGlint
   }
 }

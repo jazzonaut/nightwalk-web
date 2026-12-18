@@ -7,6 +7,7 @@ const labels: Record<DamageSource, string> = {
   rival: 'Overwatch',
   escort: 'Escort',
   patrol: 'Patrol',
+  sentry: 'Sentry',
   fall: 'Fall',
 }
 

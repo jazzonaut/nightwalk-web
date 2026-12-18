@@ -128,6 +128,24 @@ test('a distant centre shot misses and nearer geometry intercepts a close shot',
   assert.equal(range.state, 'complete')
   assert.ok(range.impactTime > 0)
   assert.ok(Math.abs(range.impact.distanceTo(game.eye) - 2) < 1e-5)
+  assert.deepEqual(range.projectile, range.impact)
+})
+
+test('a roaming shooter cannot accelerate Thread or launch a nonfinite round', () => {
+  const game = new Game(0, 'deployment')
+  for (const distance of [0, blacklist.speed_mps * blacklist.thread_cruise_s * 2]) {
+    game.startDeployment()
+    const range = game.range
+    game.position.copy(range.target)
+    game.position.y -= game.eyeHeight
+    game.position.x += distance
+    range.distance = range.target.distanceTo(game.eye)
+    game.click(true)
+    game.key('KeyF')
+    game.click()
+    assert.ok(Math.abs(range.velocity.length() - blacklist.speed_mps) < 1e-6)
+    assert.ok(range.scale > 0 && range.scale < 1)
+  }
 })
 
 test('Overclock slows the city and the patrol together while the optics stay responsive', () => {

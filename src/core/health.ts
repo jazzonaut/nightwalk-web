@@ -1,9 +1,10 @@
 // Blacklist player health for a single contract or training duel.
 import { blacklist, gameplay } from './config.ts'
 import type { Game } from './game.ts'
+import type { Shooter } from './world-events.ts'
 
 /** Physical damage sources, shared with hit notices and the final report. */
-export type DamageSource = 'rival' | 'escort' | 'patrol' | 'fall'
+export type DamageSource = Exclude<Shooter, 'player'> | 'fall'
 
 /** Integer HP. A new job or rematch restores full health. No passive regeneration. */
 export class Health {

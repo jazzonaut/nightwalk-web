@@ -29,6 +29,7 @@ export class Duel extends RivalRifle {
   }
 
   private point = new Vector3()
+  private readonly before = new Vector3()
   private direction = new Vector3()
   private eye = new Vector3()
   private contact: Sighting = { x: 0, scoped: false, flash: false }
@@ -131,9 +132,10 @@ export class Duel extends RivalRifle {
   tick(game: Game, range: Blacklist, dt: number, realSeconds: number) {
     this.advanceEffects(game, dt)
     if (this.defeated) return
+    this.before.copy(game.position)
     this.move(game, range, dt, realSeconds)
     if (this.shotTime > 0)
-      this.advanceIncoming(game, dt, physics.body.height - this.drop, this.cover, game.position)
+      this.advanceIncoming(game, dt, physics.body.height - this.drop, this.cover, this.before)
     if (range.hit || this.defeated) {
       this.visible = false
       return

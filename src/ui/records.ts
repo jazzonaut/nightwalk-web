@@ -41,6 +41,7 @@ export function bank(difficulty: string, entry: Entry) {
   rows.length = Math.min(rows.length, contracts.leaderboard_size)
   try {
     localStorage.setItem(key(difficulty), JSON.stringify(rows))
+    memory.delete(difficulty)
   } catch {
     memory.set(difficulty, rows)
   }

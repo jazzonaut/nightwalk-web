@@ -239,7 +239,6 @@ export class TerraceSecurity {
     const sentry = this.observers[2]
     if (sentry?.person.present) {
       const guard = sentry.person
-      guard.seesGlint = sentry.seesGlint
       if (sentry.lead) face(guard, sentry.lead.point, dt)
       else guard.face(Math.sin(this.time / blueHour.check_s), dt)
       guard.gesture = sentry.outgoing ? 'radio' : sentry.lead ? 'search' : 'scan'

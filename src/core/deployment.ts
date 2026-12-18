@@ -280,15 +280,7 @@ export class Deployment {
     this.onFoot(game)
     this.snipers = job.posts.map((post, i) => new Overwatch(game, events, post, this.solids, i))
     this.panels = this.solids.map((box) => ({ box }))
-    this.guards = this.security.observers.map(
-      (observer) =>
-        new GuardRifle(
-          game,
-          events,
-          observer,
-          observer === this.security.escort ? 'escort' : 'patrol',
-        ),
-    )
+    this.guards = this.security.observers.map((observer) => new GuardRifle(game, events, observer))
     this.security.onReport = (lead) => {
       for (const sniper of this.snipers) sniper.report(lead)
       this.drone?.investigate(lead)

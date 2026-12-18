@@ -1,5 +1,5 @@
 // Shared hard surfaces for sight, laser and projectile queries.
-import { Box3, Ray, Vector3 } from 'three'
+import { Box3, Vector3 } from 'three'
 import { blueHour } from './config.ts'
 import type { Game } from './game.ts'
 
@@ -37,9 +37,6 @@ export function terraceCover(game: Game) {
   return game.range?.deployment?.solids ?? clubCover
 }
 
-const ray = new Ray()
-const point = new Vector3()
-
 /** Nearest solid along a unit direction, capped at reach in metres. */
 export function solidDistance(
   game: Game,
@@ -48,12 +45,5 @@ export function solidDistance(
   reach: number,
   cover?: readonly Box3[],
 ) {
-  let distance = game.world.hit(origin, unit, reach).distanceTo(origin)
-  if (!cover) return distance
-  ray.set(origin, unit)
-  for (const box of cover) {
-    if (box.containsPoint(origin)) return 0
-    if (ray.intersectBox(box, point)) distance = Math.min(distance, point.distanceTo(origin))
-  }
-  return distance
+  return game.world.hit(origin, unit, reach, undefined, cover).distanceTo(origin)
 }

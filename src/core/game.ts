@@ -567,7 +567,13 @@ export class Game {
       point = new Vector3(),
       segment = new Line3()
     const range = this.world
-      .hit(ray.origin, ray.direction, zipline.highlight_distance)
+      .hit(
+        ray.origin,
+        ray.direction,
+        zipline.highlight_distance,
+        undefined,
+        this.range?.deployment?.solids,
+      )
       .distanceTo(ray.origin)
     let nearestSq = Infinity,
       selected: Vector3[] | undefined
@@ -851,7 +857,7 @@ export class Game {
     const eye = this.eye,
       direction = this.dir,
       normal = new Vector3()
-    const point = this.world.hit(eye, direction, range, normal)
+    const point = this.world.hit(eye, direction, range, normal, this.range?.deployment?.solids)
     return { point, normal, range, eye, d: direction }
   }
 
@@ -923,7 +929,10 @@ export class Game {
                 ? 'Cable too long · Maximum ' + range + ' m'
                 : ''
     const path = !reason && anchor ? cable(anchor.point, point) : []
-    const obstructed = !!anchor && !reason && blocked(this.world, path, anchor.normal, normal)
+    const obstructed =
+      !!anchor &&
+      !reason &&
+      blocked(this.world, path, anchor.normal, normal, this.range?.deployment?.solids)
     if (obstructed) reason = 'Cable obstructed'
     return { point, normal, path, valid: !reason, reason, range, obstructed, direction: d }
   }

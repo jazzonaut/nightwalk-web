@@ -1,7 +1,7 @@
 // Streams generated city chunks around the player, keeps beacon frequencies consistent across
 // chunks, and answers raycasts against streets, water, buildings, fixtures and terrain.
 
-import { Ray, Vector3 } from 'three'
+import { type Box3, Ray, Vector3 } from 'three'
 
 import { generate, type Block, type Site } from './buildings.ts'
 import { beacons, gameplay, scenery, worldgen } from './config.ts'
@@ -208,11 +208,11 @@ export class World {
   }
 
   /**
-   * First surface hit along a ray within `range` metres: open street, water, blocks, fixtures
-   * and terrain. Returns the hit point (or the ray end) and writes the outward face normal to
-   * `normal`, which stays zero when nothing was hit. `dir` must be normalised.
+   * First surface hit within `range` metres along a unit direction, including optional cover.
+   * Returns the hit point or ray end. Writes the outward face normal to `normal`, or zero
+   * when nothing was hit or the ray began inside cover.
    */
-  hit(origin: Vector3, dir: Vector3, range: number, normal?: Vector3) {
+  hit(origin: Vector3, dir: Vector3, range: number, normal?: Vector3, cover?: readonly Box3[]) {
     const ray = new Ray(origin, dir),
       point = new Vector3()
     let distance = range
@@ -228,6 +228,20 @@ export class World {
       if (water >= 0) distance = Math.min(distance, water)
     }
     normal?.set(0, distance < range ? 1 : 0, 0)
+
+    if (cover) {
+      for (const box of cover) {
+        if (box.containsPoint(origin)) {
+          normal?.setScalar(0)
+          return point.copy(origin)
+        }
+        if (!ray.intersectBox(box, point)) continue
+        const hit = point.distanceTo(origin)
+        if (hit >= distance) continue
+        distance = hit
+        if (normal) boxNormal(box, point, normal)
+      }
+    }
 
     // A 150 m beam crosses only a few cells. Reconstruct distant geometry for older links when
     // a prism camera moves beyond the streaming window.
@@ -245,23 +259,25 @@ export class World {
               const boxDistance = point.distanceTo(origin)
               if (boxDistance >= distance) continue
               distance = boxDistance
-              if (normal) {
-                // The face nearest the hit point gives the normal: index / 2 is the axis and
-                // odd indices face the positive direction.
-                const { min, max } = box
-                const sides = [
-                  point.x - min.x,
-                  max.x - point.x,
-                  point.y - min.y,
-                  max.y - point.y,
-                  point.z - min.z,
-                  max.z - point.z,
-                ]
-                const face = sides.indexOf(Math.min(...sides))
-                normal.setScalar(0).setComponent(Math.floor(face / 2), face % 2 ? 1 : -1)
-              }
+              if (normal) boxNormal(box, point, normal)
             }
       }
     return ray.at(terrainHit(ray, distance, normal), point)
   }
+}
+
+function boxNormal(box: Box3, point: Vector3, normal: Vector3) {
+  // The face nearest the hit point gives the normal: index / 2 is the axis and
+  // odd indices face the positive direction.
+  const { min, max } = box
+  const sides = [
+    point.x - min.x,
+    max.x - point.x,
+    point.y - min.y,
+    max.y - point.y,
+    point.z - min.z,
+    max.z - point.z,
+  ]
+  const face = sides.indexOf(Math.min(...sides))
+  normal.setScalar(0).setComponent(Math.floor(face / 2), face % 2 ? 1 : -1)
 }

@@ -135,6 +135,14 @@ test('a run occupies one leaderboard slot and only on its starting difficulty', 
       [800, 600, 500, 400, 300],
     )
     assert.deepEqual(standings('Architect'), [])
+    const write = localStorage.setItem
+    localStorage.setItem = () => {
+      throw new Error('Storage full')
+    }
+    bank('Architect', { seed: 1, score: 100, jobs: 1 })
+    localStorage.setItem = write
+    bank('Architect', { seed: 1, score: 200, jobs: 2 })
+    assert.equal(standings('Architect')[0].score, 200)
   } finally {
     if (prior) Object.defineProperty(globalThis, 'localStorage', prior)
     else delete globalThis.localStorage

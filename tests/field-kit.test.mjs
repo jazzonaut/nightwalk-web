@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
 import { Game } from '../src/core/game.ts'
-import { blueHour, blacklist, validateBlueHour, tools } from '../src/core/config.ts'
+import { blueHour, blacklist, contracts, validateBlueHour, tools } from '../src/core/config.ts'
+import { blocked, cable } from '../src/core/routing.ts'
 import { sessionChoices } from '../src/ui/session-actions.ts'
 
 function deploy() {
@@ -75,6 +76,44 @@ test('two manual anchors, aimed attachment, powered travel, jump and restart use
   g.key('KeyR')
   assert.equal(g.cables.length, 0)
   assert.equal(g.lastCable, undefined)
+})
+
+test('deployment cables respect the same rooftop cabinet as the player', () => {
+  const g = deploy()
+  const site = contracts.sites.find((site) => site.cabinet_m)
+  g.assignment = { ...g.assignment, site, posts: [] }
+  g.startDeployment()
+  g.tool = 'Zipline'
+  const run = g.range.deployment
+  const centre = run.cabinet.getCenter(new Vector3())
+  g.position.copy(centre)
+  g.position.z += 3
+  g.position.y = site.start_m[1]
+  aim(g, centre)
+  const hit = g.preview()
+  assert.ok(Math.abs(hit.point.z - run.cabinet.max.z) < 1e-6)
+  assert.deepEqual(hit.normal.toArray(), [0, 0, 1])
+
+  const across = cable(
+    centre.clone().add(new Vector3(0, 0, 3)),
+    centre.clone().sub(new Vector3(0, 0, 3)),
+  )
+  assert.ok(blocked(g.world, across, undefined, undefined, run.solids))
+  const behind = centre.clone().sub(new Vector3(0, 0, 1))
+  behind.y = g.eye.y
+  g.cables.push(
+    cable(behind.clone().add(new Vector3(-3, 0, 0)), behind.clone().add(new Vector3(3, 0, 0))),
+  )
+  aim(g, g.cables[0][Math.floor(g.cables[0].length / 2)])
+  assert.equal(g.hoveredCable, undefined)
+
+  const start = g.position.clone()
+  g.riddenCable = across
+  g.rideIndex = (across.length - 1) / 2
+  g.attachTime = tools.zipline.attach_transition_duration
+  g.tick(1 / 60)
+  assert.equal(g.riddenCable, undefined)
+  assert.deepEqual(g.position, start)
 })
 
 test('prisms stay in Silence and cannot carry into a Blacklist session', () => {

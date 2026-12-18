@@ -341,7 +341,11 @@ export class Blacklist {
     this.ray.origin.copy(game.eye)
     this.previous.copy(this.ray.origin)
     this.velocity.copy(game.dir)
-    if (zeroed) zeroRifle(this.velocity.multiplyScalar(this.distance))
+    // Free movement can put the terrace beyond the round's lifetime or right at the eye.
+    // Use the reachable part of the sightline for both the zero and the Thread clock.
+    if (this.deployment)
+      this.distance = Math.min(cfg.range_m, this.target.distanceTo(this.ray.origin))
+    if (zeroed && this.distance > 0) zeroRifle(this.velocity.multiplyScalar(this.distance))
     else this.velocity.multiplyScalar(cfg.speed_mps)
     this.travelled = 0
     this.flight = 0
@@ -484,6 +488,6 @@ export class Blacklist {
       this.state = 'complete'
       game.cues.push(this.hit ? 'Confirm' : 'Deflect')
     }
-    origin.copy(this.next)
+    origin.copy(this.hit || blocked ? this.impact : this.next)
   }
 }

@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/core/game.ts'
+import { damageLabel } from '../src/ui/health.ts'
 import {
   blacklist,
   blueHour,
+  contracts,
   difficulties,
   validateBlacklist,
   validateBlueHour,
@@ -98,6 +100,32 @@ test('a committed guard round remains live after the shooter falls', () => {
   assert.equal(range.health.loss, g.difficulty.blacklist.guard_damage)
   assert.equal(run.phase, 'active')
   assert.ok(range.health.loss < g.difficulty.blacklist.sniper_damage)
+})
+
+test('a sentry holds a clear sightline through rounding error and gets credit for the hit', () => {
+  const game = new Game(0, 'deployment')
+  const site = contracts.sites.find((site) => site.name === 'Low Signal')
+  game.assignment = { ...game.assignment, site, guards: 3, posts: [], drone: false }
+  game.startDeployment()
+  const run = game.range.deployment
+  run.security.principalDown()
+  const sentry = run.guards[2]
+  const guard = sentry.observer.person
+  // A clear ray here reconstructs an endpoint about 1e-14 m short of the aim point.
+  game.position.x += 0.08
+  guard.yaw = Math.atan2(game.position.x - guard.position.x, game.position.z - guard.position.z)
+  const hits = []
+  game.range.events.subscribe((event) => {
+    if (event.kind === 'hit') hits.push(event.source)
+  })
+  for (let i = 0; i < 130; i++) {
+    game.time += dt
+    sentry.observer.tick(game, dt, game.eye, game.dir, false)
+    sentry.tick(game, dt)
+  }
+  assert.deepEqual(hits, ['sentry'])
+  assert.equal(damageLabel(game.range), sentry.name)
+  assert.equal(game.range.health.loss, game.difficulty.blacklist.guard_damage)
 })
 
 test('invalid health, damage and guard firing intervals are rejected', () => {

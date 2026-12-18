@@ -141,7 +141,8 @@ export function move(game: Game, dt: number) {
     // Drop off the cable if riding it would push the body into an obstacle.
     const start = game.position.clone()
     ride(game, game.riddenCable, dt, forward, run)
-    if (game.world.obstacles.some((obstacle) => bodyOverlaps(game.position, obstacle))) {
+    const overlaps = (obstacle: Contact) => bodyOverlaps(game.position, obstacle)
+    if (game.world.obstacles.some(overlaps) || game.range?.deployment?.panels.some(overlaps)) {
       game.position.copy(start)
       game.riddenCable = undefined
       game.detaching = true

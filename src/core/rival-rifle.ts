@@ -107,10 +107,11 @@ export class RivalRifle {
     before: Vector3,
   ) {
     const origin = this.incoming
-    const delta = this.segment.copy(this.speed).multiplyScalar(dt)
-    delta.y -= (rifle.gravity_mps2 * dt * dt) / 2
-    this.speed.y -= rifle.gravity_mps2 * dt
-    const fraction = sweptContact(origin, delta, before, game.position, 1, height)
+    const step = Math.min(dt, this.shotTime)
+    const delta = this.segment.copy(this.speed).multiplyScalar(step)
+    delta.y -= (rifle.gravity_mps2 * step * step) / 2
+    this.speed.y -= rifle.gravity_mps2 * step
+    const fraction = sweptContact(origin, delta, before, game.position, step / dt, height)
     const length = delta.length()
     delta.normalize()
     const wall = solidDistance(game, origin, delta, length, cover)
@@ -126,7 +127,7 @@ export class RivalRifle {
     origin.addScaledVector(delta, distance)
     this.traceEnd.copy(origin)
     this.trace = cfg.flash_s
-    this.shotTime = Math.max(0, this.shotTime - dt)
+    this.shotTime -= step
     if (hit || wall < length - 1e-6) {
       this.shotTime = 0
       this.strike.copy(origin)
