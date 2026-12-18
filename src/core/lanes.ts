@@ -84,7 +84,7 @@ export function signalAspect(node: Node, d: number, t: number) {
   if (!node.signal) return 'green'
   const half = roadTraffic.green_seconds + roadTraffic.amber_seconds + roadTraffic.clear_seconds
   const cycle = 2 * half
-  // Stagger arterial signals by one dry block of travel for a green wave.
+  // Delay each signal by the travel time from the origin at `speed_mps` for a green wave.
   const offset = (node.x + node.z) / roadTraffic.speed_mps
   const phase = (((t - offset + ((d + 1) % 2) * half) % cycle) + cycle) % cycle
   return phase < roadTraffic.green_seconds

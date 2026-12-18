@@ -44,7 +44,7 @@ function aim(dir: T.Vector3) {
   )
 }
 
-/** Stable per-site time offset in seconds (0..100) so neighbouring gems bob out of step. */
+/** Stable per-site time offset in seconds (-100..100) so neighbouring gems bob out of step. */
 function phase(site: Site) {
   return (site.p.x * 3.19 + site.p.z * 5.37 + site.p.y * 0.77) % 100
 }
@@ -99,7 +99,8 @@ export class Objects {
     this.halo = batch(new T.PlaneGeometry(), 512, haloMaterial())
     this.halo.renderOrder = 2
 
-    // Beacons. The roof closes the beacon. A coplanar glass cap would fight it for depth.
+    // Beacons: an open-ended hexagonal cone. The surface below closes its base, where a
+    // coplanar glass cap would fight it for depth.
     const pyramid = new T.ConeGeometry(
       beaconConfig.base_radius,
       beaconConfig.height,

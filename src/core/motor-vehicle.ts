@@ -13,7 +13,7 @@ import { touchesChannel } from './waterways.ts'
 
 const { smoothstep } = MathUtils
 
-/** A fleet build name, keyed by its [length, width, height] in metres. */
+/** A fleet build name: a key of `roadTraffic.fleet`, which holds [length, width, height] in m. */
 export type Kind = keyof typeof roadTraffic.fleet
 
 /** Custom builds the player can cycle through, in garage order. */
@@ -333,7 +333,7 @@ export class Motor {
     return this.inner === inner || this.changingAt !== undefined
   }
 
-  /** Seeded choice of the next lane at the junction ahead. Buses always go straight. */
+  /** Seeded choice of the next lane at the junction ahead. Buses go straight whenever they can. */
   route(network: Network) {
     const choices = network.exits(this.lane, this.heavy)
     const rng = new Rng(hash(this.id, this.lane.seed, this.trips))

@@ -310,7 +310,8 @@ export class MotorTraffic {
    */
   private spawn(lane: Lane, initial: boolean, bus = initial && busStop(lane), alongside?: Motor) {
     const rng = new Rng(hash(lane.seed, initial ? 0 : this.feedGeneration, alongside ? 289 : 288))
-    // Density dips at night following a cosine over the day.
+    // Density dips by up to `night_density_reduction` on a cosine over the night cycle, lowest
+    // halfway through. This uses simulation time, not `cityTime`.
     const density =
       roadTraffic.density_scale *
       (lane.major ? roadTraffic.major_density : roadTraffic.minor_density) *

@@ -143,7 +143,7 @@ void main(){
  #ifndef PASSENGER
  if(_rig==7. && fract(state.b*37.)<.5)p=vec3(0.,1.76,0.);
  #endif
- // Broader jaws and narrower temples stay in rest-space for the painted eye landmarks.
+ // Vary jaw width per person. local keeps rest-space positions for the painted face.
  #ifdef PASSENGER
  float jaw=1.49;
  #else

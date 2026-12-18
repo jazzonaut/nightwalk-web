@@ -43,7 +43,7 @@ const halfRows = Math.ceil((groundSpan / 2 + chunkSize) / river.spacing) + 1
 /** Bank sample knots across the table. */
 const cols = 2 * halfColumns + 1
 
-/** Bank ids down the table, always even: two ids share each RGBA texel row. */
+/** Channel ids down the table, always even: two ids share each RGBA texel row. */
 const rows = 2 * (halfRows + 1)
 
 /** World height (metres) of the road surface; the water sits `water_drop_m` below. */
@@ -165,8 +165,8 @@ function furnitureMaterial(atmosphereShader: string, uniforms: Record<string, T.
 }
 
 /**
- * Open water (metres along z) between a bank and the facing bank of the
- * neighbouring river pair, on the inner side given by `inner` (+1 or -1).
+ * Land width (metres along z) between the shore of channel `id` on the `inner`
+ * side (+1 or -1) and the facing shore of its paired channel.
  */
 function bankGap(id: number, inner: number, knot: number, bank: { low: number; high: number }) {
   return inner > 0
@@ -308,7 +308,7 @@ export class Waterways {
 
   /**
    * Rebuild the bank table, walls, quays and bridges when the eye enters a
-   * new chunk. Instances are written row by row (bank id), then column by
+   * new chunk. Instances are written row by row (channel id), then column by
    * column (knot), then bridges for that row, so instance order is stable.
    */
   update(eye: T.Vector3) {
@@ -332,7 +332,7 @@ export class Waterways {
     this.placeWalls(first, start)
     for (let row = 0; row < rows; row++) {
       const id = first + row
-      // Even rows are the low-z bank of a pair, so open water lies at +z.
+      // Even rows are the low-z channel of a pair, so the paired channel lies at +z.
       const inner = row % 2 === 0 ? 1 : -1
       for (let i = 0; i < cols; i++) {
         const knot = start + i,
@@ -411,7 +411,7 @@ export class Waterways {
         )
           continue
         // A shear keeps end faces aligned at knots, unlike a rotated box.
-        // The inner walk narrows to half the channel at a throat.
+        // The inner walk narrows to half the land between the paired channels at a throat.
         const width =
           (side === inner ? Math.min(river.quay_width, throat) : river.quay_width) - 0.03
         matrix.makeScale(right - left, kerbLift, width)

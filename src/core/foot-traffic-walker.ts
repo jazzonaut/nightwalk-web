@@ -475,7 +475,7 @@ export class Walker {
       this.rest = Math.max(0, this.rest - dt)
       if (!this.rest && !edge) this.plan(cityTime, rain)
       if (!waiting && check) {
-        // Give up on a kerb after two full signal cycles without a gap.
+        // Give up on a kerb after one full signal cycle (both phases) without a gap.
         this.stalled += dt
         const cycle =
           2 * (roadTraffic.green_seconds + roadTraffic.amber_seconds + roadTraffic.clear_seconds)
@@ -530,7 +530,8 @@ export class Walker {
     }
 
     // Steer early, then constrain the proposed step against the nearest
-    // body. Right-hand passing also separates opposing flows on stripes.
+    // body. Sidestepping left by default (see `avoid`) also separates
+    // opposing flows on stripes.
     const state = avoidance
     state.pace = pace
     state.shift = 0

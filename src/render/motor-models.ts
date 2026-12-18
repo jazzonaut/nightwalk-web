@@ -1,5 +1,5 @@
 // Procedural enamel-and-brass models for road traffic and street furniture: every fleet
-// vehicle and body style, cyclists, stop signs, traffic signals, tram platforms, bay
+// vehicle and body style, cyclists, stop signs, traffic signals, bus and skycraft platforms, bay
 // markings, roadworks barriers and delivery robots. Each builder bakes its parts into
 // one merged geometry whose `joint` and `label` attributes drive the vehicle shader.
 import * as T from 'three'
@@ -439,7 +439,7 @@ function racer(model: Model, mono: boolean) {
   return labelled(model)
 }
 
-/** Monster truck on 0.82 m custom wheels with a clear-coated cab and light bar. */
+/** Monster truck on custom wheels of 0.82 m radius with a clear-coated cab and light bar. */
 function monsterTruck(model: Model) {
   const [length, width, height] = roadTraffic.fleet.monster
   const x = width / 2,
@@ -840,7 +840,7 @@ function addBusSide(model: Model, plan: BodyPlan, side: number) {
   }
 }
 
-/** Van and ambulance box sides: a painted panel with ribs or the ambulance pulse line. */
+/** Van, ambulance and sweeper box sides: a painted panel with ribs or the ambulance pulse line. */
 function addVanSide(model: Model, plan: BodyPlan, side: number, livery: number) {
   const { x, z, length, roof, belt } = plan
   const sideX = side * x
@@ -1387,7 +1387,7 @@ export function signalModel() {
  */
 export const platformRoof = { x: -0.62, width: 1.85, length: 5.15 }
 
-/** Tram (`air` false) or skycraft (`air` true) stop shelter, lit amber or ice blue. */
+/** Bus (`air` false) or skycraft (`air` true) stop shelter, lit amber or ice blue. */
 export function platformModel(air: boolean) {
   const model = new Model(),
     light = air ? ice : amber
@@ -1542,7 +1542,7 @@ export function platformModel(air: boolean) {
   for (const z of [-1.85, -0.63, 0.63, 1.85])
     for (const y of [0.624, 2.44]) model.drum(-0.99, y, z, 0.057, 0.086, steel)
 
-  // Route diagram and backlit poles at both ends.
+  // Route diagram, and backlit route signs at both ends.
   model.box(-1, 1.68, 0, 0.15, 0.025, 3.8, light)
   for (let i = -2; i <= 2; i++) {
     model.part(
@@ -1573,7 +1573,7 @@ export function platformModel(air: boolean) {
   return labelled(model)
 }
 
-/** Painted stopping bay outline, 3.4 m half length for skycraft and 5 m for trams. */
+/** Painted stopping bay outline, 3.4 m half length for skycraft and 5 m for buses. */
 export function bayMark(air: boolean) {
   const model = new Model(),
     light = air ? ice : amber

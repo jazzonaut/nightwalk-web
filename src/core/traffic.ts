@@ -567,7 +567,7 @@ export class AirTraffic {
 
   /**
    * Advance every craft by `dt` seconds around `center`. The `occupied` craft
-   * carries the player and is never recycled or counted against its budget.
+   * carries the player: it is never recycled but still counts towards its profile's budget.
    */
   update(center: V, dt: number, world: World, occupied?: Craft) {
     this.elapsed += dt

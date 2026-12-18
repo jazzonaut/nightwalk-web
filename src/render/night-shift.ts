@@ -30,8 +30,8 @@ const shutterJoint = 10,
   broomJoint = 12
 
 /**
- * A rounded box `w` x `h` x `d` metres with corner radius `radius`. Indexed
- * so the bevels share the indexed batch with the lathed parts.
+ * A rounded box `w` x `h` x `d` metres with corner radius `radius`. Given a
+ * sequential index so it can merge with the indexed primitive parts.
  */
 function shell(w: number, h: number, d: number, radius: number) {
   const geometry = new RoundedBoxGeometry(w, h, d, 1, radius)
@@ -39,11 +39,11 @@ function shell(w: number, h: number, d: number, radius: number) {
   return geometry
 }
 
-/** Truck offset in metres from the building centre line to its ground contact. */
+/** Truck offset in metres from the collection stop: building centre (x) and front face (z). */
 export const truckX = -1.9,
   truckZ = -worldgen.roads.sidewalk_width - 1.61
 
-/** Height in metres of the roof cassette lip that each shutter slat stops under. */
+/** Height in metres above the road of the roof cassette lip. Lifted shutter slats clip above it. */
 export const shutterLip = 2.76
 
 /** The refuse truck in model space, cab facing -X, wheels on y = 0. */
@@ -66,7 +66,7 @@ function truck(model: Model) {
   model.box(3.65, 0.55, 0, 0.41, 0.13, 2.36, iron)
   for (let i = 0; i < 6; i++) model.box(3.685, 1.32 + i * 0.172, 0, 0.038, 0.08, 1.86, iron)
 
-  // Mirrored details on both sides (s = -1 left, +1 right).
+  // Mirrored details on both sides (s = -1 on the -Z side, +1 on the +Z side).
   for (const s of [-1, 1]) {
     model.drum(-2.53, 2.98, s * 0.49, 0.13, 0.23, amber, 0.102, 16)
     model.box(-3.64, 1.16, s * 0.91, 0.07, 0.33, 0.4, rubber)
@@ -159,7 +159,7 @@ function truck(model: Model) {
     model.box(x, 1.81, -1.276, 0.8, 0.54, 0.052, iron)
     model.box(x, 1.81, -1.31, 0.112, 0.515, 0.026, brass)
   }
-  // The shutter slides into a roof cassette. Each slat stops under its lip.
+  // The shutter slats lift into a roof cassette and are clipped above `shutterLip`.
   model.joint = shutterJoint
   for (let i = 0; i < 10; i++) model.box(0.55, 1.57 + 0.118 * i, -1.34, 1.87, 0.109, 0.035, steel)
   model.joint = 0

@@ -285,7 +285,7 @@ export class WindDebris {
   private spacing = 0
   private chance = -1
 
-  /** `shared` is the city's lit-surface prelude, for fog and lamp light. */
+  /** `atmosphereShader` is the city's lit-surface prelude, for fog and lamp light. */
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
     // A negative local Z marks the contact quad. Draw it first in the same batch.
     const plane = mergeGeometries([

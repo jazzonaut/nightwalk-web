@@ -95,8 +95,8 @@ export class Model {
 }
 
 /**
- * A cast iron tram stop post with a clock 2.31 m up. The enamel plate (joint 7) and clock
- * use the same material as the base.
+ * A cast iron tram stop post with a clock 2.31 m up. Joint 7 marks the enamel plate, whose
+ * front face shows the timetable texture.
  */
 export function stopClock() {
   const model = new Model()
@@ -152,8 +152,8 @@ export function stopClock() {
 }
 
 /**
- * A walking commuter about 1.75 m tall, facing +Z. Legs use joints -1 and +1. With
- * `umbrella` the right hand holds an umbrella (canopy joint 3); otherwise both hands
+ * A walking commuter about 1.8 m tall, facing +Z. Legs use joints -1 and +1. With
+ * `umbrella` the +X hand holds an umbrella (canopy joint 3); otherwise both hands
  * hold a glowing phone.
  */
 export function commuter(umbrella: boolean) {
@@ -215,7 +215,8 @@ export function commuter(umbrella: boolean) {
         y,
         0.1 + Math.cos((i * Math.PI * 2) / ribs) * radius,
       )
-    // Each panel is two quads from the tip out to the hem between ribs `i` and `i + 1`.
+    // Each panel between ribs `i` and `i + 1` is a triangle from the tip to the inner ring
+    // and a quad from there out to the hem.
     for (let i = 0; i < ribs; i++) {
       const vertices = [
         point(i, 0, 2.225),
@@ -367,7 +368,7 @@ export function garden() {
   return model.build()
 }
 
-/** A 2.75 m square drone landing pad with guide lamps, crash rails, bollards and supports. */
+/** A 2.75 m x 2.47 m drone landing pad with guide lamps, crash rails, bollards and supports. */
 export function dock() {
   const model = new Model()
   model.box(0, -0.18, 0, 2.75, 0.31, 2.47, steel)
@@ -404,7 +405,7 @@ export function dock() {
 }
 
 /**
- * A delivery drone about 1.7 m across: an orange cargo body with four ducted rotors on
+ * A delivery drone about 2 m across: an orange cargo body with four ducted rotors on
  * arms. Rotor blades use joint 4 so the shader can spin them.
  */
 export function courier() {

@@ -50,7 +50,10 @@ export type Route = {
 /** Distance from each bank to the ferry's centre when it is moored, in metres. */
 export const berth = 11
 
-/** Fraction of each one-way crossing cycle spent moored on either side of the turnaround. */
+/**
+ * Fraction of the return cycle (`ferry_seconds`) spent moored on each side of a turnaround,
+ * so each berth stop lasts twice this.
+ */
 const halfStop = 0.065
 
 const bankSampleStep = worldgen.waterways.sample_step

@@ -1,5 +1,5 @@
 // Merged Metalwork models for the civic public spaces listed in core/places.ts `spaces`.
-// Each design is mirrored across the court's centre line, one half per side.
+// Each design is built once per side of the court's centre line (x = 0); most halves mirror.
 
 import {
   Metalwork,

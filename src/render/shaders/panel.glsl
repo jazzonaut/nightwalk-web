@@ -1,6 +1,7 @@
 // Panel data shared by both sign programs (kanji.glsl and billboard.glsl).
-// The front layer changes with distance. settings = (seed, broken intensity,
-// glyph columns, emission strength), written per instance by signage.ts.
+// Layers above 0 are culled beyond the parallax LOD distance. settings = (seed,
+// broken intensity, glyph columns, emission strength), written per instance by
+// signage.ts.
 varying vec2 UV;
 flat in vec4 settings;
 flat in vec3 primary_color, secondary_color;

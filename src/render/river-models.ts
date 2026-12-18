@@ -284,7 +284,7 @@ export function riverModel(kind: number) {
     worldgen.waterways.water_drop_m +
     worldgen.waterways.wading_depth
   // A recessed retaining wall meets the slope. The promenade projects
-  // beyond it, with a safety rail and low lights on alternating posts.
+  // beyond it, with a safety rail and low lights on every fourth post.
   metal.deck(radius, depth, height)
   /** Point on the deck edge at `angle` radians, `y` metres above the deck. */
   const rim = (angle: number, y: number): Point => [radius * cos(angle), y, halfDepth * sin(angle)]

@@ -33,7 +33,8 @@ vec3 horizonGradient(float y){
     return mix(below,above,t)+2.*skyCurve*slope*u*(1.-u)*tangent;
 }
 
-// Wrap the angular lookup in azimuth so lightning spans the longitude seam.
+// Sky map lookup by azimuth and elevation. Lightning is measured along the
+// 3D ray, so it does not break at the longitude seam.
 vec3 air(vec3 ray,float domeVisibility){
     float elevation=asin(clamp(ray.y,-1.,1.))/3.14159265;
     vec2 uv=vec2(atan(ray.x,-ray.z)/6.2831853,elevation)+.5;

@@ -24,7 +24,7 @@ const MIN_TOWER_SIDE_M = 4
 /** Lowest motorway clearance in metres above an empty plot that still gets a park site. */
 const MIN_PARK_CLEARANCE_M = 6
 
-/** Gap in metres between the two towers of a split plot, either side of its midline. */
+/** Half the gap in metres between the two towers of a split plot, measured from its midline. */
 const SPLIT_HALF_GAP_M = 2
 
 /** Plots at least this long, in metres, may hold two buildings. */
@@ -226,7 +226,7 @@ export function generate(
         roomHeight = 0
     }
 
-    // Fit under any motorway overhead, dropping sections that would reach within 3 m of it.
+    // Fit under any motorway overhead, dropping upper sections that start within 3 m of it.
     const limit = ceiling(corridor, left, start, right, end)
     if (limit < MIN_TOWER_SIDE_M) {
       blocks.length = first

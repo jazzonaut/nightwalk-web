@@ -86,8 +86,8 @@ export class SkyMap {
 }
 
 /**
- * Godot's distant city ring follows the camera horizontally only. `shared`
- * is the city atmosphere prelude that provides the `backdrop` function.
+ * The distant city ring follows the camera horizontally only.
+ * `atmosphereShader` is the city atmosphere prelude that provides `backdrop`.
  */
 export function distantCity(atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
   const count = skyEffects.silhouettes_enabled ? skyEffects.silhouette_building_count : 0

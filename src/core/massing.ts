@@ -10,7 +10,7 @@ import { fraction, hash } from './seed.ts'
 const massingSettings = worldgen.buildings.massing
 const { ground_floor_height: groundFloorHeight, floor_height: floorHeight } = worldgen.facades
 
-/** Lots up to this multiple of their short side count towards mid-rise support height. */
+/** Cap on the span that supports mid-rise and slab height, as a multiple of the short side. */
 const MAX_SUPPORT_ASPECT = 1.75
 
 /** Fraction of the remaining height above the podium at which the upper setback sits. */

@@ -421,13 +421,6 @@ export function validateVisualSettings(
 
 validateVisualSettings()
 
-/**
- * Difficulty levels, indexed by `core.ui.default_difficulty`. Every field except `name` and
- * `lines` multiplies the Explorer baseline: `cost` scales tool prices (0 means free and
- * unlimited prisms), `jet` scales jetpack energy use, `reward` scales scored resonance (0 turns
- * scoring off), `cap` scales the combo ceiling and safe fall speed, `damage` scales fall and
- * flight score loss, and `range` scales zipline reach. `lines` is the zipline count limit.
- */
 /** One difficulty level. See `difficulties` for what each multiplier scales. */
 export type Difficulty = {
   name: string
@@ -440,6 +433,14 @@ export type Difficulty = {
   lines: number
 }
 
+/**
+ * Difficulty levels, indexed by `core.ui.default_difficulty`. Every field except `name` and
+ * `lines` multiplies the Explorer baseline: `cost` scales tool prices (0 means free and
+ * unlimited prisms), `jetpackCost` scales jetpack energy use, `reward` scales scored resonance
+ * (0 turns scoring off), `ceiling` scales the combo ceiling and safe fall speed, `damage` scales
+ * fall and flight score loss, and `range` scales zipline reach. `lines` is the zipline count
+ * limit.
+ */
 export const difficulties: Difficulty[] = [
   {
     name: 'Observer',

@@ -12,8 +12,8 @@ import { rise, type Station } from './skywalks.ts'
 import type { World } from './world.ts'
 
 /**
- * Booth dimensions in metres: footprint half extents, roof height, and the offsets of the
- * table and seat from the booth centre across its width.
+ * Booth dimensions in metres: footprint half extents, roof height, the table's offset from the
+ * booth centre across its width, and the seat's offset from the table back towards the centre.
  */
 export const booth = { halfWidth: 4.21, halfDepth: 1.35, height: 3.33, table: 2.1, seat: 0.84 }
 

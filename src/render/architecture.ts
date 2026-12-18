@@ -52,7 +52,7 @@ const stallBrass = new T.Color('#754128')
 const stallLamp = new T.Color(1.6, 0.48, 0.095)
 const stallStrip = new T.Color(1.25, 0.27, 0.035)
 
-/** A lit roller door in a shop bay. `kind` is the district area, or 3 for a garage. */
+/** A lit roller door in a shop bay. `kind` picks the workshop interior: the district area, or 3 for one shop in four. */
 type Workshop = { p: T.Vector3; phase: number; kind: number }
 
 /** An openable retail bay: display centre, atlas tile, sign branch, closure id and power. */
@@ -63,7 +63,7 @@ export type Stall = T.Vector3 & { yaw: number }
 
 /**
  * One axis-aligned detail box: centre and size in metres, colour, and the artwork code read
- * by the prop shader (`blade`; 5 and 6 are wall fans, 7 is a balcony, negatives are panels).
+ * by the prop shader (`blade`; 1-4 are blade signs, 5 and 6 wall fans, 7 balcony guard panels, negatives boards).
  * `tier` names the visibility setting that fades it out.
  */
 type Detail = {
@@ -226,7 +226,7 @@ function addShopfronts(
       const faceId = (side ? 0 : 2) + Number(sign < 0)
       const code = shopCode(seed, faceId)
 
-      // Roller doors on service walls, narrow frontages and the garage and repair tiles.
+      // Roller doors on service walls, non-retail frontages and the shutter tiles 3 and 7.
       if (seed % 25 !== 0 && width / bays > 5)
         for (let k = 0; k < bays; k++) {
           const { tile } = shopBay(code, k)
@@ -589,7 +589,7 @@ export class Architecture {
         for (const detail of details.boxes) {
           const end = visibility[detail.tier]
           if (!nearby(eye, detail, end + step)) continue
-          // Dense districts can spill into a second batch without losing a facade.
+          // Dense districts spill into further pages without losing a facade.
           if (mesh.count === mesh.instanceMatrix.count) mesh = this.pages[++page] ?? this.addPage()
           // All boxes are axis aligned. The rest of the identity matrix is constant.
           const matrices = mesh.instanceMatrix.array,

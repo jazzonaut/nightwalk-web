@@ -64,7 +64,7 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
 
     vec3 total_arcs = vec3(0.0);
 
-    // Generate 2-3 active arcs at any time
+    // Up to three arcs, each shown with probability broken_intensity * 0.5
     for (int arc_idx = 0; arc_idx < 3; arc_idx++) {
         float arc_seed = glyph_seed + float(arc_idx) * 137.0;
         float arc_time = floor(time * 4.0 + float(arc_idx) * 0.4);
@@ -76,7 +76,7 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
         // Flickering intensity for this arc
         float arc_flicker = 0.4 + 0.6 * hash11(floor(time * 15.0) + arc_seed);
 
-        // Random start point (usually near edges)
+        // Random start point on one of the four edges
         float start_edge = hash11(arc_time * 0.1 + arc_seed);
         vec2 start_pos;
         if (start_edge < 0.25) {
@@ -89,7 +89,7 @@ vec3 electrical_arc_effect(float time, vec2 uv) {
             start_pos = vec2(hash11(arc_time * 0.5 + arc_seed), 1.0); // Top edge
         }
 
-        // Random end point (opposite area)
+        // Random end point in the central area
         vec2 end_pos = vec2(
             0.3 + hash11(arc_time * 0.6 + arc_seed) * 0.4,
             0.3 + hash11(arc_time * 0.7 + arc_seed) * 0.4
@@ -363,7 +363,7 @@ vec3 display() {
         flicker = get_flicker_value(time, glyph_seed, cell_id);
     }
 
-    // Broken sign dramatic flicker (overrides normal flicker)
+    // Broken sign flicker, multiplied with the normal flicker
     float broken_mult = broken_flicker(time, cell_id, glyph_seed);
 
     // Layer opacity (back layers slightly dimmer)

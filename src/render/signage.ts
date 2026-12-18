@@ -142,7 +142,7 @@ export class Signage {
 
   private ads: Panels
 
-  /** 1 for tubes that fade with distance, 0 for outlines and full strips. */
+  /** 1 for tubes that fade with distance, 0 for outlines, corner strips and full-height strips. */
   private small = new T.InstancedBufferAttribute(new Float32Array(tubeCapacity), 1)
 
   private tubes: T.InstancedMesh
@@ -208,7 +208,7 @@ export class Signage {
         )
       }
     } else if (kind === 'CornerStrip') {
-      // Strips wrap a building corner; `arm` is the length of one arm in metres.
+      // Strips wrap a building corner. `arm` in metres is the unit for the strip lengths.
       const arm = w * 1.5
       switch (sign.style) {
         case 0:

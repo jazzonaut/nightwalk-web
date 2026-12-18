@@ -104,7 +104,7 @@ function paintShopSign(ctx: CanvasRenderingContext2D, sign: number, night: strin
   }
 }
 
-/** Woven stepped medallions and a double diamond border. */
+/** A grid of stepped diamond medallions inside five nested border lines. */
 function paintRug(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#722f34'
   ctx.fillRect(0, 0, tileSize, tileSize)
@@ -194,7 +194,10 @@ function paintExit(ctx: CanvasRenderingContext2D) {
   ctx.fillText('EXIT', 24, 245, 336)
 }
 
-/** Gig posters with a target motif, a title and a catalogue number. */
+/**
+ * Gig posters: a ringed target (bars on tile 5, petals on tile 6) behind a sun disc,
+ * a title and a catalogue number.
+ */
 function paintPoster(ctx: CanvasRenderingContext2D, tile: number, colors: Palette) {
   const { night, shade, medium, sun, paper } = colors
   const title = ['ECHO', 'AMBER', 'ORBIT', 'VIOLET'][tile - atlasTile.poster]

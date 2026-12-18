@@ -34,7 +34,7 @@ const shapeRibbon = 0,
 /** Ring buffer length for trail samples. */
 const historySize = 64
 
-/** Golden-ratio and golden-angle steps used to scatter sparks without randomness. */
+/** Phase step (sqrt 2 - 1) and golden-angle step that scatter sparks without randomness. */
 const sparkPhaseStep = 0.414213562,
   goldenAngle = 2.39996323
 

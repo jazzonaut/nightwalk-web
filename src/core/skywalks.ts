@@ -49,7 +49,8 @@ export const hall = {
 
 /**
  * Paired shop balconies fit between the escalator exit and the next station.
- * Offsets are measured from the bridge axis and the middle of the shop bay.
+ * Offsets are measured from the bridge axis and the middle of the shop bay,
+ * except `start`, which is measured from the station centre.
  */
 export const arcade = {
   edge: 6.3,
@@ -455,7 +456,7 @@ export class VerticalTravel {
   }
 
   /**
-   * The lift the player is standing at or riding: its station `s`, car `c`,
+   * The lift the player is standing at or riding: its `station`, `liftCar`,
    * the floor index the player is on and whether they are inside the car.
    */
   nearby(game: Game) {
@@ -560,7 +561,7 @@ export class VerticalTravel {
   }
 
   /**
-   * The nearest overhead surface above `p` as [x, z, halfX, halfZ, height].
+   * The first overhead surface found above `p` as [x, z, halfX, halfZ, height].
    * A single volume follows the physical eye so rain outside the covered
    * route remains visible.
    */

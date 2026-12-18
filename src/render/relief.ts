@@ -171,7 +171,7 @@ const guardHeight = railCenter - railHeight / 2 - balconySlabHeight / 2
 const sideDepth = guardFront - guardDepth
 
 /**
- * A balcony `w` metres wide centred at `u`, slab top at floor height `y`.
+ * A balcony `w` metres wide centred at `u`, its slab centred on floor height `y`.
  * `tenant` is the per-balcony hash that decides planters and a laundry rack.
  */
 function balcony(

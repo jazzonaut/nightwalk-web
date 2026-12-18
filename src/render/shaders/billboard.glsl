@@ -92,19 +92,20 @@ vec3 display() {
         // Content area UV (normalized within frame)
         vec2 content_uv = (uv - frame_width) / (1.0 - 2.0 * frame_width);
 
-        // Get animation offset based on style
+        // Scroll offset for the text-bar layout (type 2), the only layout that
+        // reads it. animation_style picks the rate.
         float anim_offset = 0.0;
         if (animate) {
             if (animation_style == 0) {
-                anim_offset = time * scroll_speed; // Horizontal scroll
+                anim_offset = time * scroll_speed;
             } else if (animation_style == 1) {
-                anim_offset = time * scroll_speed * 0.7; // Vertical scroll
+                anim_offset = time * scroll_speed * 0.7;
             } else if (animation_style == 2) {
-                anim_offset = time * 0.5; // Color cycle
+                anim_offset = time * 0.5;
             } else if (animation_style == 3) {
-                anim_offset = floor(time * 3.0); // Segment flash
+                anim_offset = floor(time * 3.0);
             } else {
-                anim_offset = time * 1.5; // Pulse
+                anim_offset = time * 1.5;
             }
         }
 

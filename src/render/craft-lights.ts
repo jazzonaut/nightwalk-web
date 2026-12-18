@@ -1,5 +1,5 @@
 // Feeds the nearest skycraft and road vehicles to the city materials as a few
-// shadowless headlight cones and tail glows (see `craftLightShader`).
+// shadowless headlight cones and tail glows (see `vehicleLightShader`).
 
 import * as T from 'three'
 

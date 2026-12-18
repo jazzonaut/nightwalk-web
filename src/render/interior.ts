@@ -147,7 +147,7 @@ export class InteriorView {
       80,
       this.material,
     )
-    // The ramen shop uses 144 bottle parts in addition to lights, bowls and stools.
+    // The ramen shop's shelves use 144 jar parts in addition to lights, bowls and stools.
     this.cylinders = new Batch(
       scene,
       new T.CylinderGeometry(0.5, 0.5, 1, 24),

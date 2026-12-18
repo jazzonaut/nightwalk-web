@@ -37,7 +37,8 @@ function raisedCrossing(id: number, n: number) {
 
 /**
  * The raised deck of crossing `n` over river `id`, or undefined when the crossing is flat.
- * The deck ramps up at the configured grade from each bank to its full rise. `low`, `high`
+ * The deck ramps up at the configured grade from each bank to `deck_rise`, lowered on short
+ * crossings so each ramp spans at most a third of the deck. `low`, `high`
  * and `knots` are z positions in metres; `height(z)` is the deck top above the street.
  */
 export function deckProfile(id: number, n: number) {

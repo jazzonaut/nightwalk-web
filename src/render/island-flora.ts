@@ -16,7 +16,7 @@ const tileSize = 512
 /** Golden angle (radians), spreading pine boughs evenly around the trunk. */
 const goldenAngle = 2.399963
 
-/** Vertices around each trunk ring; one extra closes the UV seam. */
+/** Segments around each trunk ring; each ring has one extra vertex to close the UV seam. */
 const trunkSegments = 12
 
 /**
@@ -227,8 +227,8 @@ export function islandPlant(grass: boolean) {
 }
 
 /**
- * Double-sided instanced material for `islandPlant` meshes. `shared` is the
- * common fragment prelude (fog, noise); `end` is the fade-out distance in
+ * Double-sided instanced material for `islandPlant` meshes. `atmosphereShader`
+ * is the common fragment prelude (fog, noise); `end` is the fade-out distance in
  * metres, exposed as the `plantEnd` uniform so it can be changed live.
  */
 export function plantMaterial(

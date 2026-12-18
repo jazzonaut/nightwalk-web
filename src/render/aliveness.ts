@@ -16,7 +16,7 @@ const trailSettings = aliveness.car_trails
 // Beam and particle settings for highlighting collected sites.
 const highlight = gameplay.buildings
 
-// Every car_trails setting becomes a uniform of the same name in trails.glsl.
+// Every car_trails setting becomes a uniform of the same name; trails.glsl declares the ones it reads.
 const trailUniforms = Object.fromEntries(
   Object.entries(trailSettings).map(([key, value]) => [
     key,

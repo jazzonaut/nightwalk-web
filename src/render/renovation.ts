@@ -19,8 +19,8 @@ const SCAFFOLD_BASE = 6
 
 /**
  * Add the scaffold and crane for one renovating block to `kit`.
- * The scaffold stands 1.55 m in front of the block's south face (min z) and the crane mast
- * rises 1 m further out, near the west end. All dimensions are in metres.
+ * The scaffold stands 1.55 m in front of the block's min-z face and the crane mast rises
+ * 1 m further out, 2 m in from the min-x end. All dimensions are in metres.
  */
 export function addRenovation(kit: StreetKit, block: Block) {
   const { min, max } = block.box
@@ -31,7 +31,7 @@ export function addRenovation(kit: StreetKit, block: Block) {
     rows = Math.min(9, Math.floor((max.y - SCAFFOLD_BASE) / LIFT_HEIGHT))
   const bayWidth = width / bays
 
-  // Standards, diagonal braces and netting on every third lift.
+  // Standards, diagonal braces and netting on every lift except each third one.
   for (let i = 0; i <= bays; i++) {
     const left = centreX + width * (i / bays - 0.5)
     kit.box(left, 3 + rows * 1.5, z, 0.094, 6 + rows * 3, 0.094, concrete)

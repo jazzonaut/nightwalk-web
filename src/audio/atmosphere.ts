@@ -51,8 +51,8 @@ export function rainDrops(ctx: AudioContext, filter: AudioNode) {
 /**
  * Start a looping band-passed noise layer whose centre frequency sweeps by
  * `sweep` Hz around `hz` once every `period` seconds. Returns its gain,
- * initially silent. Different `offset` seconds into the stereo noise keep
- * the bands decorrelated, so wind and thunder have independent sweeps.
+ * initially silent. Different `offset` seconds into the shared noise buffer
+ * keep the bands decorrelated, so wind and thunder do not share a pattern.
  */
 function band(
   ctx: AudioContext,

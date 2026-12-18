@@ -57,7 +57,7 @@ vec4 calculate_trail(float pos_along, float in_lane_pos, int lane_index, float l
     // Noise-modulated width for organic edges
     float width_wobble = fbm(vec2(pos_along * 0.8 + time * 0.2, lane_seed)) * trail_width * 0.5;
 
-    // Motion blur widens the trail based on speed
+    // Motion blur widens the trail
     float blur_width_factor = 1.0 + motion_blur_strength * 0.5;
     float effective_width = (trail_width + width_wobble) * blur_width_factor;
 

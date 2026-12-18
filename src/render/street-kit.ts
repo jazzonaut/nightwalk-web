@@ -18,7 +18,7 @@ export const bridgeTrusses = 10
 
 export const V = T.Vector3
 
-/** Shared palette. Callers compare by identity: `wood` switches untagged parts to timber. */
+/** Shared palette. The kit compares by identity: `wood` switches untagged parts to timber. */
 export const iron = new T.Color('#34374a'),
   wood = new T.Color('#694334'),
   concrete = new T.Color('#535467'),
@@ -103,7 +103,7 @@ export class StreetKit extends Batch {
  halfSize=dot(position,position)>.74 && instanceMatrix[0].x==size.x && instanceMatrix[1].y==size.y ? .5*size : vec3(0.);
  metres=uv*(abs(normal.x)>.5?size.zy:abs(normal.y)>.5?size.xz:size.xy);
  tint=instanceColor;
- // Cull whole parts beyond their bounding sphere before rasterisation.
+ // Cull whole parts whose bounding sphere lies beyond the fade range spec.y.
  vec3 delta=instanceMatrix[3].xyz-detailEye;
  float radius=.5*length(mat3(instanceMatrix)*vec3(1.))+((spec.x==11.||spec.x==25.)?.03*length(cityWind):0.);
  gl_Position=dot(delta,delta)>(spec.y+radius)*(spec.y+radius)?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
@@ -276,7 +276,7 @@ export class StreetKit extends Batch {
 
   /**
    * Add an axis-aligned box centred at `(x, y, z)` with size `w x h x d` metres. `riseZ` shears
-   * the box so its top climbs `riseZ` metres per unit of depth.
+   * the box so its +z end sits `riseZ` metres higher than its -z end.
    */
   box(
     x: number,

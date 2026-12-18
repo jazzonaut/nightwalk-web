@@ -1,5 +1,5 @@
 // The elevated old motorway viaduct along the city's central avenue and the night markets
-// built beneath it and in empty plots. Also owns the express network's `Roads` batches.
+// built beneath it and in empty plots. Also owns the express network's `MotorwayRoads`.
 
 import * as T from 'three'
 
@@ -368,8 +368,9 @@ export class Viaduct {
       const here = expresswaySection(chunk * chunkSize + k),
         next = expresswaySection(here.x + 2)
 
-      // Shear each chord to keep vertical faces plumb through a bend. `side` anchors the
-      // strip to an edge (-1, +1) or the centreline (0); zero `width` spans the deck.
+      // Shear each chord to keep vertical faces plumb through a bend. `side` places the strip
+      // as a fraction of the half-width, from the centreline (0) to an edge (+-1); zero
+      // `width` spans the deck.
       const strip = (
         y: number,
         depth: number,
@@ -499,7 +500,7 @@ export class Viaduct {
   }
 
   /**
-   * A double row of market booths centred at (x, z). `facing` is +1 or -1 and mirrors the
+   * One row of three market booths centred at (x, z). `facing` is +1 or -1 and mirrors the
    * row in X; booth sides (`across`) are measured against it, positions `along` in +Z.
    * Sign instance colours store the menu atlas row in red.
    */

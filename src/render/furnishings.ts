@@ -147,7 +147,7 @@ void main(){
   col+=base*.22;
   col.r+=smoothstep(.22,.45,base.r-base.g)*.58;
   #else
-  // Cool skylight catches the rims of the fan shrouds and exposed pipes.
+  // Remaining props (dish, duct, bin, parcels): a cool skylight rim on upward faces.
   col+=vec3(.022,.042,.08)*pow(1.-max(0.,dot(normal,eye)),3.)*max(normal.y,0.);
   #endif
   gl_FragColor=vec4(fog(col),1.);
@@ -223,7 +223,7 @@ function footprint(
   return plane
 }
 
-/** A transparent latitude grid that spins and bobs above the kiosk projector. */
+/** A transparent latitude-longitude grid that spins and bobs above the kiosk projector. */
 function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
   const material = new T.ShaderMaterial({
     uniforms,

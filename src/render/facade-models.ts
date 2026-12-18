@@ -28,7 +28,10 @@ export const fanProfiles = [
 /** Fan guard hoop radius in the condenser UV space of `fanProfiles`. */
 export const hoopRadius = 0.462
 
-/** Amplitudes in metres of the two sine waves that sway window-box leaves in the wind. */
+/**
+ * Amplitudes of the two sine waves that sway window-box leaves, in metres per unit of
+ * `core.weather` wind (the shader multiplies them by the wind vector).
+ */
 export const leafWind = [0.009, 0.005]
 
 /**
@@ -115,7 +118,7 @@ function surround(w: number, h: number, round: number, lip: number) {
 
 /**
  * Window surround for facade style `style` (index into `windowSizes`), centred on the opening.
- * The wall's existing mullion and upper transom stay visible through the fade.
+ * Also models a central mullion and an upper transom bar a quarter of the height above centre.
  */
 export function frameModel(style: number) {
   const [w, h] = windowSizes[style]

@@ -37,7 +37,7 @@ vec3 paintFace(vec3 base,vec3 p,out float face,out float head){
     head=smoothstep(1.44,1.51,p.y);
     #endif
 
-    // q is relative to the right eye socket; x mirrors both eyes onto one side.
+    // q is relative to the midpoint between the eyes; x mirrors both eyes onto one side.
     vec3 q=p-socket;
     float x=abs(q.x);
     float skin=smoothstep(.026,.115,base.r-base.b*.65);

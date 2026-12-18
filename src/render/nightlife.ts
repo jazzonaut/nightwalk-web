@@ -1,5 +1,6 @@
 /**
- * Street-life props drawn around the camera: sliding shop entrances, transit clocks and shelters,
+ * Street-life props drawn around the camera: sliding shop entrances, transit stop clocks, noodle
+ * counter tableware,
  * roof gardens, courier drones and parcels, shopping bags, the night-shift refuse crew and soft
  * contact shadows. Also places walkers from foot traffic, crosswalk walks and interior tasks
  * through `Pedestrians` when the painted people are available.
@@ -35,7 +36,7 @@ import finish from './shaders/finish.glsl?raw'
 const V = T.Vector3
 const up = new V(0, 1, 0)
 
-/** Maximum instances per prop batch; `Batch.put` throws beyond this. */
+/** Maximum instances per prop batch; `Batch.put` silently drops any beyond this. */
 const BATCH_CAPACITY = 256
 
 /** Peak ankle reach in metres while an indoor visitor walks the aisle. */
@@ -100,14 +101,14 @@ const vertex = `
   void main(){
     vec3 p=position;local=position;plate=joint;
     crewRange=instanceColor.b;
-    // Joint 10 rolls the shutter up. 11–12 encode sweep weights from
+    // Joint 10 lifts the shutter. 11-12 encode sweep weights from
     // the jacket shoulder to the broom so both gloves stay on its shaft.
     if(instanceColor.g>0. && (joint==14.||joint==15.))p=vec3(0.);
     if(abs(joint)==13.)p.x+=sign(joint)*instanceColor.r*.646;
     else if(joint==10.) p.y+=instanceColor.g;
     else if(joint>=11.&&joint<=12.) p.x+=(joint-11.)*instanceColor.r;
     else if(abs(joint)==1.){
-      // Swing from the hip. Shader motion follows distance along the crossing.
+      // Swing each leg about the hip; r is the signed stride fraction.
       float angle=joint*.43*instanceColor.r;
       p.y-=.81;
       p.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.yz;

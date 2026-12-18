@@ -19,14 +19,17 @@ const { fall_damage: fallDamage } = gameplay
 /** Largest anchor hold as a fraction of the cable, so start and end holds never overlap. */
 const MAX_HOLD_FRACTION = 0.49
 
-/** Climb angle in radians above which climbing loses efficiency instead of sliding freely. */
+/**
+ * Travel angle in radians above which powered riding is scaled by climb efficiency. The angle
+ * is `asin(-tangent.y) * input`, so it is positive when moving downhill along the cable.
+ */
 const STEEP_CLIMB_RADIANS = 0.1
 
 /** Slide acceleration in m/s² below which an unpowered rider is also damped each step. */
 const FLAT_SLIDE_ACCELERATION = 0.5
 const FLAT_SLIDE_DAMPING = 0.98
 
-/** Vehicles further than this along either axis, in metres, cannot touch the player. */
+/** Aircraft further than this along either axis, in metres, cannot touch the player. */
 const AIRCRAFT_CONTACT_RANGE_M = 8
 
 /** Rail line proximity in metres within which the passing train is a solid. */
@@ -37,7 +40,7 @@ const TRAIN_CENTRE_ABOVE_RAIL_M = 1.7
 const TRAIN_WIDTH_M = 3.6
 const TRAIN_HEIGHT_M = 3.4
 
-/** How far outside a doorway jamb, in metres, the room floor still counts as indoors. */
+/** How far in front of the doorway, between the jambs, the room floor still applies, in metres. */
 const DOORSTEP_DEPTH_M = 0.25
 
 /** 1 when `code` is held, else 0. */

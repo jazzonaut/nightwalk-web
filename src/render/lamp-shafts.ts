@@ -7,7 +7,7 @@ import { scenery, worldgen } from '../core/config.ts'
 import { Batch } from './batch.ts'
 import type { CameraVolumes } from './visibility.ts'
 
-/** Cone width as a fraction of the lamp height. */
+/** Width of each shaft's bounding box as a fraction of the lamp height. */
 const shaftWidth = 0.81
 
 // The box only bounds the pixels to shade. Integrate the widening beam

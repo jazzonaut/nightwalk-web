@@ -181,8 +181,8 @@ export function* cycleLinks(
 }
 
 /**
- * Sample the rounded rectangle inside a block by arc length, clockwise from
- * the north-east corner. Arc lengths are filled in later.
+ * Sample the rounded rectangle inside a block, clockwise from the north-east
+ * corner. Arc lengths are filled in later.
  */
 function circuitPoints(left: number, right: number, top: number, bottom: number) {
   const points: TrackSample[] = []

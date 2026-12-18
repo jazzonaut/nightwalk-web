@@ -1,4 +1,4 @@
-// Pavement areas reserved for street furniture (lamps, bus stops, rail and viaduct piers), so
+// Pavement areas reserved for street furniture (lamps, bus stops, rail posts and piers), so
 // decorative props and booths never block a footway.
 
 import type { generate } from './buildings.ts'

@@ -301,7 +301,7 @@ function FallPenalty(random: () => number) {
     let mid = Math.sin(midPhase) * 0.22 + Math.sin(detunedPhase) * 0.12
     mid *= decay(t, 0.12)
 
-    // Tiny click at start (not noisy)
+    // Tiny noise click at start
     let crack = 0
     if (t < 0.015) {
       const crackEnv = decay(t, 0.004)

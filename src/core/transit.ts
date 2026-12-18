@@ -110,7 +110,8 @@ export function busPlatform(lane: Lane) {
 export const shuttleCapacity = (2 * Math.ceil(roadTraffic.radius / block) + 2) ** 2
 
 /**
- * One bidirectional Northline coach per dry cross-town span. Its position is
+ * One bidirectional Northline coach per block, between its first and last
+ * dry eastbound bays. Its position is
  * a pure function of absolute time, so timetable slots survive streaming,
  * including at negative block coordinates.
  */

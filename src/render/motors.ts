@@ -54,7 +54,7 @@ const drawRange =
 const unitScale = new V(1, 1, 1),
   white = new T.Color(1, 1, 1)
 
-/** HDR marker tints: cyan for the air line, gold for parcels and the bus line. */
+/** HDR marker tints: cyan for the air line and plain goals, gold for parcels, courier goals and the bus line. */
 const cyan = new T.Color(0.06, 2.3, 3.3),
   gold = new T.Color(3.4, 1.22, 0.12)
 

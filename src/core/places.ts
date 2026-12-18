@@ -57,7 +57,10 @@ export const crowns = [
 
 const placeSettings = worldgen.places
 
-/** Quarter indices used by placement rules. */
+/**
+ * Indices used by placement rules: into `quarters` for Foundry, Northline Central and Marina,
+ * into `spaces` for the rest.
+ */
 const FOUNDRY = 2
 const LANTERN_MARKET = 4
 const NORTHLINE_CENTRAL = 5
@@ -159,8 +162,8 @@ export function skylineStyle(seed: number, quarterKind: number) {
 }
 
 /**
- * Elliptical deck radii [across, half depth] in metres per monument. Site selection and mesh
- * generation share the same footprint, in the order of the F2 destinations.
+ * Elliptical deck radii [along x, along z] in metres per monument, in `monuments` order. Site
+ * selection and mesh generation share the same footprint.
  */
 export const foundations = [
   [24, 14.64],

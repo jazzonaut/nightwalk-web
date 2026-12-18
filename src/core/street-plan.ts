@@ -134,7 +134,7 @@ function closedLinks(x: number, z: number) {
       }
     }
 
-  // Close a link only if both ends keep three links and a detour exists.
+  // Close a link only if both ends have at least three links (two remain) and a detour exists.
   for (const { a, b } of choices.sort((a, b) => a.rank - b.rank)) {
     if (neighbours[a].size <= 2 || neighbours[b].size <= 2) continue
     const seen = new Set([a])
@@ -318,8 +318,8 @@ if (!(ramp > 0 && crossingDepth > 0 && Number.isFinite(ramp + crossingDepth)))
 
 /**
  * Z centres of the raised crossings on arterial `col` either side of
- * channel `id`. A table must fit beyond the highest bank on BOTH sides,
- * including its ramps, and leave room for the next junction's own zebra.
+ * channel `id`. Each side keeps its table only if the table and its ramps
+ * clear the water and leave room for the next junction's own zebra.
  */
 export function landings(col: Road, id: number) {
   const x = col.position

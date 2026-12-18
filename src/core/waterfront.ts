@@ -24,7 +24,7 @@ export function waterfront(seed: number) {
     throw new RangeError('Invalid waterfront dimensions')
   const rng = random(seed, 3)
   const phase = rng() * Math.PI * 2
-  // River centreline: two long meanders and a shorter ripple, zero at x = 0.
+  // River centreline: one long meander and a shorter ripple, zero at x = 0.
   const bend = (x: number) =>
     basin.bend * (Math.sin(x / 178 + phase) - Math.sin(phase) + 0.26 * Math.sin(x / 77))
   const shore = (x: number, side: number) =>

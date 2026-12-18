@@ -235,7 +235,8 @@ export class StreetPlay {
       return false
     }
     if (key === 'KeyT') {
-      // Cycle the guide: the line not served nearby first, then the other, then off.
+      // Cycle the guide: N07, A02, off. Starts at A02 when standing at an N07 stop,
+      // so that cycle skips N07.
       this.waiting = undefined
       this.selectedLine =
         this.selectedLine === 'N07'
@@ -270,7 +271,7 @@ export class StreetPlay {
     return true
   }
 
-  /** Pick the first solid body under the crosshair, unless a world surface is nearer. */
+  /** Pick the nearest solid body under the crosshair, unless a world surface is nearer. */
   focus(g: Game): Focus | undefined {
     if (this.aboard || this.waiting || g.overheadView || g.viewPrism || g.flyby) return
     const eye = g.eye,
@@ -484,7 +485,7 @@ export class StreetPlay {
     g.say('Intercept the gold parcel')
   }
 
-  /** Lay out race gates along the street network ahead of the player's car or the nearest one. */
+  /** Lay out race gates along the street network ahead of the player's, aimed or nearest car. */
   private startRace(g: Game, aimed: Motor | undefined) {
     const car =
       this.seat?.car ??

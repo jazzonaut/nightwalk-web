@@ -71,7 +71,7 @@ export function validateWaterways(c = waterways) {
 validateWaterways()
 
 /**
- * Smooth value noise in [0, 1) along X with knots every `scale` metres,
+ * Smooth value noise in [0, 1] along X with knots every `scale` metres,
  * independent per channel `id` and `stream`. Sampled in absolute
  * coordinates. Signed knots make generation independent of which end of a
  * reach streams in first.

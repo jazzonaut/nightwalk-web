@@ -1,5 +1,5 @@
 /**
- * Rising steam from manholes, rooftop vents, cooler outlets and food stalls,
+ * Rising steam from manholes, facade plant outlets, rooftop coolers and food stalls,
  * drawn as camera-facing puffs animated entirely in the vertex shader.
  */
 

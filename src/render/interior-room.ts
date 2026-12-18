@@ -208,7 +208,7 @@ export class RoomBuilder {
     )
   }
 
-  /** Upright cylinder of `radius` and `height`, pitched about x to face forward. */
+  /** Upright cylinder of `radius` and `height`, optionally pitched about x (radians). */
   private disc(
     x: number,
     y: number,
@@ -358,7 +358,7 @@ export class RoomBuilder {
     const { left, right, middle, roomWidth, roomDepth, seed } = this
     const art = this.pools.art
 
-    // Backlit exit panel and small enamel plaques on the street-facing wall.
+    // Backlit exit panel and framed skyline prints on the street-facing wall.
     this.box(0, lintel + 0.31, 0.16, 0.77, 0.3, 0.06, 0x155843)
     art.print(atlasTile.exit, 0, lintel + 0.31, 0.196, 0.71, 0.235, 0, 0, 1.4)
     const glass = this.room.glass
@@ -507,9 +507,10 @@ export class RoomBuilder {
   }
 
   /**
-   * Rear wall cladding and decoration: timber battens behind the sign,
-   * ceramic courses in the kitchen, brushed panels at the clinic and repair
-   * bench, then prints, a clock or a canopy depending on the venue.
+   * Rear wall cladding and decoration: vertical battens (timber, or trim
+   * seams on panelled pharmacy, repair and hotel walls), horizontal courses
+   * in the ramen shop and pharmacy, then a counter canopy, prints or a clock
+   * depending on the venue.
    */
   buildRearWall() {
     const { middle, roomWidth, roomHeight, roomDepth, seed, wood } = this
@@ -590,7 +591,7 @@ export class RoomBuilder {
     return atlasTile.landscape + ((seed + 1) % 4)
   }
 
-  /** Office clock: a 0.57 m dial with twelve hour marks and two hands. */
+  /** Office clock: a dial of 0.57 m radius with twelve hour marks and two hands. */
   private wallClock(x: number) {
     const roomDepth = this.roomDepth
     this.disc(x, 1.91, roomDepth - 0.164, 0.57, 0.084, trim, Math.PI / 2)

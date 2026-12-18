@@ -42,7 +42,7 @@ const meterSegments = 8
 /** Most score popups kept on screen at once. */
 const maxPopups = 12
 
-/** Seconds the mode banner stays fully visible before fading over one second. */
+/** Seconds the mode banner stays on screen, fading out over the last second. */
 const modeBannerSeconds = 4
 
 /** Seconds over which consecutive score losses merge into one popup. */

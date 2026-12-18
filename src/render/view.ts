@@ -124,7 +124,7 @@ export class View {
   private pedestrians?: Pedestrians
   readonly courierReady: Promise<void>
 
-  /** The flyby spline built from `path`. */
+  /** The flyby spline built from `flybyPath`. */
   flybyCurve?: T.CatmullRomCurve3
 
   flybyPath?: T.Vector3[]
@@ -581,7 +581,7 @@ export class View {
       ? 1 - T.MathUtils.smoothstep(camera.position.y, begin, end)
       : 0
     if (reflect) {
-      // Project both pavement elevations through the reflected camera.
+      // Reflect the camera about the road plane, keeping its view direction mirrored.
       this.mirror.copy(camera)
       this.mirror.position.y = 2 * worldgen.roads.road_height - camera.position.y
       camera.getWorldDirection(mirrorDirection)

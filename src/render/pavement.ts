@@ -326,8 +326,8 @@ export class Pavement {
     endRise = 0,
   ) {
     if (this.tileCount >= this.edges.count) throw Error('Pavement capacity exceeded')
-    // 1–3 occupy the north slot on bridges. Pedestrian links use
-    // 5 (east–west) or 6 (north–south) above the south edge bit.
+    // Kinds 1-3 (bridge footway, zebra table, crossing ramp) replace the north slot.
+    // Link kinds 5 (east-west) and 6 (north-south) add kind * 2 above the south edge bit.
     this.edges.setXYZW(
       this.tileCount,
       edges & west ? 1 : 0,

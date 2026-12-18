@@ -23,8 +23,8 @@ const liftStationsByModel = new Map(airframeNames.map((name) => [name, liftStati
 /**
  * One instanced draw for all drive effects. Per craft: four vertical jet ribbons,
  * two trailing wakes and one road disc, so capacity is seven per craft.
- * Each instance matrix stores the ribbon axis in column 0, and the width and the
- * disc flag in elements 4 and 5 of column 1; column 3 is the start point.
+ * Each instance matrix stores the ribbon axis in column 0, the width and the
+ * disc flag in column 1 (elements 4 and 5) and the start point in column 3.
  */
 export class DriveEffects {
   private matrix = new T.Matrix4()
@@ -166,7 +166,7 @@ export class DriveEffects {
         this.emit(driveConfig.wake_width * scale, intensity * speed * driveConfig.wake_energy)
       }
 
-      // Downward jet under each lift unit, clipped 0.52 m (scaled) above the road.
+      // Downward jet under each lift unit, clipped to end 0.01 m (scaled) above the road.
       for (const z of liftStationsByModel.get(name)!) {
         this.placePoint(sign * (passengerWidth(name) + 0.056), -0.51, z, scale, rotation, origin)
         this.axis.set(

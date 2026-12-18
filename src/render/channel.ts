@@ -1,5 +1,5 @@
 // Standalone "South Channel" concept page (channel.html): a seeded waterfront with terraced
-// towers, skywalks and a cable-stayed bridge, viewed with orbit controls over reflective water.
+// towers, skywalks and a suspension bridge, viewed with orbit controls over reflective water.
 
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'

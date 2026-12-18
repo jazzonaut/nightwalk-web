@@ -89,7 +89,7 @@ export class Effects {
     this.cores = new Batch(scene, new T.OctahedronGeometry())
     this.rings = new Batch(scene, new T.TorusGeometry(1, 0.07, 6, 24))
     this.batches = [this.cones, this.shards, this.cores, this.rings]
-    // Preserve the faceted shading on the Warden, its shards and the seeker cones.
+    // Add fixed-light faceted shading to the Warden core, its shards and the seeker cones.
     for (const mesh of [this.cones, this.shards, this.cores]) {
       const material = mesh.material as T.MeshBasicMaterial
       material.onBeforeCompile = (shader) => {

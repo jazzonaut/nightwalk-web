@@ -59,8 +59,8 @@ type Part = {
 
 /**
  * Records transformed parts and bakes them into one indexed mesh per design.
- * The two motion components of each vertex encode the cabin pivot, or a
- * sentinel for the rotating rim and stationary structure.
+ * The two motion components of each vertex hold the cabin pivot, a sentinel
+ * (x > 50) for the rotating rim, or zero for stationary structure.
  */
 export class Metalwork {
   private parts: Part[] = []

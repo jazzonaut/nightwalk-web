@@ -61,10 +61,10 @@ type Mix = {
  * the first gesture and on first use, and parameters change only when their
  * quantised targets change so per-frame updates schedule few events.
  *
- * Graph: effects `bus` and ambience `environment` sum into a limiter
- * (protectPeaks) before the destination. Rain, city hum, gusts and thunder
- * share the `extras` gain under `environment`. Spatial street layers feed
- * `environment` directly.
+ * Graph: `effectsBus` and `ambienceBus` sum into a limiter (protectPeaks)
+ * before the destination. Rain, city hum, gusts and thunder share the
+ * `extras` gain under `ambienceBus`. Spatial street layers feed
+ * `ambienceBus` directly.
  */
 export class Sound {
   private music = new Music()
@@ -381,7 +381,7 @@ export class Sound {
     return raining
   }
 
-  /** Chime once for each lift arrival while effects are audible. */
+  /** Chime when the lift arrival count changes while effects are audible. */
   private updateLiftChime(game: Game, audible: boolean) {
     if (this.liftArrivals === game.vertical.arrivals) return
     this.liftArrivals = game.vertical.arrivals

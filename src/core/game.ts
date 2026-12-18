@@ -56,7 +56,10 @@ const CABLE_PICK_RADIUS_M = 0.4
 /** Minimum spacing in metres between placed prisms. */
 const PRISM_MIN_SPACING_M = 2
 
-/** Seated look-down pitch in radians and bench-free refuge yaw as a fraction of pi. */
+/**
+ * Seated look-down pitch in radians, and yaw on a refuge seat (not a skywalk bench) as a
+ * fraction of pi.
+ */
 const SEATED_PITCH = -0.13
 const REFUGE_SEATED_YAW_FRACTION = 0.7
 
@@ -195,10 +198,10 @@ export class Game {
   /** Cable currently being ridden. */
   riddenCable?: Vector3[]
 
-  /** Fractional segment index along `ride`. */
+  /** Fractional segment index along `riddenCable`. */
   rideIndex = 0
 
-  /** Speed along `ride` in m/s. */
+  /** Speed along `riddenCable` in m/s. */
   rideSpeed = 0
 
   /** Seconds before `lastCable` can be re-attached after detaching. */
@@ -881,7 +884,7 @@ export class Game {
   /**
    * Nearest cable within `range` metres of the eye, excluding the one being ridden and, unless
    * `aimed`, the one just left. With `aimed`, only the hovered cable qualifies. On success it
-   * sets `index` to the closest point and resets the attach animation.
+   * sets `rideIndex` to the closest point, zeroes `rideSpeed` and resets the attach animation.
    */
   findCable(range: number, aimed = false) {
     if (!this.cables.length) return

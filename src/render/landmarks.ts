@@ -98,8 +98,9 @@ export class Landmarks {
     c+=copper*(bezel+hub+studs+.34*smoothstep(.96,1.02,r));
     c+=vec3(1.,.54,.19)*(.07*exp(-r)+max(max(ticks+.39*minuteMarks,hands),rim));
  }else if(tint.r<0.){
- // Paving centred on the open pickup route. A brass compass and
- // double border lead to the two covered benches.
+ // Square paving with a brass border and inlay: a compass with a
+ // double ring by default, replaced below for some kinds. Every kind
+ // gets lantern glow along the Compass plaza's two arcade lines.
  vec2 p=local.xz;
  float d=length(p),edge=max(abs(p.x),abs(p.y));
  float pixel=max(.0001,fwidth(d));

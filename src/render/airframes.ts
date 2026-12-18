@@ -29,7 +29,7 @@ export const airframeEnds: Record<Model, [number, number]> = {
 }
 
 /**
- * Stable livery for a fleet ID: the model index into `models`, the paint index into
+ * Stable livery for a fleet ID: the model index into `airframeNames`, the paint index into
  * `scenery.fleet.paint` and a three-digit fleet number (100-999) shown on the doors.
  * Express and commuter profiles always fly the Needle and Northline.
  */

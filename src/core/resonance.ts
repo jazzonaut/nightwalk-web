@@ -67,7 +67,7 @@ export class Resonance {
   /** Seconds before the alert starts decaying. */
   quiet = 0
 
-  /** Seconds the warden stays repelled after a beam hit. */
+  /** Seconds the warden stays repelled after the beam calms it. */
   calm = 0
 
   /** Seconds of beam contact accumulated on the warden. */

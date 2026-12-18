@@ -110,7 +110,7 @@ function layerLoop(ctx: BaseAudioContext, kind: Layer) {
 
     let value = 0
     if (kind === 'crowd') {
-      // Overlapping, syllable-length envelopes around two formant bands.
+      // Low-passed noise with syllable-rate amplitude modulation inside slow phrases.
       const phrase = 0.5 + 0.5 * tone(0.375)
       value = (low * 0.62 + mid * 0.12) * (0.5 + 0.3 * tone(3.25) + 0.2 * tone(4.875)) * phrase
     } else if (kind === 'engine')

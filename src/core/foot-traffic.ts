@@ -673,7 +673,7 @@ export class FootTraffic {
     const { id, trips, variant } = first
     let seat = hash(id, trips) % capacity
     while (load.some((p) => p.seat === seat)) seat = (seat + 1) % capacity
-    // Commuters ride the N07 through one stop and get off at the next.
+    // Commuters and shift workers ride the N07 through one stop and get off at the next.
     const through =
       key.startsWith('N07/') && (first.role === 'commuter' || first.role === 'shift worker')
     return {

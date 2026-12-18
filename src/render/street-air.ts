@@ -153,7 +153,7 @@ export class StreetAir extends Batch {
 const copper = new T.Color('#98644b')
 
 /**
- * A gutter run along the first-floor line with a copper collar and a spout
+ * A gutter run at the top of the first floor with a copper collar and a spout
  * at (`x`, `z`) in metres, discharging onto the pavement.
  */
 export function gutter(kit: StreetKit, x: number, z: number) {

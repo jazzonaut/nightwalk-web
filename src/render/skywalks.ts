@@ -32,7 +32,7 @@ const opal = new T.Color(0.65, 0.47, 0.31)
 /** Tint of the glazing panels. */
 const cool = new T.Color(0.34, 0.52, 0.78)
 
-/** Sign texture rows; a sign's tag selects its row (tag 13 + row index). */
+/** Sign texture rows. Tags 13-20 select rows 0-7 and tags 26-27 rows 8-9. */
 const rows = [
   '00   STREET',
   '01   MARKET',
@@ -164,7 +164,7 @@ function dressParts(kit: StreetKit, station: Station, glass: Batch, tint: T.Colo
     }
 
     if (role === 'rail') {
-      // Consecutive stair balusters share a sloping handrail below.
+      // Skip short stair balusters. `balustrade` draws the sloping stair rails.
       if (depth <= 0.5 && width < 0.11) continue
       kit.box(cx, cy - 0.43, cz, width, 0.25, depth, enamel)
       const alongX = width > depth
@@ -564,7 +564,7 @@ export class SkywalkView {
     this.visible.capture()
   }
 
-  /** Escalator treads moving up two storeys at the configured belt speed. */
+  /** Escalator treads climbing one level to the bridge deck at the configured belt speed. */
   private escalator(kit: StreetKit, station: Station, time: number) {
     const count = worldgen.skywalks.treads_per_flight * 2
     const run = (2 * hall.flight) / count

@@ -210,7 +210,7 @@ export function ferryModel(cargo = false) {
 function buildFreighter({ add, box, rail, post, startFittings }: FerryBuilder) {
   const { lamp, cabin, tyre } = finishId
 
-  // Stretch the central cargo hold and keep the bow profiles clear of the berth.
+  // The passenger hull lofts, stretched lengthwise to the freighter's half-length.
   const shell = (y: number, height: number, halfWidth: number, keel: number) =>
     hull(y, height, halfWidth, keel).scale(1, 1, freightHalfLength / passengerHalfLength)
   add(shell(-0.32, 1.09, 2.11, 0.91), 0, 0, 0, navy)
@@ -265,7 +265,7 @@ function buildFreighter({ add, box, rail, post, startFittings }: FerryBuilder) {
   }
 }
 
-/** Passenger ferry: cabin with lettered sides, central wheelhouse and twin funnels. */
+/** Passenger ferry: lettered hull sides, saloon cabin, central wheelhouse and twin funnels. */
 function buildPassengerFerry(builder: FerryBuilder) {
   const { add, box, post, startFittings } = builder
   const { lamp, letter, cabin, glass, deck, tyre, board } = finishId
@@ -397,7 +397,7 @@ function addPassengerFittings({ add, box, rail, post }: FerryBuilder, side: numb
     ]
     for (let i = 0; i < path.length; i++) {
       const [x, along] = path[i]
-      // The centreline post at the bow is shared, so only one side adds it.
+      // The centreline post at each end is shared, so only one side adds it.
       if (x || side > 0) post(side * x, 1.43, end * along, 0.032, 0.9, steel)
       if (i)
         for (const height of [1.39, 1.87]) {

@@ -8,7 +8,7 @@ import { worldgen } from '../core/config.ts'
 
 export { lampHead } from '../core/street.ts'
 
-// Lamp height and arm reach in metres. The arm must clear half a minor street.
+// Lamp height and arm reach in metres. The arm must be shorter than half a minor street width.
 const { light_height: lampHeight, arm_reach: reach, light_color } = worldgen.street_lights
 if (!(reach > 0 && reach < worldgen.roads.minor_width / 2))
   throw RangeError('Invalid light arm length')

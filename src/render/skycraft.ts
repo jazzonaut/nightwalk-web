@@ -48,8 +48,9 @@ function letteringSheet() {
 
 /**
  * The shared fleet material. `surface` IDs come from airframes.ts; the instanced
- * `service` attribute is (gear travel m, idle 0-1, fleet number or board, door channel).
- * A negative door channel marks a Northline shuttle; its offset from -2 is the door travel.
+ * `service` attribute is (gear travel m, idle 0-1, fleet number or board, trim/door channel).
+ * The last channel mixes the trim towards cyan (0-1) on regular craft. A negative value
+ * marks a Northline shuttle; its offset from -2 is the door travel.
  */
 function fleetMaterial(atmosphere: City['atmosphere']) {
   return new T.ShaderMaterial({

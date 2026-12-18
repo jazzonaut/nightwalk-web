@@ -45,8 +45,8 @@ export class Tour {
     const { x, z } = this.direction
     const forward = x ? (x > 0 ? east : west) : z > 0 ? south : north
     const side = x ? (sign * x > 0 ? north : south) : sign * z > 0 ? east : west
-    // Keep the tour's flights over water. At a new pedestrian link take
-    // the through road or an open turn without doubling back.
+    // Only pedestrian links are avoided, so the tour may still fly over water.
+    // At a pedestrian link take the through road or an open turn without doubling back.
     if (turn && !(closed & side)) this.direction.set(sign * z, 0, -sign * x)
     else if (closed & forward) {
       const turnSign = open & side ? sign : -sign

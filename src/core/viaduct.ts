@@ -117,7 +117,7 @@ export function expresswaySection(x: number) {
 
 /**
  * X coordinates in metres of the portal frames owned by chunk column `i`:
- * one per minor-street block, away from turning lanes, bus stops and canals.
+ * one per minor-street block, away from junctions, bus stops and canals.
  */
 export function supports(i: number) {
   const out: number[] = []
@@ -127,7 +127,7 @@ export function supports(i: number) {
     x < (i + 1) * chunkSize;
     x += interval
   ) {
-    // Try either side of the stop within the same owning chunk.
+    // Try mid-block, then an eighth of a block either side, within the owning chunk.
     for (const candidate of [x, x - interval / 8, x + interval / 8]) {
       if (
         Math.floor(candidate / chunkSize) !== i ||

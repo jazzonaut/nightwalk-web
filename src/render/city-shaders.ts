@@ -337,7 +337,7 @@ if(closeWall>0.){
  float crust=streak*age*(.4+.6*smoothstep(.12,.48,abs(q.x)));
  c=mix(c,c*vec3(.48,.34,.27)+vec3(.033,.011,.003),crust);
 }
-// Ward-specific spandrels sit between the windows. Keep the surface
+// District-specific spandrels sit between the windows. Keep the surface
 // relief broad so the pattern dies away before it turns into stripes.
 if(closeWall>0.&&!painted){
  float weight=closeWall*districtStrength;
@@ -408,7 +408,7 @@ uint face=(abs(N.x)>.5?2u:0u)+(index&1u);
 float variation=unitFloat(combine(maskHash(level,index),face));
 vec3 col=windowLight(detail.x/65535.,variation,localTint,districtStrength);
 if(apartmentBlock){
-    // Shared curtains within a flat, independent brightness per room.
+    // Rooms in a flat share curtains and shade but are lit independently.
     float unit=windowHash(vec2(floor(cell.x/3.)+seed,float(level)));
     float shade=mix(.42,1.,unit);
     col=mix(col,windowWarm*vec3(1.,.84,.66)*max(col.r,max(col.g,col.b)),residentialWarmth)*shade;

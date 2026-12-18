@@ -296,8 +296,8 @@ export class Room {
       home ? 0.88 : shop ? 1.02 : 0.82,
       0.84,
     )
-    // Reserve the rear seating group and the two desk chairs in the same footprint list used
-    // to draw contact shadows.
+    // Deeper homes add a low table in front of the sofa. Every fitting also feeds the renderer's
+    // contact-shadow footprints.
     if (home && this.depth >= 8)
       this.addFitting('table', mid, this.depth - 2.95, 1.85, 0.42, 0.86, 0)
 

@@ -274,7 +274,8 @@ export class Suspension {
    * Collide with an upright box centred at (x, z) of width `w`, length `l`
    * and heading `yaw`, spanning heights `base` to `top`. Uses an exact
    * separating-axis test of all six face normals and the nine cross products
-   * of edge directions. `other` is the car hit, if any; it shares the impulse.
+   * of edge directions. `other` is the car hit, if any: its motion adds to the
+   * closing speed, it takes damage, and a lane car loses speed along its route.
    */
   collide(
     v: Motor,

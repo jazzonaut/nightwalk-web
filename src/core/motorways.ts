@@ -27,7 +27,7 @@ const motorway = worldgen.motorway,
 /** Region size in metres along x (width) and z (depth). */
 const [regionWidth, regionDepth] = layout.region_m
 
-/** Distance in metres from the interchange centre to the start of each turning ramp. */
+/** Distance in metres from the interchange centre to where right-turn ramps leave and join. */
 const approach = layout.approach_m
 
 /** Half width in metres of a mainline deck. */
@@ -396,8 +396,9 @@ function addMainline(builder: Builder, axis: number, access: Edge[]) {
 
 /**
  * Add the interchange ramp of `kind` that leaves the carriageway heading in
- * `direction`. A right turn ends downstream; a cloverleaf loop turns three
- * quarters left and returns upstream. Ramps climb or descend one level gap.
+ * `direction`. A right turn leaves before the crossing and ends past it; a
+ * cloverleaf loop leaves past the crossing and curves right through three
+ * quarters of a turn to head left. Ramps climb or descend one level gap.
  */
 function addTurn(builder: Builder, direction: number, kind: 'right' | 'loop') {
   const { X, Z } = builder
