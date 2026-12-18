@@ -1,36 +1,71 @@
-import { FacadeParts, hasDivider } from './facadeParts.ts'
-import { frameRange } from './facadeModels.ts'
-import { markets } from '../core/viaduct.ts'
-import { castCityShadow } from './shadows.ts'
-import { shopCode, shopBay } from '../core/cityLife.ts'
-import * as T from 'three'
-import type { Block } from '../core/buildings.ts'
-import { worldgen as cfg, scenery } from '../core/config.ts'
-import { boothFront } from '../core/refuges.ts'
-import { frontage, type Frontage } from './frontage.ts'
-import type { World } from '../core/world.ts'
-import { relief, reliefPalette, type Vent } from './relief.ts'
-import { chunkSize } from '../core/roads.ts'
-import { uploadInstances } from './batch.ts'
-import { fraction } from '../core/seed.ts'
-import { recordBranch } from './lettering.ts'
-import { localTint } from './districts.ts'
+// Axis-aligned architectural detail for every block near the camera: shop hoods, bay dividers,
+// hanging signs, takeaway counters, floor ledges, terrace cornices, roof aerials and the facade
+// relief from relief.ts. Details are generated once per block, cached, and packed into paged
+// instanced boxes whenever the camera moves one architecture step.
 
-// Shared with the roller in architecture.glsl. The phase is local to each door.
-export const shiftEdges = [0, 0.025, 0.255, 0.28] as const
-type Workshop = { p: T.Vector3; phase: number; kind: number }
+import * as T from 'three'
+
+import type { Block } from '../core/buildings.ts'
+import { shopCode, shopBay } from '../core/cityLife.ts'
+import { worldgen, scenery } from '../core/config.ts'
+import { boothFront } from '../core/refuges.ts'
+import { chunkSize } from '../core/roads.ts'
+import { fraction } from '../core/seed.ts'
+import { markets } from '../core/viaduct.ts'
+import type { World } from '../core/world.ts'
+import { uploadInstances } from './batch.ts'
+import { localTint } from './districts.ts'
+import { frameRange } from './facadeModels.ts'
+import { FacadeParts, hasDivider } from './facadeParts.ts'
+import { frontage, type Frontage } from './frontage.ts'
+import { recordBranch } from './lettering.ts'
+import { relief, reliefPalette, type Vent } from './relief.ts'
+import { castCityShadow } from './shadows.ts'
+
 const { facades, shops, visibility } = scenery
-function palette() {
-  if (!(shops.bay_width > 0)) throw new RangeError('Shop bay width must be positive')
-  return {
-    steel: new T.Color(facades.steel),
-    canopy: shops.canopy_colors.map((c) => new T.Color(c)),
-    ...reliefPalette(),
-  }
-}
-type Display = { p: T.Vector3; tile: number; branch: number; closure: number; power: number }
-export type Stall = T.Vector3 & { yaw: number }
+const {
+  floor_height: floorHeight,
+  ground_floor_height: groundFloorHeight,
+  ledge_depth: ledgeDepth,
+  ledge_height: ledgeHeight,
+  window_spacing: windowSpacing,
+} = worldgen.facades
+
+/** Shared with the roller in architecture.glsl. The phase is local to each door. */
+export const shiftEdges = [0, 0.025, 0.255, 0.28] as const
+
+/** Height in metres of a takeaway stall's serving counter above the street. */
 export const counterTop = 1.525
+
+/** Instances per detail page. Dense districts spill into further pages. */
+const PAGE_CAPACITY = 16384
+
+/** Aerials rise up to 17 m above the roof; allow 18 m of reach when culling roof blocks. */
+const AERIAL_REACH = 18
+
+/** Projecting shop counters stand up to 3 m in front of the wall. */
+const COUNTER_REACH = 3
+
+const aerialBeacon = new T.Color(6, 0.035, 0.012)
+const stallTimber = new T.Color('#432337')
+const stallBrass = new T.Color('#754128')
+const stallLamp = new T.Color(1.6, 0.48, 0.095)
+const stallStrip = new T.Color(1.25, 0.27, 0.035)
+
+/** A lit roller door in a shop bay. `kind` is the district area, or 3 for a garage. */
+type Workshop = { p: T.Vector3; phase: number; kind: number }
+
+/** An openable retail bay: display centre, atlas tile, sign branch, closure id and power. */
+type Display = { p: T.Vector3; tile: number; branch: number; closure: number; power: number }
+
+/** A takeaway or market stall position; `yaw` faces the customer side in radians. */
+export type Stall = T.Vector3 & { yaw: number }
+
+/**
+ * One axis-aligned detail box: centre and size in metres, colour, and the artwork code read
+ * by the prop shader (`blade`; 5 and 6 are wall fans, 7 is a balcony, negatives are panels).
+ * `tier` names the visibility setting that fades it out.
+ */
 type Detail = {
   x: number
   y: number
@@ -38,323 +73,421 @@ type Detail = {
   w: number
   h: number
   d: number
-  c: T.Color
+  color: T.Color
   closure?: number
   blade: number
   tier: 'aerial_end' | 'trim_end' | 'facade_end'
 }
 
-function generate(block: Block, colors: ReturnType<typeof palette>, plan: Frontage, above?: Block) {
+/** Appends a world-space box; `fine` marks small trim that fades at `trim_end`. */
+type AddBox = (
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  color: T.Color,
+  fine?: boolean,
+  blade?: number,
+) => void
+
+/**
+ * Appends a box relative to one shop face: `offset` along the face from the block centre,
+ * absolute `y`, and `out` metres in front of the wall. `w` runs along the face, `d` away.
+ */
+type FaceTrim = (
+  offset: number,
+  y: number,
+  out: number,
+  w: number,
+  h: number,
+  d: number,
+  color: T.Color,
+  blade?: number,
+) => void
+
+type Palette = ReturnType<typeof palette>
+
+/** Everything generated for one block section, cached until the palette is rebuilt. */
+type BlockDetails = {
+  boxes: Detail[]
+  vents: Vent[]
+  stalls: Stall[]
+  displays: Display[]
+  records: T.Vector3[]
+  workshops: Workshop[]
+  fixtures: Detail[]
+}
+
+/** Build the detail palette from the current scenery settings. */
+function palette() {
+  if (!(shops.bay_width > 0)) throw new RangeError('Shop bay width must be positive')
+  return {
+    steel: new T.Color(facades.steel),
+    canopy: shops.canopy_colors.map((color) => new T.Color(color)),
+    ...reliefPalette(),
+  }
+}
+
+/** Keep aerials on the outside corner of a roof block, away from the central prism. */
+function addAerial(block: Block, size: T.Vector3, colors: Palette, box: AddBox) {
+  const { box: bounds, seed } = block
+  if (!(Math.min(size.x, size.z) > 7 && seed % 3 !== 0)) return
+  const x = bounds.min.x + 0.75,
+    z = bounds.min.z + 0.75,
+    y = bounds.max.y
+  const mastHeight = 5 + (seed % 13)
+  const { steel, alloy, enamel } = colors
+  box(x, y + 0.65, z, 1, 1.3, 1, steel, false, 6)
+  box(x, y + 0.095, z, 1.27, 0.19, 1.27, alloy)
+  box(x, y + 1.34, z, 1.1, 0.08, 1.1, enamel)
+  for (const side of [-1, 1]) {
+    box(x + side * 0.23, y + mastHeight * 0.34, z, 0.048, mastHeight * 0.68, 0.048, enamel)
+    box(x, y + mastHeight * (0.44 + side * 0.18), z, 0.62, 0.092, 0.27, alloy)
+  }
+  box(x, y + mastHeight / 2, z, 0.19, mastHeight, 0.19, steel)
+  for (const side of [-1, 1]) {
+    box(x + side * 0.48, y + mastHeight * 0.68, z, 0.96, 0.12, 0.12, steel)
+    box(x + side * 0.89, y + mastHeight * 0.68, z, 0.23, 1.86, 0.32, steel)
+  }
+  box(x, y + mastHeight, z, 0.38, 0.42, 0.38, aerialBeacon)
+}
+
+/** The takeaway counter extends an existing ramen kitchen, centred `center` along the face. */
+function addTakeawayCounter(trim: FaceTrim, center: number, colors: Palette) {
+  const { steel, alloy } = colors
+  trim(center, 3.58, 1.15, 4.28, 0.17, 2.33, steel)
+  trim(center, 3.48, 2.28, 4.32, 0.1, 0.095, stallBrass)
+  trim(center, 3.08, 2.31, 4.06, 0.75, 0.024, steel, -5)
+  trim(center, 2.48, 2.1, 3.55, 0.5, 0.02, steel, -8)
+  for (let i = 0; i < 4; i++)
+    trim(center + (i - 1.5) * 0.8875, 3.11, 2.1, 0.022, 0.79, 0.022, steel)
+  trim(center, 2.77, 1.42, 3.86, 0.065, 0.11, stallLamp)
+  for (const end of [-1, 1]) trim(center + end * 1.91, 1.94, 2.14, 0.11, 3.17, 0.11, stallTimber)
+  trim(center, 0.94, 1.89, 3.6, 1, 0.64, stallTimber)
+  trim(center, counterTop - 0.055, 1.93, 3.84, 0.11, 0.88, stallTimber)
+  trim(center, counterTop - 0.087, 2.375, 3.87, 0.042, 0.032, stallBrass)
+  for (const end of [-1, 1]) {
+    for (const level of [0.54, 1.36, 2.61, 3.37])
+      trim(center + end * 1.91, level, 2.14, 0.167, 0.084, 0.164, alloy)
+    for (let j = 0; j < 4; j++)
+      trim(center + end * (1.329 + j * 0.126), 0.897, 2.223, 0.101, 0.79, 0.066, stallBrass)
+  }
+  trim(center, 1.32, 2.22, 3.45, 0.04, 0.04, stallStrip)
+  trim(center, 1, 2.232, 2.45, 0.56, 0.036, steel, -4)
+}
+
+/**
+ * Ground-floor shopfronts on all four faces: workshop doors, projecting rain hoods,
+ * illuminated lips, recessed bay dividers, address boards, retail displays, record shops,
+ * takeaway counters and hanging signs. Face ids match facadeParts.ts and shopfront().
+ */
+function addShopfronts(
+  block: Block,
+  size: T.Vector3,
+  centre: T.Vector3,
+  plan: Frontage,
+  colors: Palette,
+  accent: T.Color,
+  out: BlockDetails,
+  box: AddBox,
+) {
+  const { seed } = block
   const { steel, canopy } = colors
-  const { box: bounds, seed, roof } = block
-  const size = bounds.getSize(new T.Vector3()),
-    v = bounds.getCenter(new T.Vector3())
-  const tint = (seed & 65535) / 65535
   const { area } = plan
-  const accent = localTint(area)
-  const boxes: Detail[] = []
-  const vents: Vent[] = []
-  const stalls: Stall[] = []
-  const displays: Display[] = []
-  const records: T.Vector3[] = []
-  const workshops: Workshop[] = []
-  const box = (
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    c: T.Color,
-    fine = false,
-    blade = 0,
-  ) => {
-    boxes.push({
+  const hoodTop = groundFloorHeight + floorHeight
+  const tint = (seed & 65535) / 65535
+  const neon = canopy[Math.floor(((tint * 3.1) % 1) * canopy.length)]
+    .clone()
+    .lerp(accent, scenery.blocks.district_strength)
+
+  for (const side of [false, true]) {
+    const width = side ? size.z : size.x
+    const bays = Math.max(1, Math.round(width / shops.bay_width))
+    for (const sign of [-1, 1]) {
+      const face = (side ? size.x : size.z) / 2
+      // Signed direction of increasing bay index along this face.
+      const facing = sign * (side ? -1 : 1)
+      const trim: FaceTrim = (offset, y, outward, w, h, d, color, blade = 0) => {
+        const depth = sign * (face + outward)
+        box(
+          centre.x + (side ? depth : offset),
+          y,
+          centre.z + (side ? offset : depth),
+          side ? d : w,
+          h,
+          side ? w : d,
+          color,
+          false,
+          blade,
+        )
+      }
+      const faceId = (side ? 0 : 2) + Number(sign < 0)
+      const code = shopCode(seed, faceId)
+
+      // Roller doors on service walls, narrow frontages and the garage and repair tiles.
+      if (seed % 25 !== 0 && width / bays > 5)
+        for (let k = 0; k < bays; k++) {
+          const { tile } = shopBay(code, k)
+          if (
+            faceId !== plan.service &&
+            width >= shops.min_retail_width &&
+            seed % 5 !== 0 &&
+            tile !== 3 &&
+            tile !== 7
+          )
+            continue
+          const offset = facing * width * ((k + 0.5) / bays - 0.5)
+          if (faceId === 2 && boothFront(width, seed) && Math.abs(offset) < 4.2) continue
+          const doorOut = sign * (face + 0.85)
+          const shop = (code + k * 347) >>> 0
+          out.workshops.push({
+            p: new T.Vector3(
+              centre.x + (side ? doorOut : offset),
+              1.7,
+              centre.z + (side ? offset : doorOut),
+            ),
+            phase: (shop % 101) / 101,
+            kind: shop % 4 === 0 ? 3 : area,
+          })
+        }
+
+      if (faceId === plan.service) {
+        trim(0, hoodTop - 0.08, 0.19, width, 0.22, 0.5, steel)
+        continue
+      }
+
+      // Projecting rain hood, its illuminated lip and the recessed bay dividers.
+      trim(0, hoodTop - 0.01, 0.48, width + 0.36, 0.24, 1.04, steel)
+      trim(0, hoodTop - 0.05, 1.01, width - 0.38, 0.075, 0.045, neon)
+      for (let k = 0; k <= bays; k++) {
+        if (!hasDivider(faceId, k, bays, width, seed)) continue
+        trim(width * (k / bays - 0.5), 2.65, 0.08, 0.24, 4.5, 0.34, steel)
+      }
+
+      // Match the face numbering and left-to-right bay order in shopfront().
+      if (width < shops.min_retail_width || seed % 5 === 0 || width / bays < 5) continue
+
+      // One enamel address board at the approach to a wide frontage.
+      if (width > 13 && code % 3 === 0 && scenery.blocks.district_strength > 0)
+        trim(facing * (2.55 - width / 2), 5.56, 0.48, 3.88, 0.95, 0.26, steel, -1 - area)
+
+      for (let k = 0; k < bays; k++) {
+        const { tile, closure } = shopBay(code, k)
+
+        // Register only openable retail bays, using the same seed and face as shopfront().
+        if (tile <= 2 || tile === 4) {
+          const along = facing * width * ((k + 0.5) / bays - 0.5)
+          const depth = sign * (face + 1.22)
+          out.displays.push({
+            p: new T.Vector3(
+              centre.x + (side ? depth : along),
+              2.38,
+              centre.z + (side ? along : depth),
+            ),
+            tile,
+            branch: recordBranch(faceId, seed, plan.streetMask),
+            closure,
+            power: ((code >>> 16) % 11) * 0.1,
+          })
+        }
+
+        if (tile === 2) {
+          const along = facing * width * ((k + 0.5) / bays - 0.5)
+          out.records.push(
+            new T.Vector3(
+              centre.x + (side ? sign * face : along),
+              2,
+              centre.z + (side ? along : sign * face),
+            ),
+          )
+        }
+
+        // Keep the entrance and the opposing projecting sign unobstructed.
+        if (
+          area === 0 &&
+          tile === 0 &&
+          width / bays > 9 &&
+          fraction(k + 83, code) < scenery.blocks.stall_chance
+        ) {
+          const center = facing * width * ((k + 0.74) / bays - 0.5)
+          const stallOut = sign * (face + 1.8)
+          out.stalls.push(
+            Object.assign(
+              new T.Vector3(
+                centre.x + (side ? stallOut : center),
+                1.6,
+                centre.z + (side ? center : stallOut),
+              ),
+              { yaw: side ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI },
+            ),
+          )
+          addTakeawayCounter(trim, center, colors)
+        }
+
+        // A projecting blade sign on its bracket; the sign carries the bay's closure id.
+        if ((tile > 2 && tile !== 4) || fraction(k + 17, code) >= scenery.interiors.sign_chance)
+          continue
+        const offset = facing * width * ((k + 0.22) / bays - 0.5)
+        const art = tile === 4 ? 4 : tile + 1
+        trim(offset, 4.55, 0.78, 0.09, 0.09, 1.18, steel)
+        trim(offset, 3.52, 1.1, 0.14, 2.22, 0.61, steel, art)
+        out.boxes[out.boxes.length - 1].closure = closure
+      }
+    }
+  }
+}
+
+/**
+ * Cap the exposed edges of the terrace where the next section (`above`) steps back.
+ * Leave the centre of each landing free.
+ */
+function addTerraceCaps(
+  block: Block,
+  above: Block,
+  size: T.Vector3,
+  centre: T.Vector3,
+  colors: Palette,
+  accent: T.Color,
+  box: AddBox,
+) {
+  const { box: bounds } = block
+  const top = bounds.max.y
+  for (const side of [true, false]) {
+    const normal = side ? 'x' : 'z',
+      along = side ? 'z' : 'x'
+    const width = size[along]
+    for (const sign of [-1, 1]) {
+      const edge = sign > 0 ? 'max' : 'min'
+      const face = bounds[edge][normal]
+      const setback = sign * (face - above.box[edge][normal])
+      if (setback < windowSpacing || width < 4) continue
+      const trim = (
+        offset: number,
+        outward: number,
+        y: number,
+        w: number,
+        h: number,
+        d: number,
+        color: T.Color,
+        fine = false,
+      ) => {
+        const u = centre[along] + offset,
+          n = face + sign * outward
+        box(side ? n : u, top + y, side ? u : n, side ? d : w, h, side ? w : d, color, fine)
+      }
+      // Projecting cornice, patinated coping and an inset line of soffit lamps.
+      trim(0, 0.12, -0.35, width - 0.14, 0.62, 0.43, colors.graphite)
+      trim(0, 0.16, -0.071, width - 0.08, 0.135, 0.57, colors.alloy)
+      trim(0, -0.18, 0.29, width - 0.74, 0.59, 0.237, colors.enamel)
+      trim(0, -0.18, 0.615, width - 0.64, 0.087, 0.318, colors.steel)
+      trim(0, 0.347, -0.49, width - 0.81, 0.077, 0.037, accent.clone().multiplyScalar(0.52))
+      const posts = Math.ceil(width / floorHeight)
+      for (let i = 0; i <= posts; i++)
+        trim(
+          (width - 0.86) * (i / posts - 0.5),
+          -0.18,
+          0.36,
+          0.176,
+          0.72,
+          0.382,
+          colors.graphite,
+          true,
+        )
+    }
+  }
+}
+
+/**
+ * Generate every detail box and gameplay anchor for one block section. `plan` is the
+ * frontage of the block's ground section and `above` the next section in the same cell.
+ * Box order is the instance order, so keep the phases in sequence.
+ */
+function generate(block: Block, colors: Palette, plan: Frontage, above?: Block): BlockDetails {
+  const { box: bounds, roof } = block
+  const size = bounds.getSize(new T.Vector3()),
+    centre = bounds.getCenter(new T.Vector3())
+  const accent = localTint(plan.area)
+  const out: BlockDetails = {
+    boxes: [],
+    vents: [],
+    stalls: [],
+    displays: [],
+    records: [],
+    workshops: [],
+    fixtures: [],
+  }
+  const box: AddBox = (x, y, z, w, h, d, color, fine = false, blade = 0) => {
+    out.boxes.push({
       x,
       y,
       z,
       w,
       h,
       d,
-      c,
+      color,
       blade,
       tier: roof ? 'aerial_end' : fine ? 'trim_end' : 'facade_end',
     })
   }
+
   if (roof) {
-    // Keep aerials on the outside corner, away from the central prism.
-    if (Math.min(size.x, size.z) > 7 && seed % 3 !== 0) {
-      const x = bounds.min.x + 0.75,
-        z = bounds.min.z + 0.75,
-        y = bounds.max.y
-      const h = 5 + (seed % 13)
-      box(x, y + 0.65, z, 1, 1.3, 1, steel, false, 6)
-      box(x, y + 0.095, z, 1.27, 0.19, 1.27, colors.alloy)
-      box(x, y + 1.34, z, 1.1, 0.08, 1.1, colors.enamel)
-      for (const s of [-1, 1]) {
-        box(x + s * 0.23, y + h * 0.34, z, 0.048, h * 0.68, 0.048, colors.enamel)
-        box(x, y + h * (0.44 + s * 0.18), z, 0.62, 0.092, 0.27, colors.alloy)
-      }
-      box(x, y + h / 2, z, 0.19, h, 0.19, steel)
-      for (const sign of [-1, 1]) {
-        box(x + sign * 0.48, y + h * 0.68, z, 0.96, 0.12, 0.12, steel)
-        box(x + sign * 0.89, y + h * 0.68, z, 0.23, 1.86, 0.32, steel)
-      }
-      box(x, y + h, z, 0.38, 0.42, 0.38, new T.Color(6, 0.035, 0.012))
-    }
-    return { boxes, vents, stalls, displays, records, workshops, fixtures: [] }
+    addAerial(block, size, colors, box)
+    return out
   }
 
-  const start = bounds.min.y + (bounds.min.y === 0 ? cfg.facades.ground_floor_height : 0)
-  const lip = cfg.facades.ledge_depth * 2
-  if (bounds.min.y === 0) {
-    // Projecting rain hoods, illuminated lips and recessed bay dividers.
-    const neon = canopy[Math.floor(((tint * 3.1) % 1) * canopy.length)]
-      .clone()
-      .lerp(accent, scenery.blocks.district_strength)
-    for (const side of [false, true]) {
-      const width = side ? size.z : size.x
-      const bays = Math.max(1, Math.round(width / shops.bay_width))
-      for (const sign of [-1, 1]) {
-        const face = (side ? size.x : size.z) / 2
-        const trim = (
-          offset: number,
-          y: number,
-          out: number,
-          w: number,
-          h: number,
-          d: number,
-          c: T.Color,
-          blade = 0,
-        ) => {
-          const depth = sign * (face + out)
-          box(
-            v.x + (side ? depth : offset),
-            y,
-            v.z + (side ? offset : depth),
-            side ? d : w,
-            h,
-            side ? w : d,
-            c,
-            false,
-            blade,
-          )
-        }
-        const faceId = (side ? 0 : 2) + Number(sign < 0)
-        const code = shopCode(seed, faceId)
-        if (seed % 25 !== 0 && width / bays > 5)
-          for (let k = 0; k < bays; k++) {
-            const { tile } = shopBay(code, k)
-            if (
-              faceId !== plan.service &&
-              width >= shops.min_retail_width &&
-              seed % 5 !== 0 &&
-              tile !== 3 &&
-              tile !== 7
-            )
-              continue
-            const offset = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
-            if (faceId === 2 && boothFront(width, seed) && Math.abs(offset) < 4.2) continue
-            const out = sign * (face + 0.85)
-            const shop = (code + k * 347) >>> 0
-            workshops.push({
-              p: new T.Vector3(v.x + (side ? out : offset), 1.7, v.z + (side ? offset : out)),
-              phase: (shop % 101) / 101,
-              kind: shop % 4 === 0 ? 3 : area,
-            })
-          }
-        if (faceId === plan.service) {
-          trim(0, start + cfg.facades.floor_height - 0.08, 0.19, width, 0.22, 0.5, steel)
-          continue
-        }
-        trim(0, start + cfg.facades.floor_height - 0.01, 0.48, width + 0.36, 0.24, 1.04, steel)
-        trim(0, start + cfg.facades.floor_height - 0.05, 1.01, width - 0.38, 0.075, 0.045, neon)
-        for (let k = 0; k <= bays; k++) {
-          if (!hasDivider(faceId, k, bays, width, seed)) continue
-          trim(width * (k / bays - 0.5), 2.65, 0.08, 0.24, 4.5, 0.34, steel)
-        }
-        // Match the face numbering and left-to-right bay order in shopfront().
-        if (width < shops.min_retail_width || seed % 5 === 0 || width / bays < 5) continue
-        // One enamel address board at the approach to a wide frontage.
-        if (width > 13 && code % 3 === 0 && scenery.blocks.district_strength > 0) {
-          trim(
-            sign * (side ? -1 : 1) * (2.55 - width / 2),
-            5.56,
-            0.48,
-            3.88,
-            0.95,
-            0.26,
-            steel,
-            -1 - area,
-          )
-        }
-        for (let k = 0; k < bays; k++) {
-          const { tile } = shopBay(code, k)
-          // Register only openable retail bays, using the same seed and face as shopfront().
-          if (tile <= 2 || tile === 4) {
-            const a = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
-            const depth = sign * (face + 1.22)
-            displays.push({
-              p: new T.Vector3(v.x + (side ? depth : a), 2.38, v.z + (side ? a : depth)),
-              tile,
-              branch: recordBranch(faceId, seed, plan.streetMask),
-              closure: shopBay(code, k).closure,
-              power: ((code >>> 16) % 11) * 0.1,
-            })
-          }
-          if (tile === 2) {
-            const along = sign * (side ? -1 : 1) * width * ((k + 0.5) / bays - 0.5)
-            records.push(
-              new T.Vector3(
-                v.x + (side ? sign * face : along),
-                2,
-                v.z + (side ? along : sign * face),
-              ),
-            )
-          }
-          // The takeaway counter extends an existing ramen kitchen. Keep
-          // the entrance and the opposing projecting sign unobstructed.
-          if (
-            area === 0 &&
-            tile === 0 &&
-            width / bays > 9 &&
-            fraction(k + 83, code) < scenery.blocks.stall_chance
-          ) {
-            const center = sign * (side ? -1 : 1) * width * ((k + 0.74) / bays - 0.5)
-            const out = sign * (face + 1.8)
-            stalls.push(
-              Object.assign(
-                new T.Vector3(v.x + (side ? out : center), 1.6, v.z + (side ? center : out)),
-                { yaw: side ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI },
-              ),
-            )
-            const timber = new T.Color('#432337'),
-              brass = new T.Color('#754128')
-            trim(center, 3.58, 1.15, 4.28, 0.17, 2.33, steel)
-            trim(center, 3.48, 2.28, 4.32, 0.1, 0.095, brass)
-            trim(center, 3.08, 2.31, 4.06, 0.75, 0.024, steel, -5)
-            trim(center, 2.48, 2.1, 3.55, 0.5, 0.02, steel, -8)
-            for (let i = 0; i < 4; i++)
-              trim(center + (i - 1.5) * 0.8875, 3.11, 2.1, 0.022, 0.79, 0.022, steel)
-            trim(center, 2.77, 1.42, 3.86, 0.065, 0.11, new T.Color(1.6, 0.48, 0.095))
-            for (const end of [-1, 1])
-              trim(center + end * 1.91, 1.94, 2.14, 0.11, 3.17, 0.11, timber)
-            trim(center, 0.94, 1.89, 3.6, 1, 0.64, timber)
-            trim(center, counterTop - 0.055, 1.93, 3.84, 0.11, 0.88, timber)
-            trim(center, counterTop - 0.087, 2.375, 3.87, 0.042, 0.032, brass)
-            for (const end of [-1, 1]) {
-              for (const level of [0.54, 1.36, 2.61, 3.37])
-                trim(center + end * 1.91, level, 2.14, 0.167, 0.084, 0.164, colors.alloy)
-              for (let j = 0; j < 4; j++)
-                trim(center + end * (1.329 + j * 0.126), 0.897, 2.223, 0.101, 0.79, 0.066, brass)
-            }
-            trim(center, 1.32, 2.22, 3.45, 0.04, 0.04, new T.Color(1.25, 0.27, 0.035))
-            trim(center, 1, 2.232, 2.45, 0.56, 0.036, steel, -4)
-          }
-          if ((tile > 2 && tile !== 4) || fraction(k + 17, code) >= scenery.interiors.sign_chance)
-            continue
-          const offset = sign * (side ? -1 : 1) * width * ((k + 0.22) / bays - 0.5)
-          const art = tile === 4 ? 4 : tile + 1
-          trim(offset, 4.55, 0.78, 0.09, 0.09, 1.18, steel)
-          trim(offset, 3.52, 1.1, 0.14, 2.22, 0.61, steel, art)
-          boxes[boxes.length - 1].closure = shopBay(code, k).closure
-        }
-      }
-    }
-  }
+  if (bounds.min.y === 0) addShopfronts(block, size, centre, plan, colors, accent, out, box)
+
+  // A ledge at every floor line above the shop storey.
+  const start = bounds.min.y + (bounds.min.y === 0 ? groundFloorHeight : 0)
+  const lip = ledgeDepth * 2
   for (
-    let y = start + (bounds.min.y === 0 ? cfg.facades.floor_height : 0);
+    let y = start + (bounds.min.y === 0 ? floorHeight : 0);
     y < bounds.max.y - 1;
-    y += cfg.facades.floor_height
+    y += floorHeight
   ) {
-    box(v.x, y, v.z, size.x + lip, cfg.facades.ledge_height, size.z + lip, steel)
+    box(centre.x, y, centre.z, size.x + lip, ledgeHeight, size.z + lip, colors.steel)
   }
-  if (above && above.id === block.id && !above.roof) {
-    // Cap exposed terrace edges only. Leave the centre of each landing free.
-    const top = bounds.max.y
-    for (const side of [true, false]) {
-      const normal = side ? 'x' : 'z',
-        along = side ? 'z' : 'x'
-      const width = size[along]
-      for (const sign of [-1, 1]) {
-        const edge = sign > 0 ? 'max' : 'min'
-        const face = bounds[edge][normal]
-        const depth = sign * (face - above.box[edge][normal])
-        if (depth < cfg.facades.window_spacing || width < 4) continue
-        const trim = (
-          offset: number,
-          out: number,
-          h: number,
-          w: number,
-          t: number,
-          d: number,
-          c: T.Color,
-          fine = false,
-        ) => {
-          const a = v[along] + offset,
-            b = face + sign * out
-          box(side ? b : a, top + h, side ? a : b, side ? d : w, t, side ? w : d, c, fine)
-        }
-        // Projecting cornice, patinated coping and an inset line of soffit lamps.
-        trim(0, 0.12, -0.35, width - 0.14, 0.62, 0.43, colors.graphite)
-        trim(0, 0.16, -0.071, width - 0.08, 0.135, 0.57, colors.alloy)
-        trim(0, -0.18, 0.29, width - 0.74, 0.59, 0.237, colors.enamel)
-        trim(0, -0.18, 0.615, width - 0.64, 0.087, 0.318, steel)
-        trim(0, 0.347, -0.49, width - 0.81, 0.077, 0.037, accent.clone().multiplyScalar(0.52))
-        const bays = Math.ceil(width / cfg.facades.floor_height)
-        for (let i = 0; i <= bays; i++)
-          trim(
-            (width - 0.86) * (i / bays - 0.5),
-            -0.18,
-            0.36,
-            0.176,
-            0.72,
-            0.382,
-            colors.graphite,
-            true,
-          )
-      }
-    }
-  }
-  relief(block, box, colors, vents, plan)
-  return {
-    boxes,
-    displays,
-    vents,
-    stalls,
-    records,
-    workshops,
-    fixtures: boxes.filter((b) => b.blade >= 5 && b.blade <= 7),
-  }
+
+  if (above && above.id === block.id && !above.roof)
+    addTerraceCaps(block, above, size, centre, colors, accent, box)
+
+  relief(block, box, colors, out.vents, plan)
+  out.fixtures = out.boxes.filter((b) => b.blade >= 5 && b.blade <= 7)
+  return out
 }
 
-function nearby(eye: T.Vector3, b: Detail, range: number) {
+/** Whether any point of `detail` lies within `range` metres of `eye`. */
+function nearby(eye: T.Vector3, detail: Detail, range: number) {
   // Distance to the nearest point, including very tall fins and long ledges.
-  const x = Math.max(0, Math.abs(eye.x - b.x) - b.w * 0.5)
-  const y = Math.max(0, Math.abs(eye.y - b.y) - b.h * 0.5)
-  const z = Math.max(0, Math.abs(eye.z - b.z) - b.d * 0.5)
+  const x = Math.max(0, Math.abs(eye.x - detail.x) - detail.w * 0.5)
+  const y = Math.max(0, Math.abs(eye.y - detail.y) - detail.h * 0.5)
+  const z = Math.max(0, Math.abs(eye.z - detail.z) - detail.d * 0.5)
   return x * x + y * y + z * z <= range ** 2
 }
 
+/**
+ * Streams block detail around the camera into paged instanced boxes and exposes the
+ * generated vents, displays, stalls, workshops and record shops to other systems.
+ */
 export class Architecture {
   private colors = palette()
-  invalidate(rebuild: boolean) {
-    this.anchor.x = Infinity
-    if (rebuild) {
-      this.colors = palette()
-      this.cache = new WeakMap()
-    }
-  }
+
   vents: Vent[] = []
   displays: Display[] = []
   stalls: Stall[] = []
   workshops: Workshop[] = []
   records: T.Vector3[] = []
-  private cache = new WeakMap<Block, ReturnType<typeof generate>>()
+
+  private cache = new WeakMap<Block, BlockDetails>()
+
+  /** Eye position of the last upload; x = Infinity forces the next update. */
   private anchor = new T.Vector3(Infinity, 0, 0)
   private world?: World
   private pages: T.InstancedMesh[] = []
   readonly parts: FacadeParts
+
   constructor(
     private scene: T.Scene,
     private material: T.ShaderMaterial,
@@ -364,18 +497,32 @@ export class Architecture {
     // The primary page owns visibility for all facade decorations.
     this.parts = new FacadeParts(this.mesh, trim)
   }
+
+  /** Force a re-upload on the next update; `rebuild` also regenerates palette and cache. */
+  invalidate(rebuild: boolean) {
+    this.anchor.x = Infinity
+    if (rebuild) {
+      this.colors = palette()
+      this.cache = new WeakMap()
+    }
+  }
+
+  /** The primary page. Later pages and all facade parts are its children. */
   get mesh() {
     return this.pages[0]
   }
+
   private addPage() {
-    const capacity = 16384
     const geometry = new T.BoxGeometry()
-    geometry.setAttribute('fadeEnd', new T.InstancedBufferAttribute(new Float32Array(capacity), 1))
+    geometry.setAttribute(
+      'fadeEnd',
+      new T.InstancedBufferAttribute(new Float32Array(PAGE_CAPACITY), 1),
+    )
     geometry.setAttribute(
       'bladeId',
-      new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2),
+      new T.InstancedBufferAttribute(new Float32Array(PAGE_CAPACITY * 2), 2),
     )
-    const mesh = new T.InstancedMesh(geometry, this.material, capacity)
+    const mesh = new T.InstancedMesh(geometry, this.material, PAGE_CAPACITY)
     mesh.count = 0
     mesh.frustumCulled = false
     castCityShadow(mesh)
@@ -384,6 +531,8 @@ export class Architecture {
     this.pages.push(mesh)
     return mesh
   }
+
+  /** Rebuild the instance pages once the eye has moved an architecture step since the last upload. */
   update(world: World, eye: T.Vector3) {
     // Buffer one step of camera travel beyond the last visible pixel.
     const { architecture_step: step, facade_end: silhouette, aerial_end: aerial } = visibility
@@ -396,7 +545,7 @@ export class Architecture {
     this.displays = []
     this.records = []
     this.workshops = []
-    const radius = Math.max(aerial + 18, silhouette + 3) + step
+    const radius = Math.max(aerial + AERIAL_REACH, silhouette + COUNTER_REACH) + step
     const minX = Math.floor((eye.x - radius) / chunkSize),
       maxX = Math.floor((eye.x + radius) / chunkSize)
     const minZ = Math.floor((eye.z - radius) / chunkSize),
@@ -404,20 +553,26 @@ export class Architecture {
     for (const mesh of this.pages) mesh.count = 0
     let page = 0,
       mesh = this.mesh
+
     for (const cell of world.cells.values()) {
       if (cell.i < minX || cell.i > maxX || cell.j < minZ || cell.j > maxZ) continue
+
+      // Three stalls per market bay under the viaduct.
       for (const { x, z, side } of markets(cell))
         for (const k of [-1, 0, 1]) {
-          const p = new T.Vector3(x - side * 2.08, 1.6, z + k * 4.6)
-          if (p.distanceTo(eye) < Math.min(silhouette, scenery.motorway.market_visibility_m) + step)
-            this.stalls.push(Object.assign(p, { yaw: (-side * Math.PI) / 2 }))
+          const position = new T.Vector3(x - side * 2.08, 1.6, z + k * 4.6)
+          if (
+            position.distanceTo(eye) <
+            Math.min(silhouette, scenery.motorway.market_visibility_m) + step
+          )
+            this.stalls.push(Object.assign(position, { yaw: (-side * Math.PI) / 2 }))
         }
+
       let ground = cell.blocks[0]
       for (const [index, block] of cell.blocks.entries()) {
         if (block.box.min.y === 0) ground = block
-        // Aerials rise up to 17 m, allow 3 m for projecting shop counters.
-        if (block.box.distanceToPoint(eye) > (block.roof ? aerial + 18 : silhouette + 3) + step)
-          continue
+        const reach = block.roof ? aerial + AERIAL_REACH : silhouette + COUNTER_REACH
+        if (block.box.distanceToPoint(eye) > reach + step) continue
         let details = this.cache.get(block)
         if (!details) {
           details = generate(block, this.colors, frontage(ground), cell.blocks[index + 1])
@@ -430,33 +585,41 @@ export class Architecture {
         this.displays.push(...details.displays)
         this.records.push(...details.records)
         this.workshops.push(...details.workshops)
-        for (const b of details.boxes) {
-          const end = visibility[b.tier]
-          if (!nearby(eye, b, end + step)) continue
+
+        for (const detail of details.boxes) {
+          const end = visibility[detail.tier]
+          if (!nearby(eye, detail, end + step)) continue
           // Dense districts can spill into a second batch without losing a facade.
           if (mesh.count === mesh.instanceMatrix.count) mesh = this.pages[++page] ?? this.addPage()
           // All boxes are axis aligned. The rest of the identity matrix is constant.
-          const a = mesh.instanceMatrix.array,
-            k = mesh.count * 16
-          a[k] = b.w
-          a[k + 5] = b.h
-          a[k + 10] = b.d
-          a[k + 12] = b.x
-          a[k + 13] = b.y
-          a[k + 14] = b.z
-          mesh.setColorAt(mesh.count, b.c)
-          mesh.geometry.attributes.bladeId.setXY(mesh.count, b.blade, b.closure ?? -1)
+          const matrices = mesh.instanceMatrix.array,
+            offset = mesh.count * 16
+          matrices[offset] = detail.w
+          matrices[offset + 5] = detail.h
+          matrices[offset + 10] = detail.d
+          matrices[offset + 12] = detail.x
+          matrices[offset + 13] = detail.y
+          matrices[offset + 14] = detail.z
+          mesh.setColorAt(mesh.count, detail.color)
+          mesh.geometry.attributes.bladeId.setXY(mesh.count, detail.blade, detail.closure ?? -1)
           mesh.geometry.attributes.fadeEnd.setX(mesh.count++, end)
         }
       }
     }
+
     this.parts.capture()
-    for (const m of this.pages) {
-      if (!m.count) continue
-      uploadInstances(m.instanceMatrix, m.count)
-      uploadInstances(m.instanceColor!, m.count)
-      uploadInstances(m.geometry.attributes.fadeEnd as T.InstancedBufferAttribute, m.count)
-      uploadInstances(m.geometry.attributes.bladeId as T.InstancedBufferAttribute, m.count)
+    for (const pageMesh of this.pages) {
+      if (!pageMesh.count) continue
+      uploadInstances(pageMesh.instanceMatrix, pageMesh.count)
+      uploadInstances(pageMesh.instanceColor!, pageMesh.count)
+      uploadInstances(
+        pageMesh.geometry.attributes.fadeEnd as T.InstancedBufferAttribute,
+        pageMesh.count,
+      )
+      uploadInstances(
+        pageMesh.geometry.attributes.bladeId as T.InstancedBufferAttribute,
+        pageMesh.count,
+      )
     }
   }
 }
