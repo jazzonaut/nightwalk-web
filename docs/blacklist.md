@@ -202,6 +202,14 @@ The report replays the decisive hit or your last shot if the target escaped. Scr
 
 Each successful extraction raises the next job's score multiplier by 5 percentage points up to 1.5×. The multiplier is included in each award. The new game menu shows the best five runs on this browser for the chosen difficulty, with cleared contracts in parentheses. Each run can hold one place.
 
+### Stage 5A — The Impostor
+
+After the first assignment, select **The Impostor** with the wheel during the report or **R** between jobs. Press **E** to accept. Three people wear the same jacket. Two have a conversation and two take phone calls. Your target is the only person who does both.
+
+Raise the binoculars with right click. Click a suspect while they are speaking or listening to log **Talk**. Click while they are on a call to log **Call**. Checking the phone does not count. The routine repeats, so either clue can come first. The notes keep observations under the same letter across cycles. With both clues on one suspect, their name appears in the sights.
+
+You can act on your own deduction. When **Log both clues** is offered, you need both observations for the bonus. Hitting either double, even during extraction, fails the assignment and costs the same points and streak as a target escaping. A correct hit starts the usual pursuit.
+
 ### Reading the instruments
 
 Follow the mint half-moon towards the club. When the terrace leaves the screen, the crest moves to the edge and points back. Through the scope, only a small rim pointer appears when you lose the club. The bearing disappears during bullet flight.

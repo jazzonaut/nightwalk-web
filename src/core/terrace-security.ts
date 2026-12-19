@@ -143,7 +143,8 @@ export class TerraceSecurity {
     this.escort = new SecurityObserver(watch.escort, scale)
     this.observers = [this.escort]
     if (watch.patrol.present) this.observers.push(this.patrol)
-    if (watch.subjects[3]) this.observers.push(new SecurityObserver(watch.subjects[3], scale))
+    if (watch.contract.guards >= 3)
+      this.observers.push(new SecurityObserver(watch.subjects[3], scale))
     events.subscribe((event) => {
       if (event.source !== 'player' && event.source !== 'lure') return
       for (const observer of this.observers) observer.witness(game, event)

@@ -4,6 +4,7 @@ import { blueHour as cfg, duel, timestep } from './config.ts'
 import type { Game } from './game.ts'
 import { terraceCover, solidDistance } from './mission-cover.ts'
 import { opening, type Contract } from './contracts.ts'
+import { Impostor } from './impostor.ts'
 import { Rng } from './seed.ts'
 import type { TerraceSecurity } from './terrace-security.ts'
 
@@ -77,9 +78,17 @@ export class Subject {
     this.forecast.z += Math.cos(this.yaw) * distance
   }
 
-  constructor(index: number, name: string, x: number, z: number, origin = cfg.terrace_m, pace = 1) {
+  constructor(
+    index: number,
+    name: string,
+    x: number,
+    z: number,
+    origin = cfg.terrace_m,
+    pace = 1,
+    rig = Math.min(index, cfg.height_m.length - 1),
+  ) {
     this.origin = origin
-    this.rig = Math.min(index, cfg.height_m.length - 1)
+    this.rig = rig
     this.pace = pace * cfg.walk_mps[this.rig]
     this.position.fromArray(origin)
     this.index = index
@@ -130,6 +139,7 @@ export class Subject {
 
 /** Shared social routine. A conversation waits for both people and a call releases the escort. */
 export class BlueHour {
+  readonly impostor?: Impostor
   readonly principal: Subject
   readonly escort: Subject
   readonly patrol: Subject
@@ -186,6 +196,16 @@ export class BlueHour {
     this.principal.gesture = 'speak'
     this.escort.gesture = 'listen'
 
+    if (contract.objective === 'impostor') {
+      const double = () =>
+        new Subject(this.subjects.length, 'Double', 0, 0, origin, profile.pace, 0)
+      const partner = double()
+      this.subjects.push(partner)
+      const caller = double()
+      this.subjects.push(caller)
+      this.impostor = new Impostor(this, partner, caller)
+    }
+
     // Join a routine already in progress without advancing the mission clock or perception.
     for (let left = contract.arrival_s; left > 0; left -= timestep) {
       const dt = Math.min(left, timestep)
@@ -194,7 +214,23 @@ export class BlueHour {
     }
   }
 
+  /** Guard IDs follow the principal and precede any doubles. */
+  isGuard(person: Subject) {
+    return person.index > 0 && person.index <= this.contract.guards
+  }
+
+  /** A tagged suspect still needs both observations to earn the identity award. */
+  get confirmed() {
+    return this.impostor?.confirmed ?? this.principal.identified
+  }
+
+  /** Never expose an unconfirmed identity in the optics or field notes. */
+  label(person: Subject) {
+    return this.impostor?.label(person) ?? person.name
+  }
+
   get complete() {
+    if (this.impostor) return this.confirmed
     return this.callLogged && this.subjects.every((person) => person.identified)
   }
 
@@ -208,6 +244,7 @@ export class BlueHour {
   }
 
   private pair(dt: number) {
+    if (this.impostor) return this.impostor.tick(dt)
     const lead = this.principal,
       guard = this.escort
     this.remaining -= dt
@@ -331,7 +368,7 @@ export class BlueHour {
     person.visible = true
     person.projectMotion()
     person.facingObserver =
-      person !== this.principal &&
+      this.isGuard(person) &&
       -(axis.x * Math.sin(person.yaw) + axis.z * Math.cos(person.yaw)) >
         Math.cos(cfg.guard_half_angle_rad)
     person.seesGlint =
@@ -370,9 +407,11 @@ export class BlueHour {
 
   /** Record a deliberate observation at the instant of the click. */
   record(game: Game) {
+    if (this.impostor && (!game.range?.aiming || game.tool !== 'Binoculars')) return
     this.aim(game)
     if (!this.focused) return
     this.focused.identified = true
+    if (this.impostor) return this.impostor.record(this.focused)
     if (this.focused === this.principal && this.principal.gesture === 'phone')
       this.callLogged = true
   }
@@ -381,6 +420,7 @@ export class BlueHour {
   tick(game: Game, dt: number, security?: TerraceSecurity) {
     this.elapsed += dt
     if (!security?.protect(dt)) this.pair(dt)
+    else this.impostor?.interrupt()
     if (this.patrol.present && !security?.investigate(dt)) this.perimeter(dt)
     this.aim(game)
     if (security)

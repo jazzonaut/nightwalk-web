@@ -227,6 +227,10 @@ export function validateBlueHour(settings = blueHour) {
     settings.initial_zoom < settings.overview_zoom ||
     settings.initial_zoom > blacklist.zoom_max ||
     patrol_m.length < 2 ||
+    // The Impostor's adjacent pair needs room to face each other in either formation.
+    settings.escort_gap_m <= 2 * settings.identify_radius_m ||
+    meeting_m[0] - window_m[0] < settings.escort_gap_m ||
+    rail_m[0] - meeting_m[0] < settings.escort_gap_m ||
     [meeting_m, rail_m, window_m, ...patrol_m].some(
       (row) => row.length !== 2 || !row.every(Number.isFinite),
     )

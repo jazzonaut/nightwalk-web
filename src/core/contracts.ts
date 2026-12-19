@@ -14,6 +14,7 @@ type Profile = (typeof cfg.profiles)[number]
 
 /** One immutable draw. All locations are world XYZ metres, posts are sniper feet. */
 export interface Contract {
+  objective: 'standard' | 'impostor'
   site: Site
   profile: Profile
   seed: number
@@ -32,6 +33,7 @@ const first = blueHour.deployment
 export function opening(): Contract {
   const posts = [blueHour.overwatch.post_m]
   return {
+    objective: 'standard',
     site: {
       name: 'Blue Hour',
       type: 'roof',
@@ -286,6 +288,8 @@ export function offers(
     const count = draw(tier.snipers_min, tier.snipers_max)
     while (available.length && posts.length < count) posts.push(take(rng, available))
     result.push({
+      // Keep one standard option and leave the existing venue and roster streams unchanged.
+      objective: previous && result.length === 1 ? 'impostor' : 'standard',
       site,
       escape: result.length === firstEscape ? 'shadow' : 'cordon',
       bonus: take(variety, bonuses),

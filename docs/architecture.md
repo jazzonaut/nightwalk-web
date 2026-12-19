@@ -77,6 +77,12 @@ The fixed Blue Hour scenario uses start_m and search_m for the initial position 
 
 Security and awards advance through the difficulty profiles up to Architect. Cable rules stay at the selected level. An active restart preserves the bank and job number. A new run after failure clears both.
 
+### Impostor contracts
+
+The first offer stays standard. When two alternatives are available the second uses **core/impostor.ts**. A separate draw from the contract seed chooses the meeting pair's positions and the anonymous letters. The two doubles follow the last guard in the subject array. They use the principal's rig and collision dimensions. Only the contracted guard count determines the security roster.
+
+The routine uses local window, meeting and rail X coordinates in increasing order. Each gap must accommodate escort_gap_m, which must exceed twice identify_radius_m. The pair converse for meet_s and two suspects answer phones for call_s. A security interruption restarts the meeting after regrouping. Subject identification tracks optical tags. BlueHour.confirmed requires both gestures on the same subject for this objective. A wrong hit uses the escape penalty and follow-up flow.
+
 ### Blue Hour searchlight
 
 **core/search-drone.ts** drives the elliptical patrol, gimbal, occlusion and radio snapshots on the deployment clock. A completed guard report can redirect the lamp. Only sustained exposure of the physical player or a visible player-built anchor produces an outgoing report. Deployment delivers it to terrace security and Overwatch without sending it back to the drone. Reuse notice_s, search_s and reply_delay_s from the terrace settings. A restart drops the old aircraft and its pending calls.

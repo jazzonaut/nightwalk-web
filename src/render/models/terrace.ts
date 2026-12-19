@@ -1,4 +1,4 @@
-// The Blue Hour roof club and its three independently animated occupants.
+// The Blue Hour roof club and its independently animated occupants.
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clubStructure } from '../../core/mission-cover.ts'
@@ -195,6 +195,7 @@ export class Terrace extends T.Group {
   private pier = new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial({ color: ink }))
   private current?: BlueHour
   private actors: ReturnType<typeof terraceActor>[] = []
+  private doubles: ReturnType<typeof terraceActor>[] = []
 
   /** Load all three local rigs before starting the city clock. */
   static async load() {
@@ -208,9 +209,14 @@ export class Terrace extends T.Group {
       terrace.add(deck)
     }
     const extra = { ...assets[2], scene: clone(assets[2].scene) as T.Group }
+    const doubles = Array.from({ length: 2 }, () => ({
+      ...assets[0],
+      scene: clone(assets[0].scene) as T.Group,
+    }))
     terrace.actors = assets.map(terraceActor)
     terrace.actors.push(terraceActor(extra, 2))
-    for (const actor of terrace.actors) terrace.add(actor.root)
+    terrace.doubles = doubles.map((double) => terraceActor(double, 0))
+    for (const actor of [...terrace.actors, ...terrace.doubles]) terrace.add(actor.root)
     return terrace
   }
 
@@ -236,12 +242,17 @@ export class Terrace extends T.Group {
       }
       for (const actor of this.actors) actor.root.visible = false
       this.actors[0].tint.set(profile.tint)
+      for (const actor of this.doubles) {
+        actor.root.visible = false
+        actor.tint.set(profile.tint)
+      }
     }
     const drone = deployment?.drone
     this.drone.visible = !!drone && !drone.crashed
     if (drone && this.drone.visible) this.drone.update(drone, watch.elapsed)
     for (const person of watch.subjects) {
-      const actor = this.actors[person.index]
+      const double = watch.impostor?.doubles.indexOf(person) ?? -1
+      const actor = double >= 0 ? this.doubles[double] : this.actors[person.index]
       actor.root.visible = person.present || person.down
       if (actor.root.visible)
         actor.update(

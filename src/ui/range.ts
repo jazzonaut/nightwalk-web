@@ -117,7 +117,8 @@ function deploymentHud(game: Game, range: Blacklist, run: Deployment) {
         ? fatalHit(range)
         : run.phase === 'success'
           ? 'CONTRACT COMPLETE'
-          : run.watch.surname.toUpperCase() + ' ESCAPED  −' + run.penalty + ' PTS') +
+          : (run.wrongSuspect ? 'WRONG SUSPECT' : run.watch.surname.toUpperCase() + ' ESCAPED') +
+            (run.penalty ? '  −' + run.penalty + ' PTS' : '')) +
       '  /  ' +
       run.shots +
       (run.shots === 1 ? ' SHOT' : ' SHOTS')
@@ -129,6 +130,8 @@ function deploymentHud(game: Game, range: Blacklist, run: Deployment) {
     )
     return
   }
+  if (run.watch.impostor && !run.escaping && !range.aiming)
+    roof.textContent += '  /  THE IMPOSTOR · Talks + calls'
   if (run.escaping && range.aiming && game.tool === 'Binoculars') {
     readout.textContent = range.zoom.toFixed(1) + '×'
     result.textContent = ''
@@ -155,7 +158,7 @@ function deploymentHud(game: Game, range: Blacklist, run: Deployment) {
             : 'GUARD DOWN'
           : 'MISS'
         : range.aiming && person?.identified
-          ? person.name.toUpperCase() + '  /  ' + actions[person.gesture]
+          ? run.watch.label(person).toUpperCase() + '  /  ' + actions[person.gesture]
           : ''
 }
 
@@ -175,31 +178,39 @@ const actions = {
 
 function surveillance(range: Blacklist, watch: BlueHour) {
   roof.textContent = ' / ' + watch.contract.site.name.toUpperCase()
-  while (notes.children.length > watch.subjects.length + 1) notes.firstElementChild!.remove()
-  while (notes.children.length < watch.subjects.length + 1)
-    notes.prepend(document.createElement('div'))
+  const puzzle = watch.impostor
+  const subjects = puzzle?.suspects ?? watch.subjects
+  while (notes.children.length > subjects.length + 1) notes.firstElementChild!.remove()
+  while (notes.children.length < subjects.length + 1) notes.prepend(document.createElement('div'))
   readout.textContent =
     (range.aiming ? 'NV  /  ' : '') +
     range.zoom.toFixed(1) +
     '×  ·  ' +
     Math.round(range.distance) +
     ' m'
-  for (const person of watch.subjects) {
-    const line = notes.children[person.index]
+  for (let i = 0; i < subjects.length; i++) {
+    const person = subjects[i]
+    const line = notes.children[i]
     line.classList.toggle('logged', person.identified)
-    const label = (person.identified ? '✓ ' : '○ ') + person.name
+    const label = puzzle ? puzzle.notes(person) : (person.identified ? '✓ ' : '○ ') + person.name
     if (line.textContent !== label) line.textContent = label
   }
   const call = notes.lastElementChild!
-  call.classList.toggle('logged', watch.callLogged)
-  const status = watch.complete
-    ? 'WATCH COMPLETE'
-    : watch.callLogged
-      ? '✓ Call logged'
-      : '○ Witness a call'
+  call.classList.toggle('logged', puzzle ? watch.confirmed : watch.callLogged)
+  const status = puzzle
+    ? watch.confirmed
+      ? puzzle.alias(watch.principal) + ' = ' + watch.surname
+      : 'Log talk + call on one suspect'
+    : watch.complete
+      ? 'WATCH COMPLETE'
+      : watch.callLogged
+        ? '✓ Call logged'
+        : '○ Witness a call'
   if (call.textContent !== status) call.textContent = status
   const person = watch.focused
-  result.textContent = person ? person.name.toUpperCase() + '  /  ' + actions[person.gesture] : ''
+  result.textContent = person
+    ? watch.label(person).toUpperCase() + '  /  ' + actions[person.gesture]
+    : ''
   help.textContent =
     'Click Log sighting  ·  Wheel Zoom  ·  Right click ' +
     (range.scoped ? (range.deployment ? 'Lower binoculars' : 'Wide view') : 'Raise optics') +

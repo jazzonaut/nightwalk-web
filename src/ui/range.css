@@ -175,6 +175,10 @@
   text-align: center;
   width: 100%;
 }
+#range-hud strong {
+  white-space: normal;
+  text-wrap: balance;
+}
 #range-hud footer {
   bottom: 2vmin;
   background: #030918aa;

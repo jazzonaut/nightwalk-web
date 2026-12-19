@@ -268,6 +268,21 @@ export class Deployment {
   /** Points actually lost on a nonlethal failure, capped by the current bank. */
   penalty = 0
 
+  /** Set only for a hit on a protected double, including during extraction. */
+  wrongSuspect = false
+
+  private failContract() {
+    const game = this.game
+    this.outcome = 'failure'
+    this.penalty = Math.min(
+      game.score,
+      Math.round(contracts.escape_penalty * game.contractLevel.blacklist.score_scale),
+    )
+    game.score -= this.penalty
+    game.streak = 0
+    this.followUp(game)
+  }
+
   private followUp(game: Game) {
     this.choices = offers(
       game,
@@ -283,7 +298,7 @@ export class Deployment {
   get bonusEarned() {
     switch (this.watch.contract.bonus) {
       case 'identify':
-        return this.watch.principal.identified
+        return this.watch.confirmed
       case 'relocate':
         return this.relocated
       case 'unhurt':
@@ -306,9 +321,11 @@ export class Deployment {
   readonly reservedRoofs = new Set<string>()
   readonly visited = new Set<string>()
   shots = 0
+  private readonly game: Game
   private readonly events: WorldEvents
 
   constructor(game: Game, events: WorldEvents) {
+    this.game = game
     this.events = events
     this.initialHP = game.range?.health.hp ?? blacklist.max_hp
     this.acceptedAt = game.position.clone()
@@ -418,15 +435,8 @@ export class Deployment {
     for (const guard of this.guards) guard.tick(game, dt)
     if (game.range?.health.dead) this.outcome = 'failure'
     else if (this.security.escaped) {
-      this.outcome = 'failure'
-      this.penalty = Math.min(
-        game.score,
-        Math.round(contracts.escape_penalty * game.contractLevel.blacklist.score_scale),
-      )
-      game.score -= this.penalty
-      game.streak = 0
+      this.failContract()
       this.replay.finish()
-      this.followUp(game)
     } else if (this.escaping) this.escape(game, dt)
   }
 
@@ -488,6 +498,10 @@ export class Deployment {
     if (target === this.watch.principal) {
       this.spotted = this.exposure
       this.security.principalDown()
+    } else if (this.watch.impostor?.doubles.includes(target)) {
+      target.fall(this.watch.elapsed)
+      this.wrongSuspect = true
+      this.failContract()
     } else this.security.guardDown(target)
   }
 }

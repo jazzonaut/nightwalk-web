@@ -587,7 +587,9 @@ export class Blacklist {
         point,
         this.travelled,
         this.flight,
-        this.hit && this.deployment.struck === this.deployment.watch.principal,
+        this.hit &&
+          (this.deployment.wrongSuspect ||
+            this.deployment.struck === this.deployment.watch.principal),
       )
     }
     if (!this.roaming) this.checkPasses(game.time, origin, delta, travelled)

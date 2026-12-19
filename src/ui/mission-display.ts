@@ -129,6 +129,15 @@ export function createMissionDisplay(hud: HTMLElement) {
       return
     }
     if (!run || (observing && run.phase === 'active')) {
+      if (watch.impostor) {
+        const puzzle = watch.impostor
+        if (run?.drone?.lit) status('Searchlight', run.drone.progress)
+        else status('The Impostor', Number(watch.confirmed))
+        row(0, 'Clue 1', 'Talks')
+        row(1, 'Clue 2', 'Calls')
+        row(2, watch.surname, watch.confirmed ? puzzle.alias(watch.principal) : 'Unknown')
+        return
+      }
       let logged = Number(watch.callLogged)
       for (const person of watch.subjects) if (person.identified) logged++
       const total = watch.subjects.length + 1
@@ -154,6 +163,12 @@ export function createMissionDisplay(hud: HTMLElement) {
     if (run.phase !== 'active') {
       if (run.phase === 'failure') {
         status('Failed', 1)
+        if (run.wrongSuspect) {
+          row(0, 'Cause', 'Wrong suspect')
+          row(1, watch.surname, watch.impostor!.alias(watch.principal))
+          row(2, 'Penalty', run.penalty ? '−' + run.penalty : 'None')
+          return
+        }
         const killed = range.health.dead
         row(0, killed ? 'Cause' : watch.surname, killed ? damageLabel(range) : 'Escaped')
         row(
@@ -220,7 +235,7 @@ export function createMissionDisplay(hud: HTMLElement) {
     } else {
       const bonus = watch.contract.bonus
       const lost = bonus === 'unhurt' && range.health.hp < run.initialHP
-      const prepared = bonus === 'identify' && watch.principal.identified
+      const prepared = bonus === 'identify' && watch.confirmed
       row(
         1,
         condition(watch.contract),

@@ -14,6 +14,8 @@ Run `node tests/action-wheel.mjs` in Chrome on port 5181. Check the frozen clock
 
 ## Blacklist range
 
+Run `node --test tests/impostor.test.mjs` for anonymous aliases, both clue orders, guard counts, wrong hits, the identity award and extraction at every venue. Run `node tests/impostor.mjs` in Chrome and compare `artifacts/impostor-talk.jpg` with `artifacts/impostor-call.jpg`. Expect three matching outfits and anonymous labels until the same person has both clues.
+
 Run `node tests/contracts.mjs` in Chrome for simultaneous signals, rotation, fading, the market and island backdrops, the drone close-up, debrief at compact size and saved scores after reload. Run `node --test tests/contracts.test.mjs` for reproducible offers, rejected routes, fresh opening districts, seeded retries, real scoped shots, local cover, orbit clearance, replay endpoints and ranked local scores. In Chrome inspect blue-overwatch.jpg for the amber edge arc and blue-summary.jpg for the shot replay, streak and next offer. Wheel to the other assignment and press Interact before playback ends. Check the new site and bank in blue-next.jpg. In the New game menu switch difficulty to check the separate local standings.
 
 Start on the street, walk before accepting and verify that Interact preserves your position. Let the report fade and change the pending offer. After a target escapes check the penalty, retained HP and cleared streak. Accept the next offer without a camera jump. Check that death prevents acceptance. The street approach test walks to Night Market and through the escape before testing two more contracts.

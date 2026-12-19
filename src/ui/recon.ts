@@ -1,7 +1,6 @@
 // Optical tracks for observed subjects. No markers survive loss of line of sight.
 import { Vector3, type Camera } from 'three'
 import type { Blacklist } from '../core/blacklist.ts'
-import { blueHour } from '../core/config.ts'
 
 const projected = new Vector3()
 
@@ -11,13 +10,14 @@ export function createRecon(hud: HTMLElement) {
   layer.className = 'recon'
   layer.innerHTML = '<div class="finder"></div>'
   hud.prepend(layer)
-  const tracks = [...blueHour.height_m, blueHour.height_m.at(-1)].map(() => {
+  function createTrack() {
     const node = document.createElement('div')
     node.className = 'track'
     node.innerHTML = '<div></div><i></i>'
     layer.append(node)
     return { node, label: node.querySelector('div')!, trail: node.querySelector('i')! }
-  })
+  }
+  const tracks: ReturnType<typeof createTrack>[] = []
 
   return (range: Blacklist, camera: Camera, scanning: boolean) => {
     const watch = range.watch
@@ -25,6 +25,7 @@ export function createRecon(hud: HTMLElement) {
     if (!watch || layer.hidden) return
     const width = window.innerWidth,
       height = window.innerHeight
+    while (tracks.length < watch.subjects.length) tracks.push(createTrack())
     for (const track of tracks) track.node.hidden = true
     for (const person of watch.subjects) {
       const { node, label, trail } = tracks[person.index]
@@ -40,16 +41,19 @@ export function createRecon(hud: HTMLElement) {
       node.hidden = false
       node.style.transform = 'translate(' + x + 'px,' + y + 'px)'
       node.classList.toggle('risk', scanning ? person.facingObserver : person.seesGlint)
-      const role =
-        person === watch.principal
-          ? watch.surname.toUpperCase()
-          : person === watch.escort
-            ? 'ESCORT'
-            : person === watch.patrol
-              ? 'PATROL'
-              : 'SENTRY'
+      const role = !watch.isGuard(person)
+        ? (person === watch.principal && watch.confirmed
+            ? watch.surname
+            : watch.label(person)
+          ).toUpperCase()
+        : person === watch.escort
+          ? 'ESCORT'
+          : person === watch.patrol
+            ? 'PATROL'
+            : 'SENTRY'
       const security = range.deployment?.security
-      const retreat = person === watch.principal && security?.alarm ? security : undefined
+      const retreat =
+        person === watch.principal && watch.confirmed && security?.alarm ? security : undefined
       node.classList.toggle('escape', !!retreat?.lastChance)
       const text = retreat
         ? retreat.lastChance

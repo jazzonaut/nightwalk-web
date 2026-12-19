@@ -9,7 +9,7 @@ import { bank, standings, rememberOpening } from './records.ts'
 export function condition(job: Contract) {
   switch (job.bonus) {
     case 'identify':
-      return 'Log target'
+      return job.objective === 'impostor' ? 'Log both clues' : 'Log target'
     case 'relocate':
       return 'Shift ' + blueHour.deployment.escape_radius_m + ' m'
     case 'unhurt':
@@ -22,6 +22,9 @@ export function briefing(job: Contract) {
   const guards = job.guards + ' guard' + (job.guards === 1 ? '' : 's')
   const snipers = job.posts.length + ' sniper' + (job.posts.length === 1 ? '' : 's')
   return (
+    (job.objective === 'impostor'
+      ? 'The Impostor / Find the guest who talks, then calls. Spare both doubles. / '
+      : '') +
     job.profile.name +
     ' · ' +
     job.profile.role +
@@ -84,7 +87,10 @@ export function createDebrief(root: HTMLElement) {
         ...(run.phase === 'success'
           ? [condition(job) + '  +' + (run.bonusEarned ? run.awards.bonus : 0)]
           : run.next
-            ? ['Target escaped  −' + run.penalty]
+            ? [
+                (run.wrongSuspect ? 'Wrong suspect' : 'Target escaped') +
+                  (run.penalty ? '  −' + run.penalty : ''),
+              ]
             : []),
         'Streak  ×' + job.streak.toFixed(2),
         (result.record ? 'New best  ' : 'Best  ') + result.best,
