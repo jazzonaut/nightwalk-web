@@ -121,6 +121,7 @@ export class Game {
       this.thrustTime = 0
       this.velocity.setScalar(0)
     }
+    this.range?.deployment?.police.release()
     this.range = undefined
     this.range = sessions[id].start(this)
     this.tool = this.availableTools[0]
@@ -212,6 +213,7 @@ export class Game {
   startDeployment(fixed?: Contract, lastSite = '') {
     const range = this.range
     const previous = range?.deployment
+    previous?.police.release()
     if (fixed) {
       this.contract = 1
       this.cleared = this.streak = this.score = 0

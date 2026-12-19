@@ -48,6 +48,11 @@ export class Overwatch extends RivalRifle {
     return this.acquired && !this.down
   }
 
+  /** The sampled point stays fixed until the next successful sight check. */
+  get observation() {
+    return this.watching ? this.last : undefined
+  }
+
   down = false
   shotCause = 'Rifle exposed'
   reason = 'Sweeping roofs'

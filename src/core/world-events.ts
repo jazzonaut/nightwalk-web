@@ -3,8 +3,8 @@ import { Vector3 } from 'three'
 import { blacklist } from './config.ts'
 
 /** Rifle sources identify the observer responsible for a hit. */
-export type Shooter = 'player' | 'rival' | 'escort' | 'patrol' | 'sentry'
-type Actor = Shooter | 'second' | 'practice' | 'pedestrian' | 'drone' | number
+export type Shooter = 'player' | 'rival' | 'escort' | 'patrol' | 'sentry' | 'police'
+type Actor = Shooter | 'second' | 'practice' | 'pedestrian' | 'helicopter' | 'drone' | number
 
 /** Immutable city coordinates in metres and simulation time in seconds. Numeric actors are terrace subject indices. */
 export type WorldEvent = Readonly<

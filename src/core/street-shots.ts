@@ -34,6 +34,7 @@ export class StreetShots {
     dt = 0,
     eye = origin,
     requireVehicle = false,
+    vehicleCover = false,
   ) {
     // Omit offscreen simulation beyond the physical camera's model fade.
     const peopleEnd = Math.min(scenery.visibility.model_end, scenery.blocks.activity_range)
@@ -69,6 +70,7 @@ export class StreetShots {
         this.zone = car.panel(this.local)
       }
     }
+    if (vehicleCover) return this.nearest
     if ((requireVehicle && !this.car) || !scenery.street.pedestrian_chance) return this.nearest
     for (const walker of traffic.foot.walkers) {
       if (walker.indoors) continue
@@ -96,6 +98,13 @@ export class StreetShots {
       }
     }
     return this.nearest
+  }
+
+  /** Nearest vehicle obstruction in metres without retaining the streamed chassis. */
+  cover(traffic: MotorTraffic, origin: Vector3, unit: Vector3, metres: number, fraction = 0) {
+    const distance = this.trace(traffic, origin, unit, metres, fraction, 0, origin, false, true)
+    this.clear()
+    return distance
   }
 
   /** Release references to streamed actors and their navigation graphs. */

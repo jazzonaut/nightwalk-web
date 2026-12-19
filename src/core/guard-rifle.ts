@@ -15,6 +15,7 @@ const cfg = blueHour.security
 export class GuardRifle extends RivalRifle {
   readonly observer: SecurityObserver
   readonly name: string
+  private readonly patrol?: { readonly watching: boolean }
   private readonly aimSeconds: number
   private readonly before = new Vector3()
   private readonly target = new Vector3()
@@ -22,15 +23,28 @@ export class GuardRifle extends RivalRifle {
 
   /** Elevation in radians of the current firing solution. */
   pitch = 0
+  /** True for one tick after a clear sighting fails the muzzle or friendly-fire check. */
+  obstructed = false
   private aimed = 0
   private ready = 0
 
-  constructor(game: Game, events: WorldEvents, observer: SecurityObserver) {
-    const role =
-      observer.person.index === 1 ? 'escort' : observer.person.index === 2 ? 'patrol' : 'sentry'
-    super(new RifleEvents(events, role))
+  constructor(
+    game: Game,
+    events: WorldEvents,
+    observer: SecurityObserver,
+    police?: { readonly watching: boolean },
+  ) {
+    const role = police
+      ? 'police'
+      : observer.person.index === 1
+        ? 'escort'
+        : observer.person.index === 2
+          ? 'patrol'
+          : 'sentry'
+    super(new RifleEvents(events, role, police ? observer.person.index : 0))
     this.name = role[0].toUpperCase() + role.slice(1)
     this.observer = observer
+    this.patrol = police
     this.before.copy(game.position)
 
     // The escort covers Mercer first. Offset the two firing windows by a radio reply.
@@ -53,14 +67,20 @@ export class GuardRifle extends RivalRifle {
       const p = person.position
       if (sweptContact(this.muzzle, delta, p, p, 1, person.height) <= 1) return false
     }
+    for (const unit of run.police.units) {
+      if (unit.person === this.observer.person || !unit.person.present) continue
+      const p = unit.person.position
+      if (sweptContact(this.muzzle, delta, p, p, 1, unit.person.height) <= 1) return false
+    }
     return (
-      solidDistance(game, this.muzzle, delta.normalize(), distance, terraceCover(game)) >=
-      distance - 1e-5
+      this.vehicleDistance(game, this.muzzle, delta.normalize(), distance) >= distance &&
+      solidDistance(game, this.muzzle, delta, distance, terraceCover(game)) >= distance - 1e-5
     )
   }
 
   /** Advance airborne rounds even after the guard falls. Times are simulation seconds. */
   tick(game: Game, dt: number) {
+    this.obstructed = false
     this.advanceEffects(game, dt)
     if (this.shotTime > 0)
       this.advanceIncoming(game, dt, physics.body.height, terraceCover(game), this.before)
@@ -75,6 +95,7 @@ export class GuardRifle extends RivalRifle {
       !guard.present ||
       guard.speed > 0 ||
       !this.observer.watching ||
+      (this.patrol && !this.patrol.watching) ||
       this.time < this.ready ||
       game.range?.health.dead
     ) {
@@ -89,9 +110,12 @@ export class GuardRifle extends RivalRifle {
       this.target.y += game.eyeHeight - this.aimDrop
     }
     if (!this.clear(game, run)) {
+      this.obstructed = true
       this.aimed = 0
       return
     }
+    // Only a clear firing lane may claim the next police warning.
+    if (this.patrol && !this.aimed && !run.police.beginAim()) return
     guard.face(Math.atan2(this.delta.x, this.delta.z), dt)
     this.pitch = Math.asin(this.delta.y)
     this.aimed += dt

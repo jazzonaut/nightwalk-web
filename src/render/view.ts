@@ -764,7 +764,7 @@ export class View {
     for (const view of this.rivals) view.visible = false
     const watch = game.range?.surveillance ?? game.range?.deployment?.watch
     if (this.terrace) this.terrace.visible = !!watch
-    if (watch) this.terrace?.update(watch, game.range?.deployment)
+    if (watch) this.terrace?.update(watch, game.range?.deployment, eye, lag)
     const range = game.range
     if (range) {
       const count = range.duel ? 1 : (range.deployment?.snipers.length ?? 0)

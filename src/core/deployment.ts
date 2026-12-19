@@ -3,6 +3,7 @@ import { Box3, Vector3 } from 'three'
 import { blacklist, blueHour, contracts, tools } from './config.ts'
 import { generate } from './world.ts'
 import { chunkSize } from './roads.ts'
+import { PoliceResponse } from './police-response.ts'
 import { ShotReplay } from './shot-replay.ts'
 import { cabinet, offers, type Contract } from './contracts.ts'
 import { solidDistance, venueCover } from './mission-cover.ts'
@@ -50,6 +51,7 @@ export type Decoy = { p: Vector3; life: number }
 
 /** One attempt. Scope zero is the surveyed club distance and remains fixed in flight. */
 export class Deployment {
+  readonly police: PoliceResponse
   readonly replay = new ShotReplay()
   readonly arc = new ThrowArc()
   thrown?: ReturnType<ThrowArc['launch']>
@@ -85,6 +87,7 @@ export class Deployment {
   lure(point: Vector3, time: number) {
     if (this.decoys.length >= tools.decoy.max_active) this.decoys.pop()
     this.decoys.unshift({ p: point.clone(), life: tools.decoy.duration_s })
+    this.police.sound(point, false)
     this.events.publish({ kind: 'decoy', source: 'lure', time, position: point })
   }
 
@@ -95,7 +98,7 @@ export class Deployment {
   readonly cabinet?: Box3
   readonly panels: { box: Box3 }[]
   private readonly previous: Vector3[]
-  private candidate?: Subject | Overwatch | 'drone'
+  private candidate?: Subject | Overwatch | 'drone' | 'helicopter'
   choices: Contract[] = []
   private selected = 0
   get next() {
@@ -109,10 +112,14 @@ export class Deployment {
   location = 'Exchange'
   private outcome: 'active' | 'success' | 'failure' = 'active'
   /** Confirmed actor of the most recent hit, including non-terrace targets. */
-  victim?: number | 'rival' | 'second' | 'drone'
+  victim?: number | 'helicopter' | 'rival' | 'second' | 'drone'
 
   get struck() {
-    return typeof this.victim === 'number' ? this.watch.subjects[this.victim] : undefined
+    if (typeof this.victim !== 'number') return
+    return (
+      this.watch.subjects[this.victim] ??
+      this.police.units.find((u) => u.person.index === this.victim)?.person
+    )
   }
 
   readonly security: TerraceSecurity
@@ -126,7 +133,7 @@ export class Deployment {
     }
     return best ?? this.snipers[0]
   }
-  readonly guards: readonly GuardRifle[]
+  readonly guards: GuardRifle[]
 
   /** Most immediate guard threat, or none while the team lacks a firing solution. */
   get guardThreat() {
@@ -157,7 +164,12 @@ export class Deployment {
     }
     this.firingPosition.copy(position)
     this.shots++
-    if (this.escaping) this.clearSeconds = 0
+    if (this.escaping) {
+      this.separation = 0
+      this.needsCover = false
+      this.police.sound(position, true)
+      this.clearSeconds = 0
+    }
   }
 
   /** Post-hit pursuit keeps the live deployment and all movement controls active. */
@@ -179,12 +191,33 @@ export class Deployment {
     return Math.max(0, this.escapeRadius - this.separation)
   }
 
+  private get escapeSeconds() {
+    return this.spotted ? blueHour.security.search_s : blueHour.check_s
+  }
+
+  /** Simulated seconds left on the current uninterrupted escape attempt. */
+  get escapeSecondsLeft() {
+    // Snap accumulated fixed-step roundoff at the exact end of the interval.
+    const left = this.escapeSeconds - this.clearSeconds
+    return left < 1e-9 ? 0 : left
+  }
+
   /** Fraction of the uninterrupted quiet interval completed away from the shot. */
   get escapeProgress() {
-    return Math.min(
-      1,
-      this.clearSeconds / (this.spotted ? blueHour.security.search_s : blueHour.check_s),
-    )
+    return 1 - this.escapeSecondsLeft / this.escapeSeconds
+  }
+
+  /** First unmet condition, shared by the escape timer and both HUD prompts. */
+  get escapeStep() {
+    if (this.pursuitContact) return 'seen'
+    if (this.remainingMetres) return 'move'
+    if (this.needsCover) return 'cover'
+    if (this.game.street.aboard) return 'vehicle'
+    if (this.game.riddenCable) return 'cable'
+    if (!this.game.ground) return 'air'
+    if (this.game.range?.state === 'flight') return 'shot'
+    if (this.police.helicopter?.lit) return 'beam'
+    return 'clear'
   }
 
   /** First compromise during the hit or escape, retained for the score. */
@@ -199,6 +232,7 @@ export class Deployment {
 
   /** Evidence for scoring, including a remembered flash at the time of impact. */
   get exposure() {
+    if (this.police.contact && this.police.contact !== 'Security') return this.police.contact
     for (const rival of this.snipers) {
       if (
         rival.incomingThreat ||
@@ -220,9 +254,14 @@ export class Deployment {
 
   /** Direct pursuit only. A remembered flash or reported anchor cannot pin the player. */
   get contactReason() {
+    return this.pursuitContact || (this.police.helicopter?.lit ? 'Air searchlight' : '')
+  }
+
+  private get pursuitContact() {
     if (this.snipers.some((s) => s.incomingThreat) || this.guardThreat?.incomingThreat)
       return 'Incoming shot'
     if (this.snipers.some((s) => s.watching)) return 'Overwatch'
+    if (this.police.contact && this.police.contact !== 'Security') return this.police.contact
     if (this.drone?.lit) return 'Searchlight'
     if (this.security.observers.some((o) => o.watching)) return 'Guard sight'
     return ''
@@ -244,19 +283,16 @@ export class Deployment {
         solidDistance(game, eye, axis.normalize(), distance, this.solids) >= distance - 1e-5
     }
     this.spotted ||= this.exposure
-    if (
-      !game.ground ||
-      game.riddenCable ||
-      this.needsCover ||
-      this.remainingMetres ||
-      this.contactReason ||
-      game.range?.state === 'flight'
-    ) {
+    const step = this.escapeStep
+    // A sweeping beam pauses an otherwise valid escape until identification or cover.
+    if (step === 'beam') return
+    if (step !== 'clear') {
       this.clearSeconds = 0
       return
     }
     this.clearSeconds += dt
     if (this.escapeProgress === 1) {
+      this.police.release()
       this.outcome = 'success'
       game.score += this.points
       game.cleared++
@@ -273,6 +309,7 @@ export class Deployment {
 
   private failContract() {
     const game = this.game
+    this.police.release()
     this.outcome = 'failure'
     this.penalty = Math.min(
       game.score,
@@ -333,6 +370,7 @@ export class Deployment {
     const job = game.assignment
     const site = job.site
     this.watch = new BlueHour(job)
+    this.police = new PoliceResponse(events, this.watch.subjects.length)
     this.previous = this.watch.subjects.map((person) => person.position.clone())
     this.terrace = new Vector3().fromArray(site.deck_m)
     this.solids = venueCover(site.deck_m, site.type === 'island')
@@ -377,6 +415,7 @@ export class Deployment {
     this.panels = this.solids.map((box) => ({ box }))
     this.guards = this.security.observers.map((observer) => new GuardRifle(game, events, observer))
     this.security.onReport = (lead) => {
+      this.police.report(lead)
       for (const sniper of this.snipers) sniper.report(lead)
       this.drone?.investigate(lead)
     }
@@ -413,6 +452,7 @@ export class Deployment {
   tick(game: Game, dt: number) {
     if (this.phase !== 'active') return
     if (game.range?.health.dead) {
+      this.police.release()
       this.outcome = 'failure'
       return
     }
@@ -427,14 +467,26 @@ export class Deployment {
     this.security.observe(game, dt, this.decoys)
     const report = this.drone?.tick(game, game.cables, dt)
     if (report) {
+      this.police.report(report)
       this.security.relay(report)
       for (const sniper of this.snipers) sniper.report(report)
     }
     this.watch.tick(game, dt, this.security)
     for (const sniper of this.snipers) sniper.tick(game, dt)
+    if (this.escaping) {
+      const visual =
+        this.security.observers.some((o) => o.watching && o.progress >= 1) ||
+        this.drone?.progress === 1
+      this.police.tick(game, dt, visual, this.snipers.find((s) => s.watching)?.observation)
+      const base = this.security.observers.length
+      while (this.guards.length < base + this.police.units.length)
+        this.guards.push(this.police.units[this.guards.length - base].weapon)
+    }
     for (const guard of this.guards) guard.tick(game, dt)
-    if (game.range?.health.dead) this.outcome = 'failure'
-    else if (this.security.escaped) {
+    if (game.range?.health.dead) {
+      this.police.release()
+      this.outcome = 'failure'
+    } else if (this.security.escaped) {
       this.failContract()
       this.replay.finish()
     } else if (this.escaping) this.escape(game, dt)
@@ -474,6 +526,26 @@ export class Deployment {
         first = guard
       }
     }
+    for (const unit of this.police.units) {
+      if (!unit.person.present) continue
+      const hit = sweptContact(
+        origin,
+        delta,
+        unit.previous,
+        unit.person.position,
+        fraction,
+        unit.person.height,
+      )
+      if (hit < first) {
+        first = hit
+        this.candidate = unit.person
+      }
+    }
+    const air = this.police.helicopter?.contact(origin, delta, fraction) ?? Infinity
+    if (air < first) {
+      first = air
+      this.candidate = 'helicopter'
+    }
     const drone = this.drone?.contact(origin, delta, fraction) ?? Infinity
     if (drone < first) {
       this.candidate = 'drone'
@@ -488,6 +560,12 @@ export class Deployment {
     const target = this.candidate
     if (!target) return
     this.candidate = undefined
+    if (target === 'helicopter') {
+      this.victim = target
+      this.police.helicopter!.retiring = true
+      this.police.escalate(true)
+      return
+    }
     if (target === 'drone' || target instanceof Overwatch) {
       this.victim = target === 'drone' ? 'drone' : target.actor
       if (target === 'drone') this.drone?.destroy()
@@ -498,6 +576,11 @@ export class Deployment {
     if (target === this.watch.principal) {
       this.spotted = this.exposure
       this.security.principalDown()
+      this.police.begin(this.game, target.position)
+    } else if (target.index >= this.watch.subjects.length) {
+      target.fall(this.watch.elapsed)
+      this.police.units.find((u) => u.person === target)!.observer.standDown()
+      this.police.escalate()
     } else if (this.watch.impostor?.doubles.includes(target)) {
       target.fall(this.watch.elapsed)
       this.wrongSuspect = true

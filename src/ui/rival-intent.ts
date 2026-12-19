@@ -96,6 +96,13 @@ export function createRivalIntent(root: HTMLElement) {
         security.escort
       if (observer.seesGlint && !security.alarm)
         return cue('SCOPE GLINT  /  LOWER RIFLE', observer.progress, 'eye')
+      const air = run.police.helicopter
+      if (air?.lit)
+        return cue(
+          air.progress < 1 ? 'AIR SEARCH / LEAVE BEAM' : 'AIR UNIT / BREAK SIGHT',
+          air.progress,
+          'eye',
+        )
       if (drone?.lit)
         return cue(
           drone.progress < 1 ? 'SEARCHLIGHT  /  LEAVE BEAM' : 'DRONE SAW YOU  /  RELOCATE',

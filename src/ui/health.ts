@@ -8,6 +8,7 @@ const labels: Record<DamageSource, string> = {
   escort: 'Escort',
   patrol: 'Patrol',
   sentry: 'Sentry',
+  police: 'Police',
   fall: 'Fall',
   explosion: 'Vehicle explosion',
 }

@@ -14,8 +14,8 @@ const tau = 2 * Math.PI
 /** Tangent of the outer beam half angle. Shared by the sensor and projected light. */
 export const beamSlope = Math.tan(cfg.half_angle_rad)
 
-// Scale the segment into a unit sphere. The first root is a fraction of this step.
-function ellipsoid(
+/** First contact fraction of a relative segment with an aircraft ellipsoid, in metres. */
+export function ellipsoid(
   start: Vector3,
   step: Vector3,
   x: number,

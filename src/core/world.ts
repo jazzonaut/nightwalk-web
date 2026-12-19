@@ -3,6 +3,7 @@
 
 import { type Box3, Ray, Vector3 } from 'three'
 
+import type { Room } from './interior.ts'
 import { generate, type Block, type Site } from './buildings.ts'
 import { beacons, gameplay, scenery, worldgen } from './config.ts'
 import { motorwayContacts, foundingDeckEnd } from './motorways.ts'
@@ -212,7 +213,14 @@ export class World {
    * Returns the hit point or ray end. Writes the outward face normal to `normal`, or zero
    * when nothing was hit or the ray began inside cover.
    */
-  hit(origin: Vector3, dir: Vector3, range: number, normal?: Vector3, cover?: readonly Box3[]) {
+  hit(
+    origin: Vector3,
+    dir: Vector3,
+    range: number,
+    normal?: Vector3,
+    cover?: readonly Box3[],
+    room?: Room,
+  ) {
     const ray = new Ray(origin, dir),
       point = new Vector3()
     let distance = range
@@ -229,18 +237,21 @@ export class World {
     }
     normal?.set(0, distance < range ? 1 : 0, 0)
 
-    if (cover) {
-      for (const box of cover) {
-        if (box.containsPoint(origin)) {
-          normal?.setScalar(0)
-          return point.copy(origin)
-        }
-        if (!ray.intersectBox(box, point)) continue
-        const hit = point.distanceTo(origin)
-        if (hit >= distance) continue
-        distance = hit
-        if (normal) boxNormal(box, point, normal)
+    // An open doorway replaces just its ground-floor block for combat rays.
+    const shell = room?.passable ? room : undefined
+    const coverCount = cover?.length ?? 0
+    const count = coverCount + (shell?.contacts.length ?? 0)
+    for (let i = 0; i < count; i++) {
+      const box = i < coverCount ? cover![i] : shell!.contacts[i - coverCount].box
+      if (box.containsPoint(origin)) {
+        normal?.setScalar(0)
+        return point.copy(origin)
       }
+      if (!ray.intersectBox(box, point)) continue
+      const hit = point.distanceTo(origin)
+      if (hit >= distance) continue
+      distance = hit
+      if (normal) boxNormal(box, point, normal)
     }
 
     // A 150 m beam crosses only a few cells. Reconstruct distant geometry for older links when
@@ -255,7 +266,7 @@ export class World {
         const cell = this.cells.get(cellKey(x, z)) ?? generate(x, z, true)
         for (const group of [cell.blocks, this.contacts(cell)])
           for (const { box } of group)
-            if (ray.intersectBox(box, point)) {
+            if (box !== shell?.block.box && ray.intersectBox(box, point)) {
               const boxDistance = point.distanceTo(origin)
               if (boxDistance >= distance) continue
               distance = boxDistance

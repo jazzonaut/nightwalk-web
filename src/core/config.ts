@@ -18,6 +18,7 @@ import duel from '../../data/duel.json' with { type: 'json' }
 import gameplay from '../../data/gameplay.json' with { type: 'json' }
 import modelEffects from '../../data/model-effects.json' with { type: 'json' }
 import physics from '../../data/physics.json' with { type: 'json' }
+import police from '../../data/police.json' with { type: 'json' }
 import presets from '../../data/presets.json' with { type: 'json' }
 import roadTraffic from '../../data/road-traffic.json' with { type: 'json' }
 import sceneryEditor from '../../data/scenery-editor.json' with { type: 'json' }
@@ -31,6 +32,7 @@ if (!Object.values(awareness).every((value) => Number.isFinite(value) && value >
   throw RangeError('Invalid awareness intervals or beam margin')
 
 export {
+  police,
   contracts,
   awareness,
   aliveness,

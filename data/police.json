@@ -1,0 +1,22 @@
+{
+  "dispatch_s": 1.6,
+  "air_after_s": 3.8,
+  "cordon_after_s": 9,
+  "cooldown_s": 3.5,
+  "predict_s": 2.6,
+  "spawn_m": 78,
+  "deploy_m": 36,
+  "run_mps": 4.6,
+  "winch_mps": 14,
+  "siren_range_m": 155,
+  "siren_hz": 650,
+  "siren_gain": 0.035,
+  "flash_hz": 2.4,
+  "flight_mps": 26,
+  "orbit_m": 34,
+  "clearance_m": 32,
+  "beam_range_m": 230,
+  "sweep_m": 22,
+  "rotor_rad_s": 31,
+  "hull_radius_m": 1.6
+}

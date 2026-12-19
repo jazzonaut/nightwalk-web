@@ -257,6 +257,39 @@ function inspect(duel: Duel) {
   ].join('\n')
 }
 
+const escapeHints = {
+  seen: 'BREAK SIGHT  /  GET BEHIND COVER',
+  beam: 'LEAVE THE BEAM TO RESUME ESCAPE',
+  move: 'MOVE AWAY FROM YOUR LAST SHOT',
+  cover: 'BLOCK THE VIEW FROM THE TARGET SITE',
+  vehicle: 'EXIT VEHICLE TO DISAPPEAR',
+  cable: 'DETACH AND LAND TO LOSE THE SEARCH',
+  air: 'LAND TO LOSE THE SEARCH',
+  shot: 'SHOT IN FLIGHT',
+  clear: 'STAY OUT OF SIGHT',
+}
+
+function escapeMessage(run: Deployment) {
+  if (run.watch.principal.fallTime(run.watch.elapsed) < blueHour.reply_delay_s)
+    return (
+      run.watch.surname.toUpperCase() +
+      ' DOWN  /  MOVE ' +
+      run.escapeRadius +
+      ' M' +
+      (run.watch.contract.escape === 'shadow' ? ' AND FIND COVER' : '')
+    )
+  const step = run.escapeStep
+  if (
+    step === 'beam' ||
+    step === 'clear' ||
+    step === 'cover' ||
+    step === 'vehicle' ||
+    step === 'cable'
+  )
+    return escapeHints[step]
+  return run.police.radio || run.security.radio || escapeHints[step]
+}
+
 function fatalHit(range: Blacklist) {
   if (range.health.source === 'fall') return 'FATAL FALL'
   if (range.health.source === 'explosion') return 'VEHICLE EXPLOSION'
@@ -366,18 +399,7 @@ export function updateRange(range: Blacklist, game: Game, camera: Camera) {
       return
     }
     if (run.escaping) {
-      if (game.tool === 'Rifle' || !result.textContent)
-        result.textContent =
-          run.security.radio ||
-          (run.contactReason
-            ? 'BREAK SIGHT  /  GET BEHIND COVER'
-            : run.remainingMetres
-              ? 'LEAVE THE AREA  /  DISTANCE IS HORIZONTAL'
-              : run.needsCover
-                ? 'BLOCK THE VIEW FROM THE TARGET SITE'
-                : !game.ground
-                  ? 'LAND TO LOSE THE SEARCH'
-                  : 'STAY OUT OF SIGHT')
+      if (game.tool === 'Rifle' || !result.textContent) result.textContent = escapeMessage(run)
       return
     }
     if (run.phase === 'active' && game.tool !== 'Decoy' && game.tool !== 'Zipline') {

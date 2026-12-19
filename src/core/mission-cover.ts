@@ -45,5 +45,5 @@ export function solidDistance(
   reach: number,
   cover?: readonly Box3[],
 ) {
-  return game.world.hit(origin, unit, reach, undefined, cover).distanceTo(origin)
+  return game.world.hit(origin, unit, reach, undefined, cover, game.room).distanceTo(origin)
 }

@@ -6,6 +6,7 @@ import type { Deployment } from '../../core/deployment.ts'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import type { BlueHour } from '../../core/blue-hour.ts'
 import { Model } from '../night-models.ts'
+import { PoliceView } from './police.ts'
 import { DroneView } from './search-drone.ts'
 import { terraceActor } from './terrace-actor.ts'
 import mercer from './mercer.glb?url'
@@ -189,6 +190,7 @@ function switchgear() {
 
 /** Persistent lazy-loaded scene shared by both Blue Hour sessions. */
 export class Terrace extends T.Group {
+  private police!: PoliceView
   private drone = new DroneView()
   private cabinet = switchgear()
   private readonly decks = new Map<string, ReturnType<typeof club>>()
@@ -202,7 +204,8 @@ export class Terrace extends T.Group {
     const loader = new GLTFLoader()
     const assets = await Promise.all([mercer, escort, patrol].map((url) => loader.loadAsync(url)))
     const terrace = new Terrace()
-    terrace.add(terrace.drone, terrace.pier, terrace.cabinet)
+    terrace.police = new PoliceView(assets[2])
+    terrace.add(terrace.police, terrace.drone, terrace.pier, terrace.cabinet)
     for (const type of ['roof', 'street', 'island']) {
       const deck = club(type)
       terrace.decks.set(type, deck)
@@ -213,7 +216,7 @@ export class Terrace extends T.Group {
       ...assets[0],
       scene: clone(assets[0].scene) as T.Group,
     }))
-    terrace.actors = assets.map(terraceActor)
+    terrace.actors = assets.map((asset, index) => terraceActor(asset, index))
     terrace.actors.push(terraceActor(extra, 2))
     terrace.doubles = doubles.map((double) => terraceActor(double, 0))
     for (const actor of [...terrace.actors, ...terrace.doubles]) terrace.add(actor.root)
@@ -221,7 +224,8 @@ export class Terrace extends T.Group {
   }
 
   /** Sample the current stance and distance-driven animation of each subject. */
-  update(watch: BlueHour, deployment?: Deployment) {
+  update(watch: BlueHour, deployment: Deployment | undefined, eye: T.Vector3, lag: number) {
+    this.police.update(deployment?.police, watch.elapsed, eye, lag)
     if (this.current !== watch) {
       this.current = watch
       const { site, profile } = watch.contract
@@ -260,7 +264,7 @@ export class Terrace extends T.Group {
           deployment?.phase === 'success' && deployment.replay.playing && person === watch.principal
             ? watch.elapsed - person.fallTime(watch.elapsed)
             : watch.elapsed,
-          person.index ? deployment?.guards[person.index - 1] : undefined,
+          watch.isGuard(person) ? deployment?.guards[person.index - 1] : undefined,
         )
     }
   }

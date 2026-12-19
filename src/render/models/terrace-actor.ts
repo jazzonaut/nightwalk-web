@@ -3,7 +3,7 @@ import * as T from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import type { GuardRifle } from '../../core/guard-rifle.ts'
 import type { Subject } from '../../core/blue-hour.ts'
-import { blueHour as cfg, physics } from '../../core/config.ts'
+import { blueHour as cfg, physics, police } from '../../core/config.ts'
 import { Model } from '../night-models.ts'
 import lighting from '../shaders/terrace-light.glsl?raw'
 
@@ -70,7 +70,7 @@ function guardWeapon() {
 }
 
 /** Build once per rig. The walk clip runs in place and is sampled by distance travelled. */
-export function terraceActor(asset: GLTF, index: number) {
+export function terraceActor(asset: GLTF, index: number, officer = false) {
   const root = new T.Group()
   // Keep the contact shadow level as the rig tips backwards around the hips.
   const pose = new T.Group()
@@ -100,12 +100,33 @@ export function terraceActor(asset: GLTF, index: number) {
     bone('RightForeArm'),
     bone('LeftArm'),
     bone('LeftForeArm'),
+    bone('LeftUpLeg'),
+    bone('LeftLeg'),
+    bone('RightUpLeg'),
+    bone('RightLeg'),
   ]
   const original = joints.map((node) => node.quaternion.clone())
   const upper = limb(joints[2]),
     lower = limb(joints[3]),
     left = limb(joints[4]),
     wrist = limb(joints[5])
+  const thighLeft = limb(joints[6]),
+    calfLeft = limb(joints[7]),
+    thighRight = limb(joints[8]),
+    calfRight = limb(joints[9])
+  const elbow = new T.Vector3()
+  // Joint transforms are sampled with the actor root at the origin, facing +Z.
+  function grip(
+    joint: number,
+    turn: ReturnType<typeof limb>,
+    x: number,
+    y: number,
+    z: number,
+    weight: number,
+  ) {
+    joints[joint].getWorldPosition(elbow)
+    turn(x - elbow.x, y - elbow.y, z - elbow.z, weight)
+  }
   const mixer = new T.AnimationMixer(asset.scene)
   const clip = asset.animations[0]
   const walk = mixer.clipAction(clip).play()
@@ -113,7 +134,7 @@ export function terraceActor(asset: GLTF, index: number) {
   if (phone) root.add(phone)
   const weapon = index ? guardWeapon() : undefined
   if (weapon) root.add(weapon.rifle)
-  const glasses = index === 2 ? fieldGlasses() : undefined
+  const glasses = index === 2 && !officer ? fieldGlasses() : undefined
   if (glasses) root.add(glasses)
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 24),
@@ -138,9 +159,12 @@ export function terraceActor(asset: GLTF, index: number) {
     bracing = 0,
     shielding = 0,
     listening = 0,
+    sprint = 0,
+    hanging = 0,
+    compression = 0,
     aiming = 0
 
-  function update(person: Subject, time: number, guard?: GuardRifle) {
+  function update(person: Subject, time: number, guard?: GuardRifle, suspended = false) {
     const dt = time < last ? Infinity : time - last
     last = time
     const blend = (value: number, on: boolean) =>
@@ -149,12 +173,22 @@ export function terraceActor(asset: GLTF, index: number) {
     aiming = blend(aiming, firing)
     const gesture = person.down || firing ? undefined : person.gesture
     moving = blend(moving, person.speed > 0)
+    sprint = blend(sprint, officer && person.speed > cfg.walk_mps[index])
+    if (suspended) {
+      hanging = 1
+      compression = 0
+    } else {
+      if (hanging === 1 && !person.down) compression = 1
+      hanging = blend(hanging, false)
+      compression = blend(compression, false)
+    }
+    shadow.visible = !suspended
     raised = blend(raised, gesture === 'phone' || gesture === 'radio')
     check = blend(check, gesture === 'check')
     talk = blend(talk, gesture === 'speak')
     scanning = blend(scanning, gesture === 'scan')
     searching = blend(searching, gesture === 'search')
-    bracing = blend(bracing, gesture === 'brace')
+    bracing = blend(bracing, gesture === 'brace' && !suspended)
     shielding = blend(shielding, gesture === 'shield')
     listening = blend(listening, gesture === 'listen')
 
@@ -202,15 +236,60 @@ export function terraceActor(asset: GLTF, index: number) {
       0.25 + talk * 0.33 - 0.77 * searching,
       rest,
     )
+    // Distance drives alternating running strides. During a fast-rope insertion the
+    // high hand grips above the helmet and the lower hand brakes near the harness.
+    if (officer) {
+      const stride = Math.sin(
+        (person.travel * Math.PI * 2) /
+          (cfg.stride_m * Math.sqrt(police.run_mps / cfg.walk_mps[index])),
+      )
+      const run = sprint * (1 - aiming)
+      chest.rotateX(0.22 * run - 0.22 * hanging + 0.32 * compression)
+      thighLeft(-0.1, -1, 0.28 + stride, run)
+      thighRight(0.1, -1, 0.28 - stride, run)
+      calfLeft(0, -1, -0.25 - Math.max(0, -stride), run)
+      calfRight(0, -1, -0.25 - Math.max(0, stride), run)
+      if (hanging > 0 || compression > 0) {
+        upper(0.15, 0.9, 0.5, hanging)
+        grip(3, lower, 0, 1.96, 0.18, hanging)
+        left(-0.14, -1, 0.3, hanging)
+        grip(5, wrist, 0, 1.38, 0.18, hanging)
+        const tuck = Math.max(hanging, compression)
+        thighLeft(-0.28, -0.75, 0.82, tuck)
+        thighRight(0.3, -0.8, 0.62, tuck)
+        calfLeft(0.08, -1, -0.63, tuck)
+        calfRight(-0.1, -1, -0.72, tuck)
+      }
+    }
     if (weapon) {
-      weapon.rifle.visible = !person.down && aiming > 0.1
+      weapon.rifle.visible = !person.down && (officer ? hanging < 0.5 : aiming > 0.1)
       if (weapon.rifle.visible) {
-        const pitch = guard?.pitch ?? 0
+        if (officer) {
+          // Keep the rifle low while running, then shoulder it with the warning.
+          upper(0.24, -1, 0.1, 1)
+          lower(0.37, 0.05, 1, 1)
+          left(-0.35, -1, 0.8, 1)
+          wrist(0.57, -0.22, 1, 1)
+        }
+        const pitch = officer
+          ? T.MathUtils.lerp(-0.66, guard?.pitch ?? 0, aiming)
+          : (guard?.pitch ?? 0)
         upper(0.24, -0.45, 1, aiming)
         lower(0.13, 0.65 + Math.sin(pitch), 1, aiming)
         left(-0.32, -0.4, 1, aiming)
         wrist(-0.65, 0.55 + Math.sin(pitch), 1, aiming)
         hand.getWorldPosition(weapon.rifle.position)
+        if (officer) {
+          const right = weapon.rifle.position
+          grip(
+            5,
+            wrist,
+            right.x,
+            right.y + 0.18 * Math.sin(pitch),
+            right.z + 0.18 * Math.cos(pitch),
+            1,
+          )
+        }
         weapon.rifle.rotation.x = -pitch
         weapon.flash.visible = !!guard?.flash
       }
@@ -239,8 +318,8 @@ export function terraceActor(asset: GLTF, index: number) {
     )
     const angle = Math.acos(1 - fall * fall)
     pose.rotation.x = -angle
-    pose.position.y = 0.16 * fall
-    pose.position.z = halfHeight * Math.sin(angle)
+    pose.position.y = 0.16 * fall - 0.16 * compression
+    pose.position.z = halfHeight * Math.sin(angle) - 0.18 * hanging
     shadow.scale.y = T.MathUtils.lerp(0.22, halfHeight, fall)
     if (person.down) {
       if (phone) phone.visible = false

@@ -9,6 +9,7 @@ import type { View } from '../render/view.ts'
 import { Atmosphere, rainDrops } from './atmosphere.ts'
 import { sfxGain, protectPeaks } from './levels.ts'
 import motionUrl from './motion.js?url&no-inline'
+import { Siren } from './siren.ts'
 import { ThreadSound } from './thread.ts'
 import { Music } from './music.ts'
 import { Soundscape } from './soundscape.ts'
@@ -69,6 +70,7 @@ type Mix = {
  */
 export class Sound {
   private music = new Music()
+  private siren?: Siren
   private thread?: ThreadSound
   private ctx?: AudioContext
   /** Effects bus: cues, footsteps, tones and motion voices. */
@@ -298,11 +300,15 @@ export class Sound {
     }
     if (mix.spatial && view && ambientLevel && !this.streets)
       this.streets = new Soundscape(ctx, this.ambienceBus!)
+    const response = game.range?.deployment?.police
+    if (playing && level && response?.level) this.siren ??= new Siren(ctx, this.effectsBus!)
+    this.siren?.update(game, now, playing && !!level)
+    const air = response?.level && !response.helicopter?.retiring ? response.helicopter : undefined
     const drone = game.range?.deployment?.drone
     this.streets?.update(
       mix.spatial && ambientLevel ? view : undefined,
       now,
-      drone?.down ? undefined : drone?.origin,
+      air?.position ?? (drone?.down ? undefined : drone?.origin),
     )
     if (this.level !== level) {
       this.level = level

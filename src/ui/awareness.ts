@@ -103,6 +103,13 @@ export function createAwareness(root: HTMLElement) {
             guard.observer.watching,
             guard.observer.person.position,
           )
+        if (run.police)
+          for (const unit of run.police.units)
+            if (unit.watching && !unit.person.present && unit.car)
+              next().show('watch', unit.car.p, game.time, 0.55)
+        const air = run.police?.helicopter
+        if (!range.resolved && air?.lit)
+          next().show('light', air.origin, game.time, Math.max(0.5, air.progress))
         const drone = run.drone
         if (!range.resolved && drone && !drone.down && drone.proximity)
           next().show('light', drone.origin, game.time, drone.proximity * 0.72)

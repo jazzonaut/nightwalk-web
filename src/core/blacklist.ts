@@ -518,7 +518,8 @@ export class Blacklist {
   }
 
   private recordContact(game: Game, direction: Vector3) {
-    const drone = this.hit && this.deployment?.victim === 'drone'
+    const drone =
+      this.hit && (this.deployment?.victim === 'drone' || this.deployment?.victim === 'helicopter')
     let floor: number | undefined
     if (this.streetHit) floor = this.streetShots.floor(game.street.traffic)
     else if (this.deployment) floor = this.deployment.struck?.position.y

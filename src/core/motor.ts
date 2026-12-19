@@ -6,7 +6,7 @@ import { actions } from './actions.ts'
 import { Vector3 as V, MathUtils } from 'three'
 
 import { activity, drivePlan, neighbourhood } from './city-life.ts'
-import { blacklist, worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
+import { police, blacklist, worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
 import { crossings, walkAt, type Walk } from './crosswalks.ts'
 import { CycleTraffic } from './cycles.ts'
 import { FreeDrive, clearanceAhead, nearestLane } from './driving.ts'
@@ -271,6 +271,33 @@ export class MotorTraffic {
   private nextLane(v: Motor, bypass = false) {
     if (v.kind === 'bus') return v.route(this.network)
     const choices = this.network.exits(v.lane, v.heavy)
+    if (v.response) {
+      const { goal } = v.response
+      // Re-evaluate legal streets at each junction. Account for queues and bypass blocked turns.
+      // Look one turn beyond the immediate choice so a short dead-end approach or
+      // a queue on the far side of the junction doesn't trap the backup car.
+      const distance = (lane: Lane) => Math.hypot(lane.b.x - goal.x, lane.b.z - goal.z)
+      const queue = (lane: Lane) =>
+        (this.queues.get(lane.key)?.length ?? 0) * (v.length + roadTraffic.gap)
+      let best = choices[0],
+        bestCost = Infinity
+      for (const lane of choices) {
+        if (bypass && lane.key === v.next.key) continue
+        const approach = distance(lane)
+        let beyond = approach
+        if (approach > police.deploy_m) {
+          beyond = Infinity
+          for (const exit of this.network.exits(lane))
+            beyond = Math.min(beyond, distance(exit) + queue(exit))
+        }
+        const cost = (approach + beyond) / 2 + queue(lane)
+        if (cost < bestCost) {
+          best = lane
+          bestCost = cost
+        }
+      }
+      return best
+    }
     let step = bypass ? undefined : choices.find((l) => l.key === v.itinerary.at(-1))
     if (!step) {
       const service = v.kind === 'van' || v.kind === 'taxi'
@@ -308,6 +335,76 @@ export class MotorTraffic {
     if (step.key === v.destination && v.kind === 'coupe' && this.vacantParking(step))
       v.bay = step.key
     return step
+  }
+
+  /** Reserve an inbound free lane for a marked unit. Never evict traffic or spawn beside a rider. */
+  dispatch(goal: V, eye: V) {
+    const [length] = roadTraffic.fleet.coupe
+    if (this.cars.length >= roadTraffic.capacity) {
+      // At the hard fleet cap assign a distant, unoccupied lane car instead of exceeding the batch.
+      const car = this.cars.find(
+        (v) =>
+          v.kind === 'coupe' &&
+          !v.free &&
+          !v.turn &&
+          !v.response &&
+          !v.dwell &&
+          !v.bay &&
+          !v.burning &&
+          !v.alarm &&
+          !this.committed(v) &&
+          v.p.distanceToSquared(eye) > roadTraffic.fade_start ** 2 &&
+          (goal.x - v.p.x) * v.lane.X + (goal.z - v.p.z) * v.lane.Z > 0,
+      )
+      if (car) {
+        car.response = { goal, holding: false }
+        car.itinerary.length = 0
+        car.destination = undefined
+        car.next = this.nextLane(car)
+      }
+      return car
+    }
+    let best: Lane | undefined
+    let score = Infinity
+    const p = new V()
+    for (const lane of this.network.lanes.values()) {
+      if (lane.length < length + 2 * roadTraffic.gap || this.junctionOwners.has(lane.a.key))
+        continue
+      lane.point(lane.length / 2, p)
+      const dx = goal.x - p.x,
+        dz = goal.z - p.z
+      const range = Math.hypot(dx, dz)
+      const approach = dx * lane.X + dz * lane.Z
+      const distance = Math.hypot(eye.x - p.x, eye.z - p.z)
+      if (
+        approach <= 0 ||
+        range < police.spawn_m ||
+        distance < police.spawn_m ||
+        distance >= roadTraffic.radius
+      )
+        continue
+      const cost = range + (range - approach)
+      if (
+        cost >= score ||
+        this.cars.some(
+          (other) =>
+            other.lane.key === lane.key ||
+            other.turn?.to.key === lane.key ||
+            Math.hypot(p.x - other.p.x, p.z - other.p.z) <
+              (length + other.length) / 2 + roadTraffic.gap,
+        )
+      )
+        continue
+      score = cost
+      best = lane
+    }
+    if (!best) return
+    const car = new Motor(++this.serial, 'coupe', best, best.length / 2, this.network)
+    car.response = { goal, holding: false }
+    car.next = this.nextLane(car)
+    car.speed = roadTraffic.turn_mps
+    this.cars.push(car)
+    return car
   }
 
   /**
@@ -682,7 +779,7 @@ export class MotorTraffic {
       !driver &&
       q.some(
         (other) =>
-          other.kind === 'rescue' &&
+          other.emergency &&
           other.distanceAlong < v.distanceAlong &&
           other.inner === v.inner &&
           v.distanceAlong - other.distanceAlong < roadTraffic.pedestrian_lookahead_m,
@@ -878,7 +975,7 @@ export class MotorTraffic {
     if (this.leader(q, v) || v.changingAt !== undefined) return
     const lane = v.lane,
       node = lane.b
-    if (v.dwell > 0) return
+    if (v.dwell > 0 || v.response?.holding) return
 
     // A stopped player car that is not accelerating gives up its slot.
     if (
@@ -895,7 +992,7 @@ export class MotorTraffic {
     if (
       this.committed(v) &&
       lane.length - v.distanceAlong >= v.length / 2 + v.speed ** 2 / (2 * roadTraffic.braking) &&
-      v.kind !== 'rescue' &&
+      !v.emergency &&
       signalAspect(node, lane.direction, this.time) !== 'green'
     )
       this.releaseJunction(node.key, v)
@@ -906,7 +1003,7 @@ export class MotorTraffic {
     const stop = v.speed ** 2 / (2 * roadTraffic.braking)
     if (room > stop + Math.max(3, v.speed * roadTraffic.headway_seconds)) return
     const light = signalAspect(node, lane.direction, this.time)
-    const emergency = v.kind === 'rescue'
+    const emergency = v.emergency
     if (
       !emergency &&
       light === 'amber' &&
@@ -958,8 +1055,8 @@ export class MotorTraffic {
     const other = this.junctionCandidates.get(node.key)
     if (
       !other ||
-      (emergency && other.kind !== 'rescue') ||
-      (emergency === (other.kind === 'rescue') &&
+      (emergency && !other.emergency) ||
+      (emergency === other.emergency &&
         v.waiting + Number(lane.major) * roadTraffic.headway_seconds >
           other.waiting + Number(other.lane.major) * roadTraffic.headway_seconds)
     )
@@ -1033,6 +1130,7 @@ export class MotorTraffic {
         : control.keys.has(actions.forward)
           ? target
           : Math.max(0, v.speed - dt)
+    if (v.response && !driver) target = v.response.holding ? 0 : roadTraffic.speed_mps
     plan.reset(v, target, dt)
 
     if (!v.turn) this.planOnLane(v, driver, dt)
@@ -1186,9 +1284,7 @@ export class MotorTraffic {
     if (
       leader ||
       !this.canEnter(v) ||
-      (line >= 0 &&
-        v.kind !== 'rescue' &&
-        signalAspect(lane.b, lane.direction, this.time) === 'red')
+      (line >= 0 && !v.emergency && signalAspect(lane.b, lane.direction, this.time) === 'red')
     )
       plan.limit(line)
 
@@ -1278,7 +1374,7 @@ export class MotorTraffic {
       v.changingAt = undefined
       v.requestedInner = undefined
     }
-    if (this.express.enter(v, !!driver)) {
+    if (!v.response && this.express.enter(v, !!driver)) {
       this.releasePreviousJunction(v)
       this.releaseJunction(v.lane.b.key, v)
       return

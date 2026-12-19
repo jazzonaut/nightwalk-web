@@ -122,6 +122,13 @@ export class Motor {
   width: number
   height: number
 
+  /** Dispatch destination is a reported point in metres. A holding car blocks its own lane. */
+  response?: { goal: V; holding: boolean }
+
+  get emergency() {
+    return this.kind === 'rescue' || !!this.response
+  }
+
   lane!: Lane
   next!: Lane
   turn?: Turn

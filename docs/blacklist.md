@@ -182,7 +182,7 @@ A hit on the target returns you from Thread, lowers your rifle and starts the pu
 
 ### Stage 4D.2 — Disappear
 
-Check the escape plan before firing. **Reach cover** requires 34 horizontal metres and solid cover blocking the view from the target site. **Clear cordon** requires 58 horizontal metres. A straight drop leaves you inside the search. Use cables, a jetpack or the street, then stay on foot while losing the pursuit. No extraction marker is required. Firing again moves the search origin. The escape meter fills after three uninterrupted seconds clear, or six if spotted. The light can interrupt escape before a full drone identification costs you the bonus. Follow the contact indicator and get behind cover. An incoming shot can still kill you.
+Check the escape plan before firing. **Reach cover** requires 34 horizontal metres and solid cover blocking the view from the target site. **Clear cordon** requires 58 horizontal metres. A straight drop leaves you inside the search. Use cables, a jetpack or the street, then stay on foot while losing the pursuit. No extraction marker is required. Firing again moves the search origin. The escape meter fills after three uninterrupted seconds clear, or six if spotted. Once you meet the escape conditions the clock switches to seconds remaining. Losing cover on a shadow job, being seen or firing again resets the countdown. The light can interrupt escape before a full drone identification costs you the bonus. Follow the contact indicator and get behind cover. An incoming shot can still kill you.
 
 If the target escapes, lose 200 points scaled by the current security level, down to a minimum bank of zero. The streak resets, and you can take another job immediately. Only death ends the night. Leaving for the main menu discards the active run.
 
@@ -201,6 +201,28 @@ Expect one to three guards, up to two counter-snipers and an optional drone. Lat
 The report replays the decisive hit or your last shot if the target escaped. Scroll during the report to compare offers. Press **E** to accept the selected one immediately, or let the report fade. You can keep exploring with no active job. Press **R** to swap pending offers. Both actions are also on the radial menu. Acceptance preserves your position, facing, health, fuel, equipment and cables.
 
 Each successful extraction raises the next job's score multiplier by 5 percentage points up to 1.5×. The multiplier is included in each award. The new game menu shows the best five runs on this browser for the chosen difficulty, with cleared contracts in parentheses. Each run can hold one place.
+
+### Police pursuit
+
+A confirmed hit brings the police into the escape. Stars show the scale of the response. **Searching** means dispatch is working from a lead. **Pursuit** means someone can see you. Watch the contact line for the observer and the edge indicators for direction.
+
+| Stars | Response                                                                                                                             |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| One   | A marked patrol takes the call. The lead car follows a fast getaway. At a slower scene it stops in its lane and an officer gets out. |
+| Two   | A second unit heads for your projected route. A helicopter sweeps the last reported area.                                            |
+| Three | A third unit tries to close a cross street. Expect more officers and fewer open lanes.                                               |
+
+A clean getaway can end before reinforcements arrive. Sustained sightings and more gunfire draw backup. The helicopter needs time to identify you. Move under cover before its meter fills. A hit on the aircraft makes it withdraw and brings the full street response. A downed officer also triggers lockdown and costs the clean bonus.
+
+The harder the contract, the faster officers run and the sooner backup arrives. With continuous contact, lockdown takes about nine seconds on Observer and just over six on Architect. Officers need a clear look before aiming and stagger their shots. Use the warning to get behind solid cover.
+
+If the helicopter beam catches you during the escape countdown, the timer pauses. Get out of the beam before the air meter reaches 100% to resume where you left off. Identification resets the timer. Moving back inside the escape radius or firing again still costs your progress.
+
+At three stars the helicopter can drop one officer onto a roof. Break the spotlight lock before it reaches a clear hover to cancel the drop. The officer cannot fire during descent. Street crews cover the building below. Moving to a different roof leaves the landed officer behind.
+
+If the trail leads to an open shop, home or office, one officer can enter and search the aisle while backup covers the exit. Door frames, partitions and shelves can break sight. A low counter can stop a round while leaving your head exposed.
+
+Break sight, change direction, and use a decoy within earshot of a searching crew. Officers can lose you behind buildings and vehicles. Cars can carry you out of the area, but you need to get out and stay on foot to finish the escape. Firing again moves the origin of your escape radius.
 
 ### Stage 5A — The Impostor
 

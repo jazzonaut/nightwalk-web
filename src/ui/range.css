@@ -481,6 +481,23 @@
   border-top: 1px solid currentColor;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 0.75em 100%, 0 calc(100% - 0.75em));
 }
+.mission-display .response:not([hidden]) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.6em;
+  padding-bottom: 0.45em;
+  border-bottom: 1px solid #83baff55;
+  color: #91cbff;
+  text-transform: uppercase;
+}
+.response b {
+  font-size: 1.35em;
+  letter-spacing: 0.08em;
+}
+.mission-display .response.hot {
+  color: #ff947b;
+}
 .mission-display.cycling {
   color: #ffc184;
 }

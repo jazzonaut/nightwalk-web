@@ -5,6 +5,18 @@ import type { Blacklist } from '../core/blacklist.ts'
 import type { Game } from '../core/game.ts'
 import { blacklist, blueHour } from '../core/config.ts'
 
+const escapeTitles = {
+  seen: 'Break sight',
+  beam: 'Paused',
+  move: 'Move away',
+  cover: 'Find cover',
+  vehicle: 'Exit vehicle',
+  cable: 'Detach cable',
+  air: 'Land safely',
+  shot: 'Shot in flight',
+  clear: 'Losing them',
+}
+
 function clock(seconds: number) {
   const whole = Math.floor(seconds)
   return String(Math.floor(whole / 60)).padStart(2, '0') + ':' + String(whole % 60).padStart(2, '0')
@@ -20,6 +32,7 @@ export function createMissionDisplay(hud: HTMLElement) {
   panel.className = 'mission-display'
   panel.hidden = true
   panel.innerHTML = `
+  <div class="response" hidden><b></b><span></span></div>
   <div class="mission-clock"><div></div><time></time></div>
   <svg viewBox="0 0 180 54" fill="none" aria-label="Elevation profile">
     <path stroke="#8affe32a" stroke-dasharray="2 4" d="M0 13H180M0 27H180M0 41H180M45 0V54M90 0V54M135 0V54"/>
@@ -33,6 +46,9 @@ export function createMissionDisplay(hud: HTMLElement) {
   <dl><dt></dt><dd></dd><dt></dt><dd></dd><dt></dt><dd></dd></dl>
   <div class="mission-meter"><div></div></div>`
   hud.append(panel)
+  const response = panel.querySelector<HTMLElement>('.response')!
+  const stars = response.querySelector('b')!
+  const dispatch = response.querySelector('span')!
   const title = panel.querySelector('.mission-clock div')!
   const time = panel.querySelector('time')!
   const bar = panel.querySelector<HTMLElement>('.mission-meter div')!
@@ -79,7 +95,31 @@ export function createMissionDisplay(hud: HTMLElement) {
     const watch = range.watch
     panel.hidden = !watch
     if (!watch) return
-    write(time, clock(watch.elapsed))
+    response.hidden = !run?.escaping
+    if (run?.escaping) {
+      const police = run.police
+      const air = police.helicopter
+      response.classList.toggle('hot', !!police.contact || !!air?.lit)
+      write(stars, '★'.repeat(police.level) + '☆'.repeat(3 - police.level))
+      write(
+        dispatch,
+        air?.lit
+          ? 'Air ' + Math.round(air.progress * 100) + '%'
+          : police.contact
+            ? 'Pursuit'
+            : police.searching
+              ? 'Searching'
+              : 'Last seen',
+      )
+    }
+    const step = run?.escaping && !range.tracking ? run.escapeStep : undefined
+    const counting = step === 'clear' || step === 'beam'
+    write(
+      time,
+      run && counting
+        ? (Math.ceil(run.escapeSecondsLeft * 10) / 10).toFixed(1) + ' s'
+        : clock(watch.elapsed),
+    )
     panel.classList.toggle('failed', run?.phase === 'failure')
     panel.classList.toggle(
       'escaping',
@@ -90,24 +130,13 @@ export function createMissionDisplay(hud: HTMLElement) {
     const observing = game.tool === 'Binoculars' && range.aiming
     plot.style.display =
       run && !observing && run.phase === 'active' && !range.tracking ? 'block' : 'none'
-    if (run?.escaping && !range.tracking) {
+    if (run && step) {
       plot.style.display = 'none'
       const sight = run.contactReason
       const distance = Math.ceil(run.remainingMetres)
-      status(
-        sight
-          ? 'Break sight'
-          : distance
-            ? 'Relocate'
-            : run.needsCover
-              ? 'Find cover'
-              : !game.ground
-                ? 'Land safely'
-                : 'Losing them',
-        run.escapeProgress,
-      )
+      status(escapeTitles[step], run.escapeProgress)
       row(0, watch.surname, 'Down')
-      row(1, 'Move across', distance ? distance + ' m' : 'Clear')
+      row(1, 'Distance left', distance ? distance + ' m' : 'Clear')
       row(2, 'Contact', sight || (run.needsCover ? 'Site visible' : 'Clear'))
       return
     }

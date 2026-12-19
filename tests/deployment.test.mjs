@@ -188,6 +188,32 @@ test('returning to the shot resets a partial getaway and taking cover restores p
   assert.equal(g.range.tension, 0)
 })
 
+test('the HUD countdown restarts on a new shot and banks on the last clear tick', () => {
+  const g = deploy()
+  const run = g.range.deployment
+  g.click(true)
+  shoot(g, run.watch.principal)
+  g.position.set(-301, 0, 305)
+  for (let i = 0; i < 90; i++) g.tick(dt)
+  assert.equal(run.escapeStep, 'clear')
+  const remaining = run.escapeSecondsLeft
+  assert.ok(remaining > 0)
+  run.fired(g.position)
+  assert.equal(run.escapeStep, 'move')
+  assert.equal(run.remainingMetres, run.escapeRadius)
+  assert.ok(run.escapeSecondsLeft > remaining)
+  assert.equal(run.escapeProgress, 0)
+  g.position.set(-301, 0, 405)
+  const ticks = Math.round(run.escapeSecondsLeft / dt)
+  for (let i = 0; i < ticks - 1; i++) g.tick(dt)
+  assert.equal(run.phase, 'active')
+  assert.ok(Math.abs(run.escapeSecondsLeft - dt) < 1e-9)
+  g.tick(dt)
+  assert.equal(run.phase, 'success')
+  assert.equal(run.escapeSecondsLeft, 0)
+  assert.equal(g.cleared, 1)
+})
+
 test('four consecutive extractions accept seeded offers and bank only once per job', () => {
   const g = deploy()
   let total = 0

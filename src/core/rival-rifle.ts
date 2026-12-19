@@ -1,6 +1,7 @@
 // Shared opposing rifle, ballistic feedback and rooftop cover for live and training sessions.
 import { Box3, Vector3 } from 'three'
 import { blacklist as rifle, duel as cfg } from './config.ts'
+import { StreetShots } from './street-shots.ts'
 import { sweptContact, zeroRifle } from './ballistics.ts'
 import type { Game } from './game.ts'
 import type { RifleEvents } from './world-events.ts'
@@ -42,6 +43,20 @@ export class RivalRifle {
   private readonly segment = new Vector3()
   private readonly speed = new Vector3()
   private readonly rifle: RifleEvents
+  private trafficCover?: StreetShots
+
+  /** A police round stops at the first vehicle body, even after the shot is committed. */
+  protected vehicleDistance(
+    game: Game,
+    origin: Vector3,
+    unit: Vector3,
+    length: number,
+    fraction = 0,
+  ) {
+    if (this.rifle.source !== 'police') return Infinity
+    const trace = (this.trafficCover ??= new StreetShots())
+    return trace.cover(game.street.traffic, origin, unit, length, fraction)
+  }
   private planeSquared = 0
   flash = 0
   trace = 0
@@ -114,7 +129,10 @@ export class RivalRifle {
     const fraction = sweptContact(origin, delta, before, game.position, step / dt, height)
     const length = delta.length()
     delta.normalize()
-    const wall = solidDistance(game, origin, delta, length, cover)
+    const wall = Math.min(
+      solidDistance(game, origin, delta, length, cover),
+      this.vehicleDistance(game, origin, delta, length, step / dt),
+    )
     const hit = fraction <= 1 && fraction * length < wall
     const distance = hit ? fraction * length : wall
     if (
