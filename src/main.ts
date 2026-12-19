@@ -7,6 +7,7 @@
 // tests/benchmark.mjs injects timing hooks by matching the simulation step
 // and the gameplay sound update in drawFrame as text; keep both intact.
 
+import { createTouchControls } from './ui/touch.ts'
 import { actions } from './core/actions.ts'
 import { setPreset } from './render/presets.ts'
 import styles from './ui/style.css?inline'
@@ -19,7 +20,7 @@ import { sessionActions } from './ui/session-actions.ts'
 import { createMenus } from './ui/menus.ts'
 import { action } from './ui/controls.ts'
 import { Game } from './core/game.ts'
-import { defaults, applySettings } from './ui/preferences.ts'
+import { defaults, applySettings, performanceLevels } from './ui/preferences.ts'
 import { loadPreferences, savePreferences } from './ui/saved-preferences.ts'
 import { presets, beacons } from './core/config.ts'
 import { View } from './render/view.ts'
@@ -48,7 +49,12 @@ const presetLabelMs = 2000
 // ---------------------------------------------------------------------------
 // Preferences
 
-const prefs = loadPreferences()
+let touchMode = matchMedia('(pointer: coarse)').matches
+// Start touch devices on the lightest preset. Saved values still take priority.
+const initial = touchMode
+  ? { ...defaults, ...performanceLevels(view.antiAlias.supported)[0].values }
+  : defaults
+const prefs = loadPreferences(initial)
 
 /** Push preferences into the config, renderer and post effects, then save. */
 function apply() {
@@ -111,7 +117,8 @@ async function openEditor() {
     }
     game.clearInput()
     editor.show(view.traffic, view.camera.position)
-    document.exitPointerLock()
+    touch.show(false)
+    document.exitPointerLock?.()
     main.hidden = true
     hud.hidden = true
   } catch (error) {
@@ -126,7 +133,8 @@ async function openEditor() {
 function closeEditor() {
   editor?.hide()
   if (tour) {
-    if (playing) captureMouse()
+    if (touchMode) touch.show(true, true)
+    else if (playing) captureMouse()
     return
   }
   if (playing) resume()
@@ -136,7 +144,30 @@ function closeEditor() {
 // ---------------------------------------------------------------------------
 // Menus and session transitions
 const wheel = createActionWheel(resume)
-const menu = createMenus(panel, prefs, defaults, {
+const touch = createTouchControls(() => game, look, handleGameKey, pause, openWheel, leaveTour)
+document.body.classList.toggle('touch-mode', touchMode)
+window.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (event.pointerType !== 'mouse' && !touchMode) {
+      touchMode = true
+      if (document.pointerLockElement) document.exitPointerLock?.()
+      document.body.classList.add('touch-mode')
+      if ((playing || tour) && !editor?.open) touch.show(true, tour)
+    } else if (event.pointerType === 'mouse' && touchMode && !main.hidden) {
+      touchMode = false
+      document.body.classList.remove('touch-mode')
+    }
+  },
+  true,
+)
+window.addEventListener('resize', () => {
+  if (touchMode) touch.clear()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (playing || wheel.dialog.open) && !editor?.open) pause()
+})
+const menu = createMenus(panel, prefs, initial, {
   editScenery: openEditor,
   samples: view.antiAlias.supported,
   apply,
@@ -156,6 +187,7 @@ const menu = createMenus(panel, prefs, defaults, {
   },
   tour() {
     tour = true
+    if (touchMode) touch.show(true, true)
     main.hidden = true
     sound.start(prefs)
   },
@@ -168,11 +200,12 @@ function resume() {
   main.hidden = true
   // updateHud reveals the current session on its first frame.
   sound.start(prefs)
-  captureMouse()
+  if (touchMode) touch.show(true)
+  else captureMouse()
 }
 
 function captureMouse() {
-  canvas.requestPointerLock()?.catch(() => game.say('Click to capture mouse'))
+  canvas.requestPointerLock?.()?.catch(() => game.say('Click to capture mouse'))
 }
 
 function pause() {
@@ -180,12 +213,14 @@ function pause() {
   playing = false
   tour = false
   game.clearInput()
-  document.exitPointerLock()
+  touch.show(false)
+  document.exitPointerLock?.()
   menu('pause')
 }
 
 function leaveTour() {
   tour = false
+  touch.show(touchMode && playing)
   game.world.update(game.position)
   if (!session) menu('title')
 }
@@ -194,7 +229,8 @@ function leaveTour() {
 // Input
 
 document.addEventListener('pointerlockchange', () => {
-  if (!recovery.open && !editor?.open && playing && !document.pointerLockElement) pause()
+  if (!recovery.open && !editor?.open && playing && !touchMode && !document.pointerLockElement)
+    pause()
 })
 
 window.addEventListener('blur', () => {
@@ -232,6 +268,7 @@ function handleGameKey(code: string) {
   }
   if (code === actions.city_tour) {
     tour = true
+    if (touchMode) touch.show(true, true)
     hud.hidden = true
     game.clearInput()
     return
@@ -291,14 +328,15 @@ window.addEventListener('keyup', (event) => game.keys.delete(action(event.code))
 canvas.onmousemove = (event) => {
   if (recovery.open || editor?.open) return
   if (playing && !tour && (document.pointerLockElement || event.buttons)) {
-    // Prism view and prism rotation use their own unscaled sensitivity.
-    const aiming = game.viewPrism || game.rotating
-    const scale = aiming ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
-    game.look(
-      event.movementX * scale,
-      event.movementY * scale * (prefs.invertY && !aiming ? -1 : 1),
-    )
+    look(event.movementX, event.movementY)
   }
+}
+
+function look(dx: number, dy: number) {
+  // Prism view and prism rotation use their own unscaled sensitivity.
+  const aiming = game.viewPrism || game.rotating
+  const scale = aiming ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
+  game.look(dx * scale, dy * scale * (prefs.invertY && !aiming ? -1 : 1))
 }
 
 canvas.onmousedown = (event) => {
@@ -309,18 +347,23 @@ canvas.onmousedown = (event) => {
   }
   if (!playing) return
   if (!document.pointerLockElement) {
-    canvas.requestPointerLock()?.catch(() => {})
+    canvas.requestPointerLock?.()?.catch(() => {})
     return
   }
   if (event.button === 1) {
     event.preventDefault()
-    playing = false
-    game.clearInput()
-    hud.hidden = true
-    rangeHud.hidden = true
-    document.exitPointerLock()
-    wheel.open(game)
+    openWheel()
   } else if (event.button === 0 || event.button === 2) game.click(event.button === 2)
+}
+
+function openWheel() {
+  playing = false
+  game.clearInput()
+  hud.hidden = true
+  rangeHud.hidden = true
+  touch.show(false)
+  document.exitPointerLock?.()
+  wheel.open(game)
 }
 
 window.onmouseup = () => game.release()
@@ -401,6 +444,7 @@ function drawFrame(now: number, dt: number) {
   if (playing && !tour) {
     const before = game.time
     game.advance(dt)
+    touch.update()
     // Consume the same simulated seconds across cuts, including a flight ending mid-frame.
     if (game.range) worldSeconds = game.time - before
     const overlay =
@@ -439,6 +483,7 @@ canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault()
   cancelAnimationFrame(animation)
   game.clearInput()
+  touch.clear()
   recovery.showModal()
   sound.update(game, false, prefs)
 })

@@ -15,7 +15,9 @@ export function sessionActions(game: Game, resume: () => void) {
   const help = document.createElement('small')
   const { title, hint, items } = sessionChoices(game)
   heading.textContent = title
-  help.textContent = hint
+  help.textContent = document.body.classList.contains('touch-mode')
+    ? 'Tap a choice to continue. Open Actions during play for shortcuts.'
+    : hint
   panel.append(heading, help)
   for (const { shortcut, label, run, tool } of items) {
     const button = document.createElement('button')

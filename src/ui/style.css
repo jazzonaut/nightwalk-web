@@ -1,6 +1,7 @@
 @import './hud.css';
 @import './range.css';
 @import './action-wheel.css';
+@import './mobile.css';
 @font-face {
   font-family: 'Noto Sans Variable';
   font-weight: 100 900;

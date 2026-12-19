@@ -1,0 +1,15 @@
+{
+  "name": "Nightwalk",
+  "short_name": "Nightwalk",
+  "description": "Explore a rain-soaked city, fly between rooftops and solve beam puzzles.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#080b15",
+  "background_color": "#080b15",
+  "icons": [
+    { "src": "nightwalk-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "nightwalk-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

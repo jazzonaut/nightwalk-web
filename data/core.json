@@ -2,6 +2,7 @@
   "ui": {
     "default_difficulty": 0,
     "show_fps": false,
+    "touch": { "dead_zone": 0.18, "sprint": 1.3, "look_sensitivity": 0.006 },
     "camera_bob": true,
     "show_mode_cards": false,
     "vehicle_hints": true,

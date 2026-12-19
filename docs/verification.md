@@ -2,6 +2,12 @@
 
 Use Node.js 24 and locally installed Google Chrome. The Playwright scripts launch headless Chrome, use a 960 × 540 viewport and write JPEGs into the ignored artifacts directory. The scripts close their own browsers on success or failure.
 
+## Mobile and offline play
+
+Run `node tests/mobile.mjs` against `pnpm dev` for touch input, rotation and pause. Run `pnpm build`, start `pnpm preview` and use `node tests/mobile.mjs http://localhost:4181/` for Chrome installability, offline reload, gameplay and music byte ranges. The script uses a temporary Chrome profile.
+
+On a phone, open the HTTPS release, install it and launch it once online. Wait for **Ready offline**, close it, switch on airplane mode and relaunch. Try dragging both thumbs, rotating the screen with a held stick, backgrounding the app and resuming. Check notch clearance on both sides in landscape.
+
 ## Game modes
 
 Run `node --test tests/game-modes.test.mjs` for defaults, old numeric preferences, session ownership, starting equipment, decoy expiry and difficulty. Compare guard reports, sniper commitment, drone exposure, patrol speed, cable budgets and awards across all four levels. Run `pnpm test:menus` to verify the mode selector, persistence, training menu, return to Silence difficulty choices and the selected level shown after launching Blacklist.

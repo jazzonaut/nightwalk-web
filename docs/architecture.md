@@ -17,6 +17,12 @@ The original separates engine-free rules from Godot scenes. The port follows tha
 - **src/audio/sound.ts** drains Game.cues after simulation and mixes one-shot and continuous effects. Events come from successful actions so Observer pickups remain audible and refunds stay silent.
 - **src/audio/synth.ts** ports SfxSynth. **bank.worker.ts** generates a mono buffer per cue and replaces each used buffer with a fresh variation. **motion.js** runs two AudioWorklet voices at device sample rate. **music.ts** plays the original MP3s through HTML media elements and loads a second song for playlist crossfades.
 
+## Touch input and offline play
+
+`src/ui/touch.ts` captures independent pointers for steering, looking and held actions. In `core.ui.touch`, the stick dead zone is a fraction of knob travel from centre (0 to less than 1). Sprint starts beyond full travel at `sprint` (at least 1). Positive `look_sensitivity` is radians per CSS pixel at default mouse sensitivity. Changing the camera slider scales both inputs.
+
+`offline.mjs` generates a scope-relative worker from the release files. Installation caches the entire version before activation. The worker only handles those files and the game root, including byte ranges for music. Development skips worker registration.
+
 ## Game modes
 
 **core/game-modes.ts** registers each mode’s name, description, primary session and optional training sessions. Each session specifies a launch label, tool loadout, asset requirements and simulation setup. Register each session with exactly one parent mode. The menu uses those definitions and passes the session ID to Game. The live mode is derived from the session, so changing the next launch selection cannot change a paused game.

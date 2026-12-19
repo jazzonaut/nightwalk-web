@@ -1,7 +1,9 @@
+import { offline } from './offline.mjs'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
+  plugins: [offline()],
   server: { host: true, port: 5181, strictPort: true },
   preview: { port: 4181, strictPort: true },
   build: {

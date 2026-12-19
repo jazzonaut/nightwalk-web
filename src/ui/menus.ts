@@ -1,6 +1,7 @@
 // Title, new game, pause and settings screens, built from plain browser
 // controls inside the menu panel. Settings edit the shared preferences object.
 
+import { appOptions } from './app-options.ts'
 import { standings } from './records.ts'
 import wordmark from './nightwalk.svg'
 import { core, difficulties, settingsMenu, tools } from '../core/config.ts'
@@ -133,6 +134,7 @@ export function createMenus(
   defaults: Preferences,
   actions: Actions,
 ) {
+  const optionsRow = appOptions()
   const main = panel.closest('main')!
   const back = () => show(actions.inSession() ? 'pause' : 'title')
 
@@ -214,7 +216,7 @@ export function createMenus(
           <h2>Open contract</h2>
           <p>Accept a job on the street. Follow the marker and find a firing position. Use the radial menu to find a lift.</p>
           <p>Break contact and escape on foot. An escaped target costs points. Only death ends your run.</p>
-          <small>Scroll for gear · Middle click for actions · Right click for optics</small>
+          <small>${document.body.classList.contains('touch-mode') ? 'Tap + or − for gear · Actions for the wheel · Scope for optics' : 'Scroll for gear · Middle click for actions · Right click for optics'}</small>
           <p class="standings">${scores()}</p>
         </article>`,
         )
@@ -305,6 +307,7 @@ export function createMenus(
         primary.insertAdjacentHTML('beforeend', '<span aria-hidden="true">→</span>')
       }
     }
+    if (screen === 'title' || screen === 'pause') panel.append(optionsRow)
     main.scrollTop = 0
   }
 
@@ -371,6 +374,14 @@ function settings(
 
   if (tab === 'Controls') {
     buildControlsPanel(root, save)
+    if (document.body.classList.contains('touch-mode'))
+      root.insertAdjacentHTML(
+        'afterbegin',
+        `<section class="touch-help"><strong>Touch controls</strong>
+<p>Drag the left stick to move. Pull past the ring to run or boost. Swipe anywhere else to look. Hold Jump for the jetpack.</p>
+<p>Use activates your tool or a nearby object. Alt cancels, removes or switches optics. Act interacts with beacons and cables. Drag while holding a button to keep aiming.</p>
+<p>Tap + or − to cycle tools or zoom. Open Actions for nearby choices and flight. Pause for the full list.</p></section>`,
+      )
     root.insertAdjacentHTML('beforeend', controlsFooter)
   }
 }
@@ -438,7 +449,11 @@ function settingRow(
   syncControls: (() => void)[],
   refreshDependencies: () => void,
 ) {
-  const { key, title, hint: description } = item
+  const { key, hint: description } = item
+  const title =
+    key === 'sensitivity' && document.body.classList.contains('touch-mode')
+      ? 'Look sensitivity'
+      : item.title
   const [min, max, step] = item.range ?? settingsMenu.slider_range
   const row = document.createElement('label'),
     input = document.createElement('input')

@@ -8,12 +8,18 @@
 
 ## Start playing
 
-Use a desktop browser with WebGL 2, a keyboard and a mouse. Silence is the default mode. Choose **New game → Silence → Observer → Start game** to learn the routes without spending points. Click the game to capture the mouse and press **Esc** to pause. For a hands-free flight through the streets, choose **City tour** on the title screen.
+Use a browser with WebGL 2 and either a touchscreen or a keyboard and mouse. Silence is the default mode. Choose **New game → Silence → Observer → Start game** to learn the routes without spending points. On desktop, click the game to capture the mouse and press **Esc** to pause. For a hands-free flight through the streets, choose **City tour** on the title screen.
 
 - **Explore on foot.** Head towards the first pink pickup to reach the night market. Watch commuters queue for the bus, walk into an open shop or follow the river past piers and bridges. The city seed determines each neighbourhood’s colours, public spaces and rooftop landmarks.
 - **Ride or pilot.** Press **T** to find the N07 bus or A02 air shuttle. For a flight of your own, use **Tab** to reach a low drifter, aim at it and press **F** to board, then **G** to pilot.
 - **Take a street challenge.** Press **C** for a courier job or **R** to race through six checkpoints. You can switch between walking, flying and riding along the way.
 - **Play Blacklist.** Select **New game → Blacklist → Deploy** to start a [continuous run](docs/blacklist.md#playing-stage-4b--deployment). Accept a job on the street with Interact. Scout with binoculars, distract the patrol and choose a rooftop. Training includes the shooting range, counter-sniper duel and surveillance watch.
+
+## Mobile and offline play
+
+Drag the stick to move and push past the ring to run. Swipe the view to look around. Hold **Jump** to use the jetpack. Use **+** and **−** to switch equipment or zoom. Tap **Actions** for flight and nearby interactions, or pause for the full list and **Controls & help**. New touch players start on **Very low**. Adjust the performance preset under **Settings → Graphics**.
+
+Open the release over HTTPS and wait for **Ready offline** before disconnecting. The initial download includes music and models (about 43 MB). Browser storage can be cleared or evicted. Reopen online to restore it. Choose **Install app** when offered, or use **Share → Add to Home Screen** on iPhone and iPad. **Fullscreen** appears on the title and pause screens where supported. Close all open copies of the game to allow a downloaded update to take effect.
 
 ## Your first rooftop
 
@@ -142,7 +148,7 @@ pnpm dev
 
 Open [localhost on port 5181](http://localhost:5181/).
 
-For a static release run `pnpm build`. Serve the entire `dist/` folder over HTTP. The relative asset paths support subdirectories. Run `pnpm preview` to test the build at [localhost on port 4181](http://localhost:4181/). Music and fonts are served locally. There is no backend or Godot runtime.
+For a static release run `pnpm build`. Serve the entire `dist/` folder over HTTPS or localhost for offline support. The relative asset paths support subdirectories. Run `pnpm preview` to test the build at [localhost on port 4181](http://localhost:4181/). Music and fonts are served locally. There is no backend or Godot runtime.
 
 ### GitHub Pages
 

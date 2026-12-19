@@ -17,8 +17,8 @@ const audioVersion = 2
  * invalid values. Saved key bindings are applied to the shared `bindings`
  * object, which the returned preferences then reference.
  */
-export function loadPreferences(): Preferences {
-  const prefs = { ...defaults, bindings }
+export function loadPreferences(initial = defaults): Preferences {
+  const prefs = { ...initial, bindings }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
     Object.assign(prefs, saved, restoreLevels(saved))
