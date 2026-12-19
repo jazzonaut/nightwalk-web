@@ -14,6 +14,7 @@ import { letteringAtlas } from './lettering.ts'
 import type { ObjectLights } from './object-lights.ts'
 import type { CityShadows } from './shadows.ts'
 import type { SkyMap } from './sky.ts'
+import { lanewaySigns } from './textures/laneway.ts'
 import { wayfindingTexture } from './skywalks.ts'
 import aggregateUrl from './textures/aggregate.webp'
 import bladesUrl from './textures/blades.webp'
@@ -117,6 +118,7 @@ export function createCityUniforms(sources: CityUniformSources) {
     portalY: { value: new T.Vector2() },
     shopGlass: { value: new T.Vector4() },
     glassFade: { value: 0 },
+    lanesArtwork: { value: lanewaySigns() },
     wayfinding: { value: wayfindingTexture() },
     ...shadows.uniforms,
     ...Object.fromEntries(

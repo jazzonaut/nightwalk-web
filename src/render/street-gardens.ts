@@ -42,14 +42,17 @@ export function streetGardens(kit: StreetKit, x: number, z: number) {
       depth: number,
       height: number,
       color: Color,
+      tag = 0,
     ) => {
       const p = point(u, v, y)
-      kit.box(p.x, p.y, p.z, across ? length : depth, height, across ? depth : length, color)
+      kit.box(p.x, p.y, p.z, across ? length : depth, height, across ? depth : length, color, tag)
     }
 
     const bollard = (u: number, v: number) => {
       const p = point(u, v, 0)
-      kit.cylinder(p.x, p.y + 0.41, p.z, 0.164, 0.82, iron)
+      kit.cylinder(p.x, p.y + 0.41, p.z, 0.164, 0.82, iron, 'y', 146)
+      kit.cylinder(p.x, p.y + 0.873, p.z, 0.143, 0.026, iron)
+      kit.cylinder(p.x, p.y + 0.89, p.z, 0.086, 0.018, brass)
       kit.cylinder(p.x, p.y + 0.07, p.z, 0.235, 0.14, concrete)
       kit.cylinder(p.x, p.y + 0.7, p.z, 0.178, 0.072, amber)
       for (const height of [0.16, 0.633, 0.765])
@@ -96,22 +99,42 @@ export function streetGardens(kit: StreetKit, x: number, z: number) {
       for (let i = 0; i < 4; i++)
         box(u, v - sign * (0.55 + 0.15 * i), 0.42, 3.19, 0.13, 0.086, wood)
 
-      // Two leaf tufts per stem, swayed by a fixed sine of position.
+      // Cast end bands, slatted fascia and a narrow lamp recessed beneath the rim.
+      for (const side of [-1, 1]) {
+        box(u + side * 1.75, v, 0.344, 0.065, 1.065, 0.51, brass)
+        box(u + side * 1.76, v, 0.59, 0.12, 1.122, 0.079, iron)
+        box(u + side * 1.32, v - sign * 0.76, 0.67, 0.072, 0.47, 0.051, brass)
+      }
+      box(u, v - sign * 0.522, 0.516, 3.42, 0.025, 0.129, jade, 147)
+      box(u, v - sign * 0.55, 0.565, 3.16, 0.025, 0.016, amber)
+      box(u, v, 0.707, 3.47, 0.865, 0.021, iron)
+      // Thin intersecting leaf clusters preserve the sightline through the garden.
+
       for (let i = -5; i <= 5; i++) {
         const stem = u + i * 0.3
         const sway = Math.sin(stem * 9.2 + axis)
-        kit.tube(
-          point(stem, v, 0.69),
-          point(stem + 0.17 * sway, v + 0.24 * sway, 1.03 + 0.19 * sway),
-          0.15,
+        const height = 0.52 + 0.14 * sway
+        box(
+          stem,
+          v + 0.15,
+          0.674 + height / 2,
+          0.68,
+          height * 0.03,
+          height,
           leaf,
+          142 + ((i + 5) % 4),
         )
-        kit.tube(
-          point(stem, v, 0.69),
-          point(stem - 0.11 * sway, v - 0.23 * sway, 1.16 - 0.21 * sway),
-          0.13,
+        box(
+          stem + 0.09 * sway,
+          v - 0.18,
+          0.645 + height * 0.48,
+          0.62,
+          0.018,
+          height * 0.96,
           jade,
+          142 + ((i + 6) % 4),
         )
+        box(stem, v, 0.66 + height * 0.52, 0.02, 0.73, height * 1.04, leaf, 142 + ((i + 7) % 4))
       }
     }
   }

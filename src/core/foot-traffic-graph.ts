@@ -7,6 +7,7 @@ import { MathUtils, Vector3 } from 'three'
 import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { address, pedestrianArea, type Area, type Entrance, type Venue } from './city-life.ts'
 import { crossings, kerbSetback, kioskAt, shelterAt, type Walk } from './crosswalks.ts'
+import { passages } from './passages.ts'
 import { Node } from './lanes.ts'
 import type { Obstacles } from './obstacles.ts'
 import { chunkSize, nearestRoad, roadsBetween, spans } from './roads.ts'
@@ -45,7 +46,7 @@ export type Visit = 'shelter' | 'kiosk' | 'frontage' | 'platform'
 export type KerbCrossing = { walk: Walk; signal: Node }
 
 /** Undirected link between waypoints. `cross` marks a road crossing. */
-export type WalkEdge = { to: Waypoint; length: number; cross?: KerbCrossing }
+export type WalkEdge = { to: Waypoint; length: number; covered?: boolean; cross?: KerbCrossing }
 
 /**
  * A node in the pavement graph. Positions are in world metres. `id` is a
@@ -175,11 +176,70 @@ class FootwayBuilder {
           Math.max(0, minZ - eye.z, eye.z - maxZ),
         )
         if (outside > radius + chunkSize + roads.minor_spacing) continue
-        this.addSide(true, minZ, minX, maxX, 0)
-        this.addSide(true, maxZ, minX, maxX, Math.PI)
-        this.addSide(false, minX, minZ, maxZ, Math.PI / 2)
-        this.addSide(false, maxX, minZ, maxZ, -Math.PI / 2)
+        const north = this.addSide(true, minZ, minX, maxX, 0)
+        const south = this.addSide(true, maxZ, minX, maxX, Math.PI)
+        const west = this.addSide(false, minX, minZ, maxZ, Math.PI / 2)
+        const east = this.addSide(false, maxX, minZ, maxZ, -Math.PI / 2)
+        this.linkPassages(minX, minZ, maxX, maxZ, north, south, west, east)
       }
+  }
+
+  /** Connect opposite pavements only where the entire run has room for two people. */
+  private linkPassages(
+    x: number,
+    z: number,
+    X: number,
+    Z: number,
+    north: Waypoint[],
+    south: Waypoint[],
+    west: Waypoint[],
+    east: Waypoint[],
+  ) {
+    if (!this.world || !this.field) return
+    const walls = []
+    const candidates = new Set<ReturnType<typeof passages>[number]>()
+    for (let i = Math.floor(x / chunkSize); i <= Math.floor(X / chunkSize); i++)
+      for (let j = Math.floor(z / chunkSize); j <= Math.floor(Z / chunkSize); j++) {
+        const cell = this.world.cells.get(i + ',' + j)
+        if (!cell) return
+        for (const block of cell.blocks) if (!block.box.min.y) walls.push(block.box)
+        for (const lane of passages(cell.blocks)) candidates.add(lane)
+      }
+    for (const lane of candidates) {
+      const { across, line, start, end } = lane
+      const lo = across ? x : z,
+        hi = across ? X : Z
+      if (start < lo || end > hi || line < (across ? z : x) || line > (across ? Z : X)) continue
+      const along = across ? 'x' : 'z',
+        cross = across ? 'z' : 'x'
+      if (
+        walls.some(
+          (b) =>
+            b.max[along] > lo &&
+            b.min[along] < hi &&
+            b.min[cross] < line + 1 &&
+            b.max[cross] > line - 1,
+        )
+      )
+        continue
+      const a = across ? { x: lo + 2, z: line } : { x: line, z: lo + 2 }
+      const b = across ? { x: hi - 2, z: line } : { x: line, z: hi - 2 }
+      if (this.field.hit(a, b, projectionRadius) || touchesChannel(a.x, a.z, b.x, b.z)) continue
+      const access = (path: Waypoint[], p: typeof a) =>
+        path.find((q) => Math.abs(q[cross] - line) < 2 && !this.field!.hit(q, p, spurClearance))
+      const from = access(across ? west : north, a),
+        to = access(across ? east : south, b)
+      if (!from || !to) continue
+      const entry = this.node(a.x, a.z, true),
+        exit = this.node(b.x, b.z, true)
+      connect(from, entry)
+      connect(entry, exit)
+      if (lane.covered && end - start >= (hi - lo) * 0.5) {
+        for (const edge of entry.edges) if (edge.to === exit) edge.covered = true
+        for (const edge of exit.edges) if (edge.to === entry) edge.covered = true
+      }
+      connect(exit, to)
+    }
   }
 
   /** Return the waypoint at (x, z), creating it if needed. Free points are projected clear of obstacles. */
@@ -354,6 +414,7 @@ class FootwayBuilder {
       }
       if (!a.edges.some((e) => e.to === b)) connect(a, b)
     }
+    return path
   }
 
   /**
@@ -379,14 +440,23 @@ class FootwayBuilder {
       )
       for (let i = 0; i <= cityLife.queue_slots; i++) {
         // Stay on the kerb side of the bench, rear glass and posts at ±2.2 m.
-        const along = i === 0 ? (platform.line === 'N07' ? 4.8 : -1.55) : 0.6 + i * 0.85
+        const along =
+          i === 0
+            ? platform.line !== 'A02' && platform.line !== 'taxi'
+              ? 4.8
+              : -1.55
+            : 0.6 + i * 0.85
         const x = kerb.x + X * along + Z * 0.09,
           z = kerb.z + Z * along - X * 0.09
         if (this.points.has(pointKey(x, z)) || (field && !field.clear(x, z, spotClearance)))
           continue
         const target = { x, z }
         const door =
-          platform.line === 'N07' ? busDoorAlong : platform.line === 'taxi' ? taxiDoorAlong : 0
+          platform.line !== 'A02' && platform.line !== 'taxi'
+            ? busDoorAlong
+            : platform.line === 'taxi'
+              ? taxiDoorAlong
+              : 0
         const doorway = {
           x: kerb.x + X * door + Z * roadTraffic.platform_inset,
           z: kerb.z + Z * door - X * roadTraffic.platform_inset,

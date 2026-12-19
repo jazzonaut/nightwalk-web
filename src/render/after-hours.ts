@@ -3,7 +3,7 @@
 
 import { Color, Vector3 as V } from 'three'
 
-import type { Block } from '../core/buildings.ts'
+import { canopyHeight, type Passage } from '../core/passages.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { booth, type Refuge } from '../core/refuges.ts'
 import { cafeIndex } from './lettering.ts'
@@ -15,6 +15,7 @@ const canopyY = booth.height,
   canopyThickness = 0.18,
   signHeight = 1.14
 
+const brass = new Color('#d59752')
 const skylight = new Color('#344357')
 const wine = new Color('#762e35'),
   leaf = new Color('#40594a'),
@@ -54,8 +55,26 @@ function cafeTable(kit: StreetKit, table: number, y: number, z: number) {
   kit.cylinder(table, y + 0.864, z, 0.29, 0.032, skylight)
   kit.cylinder(table, y + 0.885, z, 0.235, 0.015, wine)
   kit.box(table + 0.29, y + 0.858, z - 0.23, 0.23, 0.018, 0.34, skylight)
-  for (const i of [-1, 0, 1])
-    kit.box(table + 0.29, y + 0.871, z - 0.23 + i * 0.057, 0.17, 0.009, 0.014, honey)
+  // Folded paper menu with a gilt border and a red house seal.
+  kit.box(table + 0.29, y + 0.87, z - 0.23, 0.214, 0.008, 0.323, wood, 148)
+  // Two glazed cups, saucers and lacquer chopsticks beside the candle.
+  for (const s of [-1, 1]) {
+    const x = table + s * 0.303,
+      edge = z + s * 0.24
+    kit.cylinder(x, y + 0.857, edge, 0.203, 0.018, skylight)
+    kit.cylinder(x, y + 0.871, edge, 0.156, 0.015, wine)
+    kit.cylinder(x, y + 0.937, edge, 0.113, 0.126, teal, 'y', 140)
+    kit.cylinder(x, y + 0.997, edge, 0.121, 0.011, brass)
+    kit.cylinder(x, y + 0.895, edge, 0.115, 0.008, brass)
+    for (const level of [0.91, 0.978])
+      kit.box(x + s * 0.072, y + level, edge, 0.052, 0.014, 0.014, skylight)
+    kit.box(x + s * 0.098, y + 0.944, edge, 0.014, 0.081, 0.014, skylight)
+    kit.cylinder(x, y + 1.008, edge, 0.104, 0.006, iron)
+    for (const offset of [-0.016, 0.016])
+      kit.box(x, y + 0.873, edge + s * (0.158 + offset), 0.315, 0.014, 0.012, wood)
+    kit.box(x + 0.095, y + 0.855, edge + s * 0.158, 0.032, 0.018, 0.078, wine)
+    kit.box(table + s * 0.51, y + 0.794, z, 0.012, 0.026, 1.14, honey)
+  }
   for (const bench of [-1, 1]) {
     for (const edge of [-1, 1]) {
       kit.box(table + bench * booth.seat, y + 0.26, z + edge * 0.48, 0.39, 0.52, 0.07, iron)
@@ -65,7 +84,8 @@ function cafeTable(kit: StreetKit, table: number, y: number, z: number) {
       kit.box(table + bench * 1.05, y + 0.72 + i * 0.13, z, 0.066, 0.105, 1.2, wood)
     kit.box(table + bench * booth.seat, y + 0.55, z, 0.46, 0.11, 1.21, wine)
   }
-  kit.cylinder(table, y + 0.973, z, 0.145, 0.17, amber)
+  kit.cylinder(table, y + 0.973, z, 0.145, 0.17, amber, 'y', 35)
+  for (const edge of [-1, 1]) kit.cylinder(table, y + 0.973 + edge * 0.082, z, 0.151, 0.018, wine)
   kit.cylinder(table, y + 1.059, z, 0.118, 0.006, wood)
 }
 
@@ -142,28 +162,26 @@ export function furnishRefuge(kit: StreetKit, site: Refuge, cups: V[], lights: V
  * its east with awnings, a clerestory and lantern festoons every 6 m. Only
  * even-seeded ground blocks qualify; lamp positions go to `lights`.
  */
-export function coveredLane(kit: StreetKit, block: Block, blocks: Block[], lights: V[]) {
-  const { min, max } = block.box
-  if (min.y !== 0) return
-  if (block.seed % 2) return
-  for (const other of blocks) {
-    const otherMin = other.box.min,
-      gap = otherMin.x - max.x
-    if (otherMin.y !== 0 || gap < 3 || gap > 6) continue
-    const start = Math.max(min.z, otherMin.z),
-      end = Math.min(max.z, other.box.max.z)
-    if (end - start < 12) continue
-    // Shelter the shops along both sides, with a clerestory over the lane.
-    const mid = max.x + gap / 2
-    for (const side of [-1, 1]) {
-      kit.box(mid + side * gap * 0.31, 5.66, (start + end) / 2, gap * 0.38, 0.13, end - start, iron)
-      kit.box(mid + side * gap * 0.12, 5.79, (start + end) / 2, 0.086, 0.26, end - start, wood)
-    }
-    kit.box(mid, 5.94, (start + end) / 2, gap * 0.27, 0.07, end - start, skylight)
-    for (let z = start + 2; z < end - 1; z += 6) {
-      kit.box(mid, 5.51, z, gap, 0.2, 0.14, wood)
-      festoon(kit, new V(max.x, 5.4, z), new V(otherMin.x, 5.4, z), true)
-      lights.push(new V(max.x + gap / 2, 4.4, z))
-    }
+export function coveredLane(kit: StreetKit, lane: Passage, lights: V[]) {
+  const { start, end, width: gap, line: mid } = lane
+  // Shelter the shops along both sides, with a clerestory over the lane.
+
+  for (const side of [-1, 1]) {
+    kit.box(
+      mid + side * gap * 0.31,
+      canopyHeight,
+      (start + end) / 2,
+      gap * 0.38,
+      0.13,
+      end - start,
+      iron,
+    )
+    kit.box(mid + side * gap * 0.12, 5.79, (start + end) / 2, 0.086, 0.26, end - start, wood)
+  }
+  kit.box(mid, 5.94, (start + end) / 2, gap * 0.27, 0.07, end - start, skylight)
+  for (let z = start + 2; z < end - 1; z += 6) {
+    kit.box(mid, 5.51, z, gap, 0.2, 0.14, wood)
+    festoon(kit, new V(mid - gap / 2, 5.4, z), new V(mid + gap / 2, 5.4, z), true)
+    lights.push(new V(mid, 4.4, z))
   }
 }

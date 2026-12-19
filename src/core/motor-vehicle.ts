@@ -3,11 +3,12 @@
 
 import { Vector3 as V, MathUtils } from 'three'
 
-import { roadTraffic, cityLife, blacklist } from './config.ts'
+import { roadTraffic, cityLife, blacklist, worldgen } from './config.ts'
 import type { FreeDrive } from './driving.ts'
 import type { Journey } from './express-traffic.ts'
 import { Lane, Network, Turn, roadHeight } from './lanes.ts'
 import { hash, Rng, fraction } from './seed.ts'
+import { westLine, type Coach } from './crosstown.ts'
 import { busStop } from './transit.ts'
 import { touchesChannel } from './waterways.ts'
 
@@ -62,7 +63,7 @@ export function serviceLane(lane: Lane) {
 /** Whether `v` stops at the middle of `lane`: a bus stop, its assigned bay or a service kerb. */
 export function serves(v: Motor, lane: Lane) {
   return v.kind === 'bus'
-    ? busStop(lane)
+    ? busStop(lane) && (lane.coach ?? 'N07') === v.coach
     : v.bay === lane.key || ((v.kind === 'taxi' || v.kind === 'van') && serviceLane(lane))
 }
 
@@ -114,6 +115,10 @@ export function laneVehicleKind(lane: Lane, rng: Rng): Kind {
  * and under manual control its `free` chassis takes over.
  */
 export class Motor {
+  /** Public route and north-west corner of its circuit in metres. */
+  coach: Coach = 'N07'
+  loopWest = 0
+  loopNorth = 0
   id: number
   kind: Kind
 
@@ -282,6 +287,12 @@ export class Motor {
       return
     }
     this.lane = lane
+    if (kind === 'bus' && lane.direction === 2) {
+      this.coach = westLine(lane.a.z)
+      const block = worldgen.roads.major_spacing
+      this.loopWest = Math.floor(lane.b.x / block) * block
+      this.loopNorth = lane.a.z - block
+    }
     this.next = this.route(network)
     this.inner = lane.major && !lane.X && kind !== 'bus'
     this.pose()
@@ -383,6 +394,10 @@ export class Motor {
   route(network: Network) {
     const choices = network.exits(this.lane, this.heavy)
     const rng = new Rng(hash(this.id, this.lane.seed, this.trips))
+    if (this.coach === 'C01' && this.lane.b.signal) {
+      const right = choices.find((l) => l.direction === (this.lane.direction + 1) % 4)
+      if (right) return right
+    }
     const straight = choices[0].direction === this.lane.direction
     if (straight && (this.kind === 'bus' || rng.double() >= roadTraffic.turn_chance))
       return choices[0]

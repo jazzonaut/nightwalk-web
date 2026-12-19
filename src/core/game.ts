@@ -745,7 +745,7 @@ export class Game {
       dy /= this.range.zoom
     }
     if (this.street.seat) return this.street.driverCamera.look(this, this.street.seat, dx, dy)
-    if (this.street.aboard) return
+    if (this.street.aboard && !this.street.lines.ride) return
     const lens = this.viewPrism ?? this.rotating
     if (lens) {
       const direction = lens.dir

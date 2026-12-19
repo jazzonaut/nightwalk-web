@@ -22,6 +22,7 @@ import {
   serviceLane,
   type Controls,
 } from './motor-vehicle.ts'
+import { westLine } from './crosstown.ts'
 import { Obstacles } from './obstacles.ts'
 import { roadsBetween, chunkSize } from './roads.ts'
 import { hash, Rng, fraction } from './seed.ts'
@@ -412,7 +413,12 @@ export class MotorTraffic {
    * area; later ones arrive at the rim. `alongside` places a second car in
    * the other avenue lane beside an existing one. Returns true on success.
    */
-  private spawn(lane: Lane, initial: boolean, bus = initial && busStop(lane), alongside?: Motor) {
+  private spawn(
+    lane: Lane,
+    initial: boolean,
+    bus = initial && !lane.coach && busStop(lane),
+    alongside?: Motor,
+  ) {
     const rng = new Rng(hash(lane.seed, initial ? 0 : this.feedGeneration, alongside ? 289 : 288))
     // Density dips by up to `night_density_reduction` on a cosine over the night cycle, lowest
     // halfway through, on the same city clock as the visible night and neighbourhood activity.
@@ -430,6 +436,16 @@ export class MotorTraffic {
     )
       return
 
+    if (bus && lane.coach === 'C01') {
+      const block = worldgen.roads.major_spacing
+      const west = Math.floor(lane.b.x / block) * block
+      if (
+        this.cars.some(
+          (v) => v.coach === 'C01' && v.loopWest === west && v.loopNorth === lane.a.z - block,
+        )
+      )
+        return
+    }
     const stock = bus ? 'bus' : laneVehicleKind(lane, rng)
     // Derive the build without advancing the lane's position and spacing sequence.
     const kind = stock === 'coupe' ? privateCar(rng.state, lane.major) : stock
@@ -482,7 +498,7 @@ export class MotorTraffic {
     this.serial++
     v.prev.copy(v.p)
     if (serves(v, lane) && s > lane.length / 2) v.served = true
-    if (bus && busStop(lane)) {
+    if (bus && serves(v, lane)) {
       v.dwell = roadTraffic.dwell_seconds
       v.pull = 1
       v.served = true
@@ -578,6 +594,8 @@ export class MotorTraffic {
       this.initialBuses = this.cars.filter((v) => v.kind === 'bus').length
       this.ordinaryBudget = (this.cars.length - this.initialBuses) / roadTraffic.density_scale
     }
+    // Insert the extra departures after assigning the original fleet IDs.
+    for (const lane of lanes) if (lane.coach) this.spawn(lane, true, true)
   }
 
   private streamPeople(eye: V) {
@@ -622,6 +640,32 @@ export class MotorTraffic {
             )
           break
         }
+      }
+    }
+    // Westbound through services enter from the east. Local circuits remain in their own blocks.
+    for (
+      let row = Math.ceil((z - roadTraffic.radius) / block) * block;
+      row <= z + roadTraffic.radius;
+      row += block
+    ) {
+      if (westLine(row) === 'C01') continue
+      const edge = x + Math.sqrt(roadTraffic.radius ** 2 - (row - z) ** 2)
+      for (const col of roadsBetween(edge - block, edge + block)) {
+        const lane = this.network.lane(this.network.node(col.position, row), 2)
+        if (!lane || lane.length < roadTraffic.fleet.bus[0] + 2 * roadTraffic.gap) continue
+        const p = lane.point(lane.length / 2)
+        const distance = Math.hypot(p.x - x, p.z - z)
+        if (
+          p.x <= x ||
+          distance < roadTraffic.fade_end + chunkSize / 2 ||
+          distance > roadTraffic.radius + chunkSize
+        )
+          continue
+        const key = 'west/' + row
+        this.busTerminals.set(key, lane)
+        if (!this.busDepartures.has(key))
+          this.busDepartures.set(key, this.time + roadTraffic.bus_interval_seconds)
+        break
       }
     }
     for (const key of this.busDepartures.keys())

@@ -113,3 +113,35 @@ test('shelter seats and supports stay behind the boarding lane', () => {
     }
   }
 })
+
+test('fleet and shelter panels use intact artwork on both sides without sharing moving joints', async () => {
+  const { panels, firstPanel } = await import('../src/render/textures/fleet.ts')
+  const pairs = [
+    ['van', 'dispatch'],
+    ['market', 'farm'],
+    ['taxi', 'taxi'],
+    ['rescue', 'rescue'],
+    ['sweeper', 'city'],
+    ['freight', 'cargo'],
+    ['bus', 'bus'],
+    ['rally', 'racing'],
+  ]
+  function check(mesh, name, sides) {
+    const { joint, label, normal } = mesh.attributes
+    const tag = firstPanel - panels.indexOf(name)
+    const ends = new Set()
+    const coords = new Set()
+    for (let i = 0; i < joint.count; i++) {
+      if (joint.getX(i) !== tag) continue
+      ends.add(Math.sign(normal.getX(i)))
+      coords.add(label.getX(i) + ',' + label.getY(i))
+    }
+    assert.deepEqual(ends, new Set(sides), name)
+    assert.deepEqual(coords, new Set(['0,0', '0,1', '1,0', '1,1']), name)
+  }
+  for (const [body, name] of pairs) check(motorModel(body), name, [-1, 1])
+  for (const air of [false, true]) {
+    const stop = platformModel(air)
+    for (const name of ['ticket', 'transfer', 'stop']) check(stop, name, [1])
+  }
+})

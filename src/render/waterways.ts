@@ -125,10 +125,12 @@ function furnitureMaterial(atmosphereShader: string, uniforms: Record<string, T.
     vertexShader: `
     varying vec3 P,tint,N;
     varying vec2 st;
+    flat out float oak;
     void main(){
       P=(instanceMatrix*vec4(position,1.)).xyz;
       N=normalize(mat3(instanceMatrix)*normal);
       st=uv;
+      oak=distance(instanceColor,vec3(${timber.r},${timber.g},${timber.b}))<.00001?1.:0.;
       tint=instanceColor*(.84+.16*normal.y);
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
@@ -139,6 +141,7 @@ function furnitureMaterial(atmosphereShader: string, uniforms: Record<string, T.
       `
     varying vec3 tint,N;
     varying vec2 st;
+    flat in float oak;
     uniform float bankEnd;
     void main(){
       fadeDetail(bankEnd);
@@ -150,12 +153,26 @@ function furnitureMaterial(atmosphereShader: string, uniforms: Record<string, T.
         #ifdef TURNED
         c*=.62+.38*smoothstep(.0,.31,st.y);
         if(tint.r>tint.b*2.)c=foundryBrass(uv,n,v);
+        else if(abs(n.y)<.5){
+          float ridge=1.-smoothstep(.035,.13+fwidth(st.x)*16.,abs(fract(st.x*16.)-.5));
+          c+=vec3(.088,.068,.044)*ridge*smoothstep(.15,.23,st.y)*(1.-smoothstep(.79,.86,st.y));
+        }
+        #else
+        if(oak>.5){
+          float fibre=noise(vec2(P.x*2.,st.y*21.))+.32*noise(vec2(P.x*3.,st.y*86.));
+          float rim=smoothstep(.43,.5,abs(st.y-.5));
+          float bolt=length(vec2((abs(st.x-.5)-.392)*3.,(st.y-.5)*.15));
+          c=finishSurface(tint*(.53+.81*fibre),n,v,uv,.55,.93)+vec3(.063,.034,.01)*rim;
+          c=mix(c,foundryBrass(uv,n,v),1.-smoothstep(.01,.015+fwidth(bolt),bolt));
+        }
         #endif
       }
       #ifdef TURNED
       else if(abs(n.y)<.5){
         float bar=abs(fract(st.x*6.)-.5);
-        c*=.19+.81*smoothstep(.044,.074+fwidth(st.x),bar);
+        float rib=1.-smoothstep(.08,.16+fwidth(st.y)*12.,abs(fract(st.y*12.)-.5));
+          c*=(.11+.89*smoothstep(.035,.064+fwidth(st.x),bar))*(1.-.27*rib);
+          c*=.73+.59*sin(st.y*3.14159);
       }
       #endif
       gl_FragColor=vec4(fog(c),1.);
@@ -265,14 +282,14 @@ export class Waterways {
     plots.add(this.walls)
 
     const furniture = furnitureMaterial(atmosphereShader, uniforms)
-    this.furniture = new Batch(scene, new T.BoxGeometry(), 1, 4096, furniture)
+    this.furniture = new Batch(scene, new T.BoxGeometry(), 1, 8192, furniture)
     const turned = new T.ShaderMaterial({
       uniforms: furniture.uniforms,
       defines: { TURNED: 1 },
       vertexShader: furniture.vertexShader,
       fragmentShader: furniture.fragmentShader,
     })
-    this.hardware = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 20), 1, 4096, turned)
+    this.hardware = new Batch(scene, new T.CylinderGeometry(0.5, 0.5, 1, 20), 1, 8192, turned)
     this.hardware.name = 'Quay lanterns'
     this.furniture.name = 'Quays and crossings'
     this.furniture.visible = false
@@ -464,13 +481,14 @@ export class Waterways {
       y: number,
       inset: number,
       color: T.Color,
+      offset = 0,
     ) => {
       matrix.makeScale(length, sizeY, depth)
       matrix.elements[2] = slope * length
       matrix.setPosition(
-        (left + right) / 2,
+        (left + right) / 2 + offset,
         sidewalkTop + y,
-        (leftZ + rightZ) / 2 + side * (width - inset),
+        (leftZ + rightZ) / 2 + side * (width - inset) + slope * offset,
       )
       this.furniture.putMatrix(matrix, color)
     }
@@ -492,7 +510,16 @@ export class Waterways {
       part(seatLength - 0.12, 0.12, 0.52, height - 0.095, 0.86, rail)
       for (let slat = 0; slat < 3; slat++)
         part(seatLength, 0.07, 0.16, height, 0.74 + slat * 0.19, timber)
-      part(seatLength, 0.3, 0.12, height + 0.19, 0.55, timber) // backrest
+      for (let i = 0; i < 3; i++)
+        part(seatLength, 0.092, 0.087, height + 0.112 + i * 0.12, 0.57 - i * 0.021, timber)
+      for (const hand of [-1, 1]) {
+        const x = hand * seatLength * 0.392
+        part(0.069, 0.531, 0.065, height + 0.143, 0.48, rail, x)
+        part(0.092, 0.22, 0.074, height + 0.128, 1.07, rail, x)
+        part(0.104, 0.047, 0.58, height + 0.24, 0.822, bronze, x)
+        part(0.089, 0.029, 0.435, height + 0.274, 0.84, timber, x)
+        part(0.135, 0.041, 0.137, height + 0.048, 1.07, bronze, x)
+      }
     }
   }
 
@@ -503,8 +530,16 @@ export class Waterways {
     this.cylinder(px, kerbLift + 0.81, pz, 0.379, 0.048, bronze)
     this.cylinder(px, kerbLift + 0.95, pz, 0.35, 0.11, quayLight)
     this.cylinder(px, kerbLift + 1.046, pz, 0.399, 0.088, rail)
+    this.cylinder(px, kerbLift + 0.182, pz, 0.398, 0.038, bronze)
+    this.cylinder(px, kerbLift + 0.232, pz, 0.373, 0.043, rail)
+    this.cylinder(px, kerbLift + 0.708, pz, 0.39, 0.032, bronze)
+    this.cylinder(px, kerbLift + 1.1, pz, 0.32, 0.035, bronze)
     if (!lamp) return
     this.cylinder(px, kerbLift + 2.22, pz, 0.127, 2.45, rail)
+    for (const level of [1.19, 1.275, 3.13, 3.22])
+      this.cylinder(px, kerbLift + level, pz, 0.204, 0.043, bronze)
+    this.cylinder(px, kerbLift + 3.362, pz, 0.318, 0.067, rail)
+    this.cylinder(px, kerbLift + 3.714, pz, 0.423, 0.026, bronze)
     this.cylinder(px, kerbLift + 3.3, pz, 0.21, 0.21, bronze)
     this.cylinder(px, kerbLift + 3.42, pz, 0.468, 0.093, rail)
     this.cylinder(px, kerbLift + 3.73, pz, 0.37, 0.55, quayLight)

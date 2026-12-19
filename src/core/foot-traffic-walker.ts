@@ -149,7 +149,7 @@ function planRoute(
       // Kerb waits count as walking distance. Turning straight back costs a block.
       const routeCost =
         cost.get(p)! +
-        e.length +
+        e.length * (e.covered ? 1 - 0.32 * Math.min(1, rain) : 1) +
         (e.cross ? street.curb_wait_seconds * street.walking_speed : 0) +
         (p === start && e.to === previous ? roads.minor_spacing : 0)
       if (routeCost < (cost.get(e.to) ?? Infinity)) {

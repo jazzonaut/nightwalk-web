@@ -1,6 +1,8 @@
 // Spatial street ambience. Each layer is a generated loop panned towards the
 // nearest source of its kind (trains, vents, stalls, traffic, crowds, water).
 
+import { Ray, Vector3 } from 'three'
+import { trainProgress, trainVelocity } from '../core/rail.ts'
 import { audio, scenery, roadTraffic, blueHour } from '../core/config.ts'
 import { lineAt, linePhase } from '../core/rail.ts'
 import { Rng } from '../core/seed.ts'
@@ -172,13 +174,19 @@ function createVoice(ctx: BaseAudioContext, out: AudioNode, kind: Layer) {
   source.buffer = layerLoop(ctx, kind)
   source.loop = true
   gain.gain.value = 0
-  source.connect(gain).connect(pan).connect(out)
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.Q.value = -3
+  filter.frequency.value = ctx.sampleRate / 2
+  source.connect(gain).connect(filter).connect(pan).connect(out)
   source.start()
-  return { gain: gain.gain, pan: pan.pan, rate: source.playbackRate }
+  return { cutoff: filter.frequency, gain: gain.gain, pan: pan.pan, rate: source.playbackRate }
 }
 
 /** Positional street ambience, one voice per layer, following the camera. */
 export class Soundscape {
+  private ray = new Ray()
+  private contact = new Vector3()
   private voices
   /** Audio time in seconds of the next allowed update. */
   private next = 0
@@ -208,7 +216,7 @@ export class Soundscape {
     const { x, y, z } = camera.position
     // The first matrix column is the camera's right vector.
     const right = camera.matrixWorld.elements
-    const { train_speed: trainSpeed } = scenery.blocks
+    const trainSpeed = trainVelocity(view.city.uniforms.time.value)
     const sources = this.sources(view, x, z)
 
     for (const [i, list] of sources.entries()) {
@@ -257,6 +265,31 @@ export class Soundscape {
       const distance = Math.sqrt(nearestSq)
       const pan = (dx * right[0] + dy * right[1] + dz * right[2]) / Math.max(distance, 1)
       let level = env.spatial_volume * layerVolume(kind) * (1 - distance / radius) ** 2
+      // Stop short of the source so a grille on a wall can still be heard from outside.
+      let muffled = false
+      const world = view.traffic?.world
+      if (world && distance > 1 && level > 0) {
+        const ray = this.ray
+        ray.origin.copy(camera.position)
+        ray.direction.set(dx, dy, dz).normalize()
+        for (const block of world.near) {
+          if (
+            ray.intersectBox(block.box, this.contact) &&
+            this.contact.distanceToSquared(ray.origin) < (distance - 0.5) ** 2
+          ) {
+            muffled = true
+            break
+          }
+        }
+      }
+      voice.cutoff.setTargetAtTime(
+        muffled ? env.behind_wall_cutoff_hz : this.ctx.sampleRate / 2,
+        when,
+        0.14,
+      )
+      if (muffled) level *= env.behind_wall_gain
+      if (kind === 'train')
+        level *= 0.13 + 0.87 * Math.min(1, trainSpeed / scenery.blocks.train_speed)
       if (kind === 'engine') voice.rate.setTargetAtTime(0.76 + speedRatio * 1.5, when, 0.13)
       if (kind === 'shuttle') {
         level *= 0.32 + speedRatio
@@ -282,7 +315,7 @@ export class Soundscape {
     // The nearest train on the closest line, repeating every `interval` seconds.
     const track = lineAt(x)
     const period = speed * interval
-    const phase = speed * city.uniforms.time.value + track * linePhase
+    const phase = trainProgress(city.uniforms.time.value) + track * linePhase
     const train = {
       x: track,
       y: rail_height + 1.5,

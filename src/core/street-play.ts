@@ -2,10 +2,12 @@
 // shuttles and aircraft, taking the wheel, courier and race runs, and the
 // player's collisions with vehicle bodies.
 
+import { NightLines } from './night-lines.ts'
 import { actions } from './actions.ts'
 import { Box3, Ray, Vector3 as V } from 'three'
 
-import { roadTraffic, physics } from './config.ts'
+import { loopDistance } from './crosstown.ts'
+import { roadTraffic, physics, worldgen } from './config.ts'
 import { DriverCamera } from './driver-camera.ts'
 import { rejoin, nearestLane } from './driving.ts'
 import type { Game } from './game.ts'
@@ -74,6 +76,8 @@ export class StreetPlay {
   /** Aircraft roof seat, if aboard one. */
   sky?: SkySeat
 
+  readonly lines = new NightLines()
+
   /** Shuttle the player is riding, if any. */
   air?: Shuttle
 
@@ -105,7 +109,7 @@ export class StreetPlay {
 
   /** The vehicle carrying the player, if any. */
   get aboard() {
-    return this.sky?.craft ?? this.air ?? this.seat?.car
+    return this.sky?.craft ?? this.air ?? this.seat?.car ?? this.lines.ride
   }
 
   /** Nitro intensity from 0 to 1 of the car the player drives. */
@@ -123,6 +127,27 @@ export class StreetPlay {
     return this.traffic.transit.closest(p, undefined, roadTraffic.platform_radius)
   }
 
+  /** Cycle through available routes. Rail and river landings can lie outside the traffic stream. */
+  private cycleService(g: Game) {
+    const routes: readonly (Platform['line'] | 'R03' | 'F01')[] = g.keys.has(actions.run)
+      ? ['M05', 'X09', 'C01', 'R03', 'F01']
+      : ['N07', 'A02']
+    const current = this.selectedLine ?? this.lines.guide?.line
+    const local = this.nearbyStop(g.position)?.line
+    this.waiting = this.selectedLine = this.lines.guide = this.lines.queued = undefined
+    for (let i = current ? routes.indexOf(current) + 1 : 0; i < routes.length; i++) {
+      const line = routes[i]
+      if (!current && local === line) continue
+      if (line === 'R03' || line === 'F01') {
+        this.lines.guide = this.lines.find(g.position, line)
+        if (this.lines.guide) return
+      } else if (this.traffic.transit.closest(g.position, line)) {
+        this.selectedLine = line
+        return
+      }
+    }
+  }
+
   /** The platform to guide the player towards while on foot. */
   guide(p: V) {
     if (this.aboard) return
@@ -137,9 +162,32 @@ export class StreetPlay {
     return this.traffic.transit.shuttles.find((s) => s.stops.some((q) => q.id === stop.id))
   }
 
-  /** The nearest N07 bus approaching `stop` on its line, excluding a bus the player drives. */
+  private stopDistance(v: Motor, stop: Platform) {
+    if (v.coach === 'C01') {
+      const block = worldgen.roads.major_spacing
+      if (
+        v.loopNorth + block !== stop.lane.a.z ||
+        v.loopWest !== Math.floor(stop.lane.b.x / block) * block
+      )
+        return Infinity
+      const now = loopDistance(v.p.x, v.p.z, v.lane.direction, v.loopWest, v.loopNorth)
+      const target = loopDistance(stop.p.x, stop.p.z, 2, v.loopWest, v.loopNorth)
+      const d = target - now
+      return d < -roadTraffic.platform_tolerance_m ? d + 4 * block : d
+    }
+    if (v.lane.direction !== stop.lane.direction) return Infinity
+    return v.lane.direction === 2
+      ? v.lane.a.z === stop.lane.a.z
+        ? v.p.x - stop.p.x
+        : Infinity
+      : v.lane.a.x === stop.lane.a.x
+        ? (stop.p.z - v.p.z) * stop.lane.Z
+        : Infinity
+  }
+
+  /** The nearest bus approaching `stop` on its line, excluding a bus the player drives. */
   bus(stop: Platform) {
-    if (stop.line !== 'N07') return
+    if (stop.line === 'A02') return
     let best: Motor | undefined,
       range = Infinity
     for (const v of this.traffic.cars) {
@@ -147,12 +195,11 @@ export class StreetPlay {
         v.free ||
         v.burning ||
         v.kind !== 'bus' ||
-        v.lane.direction !== stop.lane.direction ||
-        v.lane.a.x !== stop.lane.a.x ||
+        v.coach !== stop.line ||
         (this.seat?.drive && this.seat.car === v)
       )
         continue
-      const distance = (stop.p.z - v.p.z) * stop.lane.Z
+      const distance = this.stopDistance(v, stop)
       if (distance >= -roadTraffic.platform_tolerance_m && distance < range) {
         best = v
         range = distance
@@ -164,7 +211,7 @@ export class StreetPlay {
   /** The N07 platform a dwelling bus stands at. */
   busAt(v: Motor) {
     return v.dwell > 0
-      ? this.traffic.transit.platforms.find((s) => s.line === 'N07' && s.lane.key === v.lane.key)
+      ? this.traffic.transit.platforms.find((s) => s.line === v.coach && s.lane.key === v.lane.key)
       : undefined
   }
 
@@ -173,13 +220,8 @@ export class StreetPlay {
     let best: Platform | undefined,
       range = Infinity
     for (const stop of this.traffic.transit.platforms) {
-      if (
-        stop.line !== 'N07' ||
-        v.lane.direction !== stop.lane.direction ||
-        v.lane.a.x !== stop.lane.a.x
-      )
-        continue
-      const distance = (stop.p.z - v.p.z) * v.lane.Z
+      if (stop.line !== v.coach) continue
+      const distance = this.stopDistance(v, stop)
       if (distance > roadTraffic.platform_tolerance_m && distance < range) {
         range = distance
         best = stop
@@ -244,19 +286,7 @@ export class StreetPlay {
       return false
     }
     if (key === actions.transit) {
-      // Cycle the guide: N07, A02, off. Starts at A02 when standing at an N07 stop,
-      // so that cycle skips N07.
-      this.waiting = undefined
-      this.selectedLine =
-        this.selectedLine === 'N07'
-          ? 'A02'
-          : this.selectedLine === 'A02'
-            ? undefined
-            : this.nearbyStop(g.position)?.line === 'N07'
-              ? 'A02'
-              : 'N07'
-      if (this.selectedLine && !this.guide(g.position))
-        g.say('No local ' + this.selectedLine + ' service')
+      this.cycleService(g)
       return true
     }
     if (key !== actions.board) return false
@@ -265,6 +295,7 @@ export class StreetPlay {
       g.say('Left the queue')
       return true
     }
+    this.lines.guide = undefined
     if (aimed) return false
     const stop = this.nearbyStop(g.position)
     if (!stop) return false
@@ -283,6 +314,7 @@ export class StreetPlay {
   /** Release the old seat and route when starting a new run at another location. */
   leaveVehicle() {
     this.driverCamera.clear()
+    this.lines.ride = this.lines.queued = this.lines.guide = undefined
     this.seat = this.sky = this.air = this.waiting = this.surf = undefined
     this.steering = 0
     this.stopRequested = false
@@ -291,6 +323,7 @@ export class StreetPlay {
 
   /** Match the aimed vehicle, platform and nearest-body fallbacks of the board key. */
   canBoard(g: Game, focus: Focus | undefined) {
+    if (this.lines.nearby(g.position)) return true
     if (focus && 'car' in focus && focus.car.burning) return false
     return !!(
       this.waiting ||
@@ -410,6 +443,20 @@ export class StreetPlay {
 
   /** Handle a key press. Returns whether street play consumed it. */
   key(g: Game, key: string) {
+    if (this.lines.ride) {
+      if (key === actions.board) g.say('Exit at the next stop')
+      return true
+    }
+    if (key === actions.board && !this.aboard && !this.waiting) {
+      const stop = this.lines.nearby(g.position)
+      if (stop) {
+        this.selectedLine = this.lines.guide = undefined
+        if (!this.lines.queued) this.leaveFoot(g)
+        this.lines.queued = this.lines.queued ? undefined : stop
+        g.say(this.lines.queued ? 'Waiting for ' + stop.line : 'Left the queue')
+        return true
+      }
+    }
     const focus = key === actions.board || key === actions.race ? this.focus(g) : undefined
     const aimed = focus && 'car' in focus && focus.inRange ? focus.car : undefined
     if (this.sky) {
@@ -651,6 +698,27 @@ export class StreetPlay {
 
   /** Advance traffic by `dt` seconds and carry the player with whatever they ride. */
   advance(g: Game, dt: number) {
+    const lines = this.lines
+    if (lines.queued) {
+      if (
+        this.aboard ||
+        this.waiting ||
+        g.overheadView ||
+        g.viewPrism ||
+        g.flight ||
+        g.riddenCable ||
+        g.resting ||
+        g.vertical.riding ||
+        lines.queued.p.distanceTo(g.position) > roadTraffic.platform_radius
+      )
+        lines.queued = undefined
+      else if (lines.board(g.railTime)) {
+        this.leaveFoot(g)
+        this.surf = undefined
+        g.pitch = -roadTraffic.driver_pitch_radians
+        g.yaw = lines.ride?.from.line === 'F01' && !lines.ride.from.low ? 0 : Math.PI
+      }
+    }
     if (this.waiting) {
       if (
         g.overheadView ||
@@ -685,6 +753,13 @@ export class StreetPlay {
     if (v && this.seat?.drive && g.fieldPlay && dt > 0) this.pedestrianContacts.resolve(g, v, dt)
     advanceThrown(g, dt)
 
+    if (lines.ride) {
+      const destination = lines.advance(g.position, g.railTime)
+      g.ground = true
+      g.velocity.setScalar(0)
+      if (destination) g.say(destination.line + '  ·  Arrived')
+      return
+    }
     if (this.air) {
       const shuttle = this.air
       if (shuttle.at && shuttle.at.id !== this.origin) {

@@ -63,6 +63,9 @@ export function addFacadeRelief() {
     alloy: new Color(facades.alloy),
     graphite: new Color(facades.graphite),
     enamel: new Color(facades.enamel),
+    inlays: scenery.blocks.quarter_colors.map((c) =>
+      new Color(c).multiplyScalar(facades.accent_strength * scenery.blocks.district_strength),
+    ),
     lights: facades.accent_colors.map((c) => new Color(c).multiplyScalar(facades.accent_strength)),
   }
 }
@@ -287,6 +290,10 @@ export function relief(
         )
       }
 
+      if (frontFace && !serviceFace && height >= floorHeight * 3) {
+        quarterFrame(put, plan.quarter, seed, width, base, height, palette, signs, facesX, mid)
+      }
+
       // One core per tower. Keep all utility hardware on the same vertical
       // line, with smaller split systems for homes and shared plant for offices.
       const hand = seed & 1 ? 1 : -1
@@ -363,5 +370,84 @@ export function relief(
         }
       }
     }
+  }
+}
+
+/** A parcel keeps its quarter's construction and one of three bay rhythms over all setbacks. */
+function quarterFrame(
+  put: PlaceOnFace,
+  ward: number,
+  seed: number,
+  width: number,
+  base: number,
+  height: number,
+  p: Palette,
+  signs: Neon[] | undefined,
+  facesX: boolean,
+  mid: number,
+) {
+  const variant = (seed >>> 9) % 3
+  const trim = p.inlays[ward]
+  const span = width / 2 - 0.36
+  const top = base + height
+  const blocked = (u: number, w: number) => signOverlaps(signs, facesX, mid, u, w, base, 0, height)
+  const beam = (y: number, w: number, depth: number) => {
+    if (signOverlaps(signs, facesX, mid, 0, w, y, 0.45, 0.45)) return
+    put(0, y, depth * 0.5, w, 0.46, depth, p.enamel)
+    put(0, y - 0.17, depth + 0.018, w, 0.061, 0.042, trim)
+  }
+  // Exchange, museum and rail buildings use different pilaster proportions.
+  if (ward === 0 || ward === 6 || ward === 5) {
+    const count = 2 + variant
+    const thick = ward === 6 ? 0.58 : ward === 5 ? 0.38 : 0.18
+    for (let i = 0; i <= count; i++) {
+      const u = span * ((2 * i) / count - 1)
+      if (blocked(u, thick)) continue
+      put(u, base + height / 2, 0.26, thick, height, 0.56, p.enamel)
+      if (ward === 6) {
+        for (const y of [base + 0.45, top - 0.45]) put(u, y, 0.4, thick + 0.29, 0.89, 0.85, p.alloy)
+      } else put(u, base + height / 2, 0.56, 0.056, height * 0.96, 0.044, trim)
+    }
+    beam(top - 0.23, width, 0.89)
+    if (ward === 5) beam(top - 0.98, width, 0.75)
+    return
+  }
+  // Deep slab shadows, paired nautical rails and alternating residential balconies.
+  if (ward === 7 || ward === 3) {
+    for (let i = 1; i <= 3; i++) {
+      const y = base + (Math.floor(height / floorHeight) - (i - 1) * (variant + 2)) * floorHeight
+      if (y <= base) break
+      beam(y, ward === 7 ? width : width * 0.78, 1.04)
+      if (ward === 7) beam(y - 0.48, width, 0.75)
+    }
+    return
+  }
+  // Factory piers, market timber frames and stepped theatre marquees.
+  if (ward === 2) {
+    for (const s of [-1, 1]) {
+      const u = s * (span - 0.17)
+      if (blocked(u, 0.91)) continue
+      put(u, base + height * 0.5, 0.25, 0.88, height, 0.49, p.graphite)
+      for (let j = 0; j <= variant; j++)
+        put(
+          u + s * (j - variant / 2) * 0.28,
+          base + height * 0.5,
+          0.52,
+          0.154,
+          height,
+          0.18,
+          p.alloy,
+        )
+    }
+    beam(top - 0.42, width, 0.76)
+  } else {
+    const y = ward === 4 ? base + floorHeight : top - 1.97
+    for (let j = 0; j < variant + 2; j++)
+      beam(y + j * 0.52, width - j * 0.69, ward === 4 ? 1.6 - j * 0.28 : 0.87 - j * 0.12)
+    if (ward === 1)
+      for (const side of [-1, 1]) {
+        const u = side * (span - 0.15)
+        if (!blocked(u, 0.35)) put(u, base + height * 0.5, 0.26, 0.33, height, 0.49, p.alloy)
+      }
   }
 }

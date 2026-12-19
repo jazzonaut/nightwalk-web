@@ -3,8 +3,11 @@
 // jets, tyre spray and garage effects drawn around them. Rebuilt from simulation state each frame.
 
 import * as T from 'three'
+import motorDetail from './shaders/motor-detail.glsl?raw'
+import { firstPanel, paintFleet, panelHeight } from './textures/fleet.ts'
 
 import { core, roadTraffic, scenery, worldgen } from '../core/config.ts'
+import { coaches } from '../core/crosstown.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { robots, robotAt } from '../core/cycles.ts'
 import { timestep, type Game } from '../core/game.ts'
@@ -106,52 +109,80 @@ function servicePaint(kind: Kind) {
  */
 function atlas() {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 1152
+  canvas.width = 512 * coaches.length
+  canvas.height = 1152 + panelHeight
   const ctx = canvas.getContext('2d')!
-  ctx.textAlign = 'center'
-  ctx.font = 'bold 89px monospace'
-  for (const [i, label] of ['N07 LINE', 'TAXI', 'NW 817', 'STOP', 'A02 AIR'].entries()) {
-    ctx.fillStyle = i === 3 ? '#b32027' : i === 2 ? '#fde7c3' : '#100f1a'
-    ctx.fillRect(0, i * 128, 512, 128)
-    ctx.fillStyle = i === 4 ? '#65fff6' : i === 3 ? '#ffffff' : i === 2 ? '#1b1a26' : '#ffbc60'
-    ctx.fillText(label, 256, 96 + i * 128)
-  }
-
-  // The lower square holds a backlit route guide for each night service.
-  for (const air of [0, 1]) {
+  paintFleet(ctx)
+  ctx.translate(0, panelHeight)
+  for (const [column, line] of coaches.entries()) {
     ctx.save()
-    ctx.translate(air * 256, 640)
-    ctx.fillStyle = '#132133'
-    ctx.fillRect(0, 0, 256, 512)
-    const accent = air ? '#70f8fe' : '#ffbd63'
-    ctx.fillStyle = accent
-    ctx.font = 'bold 41px monospace'
-    ctx.fillText(air ? 'A02 AIR' : 'N07 LINE', 128, 60)
-    ctx.font = 'bold 19px monospace'
-    ctx.fillText('NIGHT SERVICE', 128, 92)
-    ctx.fillRect(36, 129, 6, 252)
-    ctx.textAlign = 'left'
-    ctx.font = 'bold 20px monospace'
-    const stops = air
-      ? ['TERMINAL', 'BOARDING', 'ASCENT', 'CRUISE', 'ARRIVALS']
-      : ['NORTH', 'AVENUE', 'CENTRAL', 'AVENUE', 'SOUTH']
-    for (const [j, text] of stops.entries()) {
-      const y = 130 + j * 62
-      // The middle stop is the current one.
-      ctx.fillStyle = j === 2 ? accent : '#dae9ed'
-      ctx.beginPath()
-      ctx.arc(39, y, j === 2 ? 14 : 10, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillText(text, 73, y + 7)
+    ctx.translate(512 * column, 0)
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 89px monospace'
+    for (const [i, label] of [line + ' LINE', 'TAXI', '', 'STOP', 'A02 AIR'].entries()) {
+      ctx.fillStyle = i === 3 ? '#b32027' : i === 2 ? '#fde7c3' : '#100f1a'
+      ctx.fillRect(0, i * 128, 512, 128)
+      ctx.fillStyle = i === 4 ? '#65fff6' : i === 3 ? '#ffffff' : i === 2 ? '#1b1a26' : '#ffbc60'
+      if (i === 2) {
+        // The first column holds the plate frame, the other three store four glyphs each.
+        ctx.font = 'bold 91px monospace'
+        if (column === 0) {
+          ctx.lineWidth = 6
+          ctx.strokeStyle = '#4b382f'
+          ctx.strokeRect(7, 7, 498, 114)
+          ctx.fillText('NW', 102, 96 + i * 128)
+          for (const x of [26, 486]) ctx.fillRect(x - 5, i * 128 + 59, 10, 10)
+        } else {
+          for (let k = 0; k < 4; k++)
+            ctx.fillText(String(((column - 1) * 4 + k) % 10), 64 + 128 * k, 96 + i * 128)
+        }
+        ctx.font = 'bold 89px monospace'
+      } else ctx.fillText(label, 256, 96 + i * 128)
     }
-    ctx.fillStyle = accent
-    ctx.fillRect(20, 424, 216, 2)
-    ctx.fillText('NIGHTWALK', 28, 472)
+
+    // The lower square holds a backlit route guide for each night service.
+    for (const air of [0, 1]) {
+      ctx.save()
+      ctx.translate(air * 256, 640)
+      ctx.fillStyle = '#132133'
+      ctx.fillRect(0, 0, 256, 512)
+      const accent = air ? '#70f8fe' : '#ffbd63'
+      ctx.fillStyle = accent
+      ctx.font = 'bold 41px monospace'
+      ctx.fillText(air ? 'A02 AIR' : line + ' LINE', 128, 60)
+      ctx.font = 'bold 19px monospace'
+      ctx.fillText('NIGHT SERVICE', 128, 92)
+      ctx.fillRect(36, 129, 6, 252)
+      ctx.textAlign = 'left'
+      ctx.font = 'bold 20px monospace'
+      const stops = air
+        ? ['TERMINAL', 'BOARDING', 'ASCENT', 'CRUISE', 'ARRIVALS']
+        : line === 'N07'
+          ? ['NORTH', 'AVENUE', 'CENTRAL', 'AVENUE', 'SOUTH']
+          : line === 'C01'
+            ? ['LOCAL', 'WEST', 'NORTH', 'EAST', 'SOUTH']
+            : line === 'M05'
+              ? ['MARKET', 'LOCAL', 'WEST', 'ALL STOPS', 'MARKET']
+              : ['EAST', 'EXPRESS', 'WEST', 'EXPRESS', 'WEST']
+      for (const [j, text] of stops.entries()) {
+        const y = 130 + j * 62
+        // The middle stop is the current one.
+        ctx.fillStyle = j === 2 ? accent : '#dae9ed'
+        ctx.beginPath()
+        ctx.arc(39, y, j === 2 ? 14 : 10, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillText(text, 73, y + 7)
+      }
+      ctx.fillStyle = accent
+      ctx.fillRect(20, 424, 216, 2)
+      ctx.fillText('NIGHTWALK', 28, 472)
+      ctx.restore()
+    }
+
     ctx.restore()
   }
-
   const map = new T.CanvasTexture(canvas)
+  map.anisotropy = 4
   map.colorSpace = T.SRGBColorSpace
   return map
 }
@@ -173,12 +204,18 @@ flat out float seatsTaken;
 attribute vec4 springs;
 attribute vec4 dents;
 attribute vec2 panel;
+varying vec2 bodyUV;
 varying vec2 uvSign;
 varying vec3 P,N,tint,local;
 flat out float part;
+flat out float routeIndex;
 uniform float motorTime, crushFraction;
 void main(){
- seatsTaken=occupied;part=joint;local=position;uvSign=label;
+ // Four indicators per route and four routes per registration number.
+ float group=floor((state.y+1.)*.25);
+ float indicator=state.y-group*4.;
+ routeIndex=joint==12.?floor(group*.25):mod(group,4.);
+ bodyUV=panel;seatsTaken=occupied;part=joint;local=position;uvSign=label;
  vec3 p=position, motorNormal=normal;
  tint=color;
  if(abs(joint)==8.)p.z+=sign(joint)*state.w*${doorTravel};
@@ -205,7 +242,7 @@ void main(){
  if(joint==5.){
  float side=-sign(p.x);
  float phase=fract(motorTime*${roadTraffic.indicator_hz.toFixed(3)})-.3*abs(p.x);
- tint*=(state.y==side||state.y==2.)&&phase>0.&&phase<.52?.5+phase*2.:.022;
+ tint*=(indicator==side||indicator==2.)&&phase>0.&&phase<.52?.5+phase*2.:.022;
  }
  if(joint==9.)tint=state.x==2.?vec3(2.1,2.3,2.6):vec3(.12);
  if(joint==6.)tint*=step(0.,sin(motorTime*11.)*sign(p.x))+.08;
@@ -219,7 +256,12 @@ const fragment = `
 varying vec3 N,tint,local;
 varying vec2 uvSign;
 flat in float part;
+flat in float routeIndex;
+varying vec2 bodyUV;
 uniform sampler2D plates;
+${motorDetail}
+const float guideShare=1152./${(1152 + panelHeight).toFixed(1)};
+
 void main(){
  fadeDetail(${roadTraffic.fade_end.toFixed(2)});
  vec3 n=normalize(N),v=normalize(cameraPosition-P);
@@ -257,11 +299,15 @@ void main(){
      float seat=(1.-smoothstep(.13,.28,row))*(1.-smoothstep(.24,.34,height+.3*row));
      color+=vec3(.076,.048,.027)*smoothstep(.03,.98,height);
      color*=1.-seat*.52;
+     color=saloon(color,height);
      // Nine rows in the passenger saloon, clear of the front step.
      float rowId=clamp(floor((local.z+3.96)/.78),0.,8.);
      color=passengers(color,rowId,local.x,vec2(local.z+3.57-.78*rowId,local.y-1.93));
-   }else if(seatsTaken>0. && abs(local.x)>.5 && local.z<0.){
+   }else{
+     color=cabinTrim(color,bodyUV,height);
+     if(seatsTaken>0. && abs(local.x)>.5 && local.z<0.){
      color=passengers(color,0.,local.x,vec2(local.z+.58,(height-.54)*.73));
+     }
    }
  }else{
    vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
@@ -283,7 +329,10 @@ void main(){
        color+=reflection*(.12+.32*edge)+neon*line*(.12+.23*panes);
        color+=vec3(.18,.23,.31)*smoothstep(.4,.96,r.y)*(.22+edge);
      }
-   }else color=worn;
+     // A shallow shoulder line catches the skyline even on the stamped steel bodies.
+     if(part>0.)color+=streetReflection(r,2.65)*(.095+edge*.19)+vec3(.10,.136,.162)*exp(-28.*abs(r.y-.16));
+   }else if(part==7.)color=wheelFinish(worn);
+   else color=worn;
  }
  color+=displayLight(n)*(.24+.55*tint);
  if(max(tint.r,max(tint.g,tint.b))>1.)color=tint;
@@ -299,10 +348,34 @@ void main(){
    color=tint*(1.16-.66*smoothstep(.48,1.,r))*mix(1.,.48+facet,resolved)
      +streetReflection(ray,3.3)*.38+vec3(.14,.21,.33)*pow(max(0.,ray.y),6.);
  }
- if(part==15.)color=texture2D(plates,vec2((step(1.,tint.b)+uvSign.x)*.5,uvSign.y*4./9.)).rgb*1.32;
+ if(part<=${firstPanel}.){
+   float id=${firstPanel}.-part;
+   vec2 st=clamp(uvSign,.006,.994);
+   vec2 tile=(vec2(mod(id,4.),3.-floor(id/4.))+st)*.25;
+   vec3 ink=texture2D(plates,vec2(tile.x,guideShare+tile.y*(1.-guideShare))).rgb;
+   color=finishSurface(ink*(id>=10.&&id<14.?1.08:.73),n,v,local.xy+local.zy,.44,.8);
+ }
+ if(part==15.)color=texture2D(plates,vec2((routeIndex+(step(1.,tint.b)+uvSign.x)*.5)*.25,uvSign.y*4./9.*guideShare)).rgb*1.32;
  if(part==3.)color=projector(tint,uvSign,facing);
  if(part==4.||part==5.||part==6.||part==9.||part==16.)color=ribbedLens(tint,uvSign,facing);
- if(part>=10.&&part<=14.)color=texture2D(plates,vec2(uvSign.x,(18.-part+uvSign.y)/9.)).rgb*(part>=12.&&part<14.?.9:2.7);
+ if(part==12.){
+   // NW and three persistent fleet digits. Use a common mip footprint across character boundaries.
+   float digitX=(uvSign.x-.344)*5.2;
+   float x=uvSign.x*.25;
+   if(digitX>=0.&&digitX<3.){
+     float place=floor(digitX);
+     float divisor=place<.5?100.:place<1.5?10.:1.;
+     float digit=mod(floor(routeIndex/divisor),10.);
+     x=.25+(digit+fract(digitX))/16.;
+   }
+   vec2 st=vec2(x,(6.+uvSign.y)/9.*guideShare);
+   vec2 footprint=uvSign*vec2(.25,guideShare/9.);
+   color=textureGrad(plates,st,dFdx(footprint),dFdy(footprint)).rgb*.91;
+ }else if(part>=10.&&part<=14.)color=texture2D(plates,vec2((routeIndex+uvSign.x)*.25,(18.-part+uvSign.y)/9.*guideShare)).rgb*(part>=12.&&part<14.?.9:2.7);
+ // Reduce bloom when a pixel spans the width of the trim or LED lettering (1–4 cm).
+ float footprintMetres=length(fwidth(local));
+ if((part==0.&&max(tint.r,max(tint.g,tint.b))>1.)||part==10.||part==15.)
+   color*=1.-.5*smoothstep(.01,.04,footprintMetres);
  gl_FragColor=vec4(fog(color),1.);
 }`
 
@@ -631,7 +704,11 @@ export class Motors {
     attributes.state.setXYZW(
       batch.count,
       lampMode,
-      indicatorSide,
+      indicatorSide +
+        (car?.kind === 'bus' ? 4 * coaches.indexOf(car.coach) : 0) +
+        (car && key !== 'bike' && key !== 'distant'
+          ? 16 * ((Math.imul(car.id, 0x9e3779b1) >>> 0) % 1000)
+          : 0),
       wheelTravel / scale.x,
       doorOrFade,
     )
@@ -974,7 +1051,13 @@ export class Motors {
       const air = stop.line === 'A02'
       orient(Math.atan2(stop.lane.X, stop.lane.Z))
       this.put(air ? 'skyMark' : 'busMark', stop.p)
-      this.put(air ? 'skyStop' : 'busStop', stop.kerb)
+      this.put(
+        air ? 'skyStop' : 'busStop',
+        stop.kerb,
+        white,
+        0,
+        stop.line === 'A02' ? 0 : coaches.indexOf(stop.line) * 4,
+      )
 
       // A lone rider waits when nothing is boarding and no queue has formed.
       const shuttle = air ? traffic.transit.shuttles.find((s) => s.at?.id === stop.id) : undefined

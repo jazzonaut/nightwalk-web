@@ -1,6 +1,7 @@
 // Player locomotion: walking, flight, jetpack, zipline riding and the swept collision that
 // resolves the body against buildings, vehicles, trains, decks and interiors.
 
+import { trainProgress } from './rail.ts'
 import { actions } from './actions.ts'
 import { Euler, MathUtils, Vector3 } from 'three'
 
@@ -287,7 +288,7 @@ function collide(game: Game, dt: number) {
   const rail = lineAt(p.x)
   if (Math.abs(p.x - rail) < TRAIN_CONTACT_RANGE_M) {
     const { train_speed, train_interval, rail_height } = scenery.blocks
-    const phase = game.railTime * train_speed + rail * linePhase
+    const phase = trainProgress(game.railTime) + rail * linePhase
     const repeat = train_speed * train_interval
     addMovingContact(
       close,

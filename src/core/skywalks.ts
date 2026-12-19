@@ -43,6 +43,10 @@ export const hall = {
   lane: 2,
   /** Half-width of the bridge to the next station. */
   link: 1.8,
+  /** Return stair outside the east bridge edge, in metres. */
+  returnLeft: 1.94,
+  returnRight: 3.8,
+  gardenEnd: 15.4,
   /** Clear height under each canopy. */
   ceiling: 3.35,
 }
@@ -94,6 +98,13 @@ export class Station {
   next?: Station
   /** True when another station's bridge arrives here. */
   incoming = false
+  /** The open-air deck from the taller station meets this lookout. */
+  gardenArrival = false
+
+  /** A third stair fits under the tall roof and terminates at a neighbouring lookout. */
+  get highWalk() {
+    return !!this.next && !this.next.roof && this.levels[3] >= 4 * rise
+  }
 
   constructor(x: number, z: number, roof?: number) {
     this.x = x
@@ -120,7 +131,11 @@ export class Station {
       if (n) this.buildLanding(n, y)
       if (n < 2) this.buildStairs(y)
     }
-    if (this.next) this.buildBridge(this.next)
+    if (this.next) {
+      this.buildBridge(this.next)
+      this.buildGallery()
+      if (this.highWalk) this.buildHighWalk(this.next)
+    }
   }
 
   /** Add a part centred at local (x, y, z) with full size (w, h, d). */
@@ -195,7 +210,7 @@ export class Station {
         this.rail(s * 5.98, back, y, 3.24, railThickness)
       }
     } else {
-      const incoming = n === 2 && this.incoming
+      const incoming = (n === 2 && this.incoming) || (n === 3 && this.gardenArrival)
       if (!incoming) this.rail(0, back, y, half * 2, railThickness)
       else
         for (const s of [-1, 1])
@@ -204,14 +219,14 @@ export class Station {
     if (n === 3) this.rail((lift - car + west) / 2, front, y, lift - car - west, railThickness)
     else {
       this.rail((half + lift + car) / 2, front, y, half - lift - car, railThickness)
-      if (n === 2) this.rail(stair - lane / 2, front, y, lane, railThickness)
+      if (n === 2 && !this.highWalk) this.rail(stair - lane / 2, front, y, lane, railThickness)
       const start = stair + lane,
         end = lift - car
       if (!this.next) this.rail((start + end) / 2, front, y, end - start, railThickness)
       else if (n === 2) {
-        this.rail((link + end) / 2, front, y, end - link, railThickness)
+        this.rail((hall.returnRight + end) / 2, front, y, end - hall.returnRight, railThickness)
         this.rail((start - link) / 2, front, y, -link - start, railThickness)
-      } else this.rail((start + end) / 2 + 1, front, y, end - start - 2, railThickness)
+      } else this.rail((hall.returnLeft + end) / 2, front, y, end - hall.returnLeft, railThickness)
     }
     if (n !== 3) this.put('canopy', 0, y + ceiling, -6, half * 2, 0.18, 4)
   }
@@ -232,6 +247,52 @@ export class Station {
         this.put('step', x, h - 0.12, z, lane, 0.24, run)
         for (const sign of [-1, 1]) this.rail(x + sign, z, h, 0.08, run)
       }
+    }
+  }
+
+  /** Third stair and an open-air park over the covered bridge. */
+  private buildHighWalk(next: Station) {
+    this.buildStairs(rise * 2)
+    const y = rise * 3
+    this.deck(-half, link, back, front, y)
+    this.rail(-half, -6, y, railThickness, 4)
+    this.rail(link, -6, y, railThickness, 4)
+    this.rail((link - half) / 2, back, y, half + link, railThickness)
+    this.rail(stair - 1, front, y, lane, railThickness)
+    this.rail((stair + lane - link) / 2, front, y, -link - stair - lane, railThickness)
+    const end = next.z - this.z + back
+    const mid = (end + front) / 2
+    this.deck(-link, link, front, end, y)
+    // The balustrades flare out to form two planted viewing bays.
+    for (const side of [-1, 1]) {
+      const offset = side * (link + 1.2)
+      this.deck(offset - 1.2, offset + 1.2, mid - 4, mid + 4, y)
+      this.rail(side * (link + 2.4), mid, y, railThickness, 8)
+      for (const d of [-1, 1]) {
+        this.rail(offset, mid + d * 4, y, 2.4, railThickness)
+        const run = (end - front) / 2 - 4
+        this.rail(side * link, mid + d * (4 + run / 2), y, railThickness, run)
+      }
+    }
+  }
+
+  /** A lower promenade and an open stair back to the opposite end of the upper walk. */
+  private buildGallery() {
+    const { returnLeft: left, returnRight: right, gardenEnd: end } = hall
+    const run = 2 * flight,
+      foot = front + run
+    this.deck(-link, left, front, foot, rise)
+    this.deck(-link, right, foot, end, rise)
+    this.rail(-link, (front + end) / 2, rise, 0.1, end - front)
+    this.rail(left, (front + foot) / 2, rise, 0.1, run)
+    this.rail(right, (foot + end) / 2, rise, 0.1, end - foot)
+    this.rail((right - link) / 2, end, rise, right + link, 0.1)
+    const count = settings.treads_per_flight * 2
+    for (let i = 0; i < count; i++) {
+      const y = rise * (2 - i / count),
+        z = front + (run * (i + 0.5)) / count
+      this.put('step', (left + right) / 2, y - 0.12, z, right - left, 0.24, run / count)
+      for (const x of [left, right]) this.rail(x, z, y, 0.08, run / count)
     }
   }
 
@@ -347,10 +408,13 @@ export function planSkywalks(
     if (next && station.x === next.x && next.z - station.z <= worldgen.roads.minor_spacing + 0.01) {
       station.next = next
       next.incoming = true
+      next.gardenArrival = station.highWalk
     }
     const old = previous.find((p) => p.id === station.id)
     if (
       old &&
+      old.gardenArrival === station.gardenArrival &&
+      old.highWalk === station.highWalk &&
       old.incoming === station.incoming &&
       old.next?.id === station.next?.id &&
       old.levels[3] === station.levels[3]
@@ -573,6 +637,34 @@ export class VerticalTravel {
       const top = station.levels[3] + ceiling
       if (Math.abs(x - lift) < car && z >= front && z < front + 2 * car && p.y < top)
         return [station.x + lift, station.z + front + car, car, car, top]
+      if (
+        station.next &&
+        x >= -link &&
+        x < (z < front + flight * 2 ? hall.returnLeft : hall.returnRight) &&
+        z >= front &&
+        z < hall.gardenEnd &&
+        p.y < rise
+      ) {
+        return [
+          station.x + (hall.returnLeft - link) / 2,
+          station.z + (front + hall.gardenEnd) / 2,
+          (hall.returnLeft + link) / 2,
+          (hall.gardenEnd - front) / 2,
+          rise,
+        ]
+      }
+      if (station.highWalk && station.next && p.y >= rise * 2 + ceiling && p.y < rise * 3) {
+        const end = station.next.z + back
+        const mid = (end + station.z + front) / 2
+        if (z >= front && p.z <= end) {
+          if (Math.abs(p.z - mid) < 4 && Math.abs(x) <= link + 2.4)
+            return [station.x, mid, link + 2.4, 4, 3 * rise]
+          if (Math.abs(x) <= link)
+            return [station.x, mid, link, (end - station.z - front) / 2, 3 * rise]
+        }
+        if (z >= back && z <= front && x < link)
+          return [station.x + (link - half) / 2, station.z - 6, (link + half) / 2, 2, 3 * rise]
+      }
       const market = station.marketZ
       if (
         market !== undefined &&

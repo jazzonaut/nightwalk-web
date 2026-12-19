@@ -2,6 +2,7 @@
 // train surges, shop and home addresses along the pavement, and the seeded
 // destination search that drives vehicles through the lane graph.
 
+import { trainProgress } from './rail.ts'
 import { cityLife, scenery, worldgen, roadTraffic } from './config.ts'
 import { frontage } from './frontage.ts'
 import type { Lane, Network } from './lanes.ts'
@@ -124,7 +125,7 @@ export function activity(area: Area, time: number) {
 export function trainPulse(x: number, z: number, time: number) {
   const { train_speed: speed, train_interval: interval } = scenery.blocks
   const period = speed * interval
-  const along = (((time * speed + lineAt(x) * linePhase - z) % period) + period) % period
+  const along = (((trainProgress(time) + lineAt(x) * linePhase - z) % period) + period) % period
   return Math.max(0, 1 - along / (period / 3))
 }
 

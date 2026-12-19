@@ -490,6 +490,7 @@ export class View {
 
   /** Raise the eye to the driver's view and pull back behind the car, short of walls. */
   private placeDriverCamera(game: Game, car: NonNullable<Game['street']['aboard']>) {
+    if ('from' in car) return
     const camera = this.camera
     camera.position.y -= game.eyeHeight
     camera.position.y += roadTraffic.driver_view_height
@@ -557,7 +558,9 @@ export class View {
     const camera = this.camera
     const uniforms = this.city.uniforms
     const site = nearestRefuge(game.world, camera.position)
-    const shelter = game.vertical.cover(camera.position, game.world.skywalks)
+    const shelter =
+      game.vertical.cover(camera.position, game.world.skywalks) ??
+      game.world.passageCover(camera.position)
     const active = player ? game.room : undefined
     // The scenery editor positions an unticked game at each preset.
     // Leave those display bays available for editing the facade shaders.

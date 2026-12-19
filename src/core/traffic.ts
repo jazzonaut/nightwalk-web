@@ -488,6 +488,14 @@ function flightClearance(world: World, craft: Craft) {
           ? span
           : Math.min(span, Math.max(dx - arcade.edge, Math.abs(z - market) - arcade.half))
       lift = Math.max(lift, clear(gap, rise * 2 + hall.ceiling))
+      if (skywalk.highWalk) {
+        const park = Math.max(
+          dx - hall.link - 2.4,
+          skywalk.z + hall.front - z,
+          z - skywalk.next.z - hall.back,
+        )
+        lift = Math.max(lift, clear(Math.min(park, station), 3 * rise + hall.ceiling))
+      }
     }
   }
 

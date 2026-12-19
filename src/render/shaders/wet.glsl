@@ -168,7 +168,7 @@ void main(){
     vec2 slab=abs(fract(p/vec2(1.6,.8))-.5)*vec2(1.6,.8);
     vec2 pixel=max(fwidth(p),vec2(.001));
     vec2 joint=1.-smoothstep(vec2(.012)-pixel,.012+pixel,slab);
-    float seam=max(joint.x,joint.y)*(1.-smoothstep(.04,.3,max(pixel.x,pixel.y)));
+    float seam=max(joint.x,joint.y)*(.44+.29*variation)*(1.-smoothstep(.04,.3,max(pixel.x,pixel.y)));
     #ifdef QUAY
     base=quayStone*(.94+.12*variation);
     #endif
@@ -312,6 +312,15 @@ void main(){
     base=mix(base,decal.rgb,decal.a);
     rough=mix(mix(rough,curbRoughness,curb),paintRoughness,paint);
     rough=clamp(rough*(1.-wear+.55*dirt),.035,1.);
+    // Keep a single set of paving joints. Mix fine grain in two directions so
+    // strong spots in the noise map never repeat as a visible row of flecks.
+    if(footprint<.06){
+      float weight=(1.-smoothstep(.009,.06,footprint))*patina*(1.-decal.a);
+      vec2 rotated=mat2(.8,.6,-.6,.8)*p;
+      float fleck=.55*grain(p*1.37)+.45*grain(rotated*2.13+.31);
+      base*=1.+weight*(fleck-.5)*.32;
+      rough=mix(rough,.15,weight*.18*smoothstep(.6,.84,fleck));
+    }
     float spec=mix(mix(mix(.5,.8,moisture),.9,water),.6,curb);
     vec3 V=normalize(cameraPosition-P),N=surfaceNormal;
     vec2 waves=vec2(0.);
@@ -352,7 +361,7 @@ void main(){
         float band=1.-smoothstep(.04,.04+footprint,abs(across-2.35));
         float groove=abs(fract((path.x+across)*.83)-.5);
         float joint=(1.-smoothstep(.018,.018+footprint,groove))*(1.-smoothstep(.08,.38,footprint));
-        color=mix(color,color*vec3(1.42,1.16,.96)*(1.-.44*joint),1.-smoothstep(2.,2.3,across));
+        color=mix(color,color*vec3(1.42,1.16,.96)*(1.-.21*joint),1.-smoothstep(2.,2.3,across));
         color+=vec3(.22,.105,.044)*band*(1.-smoothstep(.06,.3,footprint));
     }else if(footway>3.5){
         color+=vec3(.21,.098,.027)*curb*(.55+.45*variation);

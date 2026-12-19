@@ -93,7 +93,7 @@
     },
     {
       "title": "Quick actions",
-      "text": "Middle click for the action wheel. Click a wedge to act, or the centre to resume. Escape opens the pause menu. With empty hands, click a vehicle to board. Click again to drive or pilot. Right click to exit. On the N07, click to request a stop or get off."
+      "text": "Middle click for the action wheel. Click a wedge to act, or the centre to resume. Escape opens the pause menu. With empty hands, click a vehicle to board. Click again to drive or pilot. Right click to exit. On a bus, click to request a stop or get off."
     },
     {
       "title": "Blacklist",
@@ -129,11 +129,11 @@
     },
     {
       "title": "Stops",
-      "text": "{transit} Find an N07 bus or A02 air shuttle. Press again to cycle routes. At a stop, {board} boards or joins the queue. Press again to leave the queue."
+      "text": "{transit} Find N07 or A02. Hold {run} with {transit} for M05, X09, C01, R03 and F01 where available. Cycle past the last route to hide the guide. At a stop, {board} boards or joins the queue. Press again to leave the queue."
     },
     {
       "title": "Passengers",
-      "text": "On N07, {board} exits to the roof. Use {interact} to request or cancel a stop, or to get off when the doors are open. A02 lets you off automatically on arrival."
+      "text": "On buses, {board} exits to the roof. Use {interact} to request or cancel a stop, or to get off when the doors are open. A02, R03 and F01 let you off on arrival."
     },
     {
       "title": "Street runs",
@@ -152,7 +152,7 @@
     "rescue": "rescue vehicle",
     "sweeper": "street sweeper",
     "bike": "bike",
-    "bus": "N07 bus",
+    "bus": "Night bus",
     "drift": "Drift coupe",
     "superbike": "Superbike",
     "lowrider": "Hydraulic lowrider",
@@ -194,6 +194,7 @@
     "join_queue": "Wait and board",
     "transfer": "{board}  Use {line}   •   {transit}  Routes",
     "find_shuttle": "{transit}  Find air shuttle",
+    "next_service": "{run} + {transit}  Next service",
     "hide_guide": "{transit}  Hide guide",
     "approach_stop": "Approach the {line} stop   •   {board}  Board there   •   {transit}  Routes",
     "garage_available": "Middle click Actions",

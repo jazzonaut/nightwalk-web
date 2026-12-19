@@ -371,6 +371,26 @@ if(closeWall>0.&&!painted){
  else if(ward==6)motif=strip(vertical-.13,.11,pixel.x)*step(.5,mod(cell.x+step(0.,q.x),3.));
  else motif=strip(abs(sill-.34)-.12,.04,pixel.y)*step(q.y,0.);
  c+=motif*enamel*closeWall*districtStrength*(ward==4?.39:.088);
+ // Deep reveal, glazed tile and rainscreen profiles follow each tower frame.
+ float relief=closeWall*districtStrength;
+ float joint=strip(sill-.09,.048,pixel.y);
+ float lip=strip(sill-.17,.038,pixel.y);
+ float inset=strip(vertical-.18,.055,pixel.x);
+ float patinaBand=smoothstep(.28,.5,abs(q.x))*(.24+.76*stain);
+ c*=1.-relief*(.47*joint+.36*inset+.32*patinaBand);
+ c+=relief*enamel*(lip*.052+.023*patinaBand);
+ if(ward==1||ward==2||ward==6){
+    vec2 courses=uv*vec2(1.26,3.5);
+    vec2 da=fwidth(courses);
+    courses.x+=.5*mod(floor(courses.y),2.);
+    vec2 mortar=abs(fract(courses)-.5);
+    vec2 jointLine=smoothstep(vec2(.47)-da,vec2(.495)+da,mortar)*(1.-smoothstep(vec2(.075),vec2(.39),da));
+    c*=1.-.41*relief*max(jointLine.x,jointLine.y);
+    c+=vec3(.024,.012,.006)*relief*stain*stain;
+ }else{
+    float shine=pow(max(0.,1.-abs(dot(N,normalize(cameraPosition-P)))),3.);
+    c+=relief*enamel*(.018+.052*shine)*(.3+.7*stain);
+ }
 }
 // Three-window bays and stone string courses give homes a smaller rhythm.
 if(apartmentBlock){
@@ -432,6 +452,11 @@ if(ward==0&&phaseNight>floorRand*.71+.18&&r>.14)lit=0.;
 if(ward==2&&floorRand<.21&&r<.55)lit=1.;
 if(ward==4&&phaseNight<.68&&r<.42)lit=1.;
 if(ward==3&&r>.29)lit=0.;
+ // The first kitchen shift reaches the market and waterfront before dawn.
+ if((ward==1||ward==7)&&P.y<22.&&phaseNight>.79+.16*floorRand&&r<.53)lit=1.;
+ if(ward==5&&floorRand<.38&&r<.42)lit=1.;
+ if(ward==6&&phaseNight>.29&&r>.16)lit=0.;
+ if(ward==3&&phaseNight>.51+.23*floorRand&&r>.096)lit=0.;
 col=mix(col,col*(.64+.61*enamel),.52*districtStrength);
 // Vacant shop houses retain only a few lit rooms on the upper floors.
 if(info.y<.5&&towerSeed%25u==0u&&r>.04)lit=0.;

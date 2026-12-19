@@ -10,6 +10,7 @@ import { Runoff } from './runoff.ts'
 import { shadowShader } from './shadows.ts'
 import { StaticInstances } from './visibility.ts'
 import bevelShader from './shaders/bevel.glsl?raw'
+import stockShader from './shaders/stock.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
 
@@ -55,6 +56,8 @@ export class StreetKit extends Batch {
 
   readonly visibleRounds: StaticInstances
 
+  // The finer mesh is allocated only by kits that actually build shop windows.
+  private merchandise?: { mesh: Batch; spec: T.InstancedBufferAttribute; visible: StaticInstances }
   private roundSpec: T.InstancedBufferAttribute
   private transformPart = new T.Matrix4()
   private partScale = new T.Vector3()
@@ -88,10 +91,13 @@ export class StreetKit extends Batch {
  flat out vec2 tag;
  flat out vec3 halfSize;
  void main(){
- P=(instanceMatrix*vec4(position,1.)).xyz;
+ vec3 shape=position;
+ // Narrow the shoulder to the bottle neck without changing the shared cylinder.
+ if(spec.x==141.)shape.xz*=mix(1.,.1/.247,position.y+.5);
+ P=(instanceMatrix*vec4(shape,1.)).xyz;
  tag=spec;local=position;
  // Keep curtain rods and planter roots fixed.
- if(spec.x==11.||spec.x==25.){
+ if(spec.x==11.||spec.x==25.||(spec.x>=142.&&spec.x<146.)){
     float phase=time*2.1+dot(P.xz,vec2(1.36,.68));
     float flex=spec.x==11.?.5-position.y:.5+position.y;
     P.xz+=cityWind*flex*(.019*sin(phase)+.011*sin(phase*2.73));
@@ -102,10 +108,12 @@ export class StreetKit extends Batch {
  // Cylinders and rotated bars already have their own world-space normals.
  halfSize=dot(position,position)>.74 && instanceMatrix[0].x==size.x && instanceMatrix[1].y==size.y ? .5*size : vec3(0.);
  metres=uv*(abs(normal.x)>.5?size.zy:abs(normal.y)>.5?size.xz:size.xy);
+ // Keep longitudinal grain running the length of long seat slats on either axis.
+ if(spec.x==6.&&abs(normal.y)>.5&&size.z>size.x)metres=metres.yx;
  tint=instanceColor;
  // Cull whole parts whose bounding sphere lies beyond the fade range spec.y.
  vec3 delta=instanceMatrix[3].xyz-detailEye;
- float radius=.5*length(mat3(instanceMatrix)*vec3(1.))+((spec.x==11.||spec.x==25.)?.03*length(cityWind):0.);
+ float radius=.5*length(mat3(instanceMatrix)*vec3(1.))+((spec.x==11.||spec.x==25.||(spec.x>=142.&&spec.x<146.))?.03*length(cityWind):0.);
  gl_Position=dot(delta,delta)>(spec.y+radius)*(spec.y+radius)?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
         fragmentShader:
@@ -115,7 +123,7 @@ export class StreetKit extends Batch {
           bevelShader +
           fade +
           `
- uniform sampler2D lettering,broadsides,wayfinding,boards;
+ uniform sampler2D lanesArtwork,lettering,broadsides,wayfinding,boards;
  uniform float districtStrength,signBrightness;
  uniform vec3 refuge;
 
@@ -125,6 +133,7 @@ export class StreetKit extends Batch {
  varying vec2 metres;
  flat in vec2 tag;
  flat in vec3 halfSize;
+ ${stockShader}
  // The original stencil has a five-texel stroke inset by 28 and 18 texels.
  // Integrate the box edge over a pixel, sharing energy between neighbouring
  // pixels even when the physical stroke is narrower than a pixel.
@@ -195,16 +204,72 @@ export class StreetKit extends Batch {
    c+=vec3(.13,.061,.024)*exp(-dot(offset,offset))*(.5+.5*noise(metres));
    c+=vec3(.095,.033,.014)*exp(-abs(.5-abs(local.x))*18.);
  }
+ // Ribbed silk transmits more light through its centre than its lacquer collars.
+ if(tag.x==35.){
+   float rib=signUV.y*14.;
+   float wire=(1.-smoothstep(.025,.065+fwidth(rib),abs(fract(rib)-.5)))*(1.-smoothstep(.12,.65,fwidth(rib)));
+   float facing=max(0.,dot(normalize(cameraPosition-P),N));
+   float glow=(1.-3.5*local.y*local.y)*(.48+.52*facing);
+   c=(tint*(.25+.75*glow)+vec3(.66,.28,.08)*glow*glow)*(1.-.43*wire);
+ }
+ if(tag.x==148.){
+   vec2 page=signUV;
+   float margin=max(abs(page.x-.5),abs(page.y-.5));
+   float line=smoothstep(.38,.41,fract(page.y*14.))*step(fract(page.y*14.),.59);
+   float seal=1.-smoothstep(.087,.097,length((page-vec2(.5,.815))*vec2(.69,1.)));
+   float ink=line*step(.17,page.y)*step(page.y,.67)*step(.13,page.x)*step(page.x,.87);
+   c=mix(vec3(.55,.386,.211),vec3(.056,.021,.015),ink);
+   c=mix(c,vec3(.45,.036,.012),max(seal,step(.42,margin)*step(margin,.455)));
+ }else if(tag.x==147.){
+   float pitch=metres.x*13.;
+   float flute=smoothstep(.34,.5,abs(fract(pitch)-.5));
+   c=tint*(.51-.35*flute)+foundryBrass(metres,N,normalize(cameraPosition-P))*flute*.38;
+ }else if(tag.x==146.){
+   float groove=abs(fract(signUV.x*18.)-.5);
+   float ridge=(1.-smoothstep(.055,.15+fwidth(signUV.x)*18.,groove))*step(.24,signUV.y)*step(signUV.y,.73);
+   c=finishSurface(tint,N,normalize(cameraPosition-P),metres,.62,1.)+vec3(.17,.105,.058)*ridge;
+ }else if(tag.x>=142.){
+   if(abs(face.y)>.5)discard;
+   vec2 coord=(vec2(3.,145.-tag.x)+clamp(signUV,.008,.992))*.125;
+   vec4 frond=texture2D(lanesArtwork,coord);
+   if(frond.a<.5)discard;
+   c=frond.rgb*(.21+.45*signUV.y)*mix(vec3(.55,.79,1.),vec3(1.,.93,.62),step(144.,tag.x));
+   c+=lampLight(N,normalize(cameraPosition-P),frond.rgb,.56,.23);
+ }else if(tag.x==140.||tag.x==141.){
+   // Glazed pots and bottles pick up long highlights from the cabinet strip lights.
+   vec3 eye=normalize(cameraPosition-P);
+   vec3 radial=normalize(vec3(local.x,tag.x==141.?.63:.0001,local.z));
+   vec3 glassNormal=abs(face.y)>.5?face:radial;
+   float facing=max(0.,dot(eye,glassNormal));
+   float stripe=pow(max(0.,1.-abs(facing-.81)),39.);
+   c=finishSurface(tint*(.13+.29*facing),glassNormal,eye,metres,.81,.35)+vec3(.27,.21,.16)*stripe;
+ }else if(tag.x==139.){
+   // Woven bamboo bands on the steamer baskets.
+   float stitch=sin(signUV.x*182.)*sin(signUV.y*14.);
+   c=tint*(.5+.27*stitch+.29*max(0.,dot(N,normalize(cameraPosition-P))));
+ }else if(tag.x==138.){
+   // Copper wire wound around the spindle.
+   vec2 q=local.xz;
+   float turn=length(q)*65.;
+   float ridge=sin(turn)*.5+.5;
+   c=vec3(.51,.19,.055)*(.54+.45*ridge)+vec3(.09,.048,.015)*sin(atan(q.x,q.y+.0001)*64.);
+ }else if(tag.x>=74.){
+   c=stockFinish(tag.x-74.,N,normalize(cameraPosition-P));
+ }else if(tag.x>=42.){
+   float index=tag.x-42.;
+   vec2 st=(vec2(mod(index,4.),15.-floor(index/4.))+clamp(signUV,.009,.991))*vec2(.25,.0625);
+   c=texture2D(lanesArtwork,st).rgb*(1.18+.64*signBrightness);
+ }
  if(tag.x==25.){
    vec4 plant=texture2D(boards,vec2(signUV.x,(1.+clamp(signUV.y,.02,.98))*.125));
-   if(plant.a<.48||abs(N.z)<.5)discard;
+   if(plant.a<.48||abs(N.y)>.5)discard;
    c=plant.rgb*.32*skyExposure(P,N);
  }else if(tag.x>=21.&&tag.x<24.){
    c=texture2D(boards,vec2(signUV.x,(28.-tag.x+clamp(signUV.y,.02,.98))*.125)).rgb*(.65+.65*districtStrength);
- }else if((tag.x>=13.&&tag.x<21.)||tag.x==26.||tag.x==27.){
+ }else if((tag.x>=13.&&tag.x<21.)||tag.x==26.||tag.x==27.||(tag.x>=36.&&tag.x<42.)){
  vec2 uv=clamp(signUV,.01,.99);
- float row=tag.x>=26.?tag.x-18.:tag.x-13.;
- c=texture2D(wayfinding,vec2(uv.x,(9.-row+uv.y)/10.)).rgb*(.6+.28*signBrightness);
+ float row=tag.x>=36.?tag.x-26.:tag.x>=26.?tag.x-18.:tag.x-13.;
+ c=texture2D(wayfinding,vec2(uv.x,(15.-row+uv.y)/16.)).rgb*(.6+.28*signBrightness);
  }else if(tag.x>=7.&&tag.x<11.){
  float id=tag.x-7.;
  vec2 offset=vec2(mod(id,2.),1.-floor(id*.5));
@@ -268,10 +333,10 @@ export class StreetKit extends Batch {
   }
 
   /** Stamp the next round fitting slot, using the timber tag for `wood`. */
-  private tagRound(color: T.Color) {
+  private tagRound(color: T.Color, finish = 0) {
     if (this.rounds.count >= this.roundSpec.count)
       throw RangeError('Round fitting capacity exceeded')
-    this.roundSpec.setXY(this.rounds.count, color === wood ? timberTag : 0, this.range)
+    this.roundSpec.setXY(this.rounds.count, color === wood ? timberTag : finish, this.range)
   }
 
   /**
@@ -316,14 +381,18 @@ export class StreetKit extends Batch {
   record(build: () => void) {
     const boxes = this.count,
       rounds = this.rounds.count,
+      stock = this.merchandise?.mesh.count ?? 0,
       drops = this.drops?.count ?? 0
     build()
     const appendBoxes = captureRun(this, boxes, this.details)
     const appendRounds = captureRun(this.rounds, rounds, this.roundSpec)
+    const appendStock =
+      this.merchandise && captureRun(this.merchandise.mesh, stock, this.merchandise.spec)
     const appendDrops = this.drops && captureRun(this.drops, drops)
     return () => {
       appendBoxes?.()
       appendRounds?.()
+      appendStock?.()
       appendDrops?.()
     }
   }
@@ -346,6 +415,7 @@ export class StreetKit extends Batch {
   /** Empty every batch before a rebuild. */
   reset() {
     if (this.drops) this.drops.count = 0
+    if (this.merchandise) this.merchandise.mesh.count = 0
     this.count = this.rounds.count = 0
   }
 
@@ -358,17 +428,43 @@ export class StreetKit extends Batch {
     length: number,
     color: T.Color,
     axis: 'x' | 'y' | 'z' = 'y',
+    finish = 0,
+    merchandise = false,
   ) {
     const matrix = this.transformPart
     if (axis === 'x') matrix.makeRotationZ(Math.PI / 2)
     else if (axis === 'z') matrix.makeRotationX(Math.PI / 2)
     else matrix.identity()
     matrix.scale(this.partScale.set(diameter, length, diameter)).setPosition(x, y, z)
-    this.tagRound(color)
+    if (merchandise) {
+      const { mesh, spec } = (this.merchandise ??= this.makeStockBatch())
+      if (mesh.count >= spec.count) throw RangeError('Display fitting capacity exceeded')
+      spec.setXY(mesh.count, color === wood ? timberTag : finish, this.range)
+      mesh.putMatrix(matrix, color)
+      return
+    }
+    this.tagRound(color, finish)
     this.rounds.putMatrix(matrix, color)
   }
 
+  private makeStockBatch() {
+    const geometry = new T.CylinderGeometry(0.5, 0.5, 1, 32)
+    const capacity = this.roundSpec.count
+    const spec = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2)
+    geometry.setAttribute('spec', spec)
+    const mesh = new Batch(this.scene, geometry, 1, capacity, this.material as T.ShaderMaterial)
+    mesh.name = 'Turned shop fittings'
+    return { mesh, spec, visible: new StaticInstances(mesh, spec) }
+  }
+
+  /** Camera culling for the two cylinder meshes, including the reflection frustum. */
+  filterFittings(view: import('./visibility.ts').CameraVolumes, eye: T.Vector3) {
+    this.visibleRounds.filter(view, eye)
+    this.merchandise?.visible.filter(view, eye)
+  }
+
   override flush() {
+    this.merchandise?.visible.capture()
     this.drops?.flush()
     this.visibleRounds.capture()
     super.flush()

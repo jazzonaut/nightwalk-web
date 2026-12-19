@@ -10,7 +10,8 @@ import { motorwayContacts, foundingDeckEnd } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { planSkywalks, type Station } from './skywalks.ts'
 import { deckAt, terrainHit } from './terrain.ts'
-import { fixtures, spans, type Contact } from './viaduct.ts'
+import { passages, caseSize, canopyHeight } from './passages.ts'
+import { boxContact, fixtures, spans, type Contact } from './viaduct.ts'
 import { bridgeDistance, shoreDistance } from './waterways.ts'
 
 export { generate, type Site } from './buildings.ts'
@@ -126,6 +127,18 @@ export class World {
   /** Loaded chunks by `cellKey`. */
   cells = new Map<string, Cell>()
 
+  /** Rain mask under a glazed passage in metres, as centre X/Z, half extents and height. */
+  passageCover(p: Vector3) {
+    if (p.y >= canopyHeight) return
+    const cell = this.cells.get(cellKey(Math.floor(p.x / chunkSize), Math.floor(p.z / chunkSize)))
+    if (!cell) return
+    for (const lane of passages(cell.blocks)) {
+      const { covered, line, width, start, end } = lane
+      if (covered && Math.abs(p.x - line) <= width / 2 && p.z >= start && p.z <= end)
+        return [line, (start + end) / 2, width / 2, (end - start) / 2, canopyHeight]
+    }
+  }
+
   /** Every site in the loaded chunks. */
   sites: Site[] = []
 
@@ -142,6 +155,21 @@ export class World {
     let found = this.furniture.get(cell)
     if (!found) {
       found = fixtures(cell)
+      for (const { across, line, width, display } of passages(cell.blocks)) {
+        if (display === undefined) continue
+        const { length, depth, height } = caseSize
+        const side = line - (width - depth) / 2
+        found.push(
+          boxContact(
+            across ? display : side,
+            height / 2,
+            across ? side : display,
+            across ? length : depth,
+            height,
+            across ? depth : length,
+          ),
+        )
+      }
       if (cell.corridor?.length) found.push(...motorwayContacts(cell.corridor))
       // The old viaduct crosses z = 0, so split its spans between the two bordering rows.
       if (Math.abs((cell.i + 0.5) * chunkSize) < foundingDeckEnd && (cell.j === 0 || cell.j === -1))

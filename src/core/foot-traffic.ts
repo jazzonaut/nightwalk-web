@@ -221,7 +221,7 @@ export class FootTraffic {
 
   /** Bus dwell time in seconds, long enough for everyone queuing or getting off. */
   busDwellSeconds(v: Motor) {
-    const id = 'N07/' + v.lane.key
+    const id = v.coach + '/' + v.lane.key
     let queue = 0
     for (const w of this.walkers) if (!w.next && w.from.platform?.id === id) queue++
     const load = this.loads.get(v)
@@ -596,7 +596,7 @@ export class FootTraffic {
         const along = v.kind === 'bus' ? busDoorAlong : taxiDoorAlong
         door.x += along * X - (v.width / 2) * Z
         door.z += along * Z + (v.width / 2) * X
-        const key = (v.kind === 'bus' ? 'N07/' : 'taxi/') + v.lane.key
+        const key = (v.kind === 'bus' ? v.coach + '/' : 'taxi/') + v.lane.key
         this.service(v, key, v.dwell, door, time, rain, dt)
       }
     for (const v of shuttles)

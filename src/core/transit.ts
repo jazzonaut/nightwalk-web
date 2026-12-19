@@ -1,6 +1,7 @@
 // Public transport: kerbside platforms for the N07 bus and taxi ranks, and the
 // A02 Northline air shuttles that hop between two dry bays on each block.
 
+import { reserveWest, type Coach } from './crosstown.ts'
 import { MathUtils, Vector3 as V } from 'three'
 
 import { roadTraffic, skycraft, worldgen } from './config.ts'
@@ -45,7 +46,7 @@ validateTransit()
 /** A scheduled stop: where the vehicle halts (`p`) and where passengers wait (`kerb`). */
 export type Platform = {
   id: string
-  line: 'A02' | 'N07'
+  line: 'A02' | Coach
   lane: Lane
   p: V
   kerb: V
@@ -87,6 +88,7 @@ function dryBay(lane: Lane) {
  * bus, so the pole moves to the following link instead.
  */
 export function busStop(lane: Lane) {
+  if (lane.coach) return true
   if (!lane.major || !lane.Z || !dryBay(lane)) return false
   const z = lane.a.z
   if (z % block === 0) return true
@@ -100,6 +102,7 @@ export function busStop(lane: Lane) {
 
 /** The N07 platform on a lane accepted by {@link busStop}. */
 export function busPlatform(lane: Lane) {
+  if (lane.coach) return platform(lane, lane.coach, 'West')
   return platform(lane, 'N07', lane.Z > 0 ? 'South' : 'North')
 }
 
@@ -241,6 +244,7 @@ export class Transit {
     const reach = roadTraffic.radius
     for (let x = Math.floor((eye.x - reach) / block) * block; x <= eye.x + reach; x += block)
       for (let z = Math.ceil((eye.z - reach) / block) * block; z <= eye.z + reach; z += block) {
+        reserveWest(network, x, z, reserved)
         // Walk the eastbound links of this block and collect the dry bays.
         const bays: Lane[] = []
         let node = network.node(x, z)

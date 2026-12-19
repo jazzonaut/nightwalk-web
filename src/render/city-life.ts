@@ -4,6 +4,10 @@
 
 import * as T from 'three'
 
+import { passages } from '../core/passages.ts'
+import { dressPassage } from './laneways.ts'
+import { entrance, expressPlatforms } from './night-platforms.ts'
+import { ferryLanding } from '../core/night-lines.ts'
 import { scenery, core, worldgen } from '../core/config.ts'
 import { collectionStop } from '../core/obstacles.ts'
 import { refuges, type Refuge } from '../core/refuges.ts'
@@ -36,7 +40,7 @@ import { addFerryPiers } from './vessels.ts'
 import type { CameraVolumes } from './visibility.ts'
 
 /** Instance capacity of the shared neighbourhood detail kit. */
-const kitCapacity = 32768
+const kitCapacity = 65536
 
 /** Distance in metres a ferry passenger covers per full walk cycle. */
 const passengerCycleLength = 1.3
@@ -130,7 +134,7 @@ export class CityLife {
   update(world: World, eye: T.Vector3, traffic: Craft[], time: number, view: CameraVolumes) {
     if (this.cells !== world.cells) this.rebuild(world)
     this.celebrations.update(this.rooftops, eye, time)
-    this.kit.visibleRounds.filter(view, eye)
+    this.kit.filterFittings(view, eye)
 
     this.fleet.begin()
     let wakeCount = 0
@@ -181,6 +185,7 @@ export class CityLife {
     }
 
     streetGardens(this.kit, world.center.x * chunkSize, world.center.z * chunkSize)
+    expressPlatforms(this.kit, world.center.x * chunkSize, world.center.z * chunkSize)
     this.buildHarbour(world)
     this.kit.flush()
   }
@@ -213,6 +218,10 @@ export class CityLife {
           lamps.push(new V(x, worldgen.street_lights.light_height - lampAnchorDrop, z))
         }
         kit.range = scenery.visibility.facade_end
+        for (const lane of passages(cell.blocks)) {
+          if (lane.covered) coveredLane(kit, lane, lightSources)
+          dressPassage(kit, lane, lightSources, steamingCups)
+        }
         for (const site of refuges(cell)) {
           furnishRefuge(kit, site, steamingCups, lightSources)
           if (site.roof) roofs.push(site)
@@ -226,7 +235,6 @@ export class CityLife {
         }
         if (!facade) continue
         kit.range = scenery.visibility.facade_end
-        coveredLane(kit, block, cell.blocks, lightSources)
         serviceDetails(kit, block, cell.blocks[i + 1]?.id !== block.id)
         if (collectionStop(block))
           stops.push(new V((min.x + max.x) / 2, (block.seed % 13) / 13, min.z))
@@ -267,6 +275,7 @@ export class CityLife {
         this.routes.push(route)
         this.boats.push(new V())
         addFerryPiers(kit, route)
+        if (!route.cargo) for (const low of [true, false]) entrance(kit, ferryLanding(route, low))
       }
     }
   }

@@ -48,6 +48,8 @@
     },
     "environment": {
       "spatial_volume": 0.46,
+      "behind_wall_gain": 0.38,
+      "behind_wall_cutoff_hz": 850,
       "traffic_volume": 1,
       "rail_volume": 1,
       "waterfront_volume": 1,

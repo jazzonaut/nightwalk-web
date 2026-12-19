@@ -25,13 +25,15 @@ export function weatherAt(t: number, x: number, z: number): Weather {
   const clear = ramp(0.44, 0.61) - ramp(0.76, 0.98)
   const dry = ramp(0.54, 0.7) - ramp(0.78, 0.96)
   const bank = 0.74 + 0.26 * Math.sin(0.019 * x + 0.012 * z - phase * Math.PI * 10)
+  // Narrower showers ride the main front. Rain can recede locally before the street film dries.
+  const shower = storm * (0.5 + 0.5 * Math.sin(0.035 * x - 0.022 * z - phase * Math.PI * 16))
   return {
     rain:
-      (1 + (settings.storm_rain_multiplier - 1) * storm) *
+      (1 + (settings.storm_rain_multiplier - 1) * (storm * 0.55 + shower * 0.45)) *
       (1 - (ramp(0.26, 0.58) - ramp(0.77, 0.97))),
     fog:
       1 +
-      (settings.fog_peak_multiplier - 1) * bank * mist -
+      (settings.fog_peak_multiplier - 1) * bank * (mist + 0.22 * shower) -
       (1 - settings.clear_fog_multiplier) * clear,
     wet: 1 - 0.57 * dry,
     lightning: 1 - (ramp(0.22, 0.43) - ramp(0.84, 1)),

@@ -113,8 +113,39 @@ function bearing(game: Game, point: { x: number; z: number }) {
 function publicTransport(game: Game, lookedAt?: Platform) {
   const street = game.street
   const { air, publicBus: bus, waiting } = street
-  const local = street.nearbyStop(game.position)
+  const lines = street.lines
   const guide = street.guide(game.position)
+  const nearest = lines.nearby(game.position)
+  const landing =
+    lines.ride?.from ??
+    (!street.aboard && !guide && !game.overheadView && !game.viewPrism
+      ? (lines.guide ?? nearest)
+      : undefined)
+  if (landing) {
+    board.hidden = false
+    board.style.setProperty('--route', landing.line === 'F01' ? '#ffc58a' : '#88faff')
+    text(boardHeading, landing.line === 'F01' ? 'F01  ·  River crossing' : 'R03  ·  Night express')
+    if (
+      !lines.ride &&
+      landing.p.distanceToSquared(game.position) > roadTraffic.platform_radius ** 2
+    ) {
+      text(
+        boardArrival,
+        bearing(game, landing.p) + ' ' + Math.ceil(landing.p.distanceTo(game.position)) + ' m',
+      )
+      return landing.line === 'F01' ? '{run} + {transit}  Hide guide' : hintTemplate('next_service')
+    }
+    text(
+      boardArrival,
+      lines.ride ? 'Exit on arrival' : lines.queued ? 'Waiting to board' : 'Passenger entrance',
+    )
+    return lines.ride
+      ? 'Look around  •  Exit on arrival'
+      : lines.queued
+        ? '{board} Leave queue'
+        : '{board} Board ' + landing.line
+  }
+  const local = street.nearbyStop(game.position)
   const stop = guide ?? local ?? lookedAt
   const near = local && stop?.id === local.id
   board.hidden = !!(
@@ -124,7 +155,7 @@ function publicTransport(game: Game, lookedAt?: Platform) {
   )
   if (board.hidden) return ''
 
-  const line = air ? 'A02' : bus ? 'N07' : stop!.line
+  const line = air ? 'A02' : bus ? bus.coach : stop!.line
   const accent = line === 'A02' ? scenery.fleet.shuttle_route_color : scenery.fleet.bus_route_color
   if (board.style.getPropertyValue('--route') !== accent) board.style.setProperty('--route', accent)
 
@@ -142,7 +173,20 @@ function publicTransport(game: Game, lookedAt?: Platform) {
   if (bus) {
     const at = street.busAt(bus),
       next = street.nextBusStop(bus)
-    text(boardHeading, 'N07  ·  ' + (bus.lane.Z > 0 ? 'South' : 'North') + 'bound')
+    text(
+      boardHeading,
+      bus.coach +
+        '  ·  ' +
+        (bus.coach === 'C01'
+          ? 'Local loop'
+          : bus.coach === 'X09'
+            ? 'West express'
+            : bus.coach === 'M05'
+              ? 'Market west'
+              : bus.lane.Z > 0
+                ? 'Southbound'
+                : 'Northbound'),
+    )
     text(
       boardArrival,
       at
@@ -182,7 +226,10 @@ function publicTransport(game: Game, lookedAt?: Platform) {
     return hintTemplate('platform', { status })
   }
   if (local) return hintTemplate('transfer', { line: local.line })
-  if (guide) return hintTemplate(line === 'N07' ? 'find_shuttle' : 'hide_guide')
+  if (guide)
+    return hintTemplate(
+      line === 'N07' ? 'find_shuttle' : line === 'A02' ? 'hide_guide' : 'next_service',
+    )
   return hintTemplate('approach_stop', { line })
 }
 
@@ -407,6 +454,8 @@ function updateGear(game: Game) {
 
 /** Hint for the current or focused vehicle, falling back to `routeHint`. */
 function vehicleHint(game: Game, focus: Focus, routeHint: string) {
+  if (game.street.lines.ride || (!game.street.aboard && game.street.lines.nearby(game.position)))
+    return routeHint
   const { sky, seat } = game.street
   if (sky) return hintTemplate(sky.piloting ? 'pilot' : 'sky_ride')
 

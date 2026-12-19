@@ -19,6 +19,7 @@ import {
   pilot,
   wheelArch,
 } from './custom-motors.ts'
+import { panels, firstPanel } from './textures/fleet.ts'
 import { Model } from './night-models.ts'
 
 const V = T.Vector3
@@ -278,6 +279,7 @@ function scooter(model: Model) {
   model.ball(0, 0.62, 0, 0.32, 0.29, 0.58, ivory)
   model.box(0, 0.87, -0.58, 0.62, 0.49, 0.54, ivory)
   model.joint = Joint.trim
+  for (const side of [-1, 1]) decal(model, 'courier', side, side * 0.312, 0.884, -0.58, 0.485, 0.19)
   // Tail reflector, headlamp bar, handlebar, then the rider's body, helmet and visor.
   model.box(0, 0.85, -0.86, 0.59, 0.06, 0.025, new T.Color(2, 0.04, 0.01))
   model.box(0, 1.02, 0.67, 0.46, 0.08, 0.08, ice)
@@ -427,6 +429,40 @@ function racer(model: Model, mono: boolean) {
     ])
     model.joint = Joint.trim
   }
+  if (!mono) {
+    // Recessed fairing vents, bright trailing edges and flush engine covers.
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < 3; j++) {
+        model.part(
+          new T.BoxGeometry(0.045, 0.122, 0.026).rotateX(-0.49),
+          ink,
+          s * 0.325,
+          0.58,
+          j * 0.073 + 0.134,
+        )
+        model.part(
+          new T.BoxGeometry(0.012, 0.11, 0.011).rotateX(-0.49),
+          brass,
+          s * 0.349,
+          0.58,
+          j * 0.073 + 0.145,
+        )
+      }
+      for (const [r, c, offset] of [
+        [0.121, steel, 0.322],
+        [0.095, ink, 0.339],
+        [0.052, brass, 0.345],
+      ]) {
+        model.part(
+          new T.CylinderGeometry(r, r, 0.021, 24).rotateZ(Math.PI / 2),
+          c,
+          s * offset,
+          0.502,
+          -0.058,
+        )
+      }
+    }
+  }
   pilot(model, mono)
   bikeHardware(model, mono)
   for (const side of [-1, 1]) {
@@ -494,6 +530,12 @@ function monsterTruck(model: Model) {
     model.rod(new V(side * 0.73, 2, -2.31), new V(side * 0.73, 2.59, -0.58), 0.069, brass)
     model.rod(new V(side * 0.9, 2, 1.48), new V(side * 0.72, 2.63, 0.95), 0.062, ink)
     model.box(side * 1.002, 1.84, 0, 0.03, 0.064, 4.81, amber)
+    model.box(side * 1.018, 1.57, 0.04, 0.059, 0.43, 1.33, ink)
+    decal(model, 'racing', side, side * 1.05, 1.57, 0.04, 1.24, 0.388)
+    for (const dx of [-0.59, 0.59])
+      model.rod(new V(side * 1.04, 1.27, dx), new V(side * 1.27, 1.12, dx), 0.03, steel)
+    model.box(side * 1.215, 1.121, 0, 0.212, 0.064, 1.356, steel)
+    for (let j = -4; j <= 4; j++) model.box(side * 1.215, 1.162, 0.139 * j, 0.19, 0.019, 0.038, ink)
   }
   for (let i = -2; i <= 2; i++) model.box(i * 0.275, height - 0.07, 0.81, 0.212, 0.12, 0.16, amber)
   return labelled(model)
@@ -731,6 +773,21 @@ function addGlazingTrim(model: Model, plan: BodyPlan, side: number) {
       belt - 0.035 + t * (roof - 0.08 - belt + 0.035),
       windscreenBase + 0.018 + (windscreenTop - windscreenBase) * t,
     )
+  if (!plan.car) {
+    // A shallow rain visor above the windscreen and reflectors in the mirror pods.
+    model.box(side * x * 0.41, roof - 0.079, windscreenTop + 0.064, x * 0.82, 0.059, 0.102, steel)
+    model.box(side * (x + 0.109), belt + 0.225, windscreenBase - 0.322, 0.109, 0.036, 0.018, amber)
+    for (const level of [0.31, 0.69])
+      model.box(
+        side * (x + 0.072),
+        belt + level * 0.35,
+        windscreenBase - 0.39,
+        0.105,
+        0.026,
+        0.094,
+        steel,
+      )
+  }
   const pivot = side * x * 0.39
   model.rod(blade(pivot - 0.27, 0.056), blade(pivot + 0.29, 0.105), 0.014, ink)
   model.rod(blade(pivot - 0.19, 0), blade(pivot, 0.08), 0.012, steel)
@@ -835,8 +892,12 @@ function addBusSide(model: Model, plan: BodyPlan, side: number) {
       model.joint = Joint.door * leaf
       model.box(sideX - 0.04, 1.5, 3.55 + leaf * 0.28, 0.055, 2.32, 0.54, steel)
       model.box(sideX - 0.074, 1.69, 3.55 + leaf * 0.28, 0.024, 1.74, 0.42, 0x0c1c29)
+      model.box(sideX - 0.09, 1.12, 3.55 + leaf * 0.28, 0.018, 0.052, 0.415, brass)
+      model.box(sideX - 0.09, 0.415, 3.55 + leaf * 0.28, 0.018, 0.069, 0.51, ivory)
+      model.box(sideX - 0.09, 1.59, 3.55 + leaf * 0.078, 0.024, 1.15, 0.031, brass)
       model.joint = Joint.trim
     }
+    decal(model, 'access', side, sideX - 0.017, 2.842, 3.55, 0.89, 0.221)
   }
 }
 
@@ -987,6 +1048,129 @@ function addLamps(model: Model, plan: BodyPlan, side: number) {
   }
 }
 
+/** A flush enamel panel, facing a side wall or the tail. UVs stay upright on both flanks. */
+function decal(
+  model: Model,
+  name: (typeof panels)[number],
+  side: number,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+) {
+  const plate = new T.PlaneGeometry(w, h).rotateY(side === 0 ? Math.PI : (side * Math.PI) / 2)
+  const uv = plate.attributes.uv
+  const joint = model.joint
+  model.joint = firstPanel - panels.indexOf(name)
+  model.part(plate, ivory, x, y, z).setAttribute('label', uv)
+  model.joint = joint
+}
+
+/** Printed service markings, rub strips and retroreflectors in local chassis metres. */
+function fleetFlank(m: Model, p: BodyPlan, s: number) {
+  const { x, z, axles, roof, belt } = p
+  const face = (x + 0.024) * s
+  if (p.car) {
+    const span = axles[1] - p.wheelRadius - 0.12
+    if (p.cab) {
+      decal(m, 'taxi', s, face, 0.499, 0.3, 0.84, 0.247)
+      for (const end of [-1, 1]) m.box(face, 0.537, end * (span - 0.14), 0.012, 0.023, 0.25, brass)
+    } else if (p.rally) {
+      decal(m, 'racing', s, face, 0.538, 0.17, 0.92, 0.292)
+    } else if (!p.custom) {
+      m.box(face, 0.42, 0, 0.014, 0.023, span * 2, p.classic ? brass : steel)
+      for (let i = 0; i < 3; i++)
+        m.box(face, 0.58, span - 0.12 - i * 0.076, 0.017, 0.135, 0.035, ink)
+    }
+    return
+  }
+  if (p.bus) {
+    decal(m, 'bus', s, face, 0.726, -0.35, 1.88, 0.494)
+    for (const offset of [-1.75, 1.07]) {
+      m.box(face, 0.7, offset, 0.026, 0.42, 0.62, ink)
+      for (let i = 0; i < 5; i++)
+        m.box(face + s * 0.019, 0.56 + i * 0.067, offset, 0.024, 0.028, 0.55, steel)
+    }
+    m.box(face, 1.185, -0.4, 0.02, 0.055, 7.42, brass)
+    for (const dz of [-3.92, -1.98, 1.47, 2.81]) m.box(face, 0.43, dz, 0.035, 0.081, 0.126, amber)
+    return
+  }
+  if (p.truck) {
+    m.box(s * (x - 0.01), 2.11, -1.17, 0.04, 1.17, 3.75, ink)
+    decal(m, 'cargo', s, s * (x + 0.013), 2.11, -1.17, 3.64, 1.105)
+    decal(m, 'inspection', s, face, 3.02, -2.83, 1.03, 0.315)
+    for (const dz of [-3.48, 0.98]) {
+      m.box(s * x, 2.03, dz, 0.052, 2.62, 0.079, brass)
+      for (let i = 0; i < 4; i++) m.box(face, 0.91 + i * 0.75, dz, 0.023, 0.084, 0.105, steel)
+    }
+  } else if (p.market) {
+    decal(m, 'farm', s, face, 0.734, -0.26, 1.47, 0.415)
+  } else {
+    const middle = -z + 0.29 + (p.length - 2.13) / 2
+    const h = (roof + belt) / 2
+    if (p.sweeper) {
+      decal(m, 'city', s, face, h, middle, 1.32, 0.424)
+    } else if (p.kind === 'rescue') {
+      decal(m, 'rescue', s, face, 0.74, -0.17, 1.72, 0.442)
+      for (const end of [-1, 1])
+        for (let i = 0; i < 4; i++)
+          m.box(face, h, middle + end * (1.01 + 0.16 * i), 0.025, 0.319, 0.059, ivory)
+    } else {
+      decal(m, 'dispatch', s, face, h, middle, 2.66, 0.793)
+      m.box(face, 0.805, -0.035, 0.024, 0.297, 1.69, ink)
+      for (let j = 0; j < 4; j++)
+        m.box(face + s * 0.019, 0.715 + j * 0.061, -0.035, 0.021, 0.021, 1.58, steel)
+    }
+  }
+  if (!p.sweeper) {
+    const size = p.truck ? 6 : 4
+    for (let j = 0; j < size; j++)
+      m.box(face, 1.033, -z + 0.45 + j * 0.66, 0.024, 0.044, 0.48, j % 2 ? ivory : brass)
+  }
+}
+
+/** Recessed rear fittings, hinges, loading locks and bumper reflectors. */
+function tailHardware(m: Model, p: BodyPlan) {
+  const { x, z, roof } = p
+  m.joint = Joint.trim
+  for (const s of [-1, 1]) {
+    m.box(s * (x - 0.33), 0.324, -z - 0.056, 0.18, 0.041, 0.01, 0xe14b26)
+    if (p.car) {
+      m.box(s * 0.55, 0.252, -z + 0.025, 0.205, 0.072, 0.135, steel)
+      m.box(s * 0.55, 0.252, -z - 0.048, 0.174, 0.046, 0.01, ink)
+    }
+  }
+  if (p.bus) {
+    m.box(0, 1.55, -z + 0.052, 1.86, 0.76, 0.16, ink)
+    for (let j = 0; j < 7; j++) m.box(0, 1.26 + j * 0.093, -z - 0.043, 1.77, 0.038, 0.051, steel)
+    decal(m, 'bus', 0, 0, 2.28, -z - 0.01, 1.53, 0.45)
+  } else if (!p.car && !p.market) {
+    const top = p.truck ? p.height - 0.28 : roof - 0.18
+    const bottom = 1.01
+    for (const s of [-1, 1]) {
+      const lock = s * (p.truck ? 0.78 : 0.52)
+      m.box(lock, (bottom + top) / 2, -z - 0.035, 0.043, top - bottom, 0.044, steel)
+      for (const y of [bottom + 0.09, top - 0.09]) {
+        m.box(lock, y, -z - 0.065, 0.104, 0.076, 0.035, brass)
+        m.box(s * (x - 0.22), y, -z - 0.026, 0.187, 0.069, 0.052, steel)
+      }
+      m.box(lock * 0.78, 1.26, -z - 0.056, 0.256, 0.036, 0.036, brass)
+    }
+    decal(
+      m,
+      p.truck ? 'inspection' : 'warning',
+      0,
+      0,
+      p.truck ? 2.38 : 1.63,
+      -z - 0.049,
+      p.truck ? 1.24 : 0.87,
+      p.truck ? 0.385 : 0.269,
+    )
+    if (p.truck) decal(m, 'warning', 0, 0, 1.63, -z - 0.05, 1.19, 0.36)
+  }
+}
+
 /** Everything on one flank, in merge order. */
 function addSide(model: Model, plan: BodyPlan, side: number) {
   addGlazingTrim(model, plan, side)
@@ -1007,6 +1191,7 @@ function addSide(model: Model, plan: BodyPlan, side: number) {
     if (plan.bus) addBusSide(model, plan, side)
     else if (!plan.truck && !plan.market) addVanSide(model, plan, side, livery)
   }
+  fleetFlank(model, plan, side)
   addWheels(model, plan, side)
   addLamps(model, plan, side)
 }
@@ -1014,12 +1199,26 @@ function addSide(model: Model, plan: BodyPlan, side: number) {
 /** Reversing lamps, grille or radiator, number plates and bumpers. */
 function addEnds(model: Model, plan: BodyPlan) {
   const { z, width, belt } = plan
+  // Slotted valance and twin tow eyes sit inside the existing bumper projection.
+  for (const s of [-1, 1]) {
+    const x = s * width * 0.31
+    model.box(x, 0.328, z + 0.037, 0.36, 0.075, 0.024, steel)
+    for (let j = -2; j <= 2; j++)
+      model.box(x + j * 0.061, 0.328, z + 0.052, 0.039, 0.053, 0.013, ink)
+    model.box(s * (width * 0.5 - 0.096), belt - 0.244, z - 0.272, 0.09, 0.06, 0.149, brass)
+    if (!plan.car) {
+      model.box(s * (width * 0.5 - 0.092), 0.536, z - 0.233, 0.092, 0.299, 0.128, steel)
+      model.box(s * (width * 0.5 - 0.092), 0.566, z - 0.16, 0.067, 0.139, 0.021, amber)
+    }
+  }
   model.joint = Joint.reverseLamp
   for (const side of [-1, 1]) model.box(side * 0.38, 0.45, -z - 0.024, 0.146, 0.057, 0.027, ivory)
   model.joint = Joint.trim
   if (!plan.car) {
     // Commercial grille with slats, badge and front plate.
     model.box(0, 0.868, z, width - 0.49, 0.306, 0.043, ink)
+    for (let j = -5; j <= 5; j++)
+      model.box((j * (width - 0.64)) / 10, 0.868, z + 0.023, 0.014, 0.281, 0.017, steel)
     for (const y of [0.781, 0.867, 0.953])
       model.box(0, y, z + 0.023, width - 0.56, 0.023, 0.017, steel)
     model.box(0, 0.875, z + 0.044, 0.166, 0.129, 0.032, 0x8a98ab)
@@ -1028,7 +1227,15 @@ function addEnds(model: Model, plan: BodyPlan) {
     // Car grille, badge, boot lid trim and high-level brake light.
     model.box(0, 0.48, z, 0.69, 0.19, 0.03, ink)
     for (let i = 0; i < 3; i++) model.box(0, 0.425 + i * 0.06, z + 0.022, 0.62, 0.015, 0.015, brass)
-    model.box(0, 0.663, z, 0.134, 0.041, 0.026, steel)
+    model.box(0, 0.597, z + 0.014, 0.738, 0.033, 0.047, steel)
+    model.box(0, 0.635, z + 0.024, 0.139, 0.103, 0.044, ink)
+    model.part(new T.RingGeometry(0.025, 0.042, 16), brass, 0, 0.636, z + 0.051)
+    model.box(0, 0.636, z + 0.054, 0.067, 0.012, 0.012, ivory)
+    if (plan.cab) {
+      model.box(0, belt + 0.009, z - 0.469, 0.84, 0.028, 0.26, ink)
+      for (let j = -2; j <= 2; j++)
+        model.box(0, belt + 0.027, z - 0.469 + j * 0.047, 0.77, 0.014, 0.019, steel)
+    }
     model.box(0, belt - 0.143, -z, width - 0.49, 0.023, 0.026, ink)
     model.joint = Joint.brakeLight
     model.box(0, belt - 0.143, -z - 0.017, 0.482, 0.022, 0.012, 0x760c16)
@@ -1157,6 +1364,10 @@ function addRoofAndService(model: Model, plan: BodyPlan) {
     model.box(0, 1.68, -z + 0.03, 0.023, 1.33, 0.046, ink)
   }
   if (plan.cab) {
+    for (const s of [-1, 1]) {
+      model.box(0.371 * s, roof + 0.095, 0, 0.037, 0.186, 0.278, brass)
+      model.box(0.395 * s, roof + 0.1, 0, 0.018, 0.111, 0.196, amber)
+    }
     model.box(0, roof + 0.094, 0, 0.77, 0.194, 0.26, ink)
     for (const end of [-1, 1])
       signPlate(model, 0, roof + 0.097, end * 0.14, 0.73, 0.18, Joint.taxiSign)
@@ -1222,6 +1433,7 @@ export function motorModel(body: Kind | BodyStyle) {
   if (plan.custom) customBodyDetails(model, kind as CustomCar, plan.x, plan.z, plan.belt)
   addGarageDetails(model, plan)
   addRoofAndService(model, plan)
+  tailHardware(model, plan)
   return labelled(model)
 }
 
@@ -1565,6 +1777,31 @@ export function platformModel(air: boolean) {
     signPlate(model, -0.6, 2.78, end * 2.4, 1.45, 0.42, air ? Joint.airRouteSign : Joint.routeSign)
   }
 
+  // Cast validator beside the stop map, with a recessed screen and reader shelf.
+  model.part(casting(0.22, 0.69, 0.417, 0.05), steel, -0.847, 1.21, 0.59)
+  model.box(-0.731, 1.22, 0.59, 0.026, 0.622, 0.356, ink)
+  decal(model, 'ticket', 1, -0.715, 1.419, 0.59, 0.332, 0.115)
+  model.box(-0.69, 1.15, 0.59, 0.109, 0.17, 0.287, brass)
+  model.box(-0.63, 1.15, 0.59, 0.016, 0.116, 0.216, ink)
+  model.box(-0.619, 1.162, 0.59, 0.011, 0.019, 0.166, light)
+  for (const end of [-1, 1]) {
+    model.box(-0.954, 1.343, -0.853 + end * 0.556, 0.16, 0.32, 1.008, ink)
+    decal(
+      model,
+      end === 1 ? 'transfer' : 'stop',
+      1,
+      -0.87,
+      1.343,
+      -0.853 + end * 0.556,
+      0.951,
+      0.269,
+    )
+  }
+  for (let i = -3; i <= 3; i++) {
+    model.box(-0.275, 0.011, i * 0.583, 0.088, 0.021, 0.54, brass)
+    for (const z of [-0.19, 0, 0.19])
+      model.box(-0.274, 0.025, i * 0.583 + z, 0.042, 0.012, 0.071, ivory)
+  }
   // Kerb edge markings beyond each end of the shelter.
   for (const end of [-1, 1])
     for (let i = 0; i < 4; i++) {

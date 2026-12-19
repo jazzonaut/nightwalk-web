@@ -9,6 +9,7 @@ import { sidewalkTop } from '../core/crosswalks.ts'
 import type { Game } from '../core/game.ts'
 import { marketBooth } from '../core/refuges.ts'
 import { arcade, hall, Lift, rise, type Station } from '../core/skywalks.ts'
+import { stationGarden, stationPortal, roofOrchard } from './night-galleries.ts'
 import { furnishRefuge } from './after-hours.ts'
 import { Batch, captureRun } from './batch.ts'
 import { animateMarketCrowd, buildMarketStalls } from './bridge-market.ts'
@@ -44,6 +45,12 @@ const rows = [
   'NIGHT ARCADE',
   'NIGHT RAMEN',
   'SIDE B   /   LP',
+  'R03   EXPRESS',
+  'F01   FERRY',
+  'GLASS GARDEN',
+  'MOON GARDEN',
+  'STEAM ROOM',
+  'SOUND BAR',
 ]
 
 /** Lift drawn for stations the simulation has not created a cabin for yet. */
@@ -327,7 +334,7 @@ function floorFittings(kit: StreetKit, station: Station) {
 function overlook(kit: StreetKit, station: Station) {
   const { x, z } = station
   const top = station.levels[3]
-  for (const dx of [-3, 1.8]) {
+  for (const dx of station.gardenArrival ? [-4.2, 4.2] : [-3, 1.8]) {
     kit.box(x + dx, top + 0.31, z - 7.54, 3.5, 0.62, 0.76, enamel)
     kit.box(x + dx, top + 0.64, z - 7.54, 3.57, 0.075, 0.81, copper)
     // Reuse the balcony garden cutouts in two staggered rows.
@@ -408,10 +415,11 @@ function structure(kit: StreetKit, station: Station, glass: Batch) {
     kit.box(x + dx, rise - 0.45, z - 9.45, 0.23, 0.045, 3.1, steel)
   }
 
+  stationPortal(kit, station)
   liftShaft(kit, station, tint)
 
   // Stair balustrades: up the first flight, back along the second, for both storeys.
-  for (let n = 0; n < 2; n++) {
+  for (let n = 0; n < (station.highWalk ? 3 : 2); n++) {
     balustrade(kit, station, tint, hall.stair - 1, n * rise, -4, 4, rise / 2, 2)
     balustrade(kit, station, tint, hall.stair + 1, n * rise + rise / 2, 4, -4, rise / 2, 2)
   }
@@ -432,6 +440,19 @@ function structure(kit: StreetKit, station: Station, glass: Batch) {
 
   if (!station.next) return
   if (station.marketZ !== undefined) buildMarketStalls(kit, station, station.marketZ)
+  stationGarden(kit, station)
+  if (station.highWalk) roofOrchard(kit, station, station.next)
+  balustrade(
+    kit,
+    station,
+    tint,
+    (hall.returnLeft + hall.returnRight) / 2,
+    rise * 2,
+    front,
+    front + 2 * hall.flight,
+    -rise,
+    hall.returnRight - hall.returnLeft,
+  )
   // Escalator balustrade up to the bridge.
   balustrade(kit, station, tint, -2.7, rise, front, 12, rise, 1.8)
   bridgeSpan(kit, station, station.next, tint)
@@ -453,7 +474,7 @@ export class SkywalkView {
   private movingBounds = new T.Box3()
 
   constructor(scene: T.Scene, atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
-    this.fixed = new StreetKit(scene, atmosphereShader, uniforms, 24576)
+    this.fixed = new StreetKit(scene, atmosphereShader, uniforms, 49152)
     this.moving = new StreetKit(scene, atmosphereShader, uniforms, 4096)
     this.fixed.name = 'Skywalk structures'
     // Let the opaque bridge occlude expensive facades behind the market.
@@ -580,6 +601,30 @@ export class SkywalkView {
 
   /** Two people pacing the bridge to the next station and back, one per side. */
   private bridgeWalkers(people: Pedestrians, station: Station, next: Station, time: number) {
+    // Pause at the garden rail, then retrace the sheltered promenade.
+    const walk = hall.gardenEnd - hall.front - 1
+    const speed = scenery.street.walking_speed
+    const period = walk / speed + scenery.street.browsing_seconds
+    const clock = (time + (station.seed % 31)) % (period * 2)
+    const back = clock >= period
+    const distance = Math.min(walk, (clock % period) * speed)
+    const stride = distance < walk ? distance * 4.5 : 0
+    this.point.set(
+      station.x - 0.83,
+      rise,
+      station.z + hall.front + (back ? walk - distance : distance),
+    )
+    this.rotation.setFromAxisAngle(up, back ? Math.PI : 0)
+    people.walk(
+      this.point,
+      this.rotation,
+      0.28 * Math.sin(stride),
+      distance < walk ? Math.cos(stride) : 0,
+      0.58,
+      0,
+      time,
+      true,
+    )
     const length = next.z - station.z - 4
     for (const side of [-1, 1]) {
       const speed = scenery.street.walking_speed
