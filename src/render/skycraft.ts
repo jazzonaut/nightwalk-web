@@ -123,7 +123,7 @@ function fleetMaterial(atmosphere: City['atmosphere']) {
  if(state.w<0. && abs(vLocalNormal.x)>.7){
    float rowId=local.z<0.?0.:local.z<1.46?1.:2.;
    float center=rowId==0.?-1.23:rowId==1.?1.04:1.86;
-   color=passengers(color,rowId,local.x,vec2(local.z-center,local.y-.69));
+   color=passengers(color,rowId,local.x,vec2(local.z-center,local.y-.69),length(fwidth(local)));
  }
  }
  if(tag==16.)color=foundryBrass(faceMetres(local,normalize(vLocalNormal)),n,v);

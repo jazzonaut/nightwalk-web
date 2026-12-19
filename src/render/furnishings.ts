@@ -15,7 +15,7 @@ import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
 import { clearShelterAt } from './places.ts'
 import { refineProp } from './refine-prop.ts'
-import { castCityShadow, shadowShader } from './shadows.ts'
+import { type CityShadows, shadowShader } from './shadows.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import detailFade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
@@ -280,10 +280,7 @@ export class Furnishings {
 
   private placements = new Map(propNames.map((name) => [name, [] as T.Matrix4[]]))
   private batches = new Map<PropModel, T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>>()
-  private selection = new Map<
-    PropModel,
-    { visible: StaticInstances; shadow: T.InstancedMesh; bounds: T.Box3 }
-  >()
+  private selection = new Map<PropModel, { visible: StaticInstances; bounds: T.Box3 }>()
   /** Models that have been drawn at least once, so their textures are on the GPU. */
   private drawn = new Set<PropModel>()
   /**
@@ -310,8 +307,9 @@ export class Furnishings {
     uniforms: Record<string, T.IUniform>,
     lighting: string,
     texturesReady: Promise<void>,
+    shadows: CityShadows,
   ) {
-    this.ready = this.loadModels(scene, uniforms, lighting, texturesReady)
+    this.ready = this.loadModels(scene, uniforms, lighting, texturesReady, shadows)
     this.ready.catch((error) => console.warn('City model unavailable', error))
   }
 
@@ -364,6 +362,7 @@ export class Furnishings {
     uniforms: Record<string, T.IUniform>,
     lighting: string,
     texturesReady: Promise<void>,
+    shadows: CityShadows,
   ) {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
     // Give the surface textures the connection before requesting optional props.
@@ -403,23 +402,15 @@ export class Furnishings {
       batch.onAfterRender = () => {
         if (batch.count) this.drawn.add(name)
       }
-      // The sun can see objects behind both cameras.
-      const shadow = new T.InstancedMesh(geometry, shader, batch.instanceMatrix.count)
-      shadow.layers.disable(0)
-      castCityShadow(shadow)
-      shadow.frustumCulled = false
-      shadow.count = 0
       footprint(batch, name, size, shader.uniforms)
       if (name === 'kiosk') globe(batch, shader.uniforms)
       if (this.prepare) await this.prepare(batch)
 
       this.batches.set(name, batch)
-      this.selection.set(name, {
-        visible: new StaticInstances(batch),
-        shadow,
-        bounds: new T.Box3(),
-      })
-      scene.add(batch, shadow)
+      const visible = new StaticInstances(batch)
+      this.selection.set(name, { visible, bounds: new T.Box3() })
+      scene.add(batch)
+      shadows.addCasters(scene, batch, visible)
       this.refreshScenery()
     }
     return Promise.all(propNames.map(load))
@@ -519,7 +510,7 @@ export class Furnishings {
     }
   }
 
-  /** Copy placements within `reachSquared` of the eye into each batch and its shadow. */
+  /** Copy placements within `reachSquared` of the eye into each shared snapshot. */
   private refill(eye: T.Vector3, reachSquared: number) {
     for (const [name, batch] of this.batches) {
       const placements = this.placements.get(name)!
@@ -531,12 +522,8 @@ export class Furnishings {
         batch.setMatrixAt(batch.count++, matrix)
         if (batch.count === batch.instanceMatrix.count) break
       }
-      const { visible, shadow, bounds } = this.selection.get(name)!
+      const { visible, bounds } = this.selection.get(name)!
       batch.visible = !hidden && batch.count > 0
-      shadow.count = batch.count
-      shadow.visible = batch.count > 0
-      shadow.instanceMatrix.array.set(batch.instanceMatrix.array.subarray(0, batch.count * 16))
-      uploadInstances(shadow.instanceMatrix, shadow.count)
       visible.capture(bounds)
       // compileAsync alone does not upload all GLB textures. Submit each
       // nonempty batch once before culling, so a turn cannot trigger its

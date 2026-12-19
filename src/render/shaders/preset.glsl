@@ -22,13 +22,13 @@ void main(){
     vec2 offset=vUv-.5;
     float radius=length(offset);
     vec2 direction=offset/max(radius,.00001);
-    vec2 shift=direction*(chromatic+.008*speed)*pow(radius,1.2);
+    vec2 shift=direction*(chromatic+SPEED_FRINGE*speed)*pow(radius,1.2);
     vec3 color=sampleScene(vUv).rgb;
     if(speed>.4 && chromatic>=0.){
         float green=0.;
         for(int i=0;i<5;i++){
             float t=float(i)*.25-.5;
-            green+=sampleScene(vUv+offset*t*.015*speed*speed).g*(1.-abs(t)*.5);
+            green+=sampleScene(vUv+offset*t*SPEED_SMEAR*speed*speed).g*(1.-abs(t)*.5);
         }
         color.g=green/4.25;
     }

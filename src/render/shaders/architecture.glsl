@@ -119,8 +119,9 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
         float bulb=length(vec2(fract(counter/2.8+.5)-.5,(local.y-.564)*1.62));
         glass+=vec3(.88,.49,.18)*exp(-bulb*14.);
         vec2 guest=vec2(counter-1.9-.07*sin(time),height-1.91);
-        float silhouette=min(length(guest)-.18,length((guest+vec2(.04,.52))*vec2(.67,.46))-.21);
-        glass*=.36+.64*smoothstep(-.05,.08,silhouette);
+        if(seed%2u==0u)guest.x=-guest.x;
+        vec3 patron=profileAt(guest,float((seed/2u)%4u),max(2.6,lod));
+        glass*=1.-.64*patron.r+.18*patron.g+.11*patron.b;
         glass*=mix(.31,1.,smoothstep(.33,.36,local.y));
         float bars=step(.46,panel)+step(.68,local.y)+step(local.y,.16);
         color=mix(glass,vec3(.045,.016,.012),min(1.,bars));

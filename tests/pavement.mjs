@@ -205,6 +205,50 @@ try {
     window.pose([1, 3.4, 8, -0.25, -0.21])
   })
   await page.screenshot({ path: 'artifacts/street-150.jpg', quality: 96 })
+  // Poison the skipped rows with contrasting colours. Neither colour should
+  // leak into the image through trilinear filtering or a disturbed puddle.
+  const coverage = await page.evaluate(() => {
+    const { renderer, city } = window.view
+    const mirror = city.mirror
+    const old = renderer.getClearColor(window.view.scene.fog.color.clone())
+    const alpha = renderer.getClearAlpha()
+    const canvas = document.createElement('canvas')
+    canvas.width = renderer.domElement.width
+    canvas.height = renderer.domElement.height
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const capture = (pose, fill) => {
+      mirror.scissorTest = false
+      renderer.setRenderTarget(mirror)
+      renderer.setClearColor(fill)
+      renderer.clear()
+      renderer.setRenderTarget(null)
+      renderer.setClearColor(old, alpha)
+      window.pose(pose)
+      ctx.drawImage(renderer.domElement, 0, 0)
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data
+    }
+    const results = []
+    for (const pose of [
+      [0, 2, 0, -0.25, 0.12],
+      [42, 2, -69.8, -2.04, 0],
+      [0, 2, 0, -0.25, -0.9],
+      [0, 2, 0, -0.25, 1.35],
+    ]) {
+      window.pose(pose)
+      const a = capture(pose, 0xff00ff)
+      const b = capture(pose, 0x00ff00)
+      let changed = 0
+      for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1) changed++
+      results.push([city.uniforms.wet.value === 0 ? 0 : mirror.scissor.w / mirror.height, changed])
+    }
+    return results
+  })
+  console.log('Mirror height fractions and changed channels', coverage)
+  assert.ok(coverage[0][0] > 0 && coverage[0][0] < 1)
+  assert.equal(coverage[2][0], 1)
+  assert.equal(coverage[3][0], 0)
+  for (const [, changed] of coverage) assert.equal(changed, 0)
+
   // Follow fixed pavement points under the reflected windows. Compare the
   // same frame with window emission disabled only in the mirror pass.
   const reflections = await page.evaluate(() => {

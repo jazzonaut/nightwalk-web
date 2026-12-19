@@ -105,3 +105,88 @@ test('an empty chunk and a replacement chunk invalidate the compacted set', () =
     if (batch.visible) assert.equal(batch.instanceMatrix.array[14], z)
   }
 })
+
+test('static uploads keep the changed span and any edits still waiting for a draw', () => {
+  const batch = new Batch(new T.Scene(), new T.BoxGeometry(), 1, 5)
+  for (let x = 0; x < 5; x++)
+    batch.putMatrix(new T.Matrix4().makeTranslation(x, 0, 0), new T.Color())
+  const instances = new StaticInstances(batch)
+  instances.capture()
+  const filter = (...xs) =>
+    instances.filter({ intersects: ({ center }) => xs.includes(center.x) }, new T.Vector3())
+  filter(0, 1, 3)
+  for (const attribute of [batch.instanceMatrix, batch.instanceColor]) attribute.clearUpdateRanges()
+  filter(0, 2, 3)
+  assert.deepEqual(batch.instanceMatrix.updateRanges, [{ start: 16, count: 16 }])
+  assert.deepEqual(batch.instanceColor.updateRanges, [{ start: 3, count: 3 }])
+  filter(0, 2, 4)
+  assert.deepEqual(batch.instanceMatrix.updateRanges, [{ start: 16, count: 32 }])
+  assert.deepEqual(batch.instanceColor.updateRanges, [{ start: 3, count: 6 }])
+})
+
+test('occlusion keeps silhouettes, objects in front and a clear line from the mirror', () => {
+  const camera = new T.PerspectiveCamera(80, 1, 0.1, 100)
+  camera.position.y = 2
+  const mirror = camera.clone()
+  mirror.position.y = -2
+  const wall = { box: new T.Box3(new T.Vector3(-2, 0, -7), new T.Vector3(2, 8, -5)) }
+  const view = new CameraVolumes()
+  const sphere = new T.Sphere(new T.Vector3(0, 2, -15), 0.5)
+  view.update(camera, undefined, [wall])
+  assert.equal(view.intersects(sphere), false)
+  sphere.center.x = 6
+  assert.equal(view.intersects(sphere), true)
+  sphere.center.set(0, 2, -4.9)
+  assert.equal(view.intersects(sphere), true)
+  sphere.center.z = -15
+  view.update(camera, mirror, [wall])
+  assert.equal(view.intersects(sphere), true)
+  sphere.center.y = 6
+  assert.equal(view.intersects(sphere), false)
+  // Opening a doorway must clear both sets without moving either camera.
+  view.update(camera, mirror)
+  assert.equal(view.intersects(sphere), true)
+})
+
+test('near-clipped faces and disabled wall layers cannot occlude street props', () => {
+  const camera = new T.PerspectiveCamera(75, 1, 1, 100)
+  const view = new CameraVolumes()
+  const wall = { box: new T.Box3(new T.Vector3(-4, -4, -3), new T.Vector3(4, 4, -0.5)) }
+  const target = new T.Sphere(new T.Vector3(0, 0, -12), 1)
+  view.update(camera, undefined, [wall])
+  assert.equal(view.intersects(target), true)
+  wall.box.max.z = -2
+  view.update(camera, undefined, [wall])
+  assert.equal(view.intersects(target), false)
+  camera.layers.set(1)
+  view.update(camera, undefined, [wall])
+  assert.equal(view.intersects(target), true)
+})
+
+test('all six solid faces occlude only beyond the nearest surface', () => {
+  const view = new CameraVolumes()
+  const camera = new T.PerspectiveCamera()
+  const wall = { box: new T.Box3(new T.Vector3(-2, -2, -2), new T.Vector3(2, 2, 2)) }
+  for (const axis of ['x', 'y', 'z'])
+    for (const sign of [-1, 1]) {
+      camera.position.set(0, 0, 0)[axis] = sign * 10
+      camera.lookAt(0, 0, 0)
+      view.update(camera, undefined, [wall])
+      const sphere = new T.Sphere(camera.position.clone().multiplyScalar(-1), 1)
+      assert.equal(view.intersects(sphere), false)
+      sphere.center.copy(camera.position).multiplyScalar(0.5)
+      assert.equal(view.intersects(sphere), true)
+    }
+})
+
+test('a candidate that shares a direction cell cannot hide a gap beside its edge', () => {
+  const view = new CameraVolumes()
+  const camera = new T.PerspectiveCamera()
+  const wall = { box: new T.Box3(new T.Vector3(0.1, -2, -6), new T.Vector3(2, 2, -5)) }
+  view.update(camera, undefined, [wall])
+  // The sightline through x=0 shares the wall's first cell but misses its silhouette.
+  const target = new T.Sphere(new T.Vector3(0, 0, -10), 0.02)
+  assert.equal(view.intersects(target), true)
+  target.center.x = 0.5
+  assert.equal(view.intersects(target), false)
+})

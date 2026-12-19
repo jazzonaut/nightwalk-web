@@ -50,25 +50,25 @@ float resident(vec2 p,float clock,float seed,float retreat,float lod,float walk)
     float lean=.027*sin(t*.87)+.056*reach;
     vec2 hip=vec2(0.,.49);
     vec2 shoulder=vec2(lean,.767+.006*sin(2.1*t)-.024*reach);
-    vec2 head=shoulder+vec2(.024+.024*reach,.139);
-    float d=limb(p,hip,shoulder,.119,.105);
-    d=min(d,limb(p,shoulder,head,.05,.046));
-    d=min(d,length((p-head)*vec2(1.15,.94))-.085);
-    d=min(d,length(p-head-vec2(.067,-.009))-.019);
-    if(seed>.5)d=min(d,length(p-head+vec2(.069,-.012))-.046);
+    vec2 head=shoulder+vec2(.017+.024*reach,.145);
+    vec3 bust=profileAt((p-head)*1.78,fract(seed*13.)*4.,1.8+.6*lod+retreat);
+    float portrait=(bust.r-.23*bust.g-.15*bust.b)*smoothstep(.59,.68,p.y);
+    float d=limb(p,hip,shoulder-vec2(0.,.049),.094,.085);
     for(int i=-1;i<=1;i+=2){
         float side=float(i);
         vec2 foot=vec2(side*(.057+.102*stepPhase),.026+.033*max(0.,side*stepPhase));
         d=min(d,limb(p,hip+vec2(.043*side,0.),foot,.067,.032));
-        vec2 joint=shoulder+vec2(.062*side,0.);
-        float angle=side*(.22-.42*stepPhase)+max(side,0.)*.41*reach;
+        vec2 joint=shoulder+vec2(.034*side,-.018);
+        float angle=side*(.17-.42*stepPhase)+max(side,0.)*.65*reach;
         vec2 elbow=joint+.168*vec2(sin(angle),-cos(angle));
-        angle+=.31+max(side,0.)*(.47+.68*reach);
-        vec2 wrist=elbow+.164*vec2(sin(angle),-cos(angle));
-        d=min(d,min(limb(p,joint,elbow,.05,.034),limb(p,elbow,wrist,.034,.025)));
+        angle+=.32+max(side,0.)*(.24+.46*reach);
+        vec2 wrist=elbow+.156*vec2(sin(angle),-cos(angle));
+        vec2 hand=wrist+.068*vec2(sin(angle-.18),-cos(angle-.18));
+        d=min(d,min(limb(p,joint,elbow,.046,.033),limb(p,elbow,wrist,.033,.019)));
+        d=min(d,limb(p,wrist,hand,.022,.014));
     }
     float blur=.013+.03*retreat+.005*exp2(min(3.,lod));
-    return (1.-smoothstep(-blur,blur,d))*(1.-.39*retreat);
+    return max(portrait,.93*(1.-smoothstep(-blur,blur,d)))*(1.-.39*retreat);
 }
 
 vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float seed){

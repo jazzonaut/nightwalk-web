@@ -27,8 +27,6 @@ export class LampShafts extends Batch {
         uniforms,
         transparent: true,
         depthWrite: false,
-        side: T.DoubleSide,
-        forceSinglePass: true,
         blending: T.AdditiveBlending,
         vertexShader: `
         uniform vec3 detailEye;
@@ -36,15 +34,20 @@ export class LampShafts extends Batch {
         varying vec3 local;
         flat out vec3 eye,center,size,tint;
         void main(){
-          local=position;
           center=instanceMatrix[3].xyz;
           size=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
           eye=(cameraPosition-center)/size;
+          // The ray starts on an entry face when outside and ends on an
+          // exit face when inside. Reflect the symmetric box in local X to
+          // reverse winding inside, so hardware culling keeps the right face.
+          bool inside=all(lessThanEqual(abs(eye),vec3(.5)));
+          local=position;
+          if(inside)local.x=-local.x;
           float d=distance(detailEye,center);
           // Extinguish scattered light on its return path through the street fog.
           float transmission=exp(-fogDensity*d-volumeDensity*min(d,volumeRange));
           tint=instanceColor*transmission*(1.-smoothstep(detailFadeStart*squareEnd,squareEnd,d));
-          gl_Position=projectionMatrix*viewMatrix*vec4(center+size*position,1.);
+          gl_Position=projectionMatrix*viewMatrix*vec4(center+size*local,1.);
         }`,
         fragmentShader: `
         uniform highp sampler3D mistVolume;
@@ -54,7 +57,6 @@ export class LampShafts extends Batch {
         flat in vec3 eye,center,size,tint;
         void main(){
           bool inside=all(lessThanEqual(abs(eye),vec3(.5)));
-          if(gl_FrontFacing==inside)discard;
           vec3 ray=normalize(local-eye);
           vec3 inv=sign(ray+1e-8)/max(abs(ray),vec3(1e-6));
           vec3 end=(sign(inv)*.5-eye)*inv;
@@ -70,6 +72,10 @@ export class LampShafts extends Batch {
             float edge=max(0.,1.-dot(p.xz,p.xz)/(radius*radius));
             depth+=edge*edge*edge*(1.-h*.94)*smoothstep(.0,.09,h);
             p+=stepRay;
+          }
+          if(depth==0.){
+            gl_FragColor=vec4(0.,0.,0.,1.);
+            return;
           }
           vec3 mid=center+size*(p-.5*float(steps+1)*stepRay);
           mid.xz-=cityWind*time*.21;

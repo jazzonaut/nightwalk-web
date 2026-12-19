@@ -6,8 +6,6 @@
 
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 import {
   beacons,
@@ -30,6 +28,7 @@ import { MotorTraffic } from '../core/motor.ts'
 import { covered, nearestRefuge } from '../core/refuges.ts'
 import { bankDistance } from '../core/waterways.ts'
 
+import { HdrOutput } from './hdr-output.ts'
 import { AntiAlias } from './antialias.ts'
 import { City, litSurface } from './city.ts'
 import { Effects } from './effects.ts'
@@ -45,7 +44,9 @@ import { gradingPass, setPreset } from './presets.ts'
 import { SkywalkView } from './skywalks.ts'
 import { Tour } from './tour.ts'
 import { Viaduct } from './viaduct.ts'
+import { CameraVolumes } from './visibility.ts'
 import { weatherAt } from './weather.ts'
+import { SceneBloom } from './scene-bloom.ts'
 import bloomFragment from './shaders/bloom.glsl?raw'
 
 const V = T.Vector3
@@ -106,6 +107,7 @@ export class View {
   viaduct = new Viaduct(this.scene, this.city.atmosphere)
   motors = new Motors(this.scene, this.city.atmosphere)
   effects = new Effects(this.scene, this.city)
+  private streetVolumes = new CameraVolumes()
   camera = new T.PerspectiveCamera(75, 1, 0.07, 1400)
 
   /** The camera reflected below the road plane for the wet-street pass. */
@@ -118,7 +120,7 @@ export class View {
   private crop = new T.Vector2(1, 1)
 
   composer = new EffectComposer(this.renderer)
-  bloom = new UnrealBloomPass(
+  bloom = new SceneBloom(
     new T.Vector2(),
     core.graphics.bloom_strength,
     core.graphics.bloom_radius,
@@ -197,9 +199,7 @@ export class View {
 
     // All composer passes are fullscreen. Scene depth stays in the AA target.
     this.composer.renderTarget1.depthBuffer = this.composer.renderTarget2.depthBuffer = false
-    this.composer.addPass(this.antiAlias.input)
-    this.composer.addPass(this.bloom)
-    this.composer.addPass(new OutputPass())
+    this.composer.addPass(new HdrOutput(this.antiAlias, this.bloom, this.grade))
     this.composer.addPass(this.antiAlias.fxaa)
     this.grade.material.depthTest = this.grade.material.depthWrite = false
     this.composer.addPass(this.grade)
@@ -748,9 +748,20 @@ export class View {
     )
     const volumes = this.effects.fleet.visibility
     this.viaduct.filter(volumes, eye)
-    this.city.filterStreet(volumes, eye)
+    // Keep independent shadow casters on the original frustums. A shop
+    // preview or open door cuts the wall depth pass, so omit blockers then.
+    this.streetVolumes.update(
+      this.camera,
+      reflect ? this.mirror : undefined,
+      room ? undefined : game.world.near,
+    )
+    this.city.filterStreet(this.streetVolumes, eye)
     this.city.life.update(game.world, eye, this.effects.traffic.pool, t, volumes)
-    this.pedestrians?.begin(eye, volumes, core.weather.rain_enabled ? this.weather.rain : 0)
+    this.pedestrians?.begin(
+      eye,
+      this.streetVolumes,
+      core.weather.rain_enabled ? this.weather.rain : 0,
+    )
     this.city.life.passengers(this.pedestrians, eye, t)
     this.city.nightlife.update(
       game.world,
@@ -762,7 +773,7 @@ export class View {
       room,
     )
     this.city.nightlife.updateCrew(this.city.life.stops, eye, t, this.pedestrians)
-    this.motors.update(this.traffic, eye, game, lag, volumes, this.pedestrians)
+    this.motors.update(this.traffic, eye, game, lag, this.streetVolumes, this.pedestrians)
     this.skywalks.update(game, eye, volumes, this.pedestrians)
     for (const view of this.rivals) view.visible = false
     const watch = game.range?.surveillance ?? game.range?.deployment?.watch
@@ -785,6 +796,47 @@ export class View {
     }
     this.pedestrians?.flush()
     this.city.craftLights.update(this.effects.flights, eye, this.traffic.cars)
+  }
+
+  /** Draw only the sampled part of the live reflection, after shared visibility and shadows. */
+  private renderMirror() {
+    const { ground, pavement, walls, uniforms, mirror: target } = this.city
+    const first = pavement.mirrorCoverage.firstRow(
+      this.camera,
+      target.height,
+      uniforms.rainContact.value.x,
+      core.graphics.waterways.wave_distortion,
+    )
+    if (first === target.height) return
+
+    // Keep the viewport, texture coordinates and all mip sizes unchanged.
+    target.scissorTest = first > 0
+    target.scissor.set(0, first, target.width, target.height - first)
+    const rain = this.effects.rain
+    const order = walls.renderOrder
+    const rainVisible = rain.visible
+    const groundVisible = ground.visible
+    const tilesVisible = pavement.tiles.visible
+    const previous = this.renderer.getRenderTarget()
+    try {
+      ground.visible = pavement.tiles.visible = rain.visible = false
+      // The cheap wall depth pass stays first. Shade the facades after
+      // opaque props have covered them, before the distant skyline and sky.
+      walls.renderOrder = 1
+      this.renderer.setRenderTarget(target)
+      this.renderer.render(this.scene, this.mirror)
+      uniforms.mirrorVP.value.multiplyMatrices(
+        this.mirror.projectionMatrix,
+        this.mirror.matrixWorldInverse,
+      )
+      uniforms.wet.value = uniforms.baseWetness.value * uniforms.mirrorFade.value
+    } finally {
+      walls.renderOrder = order
+      ground.visible = groundVisible
+      pavement.tiles.visible = tilesVisible
+      rain.visible = rainVisible
+      this.renderer.setRenderTarget(previous)
+    }
   }
 
   /** Render the mirror and main passes, then the composer chain to the canvas. */
@@ -811,20 +863,7 @@ export class View {
 
     const rainVisible = rain.visible
     uniforms.wet.value = 0
-    if (reflect) {
-      // The mirror pass omits rain and the ground itself.
-      this.city.pavement.tiles.visible = this.city.ground.visible = false
-      rain.visible = false
-      this.renderer.setRenderTarget(this.city.mirror)
-      this.renderer.render(this.scene, this.mirror)
-      uniforms.mirrorVP.value.multiplyMatrices(
-        this.mirror.projectionMatrix,
-        this.mirror.matrixWorldInverse,
-      )
-      this.renderer.setRenderTarget(null)
-      this.city.pavement.tiles.visible = this.city.ground.visible = true
-      uniforms.wet.value = uniforms.baseWetness.value * uniforms.mirrorFade.value
-    }
+    if (reflect && uniforms.baseWetness.value > 0) this.renderMirror()
     rain.visible = showRain
     this.antiAlias.illuminate(
       this.renderer,
@@ -839,8 +878,7 @@ export class View {
     this.antiAlias.render(this.renderer, this.scene, camera)
     rain.visible = rainVisible
 
-    // Fullscreen passes overwrite every pixel. Bloom handles its own
-    // clears before the additive composite.
+    // Fullscreen passes overwrite every pixel.
     const autoClear = this.renderer.autoClear
     this.renderer.autoClear = false
     try {

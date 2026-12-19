@@ -106,18 +106,30 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
       float ripple=1.-smoothstep(0.,wake.w,length(radial));
       p+=radial/max(length(radial),.001)*ripple*wake.w*(1.-smoothstep(0.,wake.w*3.,ahead));
     }
-    vec3 velocity=normalize(motion+wind*age);
+    // Test after wake displacement. Every corner has the same view
+    // depth and shelter, so the whole quad can safely collapse offscreen.
     vec4 center=viewMatrix*vec4(p,1.);
+    gl_Position=vec4(2.,2.,2.,1.);
+    alpha=0.;
+    if(center.z>=0.||center.z<=-radius)return;
+    if(p.y<coverHeight&&all(lessThan(abs(p.xz-cover.xy),cover.zw)))return;
+    vec3 local=p-refuge;
+    if(local.y>=0.&&local.y<${booth.height}&&abs(local.x)<${booth.halfWidth}&&abs(local.z)<${booth.halfDepth})return;
+
     float pixel=max(.0001,-2.*center.z/(pixelHeight*projectionMatrix[1][1]));
+    float streak=mix(dropSize.y,2.*dropSize.x,slow);
+    float width=max(pixel,2.*dropSize.x);
+    // The projected drop direction and its perpendicular are at most
+    // unit length. Include the full streak and its minimum pixel width.
+    float reach=radius+.5*(abs(streak)+width);
+    if(dot(center.xyz,center.xyz)>reach*reach)return;
+
+    vec3 velocity=normalize(motion+wind*age);
     vec2 direction=(mat3(viewMatrix)*velocity).xy;
     vec2 side=normalize(vec2(-direction.y,direction.x)+vec2(.00001));
-    float streak=mix(dropSize.y,2.*dropSize.x,slow);
-    center.xy+=position.y*direction*streak+position.x*side*max(pixel,2.*dropSize.x);
+    center.xy+=position.y*direction*streak+position.x*side*width;
     float d=length(center.xyz);
     alpha=min(1.,2.*dropSize.x/pixel)*smoothstep(.35,1.4,d)*(1.-smoothstep(radius*.7,radius,d));
-    if(p.y<coverHeight&&all(lessThan(abs(p.xz-cover.xy),cover.zw)))alpha=0.;
-    vec3 local=p-refuge;
-    if(local.y>=0.&&local.y<${booth.height}&&abs(local.x)<${booth.halfWidth}&&abs(local.z)<${booth.halfDepth})alpha=0.;
     gl_Position=projectionMatrix*center;
  }`,
         fragmentShader: `

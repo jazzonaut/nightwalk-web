@@ -7,6 +7,7 @@
 import * as T from 'three'
 
 import { core, worldgen } from '../core/config.ts'
+import type { StaticInstances } from './visibility.ts'
 
 const settings = core.graphics.city_shadows
 const { resolution, span_m: span } = settings
@@ -52,6 +53,10 @@ export class CityShadows {
     fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
   })
 
+  private casters = new Map<T.InstancedMesh, StaticInstances>()
+  private frustum = new T.Frustum()
+  private projection = new T.Matrix4()
+
   // Snapped map centre and the eye, both in light space.
   private center = new T.Vector3()
   private local = new T.Vector3()
@@ -88,6 +93,16 @@ export class CityShadows {
     this.camera.position.copy(this.uniforms.shadowLight.value)
     this.camera.lookAt(0, 0, 0)
     this.inverse.copy(this.camera.quaternion).invert()
+  }
+
+  /** Register a shadow-only copy of a world-space batch before its first capture. */
+  addCasters(scene: T.Scene, mesh: T.InstancedMesh, source: StaticInstances) {
+    const shadow = new T.InstancedMesh(mesh.geometry, mesh.material, mesh.instanceMatrix.count)
+    shadow.layers.set(shadowLayer)
+    shadow.frustumCulled = false
+    shadow.count = 0
+    this.casters.set(shadow, source)
+    scene.add(shadow)
   }
 
   /** Re-render on the next update, for example after a scenery or context change. */
@@ -132,6 +147,13 @@ export class CityShadows {
     target: T.WebGLRenderTarget,
   ) {
     camera.layers.set(shadowLayer)
+    // Both the moving searchlight and the sky camera supply an updated view.
+    // Never use the player's frustum or distance fades for these silhouettes.
+    this.frustum.setFromProjectionMatrix(
+      this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    for (const [shadow, source] of this.casters) source.copyCasters(shadow, this.frustum)
+
     const previousTarget = renderer.getRenderTarget(),
       previousOverride = scene.overrideMaterial
     try {

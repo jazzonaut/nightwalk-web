@@ -12,9 +12,27 @@ import timeLens from './shaders/overclock.glsl?raw'
 import fragmentShader from './shaders/preset.glsl?raw'
 import type { View } from './view.ts'
 
+// UV displacements at unit speed, shared with the display scissor calculation.
+const speedFringe = 0.008
+const speedSmear = 0.015
+
+/** Maximum grading displacement as a fraction of each visible axis. */
+export function gradeReach(grade: ShaderPass) {
+  const { dilation, chromatic, speed } = grade.uniforms
+  // Time dilation can move samples across the frame. Keep all overscan.
+  if (dilation.value.x || dilation.value.y || dilation.value.z) return Infinity
+  if (chromatic.value < 0) return 0
+
+  // The radial shift has a unit direction and radius below one. The
+  // green smear multiplies two offsets bounded by half a frame each.
+  const motion = Math.abs(speed.value)
+  return Math.max(chromatic.value + speedFringe * motion, 0.25 * speedSmear * motion * motion)
+}
+
 /** The final colour grading, vignette, grain and speed-line pass. */
 export function gradingPass() {
   return new ShaderPass({
+    defines: { SPEED_FRINGE: speedFringe, SPEED_SMEAR: speedSmear },
     uniforms: {
       crop: { value: new T.Vector2(1, 1) },
       tDiffuse: { value: null },

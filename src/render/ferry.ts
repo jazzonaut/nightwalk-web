@@ -68,9 +68,8 @@ void main(){
      float id=floor(behind.x+.5);
      float seed=hash(vec2(id,n.x+n.z*3.));
      vec2 p=vec2(behind.x-id,behind.y-2.46+.13*seed);
-     float head=length((p-vec2(.06*sin(time*.6+id),0.))*vec2(1.08,.93))-.127;
-     float body=length((p+vec2(0.,.42))*vec2(.83,.58))-.184;
-     float person=step(.51,seed)*(1.-smoothstep(-.013,.018,min(head,body)));
+     p.x-=.06*sin(time*.6+id)*smoothstep(-.35,0.,p.y);
+     float person=seed<.51?0.:profileAt(p,seed*8.,2.).r;
      float seat=(1.-smoothstep(.28,.33,abs(p.x)))*(1.-smoothstep(2.09,2.14,behind.y));
      float inside=(1.-.9*person)*(1.-.74*seat)*(.36+.42*light+.2*seed);
      c+=paint*inside*(.52+.59*smoothstep(1.96,2.9,y));

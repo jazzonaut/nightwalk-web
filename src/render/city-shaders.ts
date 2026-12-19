@@ -15,6 +15,7 @@ import { vehicleLightShader } from './craft-lights.ts'
 import { fanProfiles, hoopRadius, leafWind, windowSizes } from './facade-models.ts'
 import { crownRange } from './landmarks.ts'
 import { recordPalettes } from './lettering.ts'
+import { mirrorConstants } from './mirror-coverage.ts'
 import { platformRoof } from './motor-models.ts'
 import { counterLightShader, displayLightShader, objectLightShader } from './object-lights.ts'
 import { lampConstants, pavementConstants, sidewalkTop } from './pavement.ts'
@@ -27,6 +28,7 @@ import detailFade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import interiors from './shaders/interiors.glsl?raw'
 import noise from './shaders/noise.glsl?raw'
+import profiles from './shaders/profiles.glsl?raw'
 import streetLight from './shaders/street-light.glsl?raw'
 import waterShader from './shaders/waterways.glsl?raw'
 import wetGlass from './shaders/wet-glass.glsl?raw'
@@ -52,6 +54,7 @@ ${noise}
 ` +
   atmosphere +
   displayLightShader +
+  profiles +
   wetGlass
 
 /** The atmosphere prelude plus streetlamp lighting for opaque lit surfaces. */
@@ -178,22 +181,11 @@ float start=(w-columns*spacingX)*.5;
 float columnX=abs(N.x)>.5?L.z:L.x;
 vec2 grid=vec2((columnX-start)/spacingX,(L.y-ground)/floorHeight);
 vec2 cell=floor(grid),q=fract(grid)-.5;
-// The C# renderer numbers opposite faces in pairs, Z faces first.
-uint level=uint(max(0.,floor((bottom+ground)/floorHeight)+cell.y));
-uint index=2u*uint(max(0.,cell.x))+(N.x+N.z<0.?1u:0u);
-if(abs(N.x)>.5)index+=2u*uint(max(0.,floor((D.x-2.)/spacingX)));
-uint floorSeed=combine(combine(2166136261u,towerSeed),level);
-float floorRand=unitFloat(combine(floorSeed,5u));
-float r=unitFloat(combine(combine(floorSeed,index),6u));
 float stain=noise(uv*vec2(4.,.2))*.4+noise(uv*.42)*.6;
 vec3 c=mix(vec3(.001,.0016,.005),vec3(.009,.011,.025),seed*stain);
 c*=ambientScale*(.32+.22*abs(N.x)+.25*step(.46,q.y));
 c+=flashPower*flash*boltLight*.011*max(0.,dot(N,stormDirection));
 vec2 a=max(fwidth(grid),vec2(.004));
-// Integrate the window rectangle over the projected pixel footprint.
-float style=mod(detail.x,4.);
-vec2 pane=.5*windowSize[int(style)]/vec2(spacingX,floorHeight);
-vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
 // The integer holds both the frontage district and the larger quarter.
 int area=int(info.z)%3, ward=int(info.z)/3;
 vec3 enamel=quarterTint[ward];
@@ -215,7 +207,6 @@ trim*=1.-mutedNeon*(1.-max(hero,landmark));
 vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
-vec2 mask=clamp((hi-lo)/a,0.,1.);
 vec4 material=wallMaterials[int(detail.w)%${variants.length}];
 vec3 rolled=rolledNormal(N,L-.5*D,.5*D);
 vec3 direct=displayLight(rolled)+edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
@@ -263,6 +254,9 @@ if(ground>0.&&L.y<shopTop){
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
     return;
 }
+// Integrate the window rectangle over the projected pixel footprint.
+float style=mod(detail.x,4.);
+vec2 pane=.5*windowSize[int(style)]/vec2(spacingX,floorHeight);
 float seam=strip((.5-abs(q.x))*spacingX,.038,pixel.x);
 float band=strip((.5-abs(q.y))*floorHeight,.12,pixel.y);
 // Glazed tile at the market, satin panels along the tracks, and precast
@@ -426,105 +420,133 @@ for(int i=0;i<3;i++){
 }
 float windowTop=ground+(cell.y+.5+pane.y)*floorHeight;
 if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
-float lit=floorRand<darkChance?float(r<.1):floorRand<fullChance?1.:
-floorRand<checkerChance?float((level+index)%2u==0u):float(r<detail.z);
-uint face=(abs(N.x)>.5?2u:0u)+(index&1u);
-float variation=unitFloat(combine(maskHash(level,index),face));
-vec3 col=windowLight(detail.x/65535.,variation,localTint,districtStrength);
-if(apartmentBlock){
-    // Rooms in a flat share curtains and shade but are lit independently.
-    float unit=windowHash(vec2(floor(cell.x/3.)+seed,float(level)));
-    float shade=mix(.42,1.,unit);
-    col=mix(col,windowWarm*vec3(1.,.84,.66)*max(col.r,max(col.g,col.b)),residentialWarmth)*shade;
-    if(info.y<.5)lit=unit<.31?float(r<.43):float(r<.075);
-    // Within occupied flats a resident crosses from one room to the next.
-    if(info.y<.5&&unit<.13&&towerSeed%25u!=0u){
-        float phase=fract(time/nightCycle+unit*6.);
-        float move=smoothstep(.22,.23,phase)-smoothstep(.67,.68,phase);
-        float room=mod(cell.x,3.);
-        if(room<2.)lit=room<1.?1.-move:move;
+    // The C# renderer numbers opposite faces in pairs, Z faces first.
+    uint level=uint(max(0.,floor((bottom+ground)/floorHeight)+cell.y));
+    uint index=2u*uint(max(0.,cell.x))+(N.x+N.z<0.?1u:0u);
+    if(abs(N.x)>.5)index+=2u*uint(max(0.,floor((D.x-2.)/spacingX)));
+    uint floorSeed=combine(combine(2166136261u,towerSeed),level);
+    float floorRand=unitFloat(combine(floorSeed,5u));
+    float r=unitFloat(combine(combine(floorSeed,index),6u));
+    // Keep the full projected footprint at the edges of a pane.
+    vec2 lo=max(q-.5*a,-pane), hi=min(q+.5*a,pane);
+    vec2 mask=clamp((hi-lo)/a,0.,1.);
+    float coverage=mask.x*mask.y;
+    bool reflected=cameraPosition.y<detailEye.y-.01;
+    float proximity=nearGlass();
+    float lit=floorRand<darkChance?float(r<.1):floorRand<fullChance?1.:
+    floorRand<checkerChance?float((level+index)%2u==0u):float(r<detail.z);
+    uint face=(abs(N.x)>.5?2u:0u)+(index&1u);
+    float variation=unitFloat(combine(maskHash(level,index),face));
+    float unit=0.;
+    if(apartmentBlock){
+        // Rooms in a flat share curtains and shade but are lit independently.
+        unit=windowHash(vec2(floor(cell.x/3.)+seed,float(level)));
+        if(info.y<.5)lit=unit<.31?float(r<.43):float(r<.075);
+        // Within occupied flats a resident crosses from one room to the next.
+        if(info.y<.5&&unit<.13&&towerSeed%25u!=0u){
+            float phase=fract(time/nightCycle+unit*6.);
+            float move=smoothstep(.22,.23,phase)-smoothstep(.67,.68,phase);
+            float room=mod(cell.x,3.);
+            if(room<2.)lit=room<1.?1.-move:move;
+        }
     }
-}
-// A late shift at the foundry, the theatre rush and the office lights
-// going out floor by floor use the same night as the occupied flats.
-float phaseNight=fract(time/nightCycle);
-if(ward==0&&phaseNight>floorRand*.71+.18&&r>.14)lit=0.;
-if(ward==2&&floorRand<.21&&r<.55)lit=1.;
-if(ward==4&&phaseNight<.68&&r<.42)lit=1.;
-if(ward==3&&r>.29)lit=0.;
- // The first kitchen shift reaches the market and waterfront before dawn.
- if((ward==1||ward==7)&&P.y<22.&&phaseNight>.79+.16*floorRand&&r<.53)lit=1.;
- if(ward==5&&floorRand<.38&&r<.42)lit=1.;
- if(ward==6&&phaseNight>.29&&r>.16)lit=0.;
- if(ward==3&&phaseNight>.51+.23*floorRand&&r>.096)lit=0.;
-col=mix(col,col*(.64+.61*enamel),.52*districtStrength);
-// Vacant shop houses retain only a few lit rooms on the upper floors.
-if(info.y<.5&&towerSeed%25u==0u&&r>.04)lit=0.;
-// Wet pavement resolves the overall light of the pane, not its furnishings.
-bool reflected=cameraPosition.y<detailEye.y-.01;
-if(!reflected&&lit>0.&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
-    vec2 paneUV=q/(2.*pane)+.5;
-    if(N.x>0.||N.z<0.)paneUV.x=1.-paneUV.x;
-    col=mix(col,apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed))),smoothstep(.0,.5,lit));
-}
-// A building-wide rolling switch-off. Emergency windows stay on.
-float switchTime=mod(time+float(towerSeed%997u)/997.*eventCycle,eventCycle);
-float floorDelay=outage*.35*(1.-L.y/D.y);
-float dim=smoothstep(floorDelay,floorDelay+.06*outage,switchTime)*(1.-smoothstep(.8*outage,outage,switchTime));
-if(towerSeed%3u==0u&&variation>.08)lit*=1.-dim;
-col*=windowEmission;
-// Match SilhouetteState.Generate. Only cats can drift in the original atlas.
-if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.toFixed(1)}&&
-   unitFloat(combine(maskHash(level,index),100u))<${(silhouettes.enabled ? silhouettes.density : 0).toFixed(4)}){
- int kind=int(maskHash(level+100u,index)%15u);
- vec2 local=q/(2.*pane)+.5;
- if(kind>=4&&kind<=6&&unitFloat(maskHash(level+200u,index))<.5){
-   float phase=time+unitFloat(maskHash(level+300u,index))*10.+unitFloat(maskHash(level+400u,index))*6.28;
-   local+=vec2(.08*sin(phase*.942),-.03*cos(phase*.6));
- }
- const float blur[15]=float[15](.25,.25,.4,.3,.6,.6,.6,.7,.7,.7,.8,.9,1.2,.5,.6);
- vec2 atlas=(vec2(float(kind%4),float(3-kind/4))+clamp(local,.05,.95))*.25;
- float lod=log2(max(1.,128.*${silhouettes.blur_radius.toFixed(3)}*blur[kind]));
- float shadow=textureLod(windowMasks,atlas,lod).r;
- float fade=1.-smoothstep(${(silhouettes.visibility_range - silhouettes.visibility_margin).toFixed(1)},${silhouettes.visibility_range.toFixed(1)},distance(P,cameraPosition));
- col*=1.-shadow*fade*${silhouettes.opacity.toFixed(3)};
-}
-// Projecting sill, perimeter gasket and mineral trails under the corners.
-vec2 opening=(abs(q)-pane)*vec2(spacingX,floorHeight);
-float surround=max(opening.x,opening.y);
-// Bounce a little room light onto the stone closest to the opening.
-float rimLight=exp(-max(surround,0.)*5.)*lit*nearGlass();
-c+=min(col,vec3(1.))*rimLight*.13;
-float gasket=strip(surround-.027,.026,max(pixel.x,pixel.y));
-float ledge=strip(opening.y-.078,.047,pixel.y)*step(q.y,0.)*step(opening.x,.13);
-float runoff=exp(-abs(opening.x+.028)*14.)*step(q.y,0.)*smoothstep(.07,.21,opening.y);
-float closeTrim=reflected?0.:1.-smoothstep(.035,.19,max(pixel.x,pixel.y));
-c*=1.-closeTrim*(.53*gasket+.47*runoff*stain);
-c+=closeTrim*ledge*vec3(.041,.059,.087)*(.44+stain);
-float frame=strip(q.x,.015,a.x);
-float transom=strip(q.y-pane.y*.5,.012,a.y);
-float blinds=1.-.34*(.5+.5*cos(q.y*94.))*(1.-smoothstep(.015,.07,a.y))*step(.6,variation);
-vec3 glass=vec3(.006,.012,.026)*(.58+.68*variation)*(.5+.5*grazing)+sheen*(.55+.7*floorRand)+mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
-// Clip the glass against the reveal in the direction of the view ray.
-if(!reflected&&mask.x*mask.y>0.&&distance(P,detailEye)<interiorRange){
-    vec2 slope=sightline(N);
-    if(N.x>0.||N.z<0.)slope.x=-slope.x;
-    vec2 inset=pane-abs(q+slope*windowRecess/vec2(spacingX,floorHeight));
-    vec2 clear=clamp(.5+inset/a,0.,1.);
-    float reveal=(1.-clear.x*clear.y)*smoothstep(0.,.04,windowRecess)*nearGlass();
-    col=mix(col,col*.085+accent*.024,reveal);
-    vec3 viewDir=normalize(cameraPosition-P);
-    vec3 reflectedRay=reflect(-viewDir,N);
-    reflectedRay.y+=.014*(stain-.5)+.006*(variation-.5);
-    float rim=1.-clamp(dot(N,viewDir),0.,1.);
-    vec3 city=streetReflection(reflectedRay,1.8+variation+2.*(1.-closeTrim));
-    glass+=(city+reflectedDisplays(reflectedRay))*glassReflection*(.48+1.2*rim*rim)*nearGlass()*(1.-reveal);
-    glass=mix(glass,vec3(.006,.01,.019)*(.5+stain),reveal);
-    glass*=.44+.56*smoothstep(.01,.16,-surround);
-    glass=wetGlass(glass,vec2(P.x+P.z,P.y),max(pixel.x,pixel.y));
-}
-col*=mix(vec3(1.),accent,style==3.?.32:.1);
-c=mix(c,(col*lit*blinds*(.75+.38*q.y)+glass)*(1.-.82*max(frame,transom)),mask.x*mask.y);
+    // A late shift at the foundry, the theatre rush and the office lights
+    // going out floor by floor use the same night as the occupied flats.
+    float phaseNight=fract(time/nightCycle);
+    if(ward==0&&phaseNight>floorRand*.71+.18&&r>.14)lit=0.;
+    if(ward==2&&floorRand<.21&&r<.55)lit=1.;
+    if(ward==4&&phaseNight<.68&&r<.42)lit=1.;
+    if(ward==3&&r>.29)lit=0.;
+    // The first kitchen shift reaches the market and waterfront before dawn.
+    if((ward==1||ward==7)&&P.y<22.&&phaseNight>.79+.16*floorRand&&r<.53)lit=1.;
+    if(ward==5&&floorRand<.38&&r<.42)lit=1.;
+    if(ward==6&&phaseNight>.29&&r>.16)lit=0.;
+    if(ward==3&&phaseNight>.51+.23*floorRand&&r>.096)lit=0.;
+    // Vacant shop houses retain only a few lit rooms on the upper floors.
+    if(info.y<.5&&towerSeed%25u==0u&&r>.04)lit=0.;
+    // Furnishings follow occupancy even while the building dims.
+    float roomLight=lit;
+    // A building-wide rolling switch-off. Emergency windows stay on.
+    float switchTime=mod(time+float(towerSeed%997u)/997.*eventCycle,eventCycle);
+    float floorDelay=outage*.35*(1.-L.y/D.y);
+    float dim=smoothstep(floorDelay,floorDelay+.06*outage,switchTime)*(1.-smoothstep(.8*outage,outage,switchTime));
+    if(towerSeed%3u==0u&&variation>.08)lit*=1.-dim;
+    // Unlit panes still reflect the street. Only lit rooms need a lamp colour.
+    // Nearby stone also receives room light outside the pane footprint.
+    vec3 col=vec3(0.);
+    if(lit>0.&&(coverage>0.||proximity>0.)){
+        col=windowLight(detail.x/65535.,variation,localTint,districtStrength);
+        if(apartmentBlock){
+            float shade=mix(.42,1.,unit);
+            col=mix(col,windowWarm*vec3(1.,.84,.66)*max(col.r,max(col.g,col.b)),residentialWarmth)*shade;
+        }
+        col=mix(col,col*(.64+.61*enamel),.52*districtStrength);
+        // Reflections retain the overall light of the pane.
+        if(!reflected&&coverage>0.&&proximity>0.){
+            vec2 paneUV=q/(2.*pane)+.5;
+            if(N.x>0.||N.z<0.)paneUV.x=1.-paneUV.x;
+            col=mix(col,apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed))),smoothstep(.0,.5,roomLight));
+        }
+        col*=windowEmission;
+        // Match SilhouetteState.Generate. Only cats can drift in the original atlas.
+        if(info.y>.5&&lit>.5&&distance(cameraPosition,P)<${silhouettes.visibility_range.toFixed(1)}&&
+        unitFloat(combine(maskHash(level,index),100u))<${(silhouettes.enabled ? silhouettes.density : 0).toFixed(4)}){
+            int kind=int(maskHash(level+100u,index)%15u);
+            vec2 local=q/(2.*pane)+.5;
+            if(kind>=4&&kind<=6&&unitFloat(maskHash(level+200u,index))<.5){
+                float phase=time+unitFloat(maskHash(level+300u,index))*10.+unitFloat(maskHash(level+400u,index))*6.28;
+                local+=vec2(.08*sin(phase*.942),-.03*cos(phase*.6));
+            }
+            const float blur[15]=float[15](.25,.25,.4,.3,.6,.6,.6,.7,.7,.7,.8,.9,1.2,.5,.6);
+            vec2 atlas=(vec2(float(kind%4),float(3-kind/4))+clamp(local,.05,.95))*.25;
+            float lod=log2(max(1.,128.*${silhouettes.blur_radius.toFixed(3)}*blur[kind]));
+            float shadow=textureLod(windowMasks,atlas,lod).r;
+            float fade=1.-smoothstep(${(silhouettes.visibility_range - silhouettes.visibility_margin).toFixed(1)},${silhouettes.visibility_range.toFixed(1)},distance(P,cameraPosition));
+            col*=1.-shadow*fade*${silhouettes.opacity.toFixed(3)};
+        }
+    }
+    // Projecting sill, perimeter gasket and mineral trails under the corners.
+    vec2 opening=(abs(q)-pane)*vec2(spacingX,floorHeight);
+    float surround=max(opening.x,opening.y);
+    // Bounce a little room light onto the stone closest to the opening.
+    float closeTrim=reflected?0.:1.-smoothstep(.035,.19,max(pixel.x,pixel.y));
+    if(coverage<1.){
+        float rimLight=exp(-max(surround,0.)*5.)*lit*proximity;
+        c+=min(col,vec3(1.))*rimLight*.13;
+        if(closeTrim>0.){
+            float gasket=strip(surround-.027,.026,max(pixel.x,pixel.y));
+            float ledge=strip(opening.y-.078,.047,pixel.y)*step(q.y,0.)*step(opening.x,.13);
+            float runoff=exp(-abs(opening.x+.028)*14.)*step(q.y,0.)*smoothstep(.07,.21,opening.y);
+            c*=1.-closeTrim*(.53*gasket+.47*runoff*stain);
+            c+=closeTrim*ledge*vec3(.041,.059,.087)*(.44+stain);
+        }
+    }
+    if(coverage>0.){
+        float frame=strip(q.x,.015,a.x);
+        float transom=strip(q.y-pane.y*.5,.012,a.y);
+        float blinds=1.-.34*(.5+.5*cos(q.y*94.))*(1.-smoothstep(.015,.07,a.y))*step(.6,variation);
+        vec3 glass=vec3(.006,.012,.026)*(.58+.68*variation)*(.5+.5*grazing)+sheen*(.55+.7*floorRand)+mix(vec3(.002,.005,.014),accent*.014,.35+.3*stain);
+        // Clip the glass against the reveal in the direction of the view ray.
+        if(!reflected&&proximity>0.){
+            vec2 slope=sightline(N);
+            if(N.x>0.||N.z<0.)slope.x=-slope.x;
+            vec2 inset=pane-abs(q+slope*windowRecess/vec2(spacingX,floorHeight));
+            vec2 clear=clamp(.5+inset/a,0.,1.);
+            float reveal=(1.-clear.x*clear.y)*smoothstep(0.,.04,windowRecess)*proximity;
+            col=mix(col,col*.085+accent*.024,reveal);
+            vec3 viewDir=normalize(cameraPosition-P);
+            vec3 reflectedRay=reflect(-viewDir,N);
+            reflectedRay.y+=.014*(stain-.5)+.006*(variation-.5);
+            float rim=1.-clamp(dot(N,viewDir),0.,1.);
+            vec3 city=streetReflection(reflectedRay,1.8+variation+2.*(1.-closeTrim));
+            glass+=(city+reflectedDisplays(reflectedRay))*glassReflection*(.48+1.2*rim*rim)*proximity*(1.-reveal);
+            glass=mix(glass,vec3(.006,.01,.019)*(.5+stain),reveal);
+            glass*=.44+.56*smoothstep(.01,.16,-surround);
+            glass=wetGlass(glass,vec2(P.x+P.z,P.y),max(pixel.x,pixel.y));
+        }
+        col*=mix(vec3(1.),accent,style==3.?.32:.1);
+        c=mix(c,(col*lit*blinds*(.75+.38*q.y)+glass)*(1.-.82*max(frame,transom)),coverage);
+    }
 }
 
 }
@@ -576,12 +598,13 @@ vec2 street(float x){
     }
     return found;
 }
-uniform mat4 mirrorVP;
+varying vec3 mirrorClip;
 uniform sampler2D reflection;
 uniform vec2 resolution;
 uniform float wet;
 const vec2 canopyHalf=vec2(${platformRoof.width / 2},${platformRoof.length / 2});
 ${pavementConstants}
+${mirrorConstants}
 float grain(vec2 uv);
 #ifdef SIDEWALK
 ${detailFade}

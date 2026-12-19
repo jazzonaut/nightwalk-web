@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { worldgen } from '../core/config.ts'
 import type { streetFurniture } from '../core/street.ts'
 import { lampGeometry, lampHead } from './lamp.ts'
-import { castCityShadow } from './shadows.ts'
+import type { CityShadows } from './shadows.ts'
 import { StaticInstances } from './visibility.ts'
 import finish from './shaders/finish.glsl?raw'
 
@@ -59,14 +59,17 @@ function drainCover() {
 export class Street {
   /** Per-camera visibility selection over the full captured lamp set. */
   readonly visibleLamps: StaticInstances
-
-  /** Copy of every placed lamp on a shadow-only layer, so offscreen lamps still cast shadows. */
-  private lampShadows: T.InstancedMesh
+  readonly visibleCovers: StaticInstances
 
   lamps: T.InstancedMesh
   covers: T.InstancedMesh
 
-  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
+  constructor(
+    scene: T.Scene,
+    uniforms: Record<string, T.IUniform>,
+    atmosphereShader: string,
+    shadows: CityShadows,
+  ) {
     this.lamps = new T.InstancedMesh(
       lampGeometry(),
       new T.ShaderMaterial({
@@ -95,15 +98,7 @@ export class Street {
 
     // Offscreen lamps can still cast visible shadows.
     this.visibleLamps = new StaticInstances(this.lamps)
-    this.lampShadows = new T.InstancedMesh(
-      this.lamps.geometry,
-      this.lamps.material,
-      this.lamps.instanceMatrix.count,
-    )
-    castCityShadow(this.lampShadows)
-    this.lampShadows.layers.disable(0)
-    this.lampShadows.frustumCulled = false
-    scene.add(this.lampShadows)
+    shadows.addCasters(scene, this.lamps, this.visibleLamps)
 
     // The cover grating is a square grid of bars inside a solid rim, measured from the centre.
     this.covers = new T.InstancedMesh(
@@ -132,6 +127,7 @@ export class Street {
       capacity,
     )
 
+    this.visibleCovers = new StaticInstances(this.covers)
     for (const mesh of [this.lamps, this.covers]) {
       mesh.frustumCulled = false
       scene.add(mesh)
@@ -158,10 +154,6 @@ export class Street {
     this.lamps.count = lampCount
     this.covers.count = coverCount
     this.visibleLamps.capture()
-    this.lampShadows.count = lampCount
-    this.lampShadows.instanceMatrix.array.set(
-      this.lamps.instanceMatrix.array.subarray(0, lampCount * 16),
-    )
-    this.lampShadows.instanceMatrix.needsUpdate = this.covers.instanceMatrix.needsUpdate = true
+    this.visibleCovers.capture()
   }
 }

@@ -1,4 +1,6 @@
 import { chromium } from 'playwright'
+if (process.env.WALLS && process.env.MIRROR) throw new Error('Choose either WALLS or MIRROR')
+const pass = process.env.WALLS ? 'walls' : process.env.MIRROR ? 'mirror' : null
 const browser = await chromium.launch({
   channel: 'chrome',
   args: process.env.UNCAPPED ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [],
@@ -16,11 +18,11 @@ try {
     : [undefined]
   for (const level of levels) {
     if (level !== levels[0]) await page.reload()
-    const metrics = await page.evaluate(measure, level)
+    const metrics = await page.evaluate(measure, { level, pass })
     console.log(JSON.stringify(metrics, null, 2))
   }
 
-  async function measure(level) {
+  async function measure({ level, pass }) {
     const { Game } = await import('/src/core/game.ts')
     const { View } = await import('/src/render/view.ts')
     const { defaults, applySettings, performanceLevels } = await import('/src/ui/preferences.ts')
@@ -49,29 +51,79 @@ try {
         : gl.getParameter(gl.RENDERER),
     }
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-    for (const [name, y, pitch, t] of [
-      ['street', 2, 0.12, 4],
-      ['skyline', 260, -0.2, 4],
-      ['storm', 260, -0.2, 23],
-      ['sky', 300, 0.75, 4],
-    ]) {
-      g.position.set(0, y - g.eyeHeight, 0)
+    // Time either the whole frame or one draw pass. WebGL elapsed-time
+    // queries cannot nest. Count skipped passes even without GPU timers.
+    let passQuery = null,
+      drawFraction = 0
+    if (pass) result.pass = pass
+    if (pass === 'walls') {
+      // Only the main camera's colour draw, excluding depth and reflections.
+      const draw = view.renderer.renderBufferDirect.bind(view.renderer)
+      view.renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+        if (camera !== view.camera || object !== view.city.walls)
+          return draw(camera, scene, geometry, material, object, group)
+        drawFraction = 1
+        if (passQuery) gl.beginQuery(ext.TIME_ELAPSED_EXT, passQuery)
+        draw(camera, scene, geometry, material, object, group)
+        if (passQuery) gl.endQuery(ext.TIME_ELAPSED_EXT)
+      }
+    } else if (pass === 'mirror') {
+      const render = view.renderer.render.bind(view.renderer)
+      view.renderer.render = (scene, camera) => {
+        if (camera !== view.mirror) return render(scene, camera)
+        const target = view.city.mirror
+        drawFraction = target.scissorTest ? target.scissor.w / target.height : 1
+        if (passQuery) gl.beginQuery(ext.TIME_ELAPSED_EXT, passQuery)
+        render(scene, camera)
+        if (passQuery) gl.endQuery(ext.TIME_ELAPSED_EXT)
+      }
+    }
+    const poses = pass
+      ? [
+          ['street', 2, 0.12, 4],
+          ['horizon', 2, 0, 4],
+          ['up', 2, 0.54, 4],
+          ['overhead', 2, 1.25, 4],
+          ['turn', 2, -0.21, 4],
+          pass === 'walls' ? ['flight', 60, -0.48, 4, 40, 12] : ['pavement', 2, -0.72, 4],
+          ['wetRoof', 44, -0.45, 4, -69, 45],
+        ]
+      : [
+          ['street', 2, 0.12, 4],
+          ['skyline', 260, -0.2, 4],
+          ['storm', 260, -0.2, 23],
+          ['sky', 300, 0.75, 4],
+        ]
+    for (const [name, y, pitch, t, x = 0, z = 0] of poses) {
+      g.position.set(x, y - g.eyeHeight, z)
       g.pitch = pitch
       g.world.update(g.position)
       const intervals = [],
         gpu = [],
         queries = []
-      let last = 0
+      let last = 0,
+        draws = 0,
+        coverage = 0
       for (let i = -30; i < 90; i++) {
         const now = await frame()
         if (i >= 0) intervals.push(now - last)
         last = now
         g.yaw = -0.25 + 0.001 * i
         const q = ext && i >= 0 ? gl.createQuery() : null
-        if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q)
+        drawFraction = 0
+        if (pass) passQuery = q
+        else if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q)
         view.draw(g, 1 / 60, t + i / 120, 'game', prefs.wet)
+        if (pass && i >= 0) {
+          if (!drawFraction) {
+            if (q) gl.deleteQuery(q)
+            continue
+          }
+          draws++
+          coverage += drawFraction
+        }
         if (q) {
-          gl.endQuery(ext.TIME_ELAPSED_EXT)
+          if (!pass) gl.endQuery(ext.TIME_ELAPSED_EXT)
           queries.push(q)
         }
       }
@@ -92,6 +144,8 @@ try {
           ? [0.5, 0.95].map((p) => +a.sort((a, b) => a - b)[Math.floor(a.length * p)].toFixed(2))
           : null
       result[name] = { frameMs: stats(intervals), gpuMs: stats(gpu) }
+      if (pass) result[name].draws = draws
+      if (pass === 'mirror') result[name].meanHeightFraction = coverage / intervals.length
     }
     return result
   }

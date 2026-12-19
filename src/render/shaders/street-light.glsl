@@ -5,12 +5,14 @@ uniform vec2 tileOrigin;
 // Evaluate a finite-range omni light with the GGX distribution and Smith visibility.
 vec3 lampLight(vec3 N,vec3 V,vec3 diffuse,float rough,float spec){
     if(abs(P.y-lampHeight)>=lampRange)return vec3(0.);
+    // Beyond this distance even the closest contributing lamp has faded.
+    float travel=distance(P,cameraPosition);
+    if(travel>=fadeStart+fadeLength+lampRange)return vec3(0.);
     ivec2 tile=ivec2(floor((P.xz-tileOrigin)/tileSize));
     tile.x*=capacity;
     if(any(lessThan(tile,ivec2(0)))||any(greaterThanEqual(tile,textureSize(lampGrid,0))))return vec3(0.);
     int count=int(texelFetch(lampGrid,tile,0).x);
     float nv=max(.001,dot(N,V)),a=max(rough*rough,.035*.035),a2=a*a;
-    float travel=distance(P,cameraPosition);
     vec3 total=vec3(0.);
     for(int i=1;i<=count;i++){
         vec2 xz=texelFetch(lampGrid,tile+ivec2(i,0),0).xy;

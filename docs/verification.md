@@ -179,6 +179,47 @@ In a separate street sweep with 20 warm-up and 60 measured frames per setting, t
 
 Run `pnpm test:simulation` separately with `LEVELS=1` for the CPU comparison. Node 24 runs the starting junction in both density orders with 600 warm-up ticks and 2,400 timed ticks per population. Mean tick costs averaged across the two orders were 0.574, 0.611 and 0.653 ms at 25%, 50% and 100% road density. Timings varied between runs. Vehicle counts ended at 46, 70 and 108 respectively. In ongoing games, population changes take effect as traffic enters and leaves.
 
+### HDR and static scenery bandwidth
+
+Against 63acfbe, alternate three runs per build with `UNCAPPED=1 pnpm test:performance`, Chrome, 1920 × 1080, Ultra and a Radeon RX 9060 XT. The table shows the median of each build's three results in GPU milliseconds. The small storm increase is within the spread of individual p95 results. These measurements do not establish frame rates on integrated graphics.
+
+| View    | Original median | Updated median | Original p95 | Updated p95 |
+| ------- | --------------: | -------------: | -----------: | ----------: |
+| Street  |            8.48 |           8.31 |         8.75 |        8.64 |
+| Skyline |            4.03 |           3.97 |         4.50 |        4.47 |
+| Storm   |            3.99 |           4.01 |         4.41 |        4.56 |
+| Sky     |            2.43 |           2.38 |         2.77 |        2.57 |
+
+To measure partial uploads, count bytes in WebGL `bufferSubData` calls to `ARRAY_BUFFER`, respecting the source element offset and length. Exclude the first draw at each pose. In a 960 × 540 viewport at 150% scale, load the furnishings, pedestrians and courier, then draw Game(0) at time 4 s with zero delta, wet reflections and the default look. Start at eye positions (0, 2, 0), (60, 40, 12) and (−68, 46, 42) m with pitches 0.12, −0.48 and −0.42 radians respectively. For each route, start at yaw −0.25 and advance 0.15 m along X and 0.009 radians in yaw per frame for 60 frames. Compare frames 26 and 27 around the ±64 m boundaries on the last two routes. Total uploads fell from 50.58 to 41.93 MB. This measures submitted buffer updates only. It excludes texture transfers, initial allocations and internal GPU traffic.
+
+### Wall occlusion and wet surfaces
+
+Repeat the three routes above with the HDR changes as the baseline. To count submitted triangles across all passes, turn off `renderer.info.autoReset` and reset the counters before the initial draw of each route. Include that draw in the triangle totals. Compare the same six captures at the chunk boundaries. On the RX 9060 XT, street, flight and rooftop submissions fell from 159.13, 159.96 and 185.92 million to 157.41, 158.31 and 178.69 million respectively. The largest difference across those captures was one 8-bit step per colour channel.
+
+In the standard uncapped performance test, median street GPU time changed from 8.32 to 8.25 ms and p95 from 8.69 to 9.17 ms. A repeat with extra views measured 8.30 ms median and 8.60 ms p95. Street frame time was effectively unchanged. To check the CPU cost, time `View.populate` separately. In the extra views use pitch −0.72 at the street and (−69, 44, 45) m with pitch −0.45 on the roof. Keep the yaw sweep, clock and reflections. Median rooftop preparation rose from 1.1 to 1.3 ms. Testing every candidate wall had cost 3.4–3.5 ms there. Recheck the tradeoff on integrated graphics before assuming a frame rate gain.
+
+Run `node --test tests/visibility.test.mjs` for the six face directions, near clipping, partial coverage, ambiguous direction cells, an open portal and objects visible only in reflections. For the pavement checks use the same reflection scale and camera motion in both builds. Check the per-tile lamp list against the closest point on the tile in XZ, including tiles across negative coordinates.
+
+### Live reflection cost
+
+Set `MIRROR=1` and `UNCAPPED=1` for `pnpm test:performance` in Chrome. This mode measures the reflected scene draw in isolation. The GPU median and p95 in milliseconds exclude skipped draws. Frame intervals still cover the whole game view. Each pose measures 90 frames after 30 warm-up frames. Check `draws` even when GPU queries are unavailable. A zero draw count means the whole pass was skipped. `meanHeightFraction` is the share of the full target height submitted per measured frame, counting skipped frames as zero. Clear `MIRROR` for the standard whole-frame GPU benchmark.
+
+For building and window shader changes, clear `MIRROR` and run `pnpm test:performance` with `WALLS=1` and `UNCAPPED=1`. GPU times cover the main camera's instanced wall colour draw, including roofs and shopfronts. The depth prepass and reflected buildings are excluded. This route swaps the pavement view for a flight over the buildings. Check for 90 draws per pose. Clear `WALLS` to measure whole frames again.
+
+The following paired runs used the Radeon RX 9060 XT at 1920 × 1080 on Ultra. The original includes wall occlusion and the wet surface shader changes. The updated pass clips unused rows and shades facades after opaque props. Timings cover only the mirror. The rooftop result was effectively unchanged.
+
+| View       | Original GPU median (ms) | Updated GPU median (ms) | Target height drawn |
+| ---------- | -----------------------: | ----------------------: | ------------------: |
+| Street     |                     1.82 |                    1.71 |                 70% |
+| Horizon    |                     1.87 |                    1.76 |                 77% |
+| Looking up |                     1.46 |                    1.36 |                 42% |
+| Overhead   |                     0.64 |                 Skipped |                  0% |
+| Turn       |                     2.00 |                    1.90 |                 89% |
+| Pavement   |                     2.47 |                    2.30 |                100% |
+| Wet roof   |                     2.71 |                    2.72 |                100% |
+
+Run `node --test tests/mirror-coverage.test.mjs` for projection offsets, camera roll, low views, rain, small targets and raised walks. In `pnpm test:pavement`, the mirror starts with alternating magenta and green clears. Check that the street and river views shade a partial target, looking down uses the whole target, looking up skips it, and the clear colours never leak into the displayed image. The moving-window checks exercise the reflection filter during walking and turning.
+
 ### Measuring simulation and frame costs
 
 Run `pnpm test:simulation` with Node 24 to isolate the fixed-step simulation. After 600 warm-up ticks it measures 3,600 ticks at the starting junction and another 3,600 in flight, moving one metre per tick. Each sample includes world streaming. Use the mean to track total work and p99 to spot stalls during route and chunk updates. The timing excludes rendering, audio and the HUD.

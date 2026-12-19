@@ -318,9 +318,15 @@ export class City {
     // Scene add order is draw order within a render order. Keep this sequence.
     this.life = new CityLife(scene, litSurface, this.uniforms)
     this.landmarks = new Landmarks(scene, atmosphereShader, this.uniforms)
-    this.furnishings = new Furnishings(scene, this.uniforms, litSurface, this.texturesReady)
+    this.furnishings = new Furnishings(
+      scene,
+      this.uniforms,
+      litSurface,
+      this.texturesReady,
+      this.shadows,
+    )
     this.debris = new WindDebris(scene, this.uniforms, litSurface)
-    this.street = new Street(scene, this.uniforms, atmosphereShader)
+    this.street = new Street(scene, this.uniforms, atmosphereShader, this.shadows)
     this.signage = new Signage(scene, this.uniforms, atmosphereShader)
     scene.add(distantCity(atmosphereShader, this.uniforms))
     this.sky.renderOrder = 3
@@ -378,6 +384,7 @@ export class City {
     this.architecture.parts.filter(view, eye)
     this.waterways.filter(view, eye)
     this.street.visibleLamps.filter(view, eye)
+    this.street.visibleCovers.filter(view, eye)
   }
 
   /**

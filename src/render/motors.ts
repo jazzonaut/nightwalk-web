@@ -292,7 +292,7 @@ void main(){
    // cast a little warm light into the top of the side windows.
    float cabin=smoothstep(0.,.68,height)*(1.-smoothstep(.76,1.,height));
    color=vehicleGlass(color*(.55+.66*cabin),n,v);
-   color=wetGlass(color,vec2(local.x+local.z,local.y),length(fwidth(local)));
+   float footprint=length(fwidth(local));
    if(uvSign.x>.5){
      // Soft seat backs interrupt the light behind the tinted bus windows.
      float row=abs(fract(local.z/.73)-.5);
@@ -302,13 +302,14 @@ void main(){
      color=saloon(color,height);
      // Nine rows in the passenger saloon, clear of the front step.
      float rowId=clamp(floor((local.z+3.96)/.78),0.,8.);
-     color=passengers(color,rowId,local.x,vec2(local.z+3.57-.78*rowId,local.y-1.93));
+     color=passengers(color,rowId,local.x,vec2(local.z+3.57-.78*rowId,local.y-1.93),footprint);
    }else{
      color=cabinTrim(color,bodyUV,height);
      if(seatsTaken>0. && abs(local.x)>.5 && local.z<0.){
-     color=passengers(color,0.,local.x,vec2(local.z+.58,(height-.54)*.73));
+       color=passengers(color,0.,local.x,vec2(local.z+.58,(height-.54)*.73),footprint);
      }
    }
+   color=wetGlass(color,vec2(local.x+local.z,local.y),footprint);
  }else{
    vec3 worn=finishSurface(color,n,v,faceMetres(local,n),.47,1.);
    if(abs(part)==1.){

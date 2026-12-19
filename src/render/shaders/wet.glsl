@@ -325,8 +325,11 @@ void main(){
     vec3 V=normalize(cameraPosition-P),N=surfaceNormal;
     vec2 waves=vec2(0.);
     float sparkle=0.;
-    if(N.y>.5&&footprint<.075&&rainContact.x+rainContact.y>0.){
-        float fade=(1.-smoothstep(.018,.075,footprint))*(1.-smoothstep(6.,18.,distance(cameraPosition,P)));
+    // Both impact fields vanish at the end of their distance fade.
+    float travel=distance(cameraPosition,P);
+    const float impactEnd=18.;
+    if(N.y>.5&&footprint<.075&&rainContact.x+rainContact.y>0.&&travel<impactEnd){
+        float fade=(1.-smoothstep(.018,.075,footprint))*(1.-smoothstep(6.,impactEnd,travel));
         vec4 drops=(impact(p*1.24,footprint*1.24)+impact(p*1.73+7.,footprint*1.73))*fade;
         waves=drops.xy*mix(.12*moisture,1.32,water)*rainContact.x;
         sparkle=(drops.w*mix(.16,1.,water)*rainContact.y+.58*drops.z*water*rainContact.x)*moisture;
@@ -379,25 +382,24 @@ void main(){
     #endif
     color+=sparkle*vec3(.13,.19,.31)+displayLight(N)*(.74+.54*moisture);
     if(wet>0.&&N.y>.5){
-        vec4 clip=mirrorVP*vec4(P,1.);
-        vec2 uv=clip.xy/clip.w*.5+.5;
+        vec2 uv=mirrorClip.xy/mirrorClip.z*.5+.5;
         vec2 slope=vec2(grain(p*.24),grain(p*.32+8.))-.5;
         #ifdef SIDEWALK
         slope*=.34+seam;
         #endif
         // Smooth deep pools, broken menisci on the shallow perimeter.
         float lip=4.*water*(1.-water);
-        uv+=slope*rough*vec2(.013,.052)*(1.-.72*water+.83*lip);
+        uv+=slope*rough*vec2(.013,mirrorGrain)*(1.-.72*water+.83*lip);
         color*=1.+.19*lip*moisture;
-        uv+=vec2(dot(waves,vec2(V.z,-V.x)),dot(waves,V.xz))*vec2(.009,.017);
+        uv+=vec2(dot(waves,vec2(V.z,-V.x)),dot(waves,V.xz))*vec2(.009,mirrorRipple);
         // Cover a narrow vertical ellipse with a centre and four symmetric taps.
         // Cover the gaps between the four taps so narrow bright windows stay
         // stable during small camera translations with either colour treatment.
         vec2 size=vec2(textureSize(reflection,0));
         float radius=size.y*rough;
-        vec2 spread=radius*vec2(.011,.04)/size;
+        vec2 spread=radius*vec2(.011,mirrorSpread)/size;
         vec2 opposite=vec2(-spread.x,spread.y);
-        float lod=log2(max(1.,radius*.032));
+        float lod=log2(max(1.,radius*mirrorBlur));
         vec3 ref=.4*textureLod(reflection,uv,lod).rgb;
         ref+=.15*textureLod(reflection,uv-spread,lod).rgb;
         ref+=.15*textureLod(reflection,uv+spread,lod).rgb;

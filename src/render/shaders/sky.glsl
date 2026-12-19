@@ -83,6 +83,9 @@ vec3 light_pollution(vec2 uv, float time) {
     horizon_mask = clamp(horizon_mask, 0.0, 1.0);
     horizon_mask = horizon_mask * horizon_mask * 0.3;
 
+    // Skip colour noise where both the glow and its soft edge have faded.
+    if (horiz_band == 0.0 && horizon_mask == 0.0) return vec3(0.0);
+
     // Warm city glow
     vec3 warm_glow = light_pollution_warm_color * 0.18;
 
@@ -131,6 +134,7 @@ vec3 aurora_effect(vec2 uv, float time) {
     color += mix(aurora_primary_color, aurora_secondary_color, 0.3) * arc_glow * aurora_intensity;
 
     // === CURTAINS: ribbons rising from the arc ===
+    const float curtain_cutoff = 0.01;
     for (float i = 0.0; i < aurora_band_count; i++) {
         float idx = i / aurora_band_count;
 
@@ -146,15 +150,20 @@ vec3 aurora_effect(vec2 uv, float time) {
         float base_wave = fbm3(vec2(curtain_phase * 0.3, slow_time * 0.08 + idx * 5.0));
         float curtain_base = 0.54 + idx * 0.04 + base_wave * 0.03;
 
+        // The top fade can only reduce coverage. Skip its three noise
+        // octaves when the base alone is below the existing cutoff.
+        float base_mask = smoothstep(curtain_base - 0.02, curtain_base + 0.02, sky_height);
+        if (base_mask < curtain_cutoff) continue;
+
         // Curtain height - heroes slightly taller
         float fold_noise = fbm3(vec2(curtain_phase * 0.8 + idx * 3.0, slow_time * 0.12));
         float base_height = is_hero ? 0.14 : 0.12;
         float curtain_top = curtain_base + base_height + fold_noise * 0.08;
 
         // Inside curtain check
-        float in_curtain = smoothstep(curtain_base - 0.02, curtain_base + 0.02, sky_height) *
+        float in_curtain = base_mask *
                           reverseStep(curtain_top + 0.03, curtain_top - 0.02, sky_height);
-        if (in_curtain < 0.01) continue;
+        if (in_curtain < curtain_cutoff) continue;
 
         // === VERTICAL RAYS (original visibility) ===
         float ray_freq = 25.0 + idx * 10.0;

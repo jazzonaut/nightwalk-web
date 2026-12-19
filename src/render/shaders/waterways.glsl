@@ -39,7 +39,7 @@ vec2 shoreDistances(vec2 p){
 }
 uniform vec4 wakes[8];
 uniform int wakeCount;
-uniform float boatEnd,waterDrop;
+uniform float boatEnd;
 vec3 river(vec2 p,vec2 edge,float pixel){
     vec3 ray=normalize(P-cameraPosition);
     float flow=time*waterLook.y;
@@ -50,10 +50,8 @@ vec3 river(vec2 p,vec2 edge,float pixel){
     vec3 sky=air(reflect(ray,normalize(vec3(.12*m,1.,.21*n))),0.);
     vec3 reflected=sky;
     if(wet>0.){
-        // Translate the reflected ray to the shared road mirror's eye.
-        vec4 clip=mirrorVP*vec4(P+vec3(0.,2.*waterDrop,0.),1.);
-        vec2 screen=clip.xy/clip.w*.5+.5;
-        vec2 shift=vec2(.28*m,2.7*wave)*waterLook.w;
+        vec2 screen=mirrorClip.xy/mirrorClip.z*.5+.5;
+        vec2 shift=vec2(.28*m,riverWave*wave)*waterLook.w;
         float lod=clamp(.24+log2(1.+pixel*1.4),0.,4.);
         vec3 r=textureLod(reflection,screen+shift,lod).rgb;
         r+=textureLod(reflection,screen+shift*.78,lod+.6).rgb*.55;

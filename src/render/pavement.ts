@@ -29,6 +29,7 @@ import { deckProfile } from '../core/terrain.ts'
 import { crossingHalf, pairAt } from '../core/waterways.ts'
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
+import { MirrorCoverage } from './mirror-coverage.ts'
 import { lampHead } from './lamp.ts'
 
 export { crosswalkDirection as crossing, sidewalkTop }
@@ -219,6 +220,7 @@ export class Pavement {
   /** Per-tile curb edge flags and tile kind, read by `pavementVertex`. */
   private edges = new T.InstancedBufferAttribute(new Float32Array(tileCapacity * 4), 4)
 
+  readonly mirrorCoverage = new MirrorCoverage()
   private tileCount = 0
   private transform = new T.Matrix4()
   private wingScale = new T.Vector3()
@@ -285,6 +287,11 @@ export class Pavement {
             i <= Math.min(lightTiles - 1, tileX + reach);
             i++
           ) {
+            // Reject the corners of the search square outside the lamp's
+            // reach. The closest point in XZ bounds every height in the tile.
+            const dx = Math.max(i - tileX, 0, tileX - i - 1)
+            const dz = Math.max(j - tileZ, 0, tileZ - j - 1)
+            if (dx * dx + dz * dz > reach * reach) continue
             const start = (j * lightTiles + i) * lightsPerTile * 2
             const n = ++data[start]
             if (n >= lightsPerTile) throw Error('Street light tile capacity exceeded')
@@ -326,6 +333,7 @@ export class Pavement {
     endRise = 0,
   ) {
     if (this.tileCount >= this.edges.count) throw Error('Pavement capacity exceeded')
+    this.mirrorCoverage.tile(x, z, X, Z, startRise, endRise)
     // Kinds 1-3 (bridge footway, zebra table, crossing ramp) replace the north slot.
     // Link kinds 5 (east-west) and 6 (north-south) add kind * 2 above the south edge bit.
     this.edges.setXYZW(
@@ -344,6 +352,7 @@ export class Pavement {
 
   /** Rebuild tiles, curb wings and the street data textures around the streaming centre. */
   update(world: World, cx: number, cz: number) {
+    this.mirrorCoverage.reset()
     this.tileCount = 0
     for (const mesh of this.wings) mesh.count = 0
     this.origin.set(cx - (lightTiles * lightTileSize) / 2, cz - (lightTiles * lightTileSize) / 2)
@@ -490,6 +499,9 @@ export class Pavement {
 /** Vertex shader shared by the road plane, pavement tiles, curb wings and quays (`QUAY`). */
 export const pavementVertex = `
 varying vec3 P, surfaceNormal;
+uniform mat4 mirrorVP;
+uniform float waterDrop;
+varying vec3 mirrorClip;
 varying vec4 edgeDistance;
 #ifdef SIDEWALK
 #ifdef QUAY
@@ -524,6 +536,13 @@ void main(){
  P=(modelMatrix*vec4(position,1.)).xyz;
  surfaceNormal=vec3(0.,1.,0.);
  edgeDistance=vec4(100.);
+ #endif
+ // Interpolate homogeneous coordinates. Divide only after interpolation,
+ // including on the long triangles at the horizon.
+ #ifdef WATER
+ mirrorClip=(mirrorVP*vec4(P+vec3(0.,2.*waterDrop,0.),1.)).xyw;
+ #else
+ mirrorClip=(mirrorVP*vec4(P,1.)).xyw;
  #endif
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`

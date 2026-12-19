@@ -14,6 +14,7 @@ import { letteringAtlas } from './lettering.ts'
 import type { ObjectLights } from './object-lights.ts'
 import type { CityShadows } from './shadows.ts'
 import type { SkyMap } from './sky.ts'
+import { profileAtlas } from './textures/profile-atlas.ts'
 import { lanewaySigns } from './textures/laneway.ts'
 import { wayfindingTexture } from './skywalks.ts'
 import aggregateUrl from './textures/aggregate.webp'
@@ -247,6 +248,7 @@ export function createCityUniforms(sources: CityUniformSources) {
         windows.accent_chance,
       ),
     },
+    profiles: { value: profileAtlas() },
     windowMasks: { value: textures.load('window-masks.png') },
     skyMap: { value: sources.skyMap.target.texture },
     skyTop: { value: new T.Color(graphics.sky_top_color).multiplyScalar(graphics.sky_energy) },

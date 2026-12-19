@@ -209,7 +209,10 @@ export class StreetKit extends Batch {
    float rib=signUV.y*14.;
    float wire=(1.-smoothstep(.025,.065+fwidth(rib),abs(fract(rib)-.5)))*(1.-smoothstep(.12,.65,fwidth(rib)));
    float facing=max(0.,dot(normalize(cameraPosition-P),N));
-   float glow=(1.-3.5*local.y*local.y)*(.48+.52*facing);
+   // MSAA can shade a thin rim with the pixel centre outside the cylinder.
+   // Keep the silk profile on the physical shade before squaring its glow.
+   float height=clamp(local.y,-.5,.5);
+   float glow=(1.-3.5*height*height)*(.48+.52*facing);
    c=(tint*(.25+.75*glow)+vec3(.66,.28,.08)*glow*glow)*(1.-.43*wire);
  }
  if(tag.x==148.){

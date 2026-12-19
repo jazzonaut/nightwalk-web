@@ -4,8 +4,8 @@
  */
 
 import * as T from 'three'
-
 import { uploadInstances } from './batch.ts'
+import { WallOcclusion } from './wall-occlusion.ts'
 
 /** One draw list serves both the main view and wet pavement. */
 export class CameraVolumes {
@@ -13,6 +13,8 @@ export class CameraVolumes {
   private reflected = new T.Frustum()
   private projection = new T.Matrix4()
   private wet = false
+  private directWalls = new WallOcclusion()
+  private reflectedWalls = new WallOcclusion()
 
   private prepare(frustum: T.Frustum, camera: T.Camera) {
     camera.updateMatrixWorld()
@@ -22,16 +24,21 @@ export class CameraVolumes {
   }
 
   /** Rebuild the frustums. Pass `mirror` only when the reflection renders this frame. */
-  update(camera: T.Camera, mirror?: T.Camera) {
+  update(camera: T.Camera, mirror?: T.Camera, walls?: readonly { box: T.Box3 }[]) {
     this.prepare(this.direct, camera)
+    this.directWalls.update(camera, this.direct, walls)
     this.wet = !!mirror
-    if (mirror) this.prepare(this.reflected, mirror)
+    if (mirror) {
+      this.prepare(this.reflected, mirror)
+      this.reflectedWalls.update(mirror, this.reflected, walls)
+    }
   }
 
   /** True when the sphere is visible to either camera. */
   intersects(bounds: T.Sphere) {
     return (
-      this.direct.intersectsSphere(bounds) || (this.wet && this.reflected.intersectsSphere(bounds))
+      (this.direct.intersectsSphere(bounds) && !this.directWalls.hides(bounds)) ||
+      (this.wet && this.reflected.intersectsSphere(bounds) && !this.reflectedWalls.hides(bounds))
     )
   }
 
@@ -120,6 +127,23 @@ export class StaticInstances {
     }
   }
 
+  /** Fill a same-capacity depth batch from the full snapshot, independent of eye visibility. */
+  copyCasters(target: T.InstancedMesh, frustum: T.Frustum) {
+    const matrices = target.instanceMatrix
+    const size = matrices.itemSize
+    let count = 0
+    for (let i = 0; i < this.count; i++) {
+      if (!frustum.intersectsSphere(this.bounds[i])) continue
+      // The first captured stream is always the instance matrix.
+      const source = this.streams[0].source
+      for (let k = 0; k < size; k++) matrices.array[count * size + k] = source[i * size + k]
+      count++
+    }
+    target.count = count
+    target.visible = count > 0
+    uploadInstances(matrices, count)
+  }
+
   /**
    * Compact the instances within range of `eye` and inside either view volume
    * into the front of the mesh. `end` in metres applies when there is no `spec`.
@@ -132,7 +156,8 @@ export class StaticInstances {
       return
     }
     let visible = 0,
-      dirty = false
+      firstChange = Infinity,
+      lastChange = -1
     // StreetKit stores the per-fitting fade end in spec.y.
     const spec = this.spec ? this.streams.at(-1)?.source : undefined
     for (let i = 0; i < this.count; i++) {
@@ -141,7 +166,8 @@ export class StaticInstances {
       if (bounds.center.distanceToSquared(eye) > range * range || !view.intersects(bounds)) continue
       if (this.indices[visible] !== i || visible >= this.mesh.count) {
         this.indices[visible] = i
-        dirty = true
+        firstChange = Math.min(firstChange, visible)
+        lastChange = visible
         for (const { attribute, source } of this.streams) {
           const size = attribute.itemSize
           for (let k = 0; k < size; k++) attribute.array[visible * size + k] = source[i * size + k]
@@ -151,6 +177,20 @@ export class StaticInstances {
     }
     this.mesh.count = visible
     this.mesh.visible = visible > 0
-    if (dirty) for (const { attribute } of this.streams) uploadInstances(attribute, visible)
+    if (lastChange < 0) return
+
+    // One contiguous upload per stream. Keep pending edits if the batch
+    // was filtered again before Three consumed its previous update range.
+    for (const { attribute } of this.streams) {
+      let start = firstChange * attribute.itemSize
+      let end = (lastChange + 1) * attribute.itemSize
+      for (const range of attribute.updateRanges) {
+        start = Math.min(start, range.start)
+        end = Math.max(end, range.start + range.count)
+      }
+      attribute.clearUpdateRanges()
+      attribute.addUpdateRange(start, end - start)
+      attribute.needsUpdate = true
+    }
   }
 }

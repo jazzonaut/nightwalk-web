@@ -1,21 +1,26 @@
-// Two seats per row, viewed through both panes. The far passenger is
-// offset and softened behind the aisle. Coordinates are in metres.
+// Two seats per row, viewed through both panes. Keep each pose tied to
+// its physical seat when the other rider leaves or the camera changes sides.
 flat in float seatsTaken;
-vec3 passengers(vec3 glass, float row, float side, vec2 p) {
-  if (seatsTaken == 0.) return glass;
-  int pair = (int(seatsTaken) >> (2 * int(row))) & 3;
-  if (pair == 0) return glass;
-  bool nearSeat = (pair & (side > 0. ? 1 : 2)) != 0;
-  float lean = sin(row * 8. + float(pair));
-  p.x += nearSeat ? 0. : .095;
-  p.y += .038 * lean;
-  vec2 head = (p - vec2(.045 * lean, .0)) / vec2(.119,.15);
-  vec2 coat = (p + vec2(.0,.34)) / vec2(.235,.191);
-  float d = min(length(head),length(vec2(coat.x,max(coat.y,0.))));
-  d = min(d, max(abs(p.x)*14.,abs(p.y+.16)*10.));
-  float blur = clamp(length(fwidth(p))*5.,.05,.65);
-  float figure = 1.-smoothstep(1.-blur,1.+blur,d);
-  float halo = 1.-smoothstep(.08,.34,abs(p.x));
-  vec3 lit = glass + vec3(.15,.078,.032)*halo*smoothstep(-.52,.04,p.y);
-  return mix(lit,vec3(.012,.018,.029)+glass*.16,figure*(nearSeat?.96:.77));
+vec3 rider(vec3 glass,vec2 p,float seat,float lod,bool farSeat){
+    float seed=fract((seat+1.)*(.618034+.037*seat));
+    p.y+=.115*(seed-.5);
+    p.x+=.072*sin(seat*2.3)*smoothstep(-.4,.04,p.y);
+    if(farSeat)p=(p+vec2(.105,.035))*1.09;
+    float style=1.53*floor(.5*seat)+2.3*mod(seat,2.);
+    vec3 bust=profileAt(p,style,lod+(farSeat?1.:0.));
+    vec3 light=vec3(.057,.032,.017)*bust.g+vec3(.035,.052,.074)*bust.b;
+    return glass+(farSeat?.52:.76)*(light-glass*bust.r);
+}
+vec3 passengers(vec3 glass, float row, float side, vec2 p, float footprint) {
+    if(seatsTaken==0.)return glass;
+    int pair=(int(seatsTaken)>>(2*int(row)))&3;
+    if(pair==0)return glass;
+    int nearest=side>0.?0:1;
+    // 256 texels per 80 cm, with a little diffusion through the glass.
+    float lod=max(1.25,log2(max(1.,320.*footprint)));
+    if((pair&(1<<(1-nearest)))!=0)
+        glass=rider(glass,p,2.*row+float(1-nearest),lod,true);
+    if((pair&(1<<nearest))!=0)
+        glass=rider(glass,p,2.*row+float(nearest),lod,false);
+    return glass;
 }

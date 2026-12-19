@@ -311,6 +311,43 @@ try {
         )
       }, 0)
     const original = capture()
+    // Replay one resolved frame with different colours in the unused border.
+    // No display pixel should depend on stale data, even during a sprint.
+    const { renderer, composer } = view
+    const savedClear = renderer.getClearColor(view.scene.fog.color.clone())
+    const savedAlpha = renderer.getClearAlpha()
+    const replay = (clear) => {
+      renderer.setClearColor(clear, 1)
+      for (const target of [composer.readBuffer, composer.writeBuffer]) {
+        target.scissorTest = false
+        renderer.setRenderTarget(target)
+        renderer.clear()
+      }
+      renderer.setRenderTarget(null)
+      composer.render(0)
+      const gl = renderer.getContext()
+      const width = gl.drawingBufferWidth,
+        height = gl.drawingBufferHeight
+      const frame = new Uint8Array(width * height * 4)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, frame)
+      return frame
+    }
+    for (const fxaa of [false, true]) {
+      view.antiAlias.fxaa.enabled = fxaa
+      for (const speed of [0, 1]) {
+        view.grade.uniforms.speed.value = speed
+        const a = replay(0xff0000)
+        const b = replay(0x00ff00)
+        if (
+          (!composer.readBuffer.scissorTest && !composer.writeBuffer.scissorTest) ||
+          a.some((v, i) => v !== b[i])
+        )
+          throw Error('Display scissor failed with FXAA ' + fxaa + ' and speed ' + speed)
+      }
+    }
+    view.grade.uniforms.speed.value = 0
+    view.antiAlias.fxaa.enabled = gfx.fxaa
+    renderer.setClearColor(savedClear, savedAlpha)
     const defaultStrength = gfx.muted_neon_strength
     gfx.muted_neon_strength = 0
     window.preset(0)
@@ -331,6 +368,28 @@ try {
     const noBloom = capture()
     view.bloom.enabled = true
     if (sum(original) <= sum(noBloom)) throw Error('Missing bloom around highlights')
+    // Without depth effects the composer reads the scene or TAA history directly.
+    const contact = gfx.city_shadows.contact_strength
+    gfx.city_shadows.contact_strength = 0
+    for (const temporal of [false, true]) {
+      view.antiAlias.configure(gfx.msaa, gfx.fxaa, temporal)
+      if (view.antiAlias.input.enabled) throw Error('Redundant scene copy')
+      for (const enabled of [false, true]) {
+        view.bloom.enabled = enabled
+        view.antiAlias.reset()
+        const direct = capture()
+        view.antiAlias.reset()
+        view.antiAlias.input.enabled = true
+        const copied = capture()
+        view.antiAlias.input.enabled = false
+        if (Math.abs(sum(direct) - sum(copied)) > sum(copied) * 0.001)
+          throw Error(
+            'HDR bypass changed brightness with TAA ' + temporal + ' and bloom ' + enabled,
+          )
+      }
+    }
+    gfx.city_shadows.contact_strength = contact
+    view.antiAlias.configure(gfx.msaa, gfx.fxaa, gfx.taa)
     gfx.vignette_enabled = true
     window.preset(0)
     const ratio = sum(capture(), true) / sum(original, true)

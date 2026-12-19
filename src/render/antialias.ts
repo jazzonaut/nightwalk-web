@@ -37,13 +37,18 @@ function historyTarget() {
 
 /**
  * Renders the scene into the HDR target and resolves it for the composer.
- * `input` starts the composer chain and `fxaa` runs after tone mapping.
+ * `input` applies depth effects and `fxaa` runs after tone mapping.
  */
 export class AntiAlias {
   fxaa = new FXAAPass()
   private target = new T.WebGLRenderTarget(1, 1, hdr)
 
-  /** First composer pass. Applies contact shadows to the resolved scene. */
+  /** The resolved HDR source, including temporal accumulation when active. */
+  get resolved() {
+    return this.temporal ? this.previous : this.target
+  }
+
+  /** Optional contact shadows and searchlight on the resolved scene. */
   input = new TexturePass(this.target.texture)
 
   /** MSAA sample counts supported for both the HDR colour and depth formats, including 0. */
@@ -140,7 +145,8 @@ export class AntiAlias {
     this.input.material.uniforms.contactStrength.value = shadows.enabled
       ? shadows.contact_strength
       : 0
-    const depth = this.lit || taa || (shadows.enabled && shadows.contact_strength > 0)
+    this.input.enabled = this.lit || this.input.material.uniforms.contactStrength.value > 0
+    const depth = taa || this.input.enabled
     this.temporal = taa
     if (samples !== this.target.samples || !!this.target.depthTexture !== depth) {
       this.target.dispose()
@@ -206,7 +212,6 @@ export class AntiAlias {
     renderer.setRenderTarget(this.target)
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
-    this.input.map = this.target.texture
     const projection = camera.projectionMatrix.elements
     this.contactProjection.set(
       projection[14],
@@ -226,7 +231,6 @@ export class AntiAlias {
     renderer.setRenderTarget(null)
     uniforms.valid.value = true
     this.previousViewProjection.copy(this.viewProjection)
-    this.input.map = this.next.texture
     ;[this.previous, this.next] = [this.next, this.previous]
   }
 }
