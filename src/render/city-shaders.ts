@@ -91,6 +91,9 @@ void cutDoorway(vec3 p){
   if(glassFade>=1. || fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))<glassFade)discard;
 }`
 
+const wallGrid = `const float spacingX=${worldgen.facades.window_spacing.toFixed(3)};
+const float floorHeight=${worldgen.facades.floor_height.toFixed(3)};`
+
 /**
  * Tower wall boxes. Each instance is an axis-aligned unit box scaled by its
  * matrix diagonal. `facade` packs the 32-bit seed in two 16-bit halves, the
@@ -99,6 +102,11 @@ void cutDoorway(vec3 p){
  */
 export const wallVertexShader = `
 invariant gl_Position;
+uniform vec4 wallMaterials[${variants.length}];
+${wallGrid}
+const vec2 windowSize[4]=vec2[4](${windowSizes.map(([w, h]) => `vec2(${w.toFixed(6)},${h.toFixed(6)})`).join(',')});
+flat out vec4 material;
+flat out vec2 pane;
 attribute vec4 facade;
 attribute vec4 panel0,panel1,panel2;
 flat out vec4 blockers[3];
@@ -106,13 +114,22 @@ attribute vec3 tint0,tint1,tint2;
 flat out vec3 spill[3];
 flat out vec4 detail;
 flat out uint towerSeed;
-varying vec3 P,N,D,L,info;
+// Box faces have separate vertices. Only positions vary across a face.
+varying vec3 P,L;
+flat out vec3 N,D,info;
+// Zero out signs facing away from this face before rasterization.
+vec4 facePanel(vec4 panel){
+ return sign(panel.z)==normal.x+normal.z&&sign(panel.w)==(abs(normal.x)>.5?-1.:1.)?panel:vec4(0.);
+}
 void main(){
 D=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
 L=(position+.5)*D;N=normal;info=instanceColor;
 detail=facade;
+// Material and pane dimensions are constant across each tower.
+material=wallMaterials[int(facade.w)%${variants.length}];
+pane=.5*windowSize[int(mod(facade.x,4.))]/vec2(spacingX,floorHeight);
 spill[0]=tint0;spill[1]=tint1;spill[2]=tint2;
-blockers[0]=panel0;blockers[1]=panel1;blockers[2]=panel2;
+blockers[0]=facePanel(panel0);blockers[1]=facePanel(panel1);blockers[2]=facePanel(panel2);
 towerSeed=uint(facade.x)|(uint(facade.y)<<16u);
 ${wallPosition}}`
 
@@ -150,7 +167,8 @@ const float shopTop=${(worldgen.facades.ground_floor_height + worldgen.facades.f
   architecture +
   `
 uniform sampler2D windowMasks;
-uniform vec4 wallMaterials[${variants.length}];
+flat in vec4 material;
+flat in vec2 pane;
 flat in vec4 detail;
 flat in vec4 blockers[3];
 flat in vec3 spill[3];
@@ -158,13 +176,12 @@ flat in uint towerSeed;
 uint combine(uint a,uint b){return (a^b)*16777619u;}
 uint maskHash(uint level,uint index){return combine(combine(combine(2166136261u,towerSeed),level),index);}
 float unitFloat(uint value){return float(value)/4294967296.;}
-const float spacingX=${worldgen.facades.window_spacing.toFixed(3)};
-const float floorHeight=${worldgen.facades.floor_height.toFixed(3)};
-const vec2 windowSize[4]=vec2[4](${windowSizes.map(([w, h]) => `vec2(${w.toFixed(6)},${h.toFixed(6)})`).join(',')});
+${wallGrid}
 const float darkChance=${worldgen.windows.variation.dark_floor_chance.toFixed(4)};
 const float fullChance=darkChance+${worldgen.windows.variation.fully_lit_floor_chance.toFixed(4)};
 const float checkerChance=fullChance+${worldgen.windows.variation.checkerboard_floor_chance.toFixed(4)};
-varying vec3 N,D,L,info;
+varying vec3 L;
+flat in vec3 N,D,info;
 ${doorway}
 void main(){
 cutDoorway(P);
@@ -207,7 +224,6 @@ trim*=1.-mutedNeon*(1.-max(hero,landmark));
 vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
-vec4 material=wallMaterials[int(detail.w)%${variants.length}];
 vec3 rolled=rolledNormal(N,L-.5*D,.5*D);
 vec3 direct=displayLight(rolled)+edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
 if(abs(N.y)>.5){
@@ -256,7 +272,6 @@ if(ground>0.&&L.y<shopTop){
 }
 // Integrate the window rectangle over the projected pixel footprint.
 float style=mod(detail.x,4.);
-vec2 pane=.5*windowSize[int(style)]/vec2(spacingX,floorHeight);
 float seam=strip((.5-abs(q.x))*spacingX,.038,pixel.x);
 float band=strip((.5-abs(q.y))*floorHeight,.12,pixel.y);
 // Glazed tile at the market, satin panels along the tracks, and precast
@@ -404,20 +419,19 @@ c+=accent*trim*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
 bool blocked=painted;
 // Signs suppress whole overlapping windows, including the visible edges.
 vec2 windowCenter=vec2((abs(N.x)>.5?P.z:P.x)-q.x*spacingX,P.y-q.y*floorHeight);
-// D3D11 cannot index pixel shader inputs with a loop counter, and ANGLE then compiles this
-// whole program unoptimised. Copy the flat varyings into local arrays first.
-vec4 signs[3]=vec4[3](blockers[0],blockers[1],blockers[2]);
-vec3 tints[3]=vec3[3](spill[0],spill[1],spill[2]);
-for(int i=0;i<3;i++){
-    vec4 signBounds=signs[i];
-    if(signBounds.z==0.)break;
-    if(sign(signBounds.z)!=N.x+N.z||sign(signBounds.w)!=(abs(N.x)>.5?-1.:1.))continue;
+// Three expands literal indices so ANGLE never dynamically indexes a varying.
+#pragma unroll_loop_start
+for ( int i = 0; i < 3; i ++ ) {
+  if(blockers[i].z!=0.){
+    vec4 signBounds=blockers[i];
     vec2 overlap=abs(windowCenter-signBounds.xy)-abs(signBounds.zw)-pane*vec2(spacingX,floorHeight);
     blocked=blocked||(overlap.x<0.&&overlap.y<=0.);
     vec2 separation=max(abs(vec2(abs(N.x)>.5?P.z:P.x,P.y)-signBounds.xy)-abs(signBounds.zw),0.);
     float light=exp(-length(separation)*.72)*(1.-smoothstep(30.,55.,distance(P,cameraPosition)));
-    c+=tints[i]*light;
+    c+=spill[i]*light;
+  }
 }
+#pragma unroll_loop_end
 float windowTop=ground+(cell.y+.5+pane.y)*floorHeight;
 if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
     // The C# renderer numbers opposite faces in pairs, Z faces first.

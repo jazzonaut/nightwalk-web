@@ -7,7 +7,7 @@ import * as T from 'three'
 
 import type { Block } from '../core/buildings.ts'
 import { shopCode, shopBay } from '../core/city-life.ts'
-import { worldgen, scenery } from '../core/config.ts'
+import { detailFraction, worldgen, scenery } from '../core/config.ts'
 import { frontage, type Frontage } from '../core/frontage.ts'
 import { boothFront } from '../core/refuges.ts'
 import { chunkSize } from '../core/roads.ts'
@@ -473,6 +473,7 @@ function nearby(eye: T.Vector3, detail: Detail, range: number) {
  */
 export class Architecture {
   private colors = palette()
+  private detailScale = 1
 
   vents: Vent[] = []
   displays: Display[] = []
@@ -536,7 +537,14 @@ export class Architecture {
   update(world: World, eye: T.Vector3) {
     // Buffer one step of camera travel beyond the last visible pixel.
     const { architecture_step: step, facade_end: silhouette, aerial_end: aerial } = visibility
-    if (this.world === world && this.anchor.distanceToSquared(eye) < step * step) return
+    const scale = detailFraction()
+    if (
+      scale === this.detailScale &&
+      this.world === world &&
+      this.anchor.distanceToSquared(eye) < step * step
+    )
+      return
+    this.detailScale = scale
     this.world = world
     this.anchor.copy(eye)
     this.parts.reset(eye)
@@ -587,7 +595,7 @@ export class Architecture {
         this.workshops.push(...details.workshops)
 
         for (const detail of details.boxes) {
-          const end = visibility[detail.tier]
+          const end = visibility[detail.tier] * scale
           if (!nearby(eye, detail, end + step)) continue
           // Dense districts spill into further pages without losing a facade.
           if (mesh.count === mesh.instanceMatrix.count) mesh = this.pages[++page] ?? this.addPage()

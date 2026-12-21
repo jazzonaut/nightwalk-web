@@ -303,6 +303,7 @@ export class View {
     if (screen === 'tour') this.traffic.tick(dt, camera.position)
     else if (!this.traffic.cars.length) this.traffic.stream(game.position)
     this.traffic.cityOffset = t - this.traffic.time
+    this.city.configureSurfaces(wet)
     this.city.update(game, camera.position, t)
     this.updateStopRoof()
     this.viaduct.update(game.world)
@@ -734,6 +735,13 @@ export class View {
   ) {
     const eye = this.camera.position
     const lag = screen === 'tour' ? 0 : game.interpolationLag
+    // Keep independent shadow casters on the original frustums. A shop
+    // preview or open door cuts the wall depth pass, so omit blockers then.
+    this.streetVolumes.update(
+      this.camera,
+      reflect ? this.mirror : undefined,
+      room ? undefined : game.world.near,
+    )
     this.effects.draw(
       game,
       this.camera,
@@ -745,18 +753,19 @@ export class View {
       lag,
       screen === 'tour',
       this.traffic.foot,
+      this.streetVolumes,
     )
     const volumes = this.effects.fleet.visibility
     this.viaduct.filter(volumes, eye)
-    // Keep independent shadow casters on the original frustums. A shop
-    // preview or open door cuts the wall depth pass, so omit blockers then.
-    this.streetVolumes.update(
-      this.camera,
-      reflect ? this.mirror : undefined,
-      room ? undefined : game.world.near,
-    )
     this.city.filterStreet(this.streetVolumes, eye)
-    this.city.life.update(game.world, eye, this.effects.traffic.pool, t, volumes)
+    this.city.life.update(
+      game.world,
+      eye,
+      this.effects.traffic.pool,
+      t,
+      volumes,
+      this.streetVolumes,
+    )
     this.pedestrians?.begin(
       eye,
       this.streetVolumes,

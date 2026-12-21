@@ -15,7 +15,8 @@ import { addRoofCrown } from './crowns.ts'
 import { type Crown, civicPlots, landmarks } from './hierarchy.ts'
 import { sidewalkTop } from './pavement.ts'
 import { RiverLandmarks } from './river-landmarks.ts'
-import { castCityShadow } from './shadows.ts'
+import type { CityShadows } from './shadows.ts'
+import { StaticInstances } from './visibility.ts'
 import fade from './shaders/detail-fade.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 
@@ -41,10 +42,17 @@ const clockDial = new T.Color(0, -1, 0)
 
 /** Civic squares, skyline crowns and river landmarks around the loaded city. */
 export class Landmarks {
+  /** The camera draws a compact subset while shadows retain every loaded piece. */
+  readonly visible: StaticInstances
   private pieces: Batch
   private river: RiverLandmarks
 
-  constructor(scene: T.Scene, atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
+  constructor(
+    scene: T.Scene,
+    atmosphereShader: string,
+    uniforms: Record<string, T.IUniform>,
+    shadows: CityShadows,
+  ) {
     this.river = new RiverLandmarks(scene, atmosphereShader, uniforms, crownRange)
     this.pieces = new Batch(
       scene,
@@ -137,7 +145,8 @@ export class Landmarks {
  }`,
       }),
     )
-    castCityShadow(this.pieces)
+    this.visible = new StaticInstances(this.pieces)
+    shadows.addCasters(scene, this.pieces, this.visible)
     this.pieces.name = 'Civic squares and skyline crowns'
   }
 
@@ -177,7 +186,7 @@ export class Landmarks {
     }
 
     this.river.update((world.center.x + 0.5) * chunkSize, (world.center.z + 0.5) * chunkSize, plots)
-    this.pieces.flush()
+    this.visible.capture()
     return winners
   }
 

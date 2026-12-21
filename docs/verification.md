@@ -169,9 +169,13 @@ For a longer session, fly across multiple districts and return to a collected it
 
 ### Performance presets
 
-In Settings → Graphics, the performance preset matches resolution scale, MSAA, wet reflections, city shadows and road traffic. Each level in `data/settings.json` inherits omitted fields from the game defaults. MSAA falls back to the highest supported sample count within the request. Changing a managed setting can yield Custom. The number keys still control the separate color looks.
+In Settings → Graphics, the performance preset matches resolution scale, MSAA, wet reflections, city shadows, ground mist, full city detail and road traffic. Each level in `data/settings.json` inherits omitted fields from the game defaults. MSAA falls back to the highest supported sample count within the request. Changing a managed setting can yield Custom. The number keys still control the separate color looks.
 
-Set `LEVELS=1` for both benchmarks. Run `pnpm test:performance` with `UNCAPPED=1` and Chrome against the development server. Use `GAME_URL` to override the server origin. Each level starts with a fresh page and traffic population. These are median GPU milliseconds over 90 frames after 30 warm-up frames at 1920 × 1080 on a Radeon RX 9060 XT. Lower is faster. Displayed frame rate also depends on CPU work, scheduling and the display.
+For a 1920 × 1200 display set `LEVEL=Medium` and `VIEWPORT_HEIGHT=1200`. Run `pnpm benchmark` with normal frame pacing for production gameplay including simulation and streaming. Run `pnpm test:performance` separately to isolate rendering. Both commands default to 1920 × 1080 and the default graphics level.
+
+With Full city detail disabled, `core.graphics.reduced_detail_fraction` scales facade fade distances and the distance where pedestrians and cyclists finish switching to simpler models. It must be greater than zero and at most one. Simulation and collision ranges stay unchanged. Road trails use one sample without motion blur.
+
+For all levels in the rendering test, clear `LEVEL` and set `LEVELS=1`. Run `pnpm test:performance` with `UNCAPPED=1` and Chrome against the development server. Use `GAME_URL` to override the server origin. Each level starts with a fresh page and traffic population. The historical table below predates the integrated graphics changes to Very low, Low and Medium. It records median GPU milliseconds over 90 frames after 30 warm-up frames at 1920 × 1080 on a Radeon RX 9060 XT. Lower is faster. Displayed frame rate also depends on CPU work, scheduling and the display.
 
 | Level           | Scale | MSAA | Reflections and shadows | Road traffic | Street | Skyline | Storm |  Sky |
 | --------------- | ----: | ---: | ----------------------- | -----------: | -----: | ------: | ----: | ---: |
@@ -210,7 +214,7 @@ Run `node --test tests/visibility.test.mjs` for the six face directions, near cl
 
 Set `MIRROR=1` and `UNCAPPED=1` for `pnpm test:performance` in Chrome. This mode measures the reflected scene draw in isolation. The GPU median and p95 in milliseconds exclude skipped draws. Frame intervals still cover the whole game view. Each pose measures 90 frames after 30 warm-up frames. Check `draws` even when GPU queries are unavailable. A zero draw count means the whole pass was skipped. `meanHeightFraction` is the share of the full target height submitted per measured frame, counting skipped frames as zero. Clear `MIRROR` for the standard whole-frame GPU benchmark.
 
-For building and window shader changes, clear `MIRROR` and run `pnpm test:performance` with `WALLS=1` and `UNCAPPED=1`. GPU times cover the main camera's instanced wall colour draw, including roofs and shopfronts. The depth prepass and reflected buildings are excluded. This route swaps the pavement view for a flight over the buildings. Check for 90 draws per pose. Clear `WALLS` to measure whole frames again.
+For building and window shader changes, clear `MIRROR` and run `pnpm test:performance` with `WALLS=1` and `UNCAPPED=1`. GPU times cover the main camera's instanced wall colour draw, including roofs and shopfronts. The depth prepass and reflected buildings are excluded. This route swaps the pavement view for a flight over the buildings. Check for 90 draws per pose. For the asphalt draw alone, clear `WALLS` and set `ROAD=1`. The road route includes a downward pavement view and excludes the separate sidewalk and water meshes. Clear all three pass flags to measure whole frames again.
 
 The following paired runs used the Radeon RX 9060 XT at 1920 × 1080 on Ultra. The original includes wall occlusion and the wet surface shader changes. The updated pass clips unused rows and shades facades after opaque props. Timings cover only the mirror. The rooftop result was effectively unchanged.
 

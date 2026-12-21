@@ -79,9 +79,10 @@ export class StaticInstances {
 
   /**
    * Snapshot the mesh's current instances and their world bounding spheres.
-   * `localBounds` overrides the geometry's own bounding box.
+   * `localBounds` overrides the geometry's own bounding box. Include the maximum
+   * world-space vertex displacement in metres in `motion`.
    */
-  capture(localBounds?: T.Box3) {
+  capture(localBounds?: T.Box3, motion = 0) {
     const mesh = this.mesh
     this.count = mesh.count
     if (!this.count) return
@@ -120,7 +121,7 @@ export class StaticInstances {
         const extent = Math.abs(x) * half.x + Math.abs(y) * half.y + Math.abs(z) * half.z
         squared += extent * extent
       }
-      bounds.radius = Math.sqrt(squared)
+      bounds.radius = Math.sqrt(squared) + motion
       const reach = bounds.radius + (this.spec?.getY(i) ?? 0)
       this.minY = Math.min(this.minY, bounds.center.y - reach)
       this.maxY = Math.max(this.maxY, bounds.center.y + reach)

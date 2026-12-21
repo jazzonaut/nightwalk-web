@@ -8,7 +8,14 @@ import {
   performanceLevels,
   sections,
 } from '../src/ui/preferences.ts'
-import { core, physics, roadTraffic, scenery, settingsMenu } from '../src/core/config.ts'
+import {
+  detailFraction,
+  core,
+  physics,
+  roadTraffic,
+  scenery,
+  settingsMenu,
+} from '../src/core/config.ts'
 import { PlayerCamera } from '../src/core/player-camera.ts'
 import { MotorTraffic } from '../src/core/motor.ts'
 import { layerVolume } from '../src/audio/soundscape.ts'
@@ -96,6 +103,26 @@ test('density changes keep transit and current vehicles intact while new traffic
     assert.ok(original.every((v) => quiet.cars.includes(v)))
     assert.ok(quiet.cars.length > original.length)
     assert.ok(quiet.cars.length <= roadTraffic.capacity)
+  } finally {
+    applySettings(defaults)
+  }
+})
+
+test('reduced detail keeps fade distances positive and restores full range', () => {
+  const levels = performanceLevels([0, 4])
+  try {
+    for (const level of levels) {
+      applySettings({ ...defaults, ...level.values })
+      assert.equal(
+        detailFraction(),
+        level.values.fullDetail ? 1 : core.graphics.reduced_detail_fraction,
+      )
+    }
+    for (const value of [0, -1, 1.1, NaN])
+      assert.throws(
+        () => detailFraction({ ...core.graphics, reduced_detail_fraction: value }),
+        RangeError,
+      )
   } finally {
     applySettings(defaults)
   }

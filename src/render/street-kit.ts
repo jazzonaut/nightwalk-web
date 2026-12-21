@@ -36,6 +36,10 @@ export const signPier = 3,
 /** Detail tag for plain timber. Applied automatically to untagged `wood` parts. */
 const timberTag = 6
 
+// Metres of displacement per unit of wind at the loose end of a curtain or plant.
+const sway = [0.019, 0.011] as const
+const maxSway = sway[0] + sway[1]
+
 /**
  * Batch of street scenery with a per-instance `spec` attribute: x is the detail tag and y the
  * fade range in metres. Tags read by the shader:
@@ -53,6 +57,9 @@ export class StreetKit extends Batch {
 
   /** Cylinders, tubes and other round fittings, sharing this batch's material. */
   readonly rounds: Batch
+
+  /** Maximum displacement in metres for conservative camera bounds. */
+  private readonly windReach: number
 
   readonly visibleRounds: StaticInstances
 
@@ -100,7 +107,7 @@ export class StreetKit extends Batch {
  if(spec.x==11.||spec.x==25.||(spec.x>=142.&&spec.x<146.)){
     float phase=time*2.1+dot(P.xz,vec2(1.36,.68));
     float flex=spec.x==11.?.5-position.y:.5+position.y;
-    P.xz+=cityWind*flex*(.019*sin(phase)+.011*sin(phase*2.73));
+    P.xz+=cityWind*flex*(${sway[0]}*sin(phase)+${sway[1]}*sin(phase*2.73));
  }
  signUV=uv;
  worldNormal=normalize(mat3(instanceMatrix)*normal);
@@ -113,7 +120,7 @@ export class StreetKit extends Batch {
  tint=instanceColor;
  // Cull whole parts whose bounding sphere lies beyond the fade range spec.y.
  vec3 delta=instanceMatrix[3].xyz-detailEye;
- float radius=.5*length(mat3(instanceMatrix)*vec3(1.))+((spec.x==11.||spec.x==25.||(spec.x>=142.&&spec.x<146.))?.03*length(cityWind):0.);
+ float radius=.5*length(mat3(instanceMatrix)*vec3(1.))+((spec.x==11.||spec.x==25.||(spec.x>=142.&&spec.x<146.))?${maxSway}*length(cityWind):0.);
  gl_Position=dot(delta,delta)>(spec.y+radius)*(spec.y+radius)?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(P,1.);
  }`,
         fragmentShader:
@@ -320,6 +327,7 @@ export class StreetKit extends Batch {
  }`,
       }),
     )
+    this.windReach = maxSway * uniforms.cityWind.value.length()
     this.details = details
     const drum = new T.CylinderGeometry(0.5, 0.5, 1, 12)
     this.roundSpec = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2)
@@ -466,10 +474,15 @@ export class StreetKit extends Batch {
     this.merchandise?.visible.filter(view, eye)
   }
 
-  override flush() {
+  /** Snapshot static boxes for later filtering or upload the whole moving batch. */
+  override flush(boxes?: StaticInstances) {
     this.merchandise?.visible.capture()
     this.drops?.flush()
     this.visibleRounds.capture()
+    if (boxes) {
+      boxes.capture(undefined, this.windReach)
+      return
+    }
     super.flush()
     if (this.count) uploadInstances(this.details, this.count)
   }

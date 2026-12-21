@@ -1,21 +1,30 @@
 import { chromium } from 'playwright'
-if (process.env.WALLS && process.env.MIRROR) throw new Error('Choose either WALLS or MIRROR')
-const pass = process.env.WALLS ? 'walls' : process.env.MIRROR ? 'mirror' : null
+const passes = ['WALLS', 'ROAD', 'MIRROR'].filter((key) => process.env[key])
+if (passes.length > 1) throw new Error('Choose one of WALLS, ROAD or MIRROR')
+const pass = passes[0]?.toLowerCase() ?? null
 const browser = await chromium.launch({
   channel: 'chrome',
   args: process.env.UNCAPPED ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+  const page = await browser.newPage({
+    viewport: { width: 1920, height: Number(process.env.VIEWPORT_HEIGHT ?? 1080) },
+  })
   await page.route('**/fixture.html', (r) =>
     r.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }),
   )
   await page.goto(new URL('/fixture.html', process.env.GAME_URL ?? 'http://localhost:5181').href)
-  const levels = process.env.LEVELS
-    ? await page.evaluate(async () =>
-        (await import('/src/core/config.ts')).settingsMenu.performance.levels.map((l) => l.name),
-      )
-    : [undefined]
+  const levels =
+    process.env.LEVELS || process.env.LEVEL
+      ? await page.evaluate(async () =>
+          (await import('/src/core/config.ts')).settingsMenu.performance.levels.map((l) => l.name),
+        )
+      : [undefined]
+  if (process.env.LEVEL) {
+    if (!levels.includes(process.env.LEVEL))
+      throw Error('Unknown performance level ' + process.env.LEVEL)
+    levels.splice(0, levels.length, process.env.LEVEL)
+  }
   for (const level of levels) {
     if (level !== levels[0]) await page.reload()
     const metrics = await page.evaluate(measure, { level, pass })
@@ -56,11 +65,12 @@ try {
     let passQuery = null,
       drawFraction = 0
     if (pass) result.pass = pass
-    if (pass === 'walls') {
+    if (pass === 'walls' || pass === 'road') {
       // Only the main camera's colour draw, excluding depth and reflections.
+      const surface = pass === 'road' ? view.city.ground : view.city.walls
       const draw = view.renderer.renderBufferDirect.bind(view.renderer)
       view.renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
-        if (camera !== view.camera || object !== view.city.walls)
+        if (camera !== view.camera || object !== surface)
           return draw(camera, scene, geometry, material, object, group)
         drawFraction = 1
         if (passQuery) gl.beginQuery(ext.TIME_ELAPSED_EXT, passQuery)

@@ -29,6 +29,7 @@ export const defaults = {
   sfxEnabled: audio.sfx.enabled,
   density: skycraft.density,
   scale: core.graphics.render_scale,
+  fullDetail: core.graphics.full_detail,
   msaa: core.graphics.msaa,
   fxaa: core.graphics.fxaa,
   taa: core.graphics.taa,
@@ -86,6 +87,8 @@ export function performanceLevels(samples: number[]) {
     name: level.name,
     values: {
       scale: level.scale ?? defaults.scale,
+      fullDetail: level.full_detail ?? defaults.fullDetail,
+      mist: level.mist ?? defaults.mist,
       msaa: supportedSamples(samples, level.msaa ?? defaults.msaa),
       wet: level.wet ?? defaults.wet,
       shadows: level.shadows ?? defaults.shadows,
@@ -157,6 +160,7 @@ export function normalizeSettings(prefs: Preferences) {
  * effect switches.
  */
 export function applySettings(prefs: Preferences) {
+  core.graphics.full_detail = prefs.fullDetail
   skycraft.density = prefs.density
   core.graphics.city_shadows.enabled = prefs.shadows
   core.graphics.color_grading_enabled = prefs.grading

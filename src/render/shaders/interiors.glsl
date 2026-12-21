@@ -74,11 +74,14 @@ float resident(vec2 p,float clock,float seed,float retreat,float lod,float walk)
 vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float seed){
     float amount=interiorStrength*nearGlass()*smoothstep(0.,.1,roomDepth);
     if(amount<=0.)return light;
+    float resolution=max(pixel.x/aperture.x,pixel.y/aperture.y);
+    // The final blend has no interior contribution beyond this footprint.
+    float weight=amount*(1.-smoothstep(.005,.05,resolution));
+    if(weight<=0.)return light;
     vec2 ray=sightline(normal);
     vec3 hit=interiorHit(paneUV,aperture,max(aperture*1.28,vec2(2.55,2.45)),ray,roomDepth);
     float id=floor(seed*9.);
     vec2 tile=vec2(mod(id,3.),2.-floor(id/3.));
-    float resolution=max(pixel.x/aperture.x,pixel.y/aperture.y);
     float lod=clamp(log2(max(1.,resolution*180.)),0.,4.);
     vec2 back=mix(vec2(.035),vec2(.965),hit.xy);
     vec3 texel=textureLod(rooms,(tile+back)/3.,lod).rgb;
@@ -123,7 +126,7 @@ vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float
     float dim=smoothstep(.82,.99,sin(clock*(.062+.051*seed)+offset));
     color*=1.-.86*dim;
     // When the opening is small, preserve the glow instead of resolving furniture.
-    return mix(light,color,amount*(1.-smoothstep(.005,.05,resolution)));
+    return mix(light,color,weight);
 }
 
 // Reflect nearby display lights as soft area sources. The ray's closest
@@ -136,6 +139,7 @@ vec3 reflectedDisplays(vec3 ray){
         float t=dot(delta,ray);
         float width=displayCenters[i].w;
         float weight=smoothstep(.15,.35,t/width)*(1.-smoothstep(1.,2.5,t/width));
+        if(weight<=0.)continue;
         vec3 gap=delta-t*ray;
         vec2 edge=vec2(length(gap.xz)/width,abs(gap.y));
         vec2 mask=1.-smoothstep(vec2(.18,.55),vec2(.4,1.7),edge);

@@ -177,6 +177,9 @@ uniform mat4 lightVP;
 uniform vec3 shadowEye,shadowLight;
 uniform float shadowStrength;
 float skyExposure(vec3 point,vec3 normal){
+  #ifdef NO_MIST_SHADOWS_OR_MIRROR
+  return 1.;
+  #else
   const float spanM=${span.toFixed(5)};
   const float texel=1./${resolution.toFixed(1)};
   // Finish fading before the camera can reach the edge of the cached map.
@@ -190,5 +193,6 @@ float skyExposure(vec3 point,vec3 normal){
   float light=.25*(texture(cityDepth,q+vec3(d.xx,0.))+texture(cityDepth,q+vec3(d.xy,0.))
                    +texture(cityDepth,q+vec3(d.yx,0.))+texture(cityDepth,q+vec3(d.yy,0.)));
   return 1.+weight*(light-.50);
+  #endif
 }
 `

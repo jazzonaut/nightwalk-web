@@ -219,9 +219,11 @@ export class Obstacles {
       right = Math.max(a.x, b.x)
     const top = Math.min(a.z, b.z),
       bottom = Math.max(a.z, b.z)
-    if (right - left <= tile && bottom - top <= tile) {
+    // Long pavement edges also occupy just a strip of bins. Avoid a
+    // quadratic scan of the bounding rectangle for long diagonals.
+    if (right - left <= tile || bottom - top <= tile) {
       let possible = false
-      for (let i = Math.floor(left / tile); i <= Math.floor(right / tile); i++)
+      scan: for (let i = Math.floor(left / tile); i <= Math.floor(right / tile); i++)
         for (let j = Math.floor(top / tile); j <= Math.floor(bottom / tile); j++) {
           const list = this.bins.get(i * 65536 + j)
           if (!list) continue
@@ -233,7 +235,7 @@ export class Obstacles {
               footprint.z - bottom <= footprint.d + radius
             ) {
               possible = true
-              break
+              break scan
             }
         }
       if (!possible) return
@@ -274,13 +276,15 @@ export class Obstacles {
     const distance = (from: Position, to: Position) => Math.hypot(to.x - from.x, to.z - from.z)
     let best = Infinity,
       result: Position[] | undefined
+    const limit = distance(a, b) + DETOUR_MAX_EXTRA_M
     for (const first of corners) {
       if (this.hit(a, first, DETOUR_PATH_RADIUS_M)) continue
+      const approach = distance(a, first)
       for (const second of corners) {
-        const length = distance(a, first) + distance(first, second) + distance(second, b)
+        const length = approach + distance(first, second) + distance(second, b)
         if (
           length >= best ||
-          length > distance(a, b) + DETOUR_MAX_EXTRA_M ||
+          length > limit ||
           this.hit(second, b, DETOUR_PATH_RADIUS_M) ||
           this.hit(first, second, DETOUR_PATH_RADIUS_M)
         )

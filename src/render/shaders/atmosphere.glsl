@@ -38,7 +38,9 @@ vec3 horizonGradient(float y){
 vec3 air(vec3 ray,float domeVisibility){
     float elevation=asin(clamp(ray.y,-1.,1.))/3.14159265;
     vec2 uv=vec2(atan(ray.x,-ray.z)/6.2831853,elevation)+.5;
-    vec3 curtains=texture2D(skyMap,uv).rgb;
+    // The shared sky render target has only level zero. Avoid implicit
+    // gradients when surfaces take different branches.
+    vec3 curtains=textureLod(skyMap,uv,0.).rgb;
     vec3 base=horizonGradient(ray.y);
     float altitude=smoothstep(12.,120.,abs(cameraPosition.y));
     float horizon=exp(-abs(ray.y-.08)*4.);
@@ -116,7 +118,11 @@ vec3 scatterAlong(vec3 c,vec3 ray,float d,vec3 sky,float layerWeight){
     float edge=layerWeight*smoothstep(horizonRange.x,horizonRange.y,d);
     d=mix(d,min(d,horizonRange.y),layerWeight);
     float travel=max(0.,d-2.);
+    #ifdef NO_MIST_SHADOWS_OR_MIRROR
+    const float groundDepth=0.;
+    #else
     float groundDepth=groundOpticalDepth(ray,d);
+    #endif
     // Above the street layer, thinner air preserves distant window light.
     float upperAir=smoothstep(60.,180.,min(P.y,cameraPosition.y));
     float localDepth=volumeDensity*min(travel,volumeRange)*(1.-.2*upperAir);

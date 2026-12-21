@@ -16,6 +16,8 @@ const fadeWidth = 4
 export class ObjectLights {
   uniforms = {
     objectCount: { value: 0 },
+    /** Highest point in metres reached by any retained light sphere. */
+    objectTop: { value: 0 },
     /** xyz is the position in metres, w the range in metres. */
     objectCenters: { value: Array.from({ length: maxLights }, () => new Vector4()) },
     /** Colour multiplied by energy. */
@@ -34,15 +36,22 @@ export class ObjectLights {
     this.eye.copy(eye)
     this.distances.fill(Infinity)
     this.uniforms.objectCount.value = 0
+    this.uniforms.objectTop.value = 0
   }
 
-  /** Fade to zero at the nearest excluded light, including a tie at the budget boundary. */
+  /** Bound the selected lights in height and fade to zero at the nearest excluded light, including ties. */
   finish() {
     const end = Math.sqrt(this.cutoff)
-    for (let i = 0; i < this.uniforms.objectCount.value; i++)
-      this.uniforms.objectPower.value[i].multiplyScalar(
+    const { objectCount, objectCenters, objectTop, objectPower } = this.uniforms
+    for (let i = 0; i < objectCount.value; i++) {
+      // Match the uniform precision before adding the radius.
+      const sphere = objectCenters.value[i]
+      const top = Math.fround(sphere.y) + Math.fround(sphere.w)
+      objectTop.value = i === 0 ? top : Math.max(objectTop.value, top)
+      objectPower.value[i].multiplyScalar(
         1 - MathUtils.smoothstep(Math.sqrt(this.distances[i]), end - fadeWidth, end),
       )
+    }
   }
 
   /**
@@ -64,15 +73,17 @@ export class ObjectLights {
 }
 
 /**
- * GLSL declaring `<prefix>Count`, `<prefix>Centers`, `<prefix>Power` uniforms and a
+ * GLSL declaring `<prefix>Top` in metres, `<prefix>Count`, `<prefix>Centers`, `<prefix>Power` uniforms and a
  * `<prefix>Light(normal)` function that sums the pool's diffuse light at world point P.
  */
 function lightShader(prefix: 'object' | 'counter' | 'display') {
   return `
 uniform int ${prefix}Count;
+uniform float ${prefix}Top;
 uniform vec4 ${prefix}Centers[${maxLights}];
 uniform vec3 ${prefix}Power[${maxLights}];
 vec3 ${prefix}Light(vec3 normal){
+  if(P.y>${prefix}Top)return vec3(0.);
   vec3 light=vec3(0.);
   for(int i=0;i<${maxLights};i++){
     if(i>=${prefix}Count) break;

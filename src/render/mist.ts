@@ -126,7 +126,7 @@ void main(){
 
   /** `lights` is the city uniform table, for the shop display light spill. */
   constructor(scene: T.Scene, lights: Record<string, T.IUniform>) {
-    for (const key of ['displayCount', 'displayPower', 'displayCenters'])
+    for (const key of ['displayTop', 'displayCount', 'displayPower', 'displayCenters'])
       this.mesh.material.uniforms[key] = lights[key]
     this.mesh.frustumCulled = false
     scene.add(this.mesh)

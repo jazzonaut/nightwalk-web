@@ -1,3 +1,4 @@
+import { defaults, performanceLevels } from '../src/ui/preferences.ts'
 import { build, preview } from 'vite'
 import { chromium } from 'playwright'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -61,7 +62,15 @@ const browser = await chromium.launch({
   args: process.env.UNCAPPED ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+  const viewport = { width: 1920, height: Number(process.env.VIEWPORT_HEIGHT ?? 1080) }
+  const page = await browser.newPage({ viewport })
+  const level = performanceLevels([0, 2, 4, 8]).find(({ name }) => name === process.env.LEVEL)
+  if (process.env.LEVEL && !level) throw Error('Unknown performance level ' + process.env.LEVEL)
+  if (level)
+    await page.addInitScript(
+      (values) => localStorage.setItem('nightwalk', JSON.stringify(values)),
+      level.values,
+    )
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(server.resolvedUrls.local[0])
@@ -155,7 +164,11 @@ try {
     return result
   })
   assert.deepEqual(errors, [])
-  assert.deepEqual(results.size, [2880, 1620])
+  const scale = level?.values.scale ?? defaults.scale
+  assert.deepEqual(results.size, [
+    Math.round(viewport.width * scale),
+    Math.round(viewport.height * scale),
+  ])
   writeFileSync('artifacts/web-bench.json', JSON.stringify(results))
   const { rows, ...info } = results
   console.log(info)

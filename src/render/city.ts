@@ -6,7 +6,7 @@
 
 import * as T from 'three'
 
-import { scenery, worldgen } from '../core/config.ts'
+import { core, scenery, worldgen } from '../core/config.ts'
 import type { Block } from '../core/buildings.ts'
 import { frontage } from '../core/frontage.ts'
 import type { Game } from '../core/game.ts'
@@ -251,7 +251,7 @@ export class City {
   life: CityLife
   private landmarks: Landmarks
   private waterways: Waterways
-  ground: T.Mesh
+  ground: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
   sky: T.Mesh
 
   /** The cell map the walls were last built from. Clear it to force a rebuild. */
@@ -316,8 +316,8 @@ export class City {
     this.ground.add(water)
 
     // Scene add order is draw order within a render order. Keep this sequence.
-    this.life = new CityLife(scene, litSurface, this.uniforms)
-    this.landmarks = new Landmarks(scene, atmosphereShader, this.uniforms)
+    this.life = new CityLife(scene, litSurface, this.uniforms, this.shadows)
+    this.landmarks = new Landmarks(scene, atmosphereShader, this.uniforms, this.shadows)
     this.furnishings = new Furnishings(
       scene,
       this.uniforms,
@@ -373,6 +373,23 @@ export class City {
     if (refreshesFurnishings(section, key)) this.furnishings.refreshScenery()
   }
 
+  /** Compile out disabled features on the two largest surfaces. Use the setting
+   * for reflections so crossing the altitude cutoff never recompiles shaders. */
+  configureSurfaces(reflections: boolean) {
+    const simple =
+      !reflections && !core.graphics.ground_mist_enabled && !core.graphics.city_shadows.enabled
+    const walls = this.walls.material
+    if (simple === !!walls.defines.NO_MIST_SHADOWS_OR_MIRROR) return
+    const ground = this.ground.material
+    if (simple) {
+      walls.defines.NO_MIST_SHADOWS_OR_MIRROR = ground.defines.NO_MIST_SHADOWS_OR_MIRROR = 1
+    } else {
+      delete walls.defines.NO_MIST_SHADOWS_OR_MIRROR
+      delete ground.defines.NO_MIST_SHADOWS_OR_MIRROR
+    }
+    walls.needsUpdate = ground.needsUpdate = true
+  }
+
   /** Cull the static batches against the main and reflected view volumes. */
   filterStreet(view: CameraVolumes, eye: T.Vector3) {
     // Looking up in flight can put the whole skyline outside the view.
@@ -380,6 +397,7 @@ export class City {
     this.wallDepth.visible = view.intersectsBox(this.wallBounds)
     if (this.wallDepth.visible) this.walls.layers.enable(0)
     else this.walls.layers.disable(0)
+    this.landmarks.visible.filter(view, eye)
     this.furnishings.filter(view, eye)
     this.architecture.parts.filter(view, eye)
     this.waterways.filter(view, eye)
@@ -550,8 +568,8 @@ export class City {
 
   /**
    * Write up to three sign panels for wall instance `index`. The signs of the
-   * two half extents encode the face normal and axis. An empty slot ends the
-   * shader's loop, so its tint can be left stale.
+   * two half extents encode the face normal and axis. Zero extents skip a slot
+   * before its tint is read, so an unused tint can be left stale.
    */
   private writeSignPanels(index: number, panels: Block['panels']) {
     for (let i = 0; i < signSlots; i++) {

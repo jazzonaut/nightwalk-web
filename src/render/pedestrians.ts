@@ -6,7 +6,7 @@
 import * as T from 'three'
 
 import type { Blacklist } from '../core/blacklist.ts'
-import { blacklist, roadTraffic, scenery } from '../core/config.ts'
+import { detailFraction, blacklist, roadTraffic, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { pedestrianSize, regular, regulars, walkingModel, type Regular } from '../core/wardrobe.ts'
 import { Batch, uploadInstances } from './batch.ts'
@@ -39,7 +39,8 @@ const STRIDE_PADDING = 0.55
 const vertex = `
 varying vec3 P,N;
 #ifdef WALKER
-attribute vec3 attention;
+attribute vec4 attention;
+flat out float distantWeight;
 #endif
 flat out vec3 state;
 #ifdef PLATFORM
@@ -63,6 +64,9 @@ flat out float part;
 void main(){
  vec3 p=position,n=normal;
  state=instanceColor;
+#ifdef WALKER
+ distantWeight=attention.w;
+#endif
 #ifdef PLATFORM
  albedo=color.rgb;
  #ifndef FARCYCLE
@@ -183,6 +187,9 @@ void main(){
 const fragment = `
 varying vec3 N;
 flat in vec3 state;
+#ifdef WALKER
+flat in float distantWeight;
+#endif
 #ifdef PLATFORM
 varying vec3 albedo;
 #ifndef FARCYCLE
@@ -209,18 +216,20 @@ vec3 fabric(float seed){
 #endif
 uniform float activityEnd;
 void main(){
+ // Complementary masks keep one model per pixel through the transition.
+ float threshold=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  #ifdef CLEANER
  fadeDetail(state.g);
  #elif defined(WALKER)
  // A negative wardrobe index reserves the range subject at optical distances.
  if(state.b>=0.)fadeDetail(activityEnd);
+ if(threshold<distantWeight)discard;
  #else
  #if defined(CYCLIST)||defined(FARCYCLE)
  fadeDetail(${roadTraffic.fade_end.toFixed(2)});
  #else
  fadeDetail(state.r);
  #endif
- float threshold=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  #ifdef PLATFORM
  if(threshold>=state.g)discard;
  #else
@@ -351,6 +360,7 @@ export class Pedestrians {
   private batches: Batch[]
   /** Rain strength (0-1) that decides umbrella use this frame. */
   private rain = 0
+  private modelEnd = 0
   /** Batches with the walking rig and an `attention` instance attribute. */
   private walking: Batch[]
   /** Scratch per-person body scale. */
@@ -431,7 +441,7 @@ export class Pedestrians {
       if (moving)
         geometry.setAttribute(
           'attention',
-          new T.InstancedBufferAttribute(new Float32Array(batch.instanceMatrix.count * 3), 3),
+          new T.InstancedBufferAttribute(new Float32Array(batch.instanceMatrix.count * 4), 4),
         )
       batch.name = name
       batch.setColorAt(0, new T.Color())
@@ -458,11 +468,21 @@ export class Pedestrians {
   /** Start a frame: clear every batch and capture the camera, view volumes and rain (0-1). */
   begin(eye: T.Vector3, view: CameraVolumes, rain: number) {
     this.rain = rain
+    this.modelEnd = scenery.visibility.model_end * detailFraction()
     this.eye.copy(eye)
     this.view = view
     this.activityEnd.value = Math.min(scenery.visibility.model_end, scenery.blocks.activity_range)
     this.scale.setScalar(scenery.street.pedestrian_scale)
     for (const batch of this.batches) batch.count = 0
+  }
+
+  /** Weight of the distant model at the physical eye distance, shared by both passes. */
+  private distantWeight(p: T.Vector3) {
+    return T.MathUtils.smoothstep(
+      this.eye.distanceTo(p),
+      this.modelEnd * scenery.visibility.fade_start_fraction,
+      this.modelEnd,
+    )
   }
 
   /** Whether a scaled instance is within `end` metres of the eye and inside the view volumes. */
@@ -509,8 +529,14 @@ export class Pedestrians {
       !(kit && this.isVisible(kit, p, rotation, end, scale))
     )
       return
-    this.putWalker(model, p, rotation, scale, reach, lift, variant, look, time, gesture)
-    if (kit) this.putWalker(kit, p, rotation, scale, reach, lift, variant, look, time, gesture)
+    // Reuse the distant passenger silhouette, keeping the same simulated position and coat.
+    const weight = this.modelEnd >= scenery.visibility.model_end ? 0 : this.distantWeight(p)
+    if (weight > 0)
+      this.platform.put(p, scale, this.instanceState.setRGB(end, weight, variant), rotation)
+    if (weight === 1) return
+    this.putWalker(model, p, rotation, scale, reach, lift, variant, look, time, gesture, weight)
+    if (kit)
+      this.putWalker(kit, p, rotation, scale, reach, lift, variant, look, time, gesture, weight)
   }
 
   private targetRotation = new T.Quaternion()
@@ -534,7 +560,7 @@ export class Pedestrians {
     )
   }
 
-  /** Append one walking instance, with its attention attribute (look, bob, gesture). */
+  /** Append one walking instance, with its attention attribute (look, bob, gesture, distant weight). */
   private putWalker(
     model: Batch,
     p: T.Vector3,
@@ -546,12 +572,14 @@ export class Pedestrians {
     look: number,
     time: number,
     gesture: number,
+    weight = 0,
   ) {
-    model.geometry.attributes.attention.setXYZ(
+    model.geometry.attributes.attention.setXYZW(
       model.count,
       look,
       0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
       gesture,
+      weight,
     )
     model.put(p, scale, this.instanceState.setRGB(reach / scale.z, lift, variant), rotation)
   }
@@ -568,12 +596,7 @@ export class Pedestrians {
   ) {
     const scale = pedestrianSize(variant, this.bodyScale)
     if (!this.isVisible(this.passenger, p, rotation, end, scale)) return
-    const { model_end, fade_start_fraction } = scenery.visibility
-    const weight = T.MathUtils.smoothstep(
-      this.eye.distanceTo(p),
-      model_end * fade_start_fraction,
-      model_end,
-    )
+    const weight = this.distantWeight(p)
     this.instanceState.setRGB(end, weight, variant)
     if (weight < 1) this.passenger.put(p, scale, this.instanceState, rotation)
     if (weight > 0) this.platform.put(p, scale, this.instanceState, rotation)
@@ -591,12 +614,7 @@ export class Pedestrians {
    * drives wheel and crank rotation.
    */
   ride(p: T.Vector3, rotation: T.Quaternion, travel: number, variant: number) {
-    const { model_end, fade_start_fraction } = scenery.visibility
-    const weight = T.MathUtils.smoothstep(
-      this.eye.distanceTo(p),
-      model_end * fade_start_fraction,
-      model_end,
-    )
+    const weight = this.distantWeight(p)
     const bounds = this.bounds.copy(this.cyclist.geometry.boundingSphere!)
     bounds.center.applyQuaternion(rotation).add(p)
     if (!this.view.intersects(bounds) || bounds.distanceToPoint(this.eye) > roadTraffic.fade_end)

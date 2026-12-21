@@ -51,13 +51,17 @@ export class CraftLights {
     // Fade lights out over the last 6 m before the first vehicle that misses the cut.
     const uniforms = this.uniforms
     const end = this.nearby[maxLights]?.p.distanceTo(eye) ?? lampConfig.near_tier_distance
-    uniforms.craftCount.value = Math.min(maxLights, this.nearby.length)
-    for (let i = 0; i < uniforms.craftCount.value; i++) {
+    const count = Math.min(maxLights, this.nearby.length)
+    uniforms.craftCount.value = 0
+    for (let i = 0; i < count; i++) {
       const vehicle = this.nearby[i]
       const { p, yaw } = vehicle,
         pitch = isMotor(vehicle) ? -vehicle.pitch : vehicle.pitch,
         { idle, drop } = isMotor(vehicle) ? roadLampPose : landing(vehicle),
         fade = 1 - T.MathUtils.smoothstep(p.distanceTo(eye), end - 6, end)
+      // Distances are sorted, so every remaining light is also dark.
+      if (fade === 0) break
+      uniforms.craftCount.value++
       uniforms.craftPosition.value[i].set(
         p.x,
         p.y - drop,
@@ -99,15 +103,26 @@ vec3 craftLight(vec3 normal){
     vec3 dir=craftForward[i].xyz;
     vec3 v=P-craftPosition[i].xyz;
     vec3 beam=v-dir*.5+vec3(0.,.2,0.);
-    float d=length(beam);
-    vec3 ray=beam/max(.001,d);
-    float cone=smoothstep(${Math.cos(T.MathUtils.degToRad(lampConfig.headlight_cone_degrees)).toFixed(5)},1.,dot(ray,dir));
-    float range=1.-smoothstep(0.,${lampConfig.headlight_range.toFixed(3)},d);
-    result+=headColor*craftPosition[i].w*cone*range*max(0.,-dot(normal,ray))/(2.+.23*d*d);
+    // Test the cone before normalizing the ray. A back-facing surface
+    // receives no headlight even when the fragment is inside the cone.
+    const float cutoff=${Math.cos(T.MathUtils.degToRad(lampConfig.headlight_cone_degrees)).toFixed(5)};
+    float axial=dot(beam,dir);
+    bool inside=cutoff<=0.||(axial>0.&&axial*axial>=cutoff*cutoff*dot(beam,beam));
+    if(inside&&dot(beam,normal)<0.){
+        float d=length(beam);
+        vec3 ray=beam/max(.001,d);
+        float cone=smoothstep(cutoff,1.,dot(ray,dir));
+        float range=1.-smoothstep(0.,${lampConfig.headlight_range.toFixed(3)},d);
+        result+=headColor*craftPosition[i].w*cone*range*max(0.,-dot(normal,ray))/(2.+.23*d*d);
+    }
+    // Both tail lamps lie within one lateral offset of the rear centre.
     vec3 rear=v+dir*.8;
-    vec3 side=vec3(dir.z,0.,-dir.x)*.6;
+    const float tailRange=${lampConfig.backlight_range.toFixed(3)};
+    const float offset=.6;
+    if(dot(rear,rear)>(tailRange+offset)*(tailRange+offset))continue;
+    vec3 side=vec3(dir.z,0.,-dir.x)*offset;
     float tail=min(length(rear-side),length(rear+side));
-    result+=tailColor*craftForward[i].w*.24*(1.-smoothstep(0.,${lampConfig.backlight_range.toFixed(3)},tail));
+    result+=tailColor*craftForward[i].w*.24*(1.-smoothstep(0.,tailRange,tail));
  }
  return result;
 }

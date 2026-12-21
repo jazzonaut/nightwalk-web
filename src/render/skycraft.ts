@@ -269,7 +269,13 @@ export class SkycraftRenderer {
    * Rebuild all instances for this frame. `eye` and the optional `mirror` camera
    * share the same batches; `time` is in seconds and drives the jet animation.
    */
-  update(crafts: (Craft & { occupied?: number })[], eye: T.Camera, mirror?: T.Camera, time = 0) {
+  update(
+    crafts: (Craft & { occupied?: number })[],
+    eye: T.Camera,
+    mirror?: T.Camera,
+    time = 0,
+    hullView = this.visibility,
+  ) {
     this.drives.begin(time)
     this.visibility.update(eye, mirror)
     const camera = eye.position
@@ -296,6 +302,7 @@ export class SkycraftRenderer {
       // Both passes use the same batch. Include the moving shoes and the full
       // diagonal of the largest lamp billboard beyond the body.
       const bounds = this.bounds.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix)
+      const hullRadius = bounds.radius + travel * scale
       bounds.radius +=
         this.drives.reach(scale) +
         travel * scale +
@@ -304,28 +311,33 @@ export class SkycraftRenderer {
       if (craft.shuttle && bounds.distanceToPoint(camera) > roadTraffic.fade_end) continue
       if (!this.visibility.intersects(bounds)) continue
 
-      // Body instance: paint colour, accent tint, occupancy and service channel.
-      mesh.setMatrixAt(mesh.count, matrix)
-      mesh.setColorAt(
-        mesh.count,
-        this.tint.set(craft.shuttle ? scenery.fleet.shuttle_paint : scenery.fleet.paint[paint]),
-      )
-      this.tint
-        .set(craft.shuttle ? scenery.fleet.shuttle_accent : skycraft[profile].accent_color)
-        .offsetHSL(craft.hue, 0, 0)
-      mesh.geometry.attributes.lightTint.setXYZ(mesh.count, this.tint.r, this.tint.g, this.tint.b)
-      mesh.geometry.attributes.occupied.setX(mesh.count, craft.occupied ?? 0)
-      mesh.geometry.attributes.service.setXYZW(
-        mesh.count++,
-        travel,
-        idle,
-        craft.shuttle ? 2 : number,
-        craft.shuttle
-          ? -2 + (craft.door ?? 0)
-          : profile === 'drifter' && paint % 2 === 0
-            ? 0.87
-            : 0,
-      )
+      // A drive plume or lamp can extend beyond an obscured hull. Test
+      // the moving gear with the body and keep the effects independent.
+      bounds.radius = hullRadius
+      if (hullView.intersects(bounds)) {
+        // Body instance: paint colour, accent tint, occupancy and service channel.
+        mesh.setMatrixAt(mesh.count, matrix)
+        mesh.setColorAt(
+          mesh.count,
+          this.tint.set(craft.shuttle ? scenery.fleet.shuttle_paint : scenery.fleet.paint[paint]),
+        )
+        this.tint
+          .set(craft.shuttle ? scenery.fleet.shuttle_accent : skycraft[profile].accent_color)
+          .offsetHSL(craft.hue, 0, 0)
+        mesh.geometry.attributes.lightTint.setXYZ(mesh.count, this.tint.r, this.tint.g, this.tint.b)
+        mesh.geometry.attributes.occupied.setX(mesh.count, craft.occupied ?? 0)
+        mesh.geometry.attributes.service.setXYZW(
+          mesh.count++,
+          travel,
+          idle,
+          craft.shuttle ? 2 : number,
+          craft.shuttle
+            ? -2 + (craft.door ?? 0)
+            : profile === 'drifter' && paint % 2 === 0
+              ? 0.87
+              : 0,
+        )
+      }
 
       // Drive effects and lamp glows only for the near tier.
       const distance = camera.distanceTo(p)

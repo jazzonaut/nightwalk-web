@@ -14,6 +14,7 @@ import { Batch } from './batch.ts'
 import type { City } from './city.ts'
 import { Objects } from './objects.ts'
 import { Rain } from './rain.ts'
+import type { CameraVolumes } from './visibility.ts'
 import { SkycraftRenderer } from './skycraft.ts'
 
 const V = T.Vector3
@@ -98,6 +99,7 @@ export class Effects {
     lag = 0,
     tour = false,
     foot = game.street.traffic.foot,
+    hullView?: CameraVolumes,
   ) {
     this.impacts.count = 0
     this.objects.draw(
@@ -148,7 +150,7 @@ export class Effects {
     }
     for (const shuttle of shuttles) this.flights.push(this.shuttlePose(shuttle, lag, foot))
 
-    this.fleet.update(this.flights, camera, mirror, t)
+    this.fleet.update(this.flights, camera, mirror, t, hullView)
     this.activity.update(game, t)
     this.impacts.flush()
   }

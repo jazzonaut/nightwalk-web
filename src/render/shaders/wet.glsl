@@ -135,9 +135,12 @@ vec3 groundFog(vec3 color){
     vec3 v=P-cameraPosition;
     // Only the aerial view still needs the outer pavement-to-sky fade.
     float blend=(1.-streetLayer())*smoothstep(610.,950.,length(v));
-    vec3 shaded=fog(color);
+    float d=max(length(v),.001);
+    vec3 ray=v/d;
+    vec3 sky=air(ray);
+    vec3 shaded=scatterAlong(color,ray,d,sky,streetLayer());
     if(blend<=0.)return shaded;
-    return mix(shaded,air(normalize(v)),blend);
+    return mix(shaded,sky,blend);
 }
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
@@ -381,6 +384,7 @@ void main(){
     #endif
     #endif
     color+=sparkle*vec3(.13,.19,.31)+displayLight(N)*(.74+.54*moisture);
+    #ifndef NO_MIST_SHADOWS_OR_MIRROR
     if(wet>0.&&N.y>.5){
         vec2 uv=mirrorClip.xy/mirrorClip.z*.5+.5;
         vec2 slope=vec2(grain(p*.24),grain(p*.32+8.))-.5;
@@ -412,6 +416,7 @@ void main(){
         color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.57+.48*water)*(1.-.88*cover)
             *clamp(1.+wear-.6*decal.a,.2,1.5);
     }
+    #endif
     #ifdef QUAY
     // Twin bronze inlays follow the sheared paving right through bends.
     float rim=min(edgeDistance.z,edgeDistance.w);

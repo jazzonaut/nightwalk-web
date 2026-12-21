@@ -13,6 +13,8 @@
   },
   "graphics": {
     "render_scale": 1.5,
+    "full_detail": true,
+    "reduced_detail_fraction": 0.3,
     "street_reflections": true,
     "wind_debris_enabled": true,
     "apartment_interiors": true,

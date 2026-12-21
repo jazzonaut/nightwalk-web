@@ -310,6 +310,28 @@ try {
           total + (i % 4 !== 3 && (!edge || ((x < 28 || x >= 212) && (y < 20 || y >= 115))) ? v : 0)
         )
       }, 0)
+    // The reduced shader must only run when all three effects are switched off.
+    const mist = gfx.ground_mist_enabled
+    const shadows = gfx.city_shadows.enabled
+    for (const [fog, shade, mirror] of [
+      [false, false, false],
+      [true, false, false],
+      [false, false, false],
+      [false, true, false],
+      [false, false, false],
+      [false, false, true],
+    ]) {
+      gfx.ground_mist_enabled = fog
+      gfx.city_shadows.enabled = shade
+      window.frame(pose, mirror)
+      for (const surface of [view.city.walls, view.city.ground]) {
+        const reduced = !!surface.material.defines.NO_MIST_SHADOWS_OR_MIRROR
+        if (reduced !== !(fog || shade || mirror))
+          throw Error('Wrong street shader after settings change')
+      }
+    }
+    gfx.ground_mist_enabled = mist
+    gfx.city_shadows.enabled = shadows
     const original = capture()
     // Replay one resolved frame with different colours in the unused border.
     // No display pixel should depend on stale data, even during a sprint.

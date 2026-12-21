@@ -190,3 +190,20 @@ test('a candidate that shares a direction cell cannot hide a gap beside its edge
   target.center.x = 0.5
   assert.equal(view.intersects(target), false)
 })
+
+test('swaying scenery survives when only its displaced edge is within the fade range', () => {
+  const batch = new Batch(new T.Scene(), new T.BoxGeometry(1, 1, 1), 1, 1)
+  const spec = new T.InstancedBufferAttribute(new Float32Array([11, 10]), 2)
+  batch.putMatrix(new T.Matrix4().makeTranslation(0, 0, -11), new T.Color())
+  const instances = new StaticInstances(batch, spec)
+  instances.capture(undefined, 0.2)
+  const camera = new T.PerspectiveCamera()
+  const view = new CameraVolumes()
+  view.update(camera)
+  instances.filter(view, camera.position)
+  assert.equal(batch.count, 1)
+  camera.position.z = 0.1
+  view.update(camera)
+  instances.filter(view, camera.position)
+  assert.equal(batch.count, 0)
+})

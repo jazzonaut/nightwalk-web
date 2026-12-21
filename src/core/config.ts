@@ -479,6 +479,13 @@ export function validateCityShadows(shadows = core.graphics.city_shadows) {
 
 validateCityShadows()
 
+/** Fraction of each decorative fade distance to retain, in (0, 1]. */
+export function detailFraction(graphics = core.graphics) {
+  const fraction = graphics.reduced_detail_fraction
+  if (!(fraction > 0 && fraction <= 1)) throw new RangeError('Invalid reduced detail fraction')
+  return graphics.full_detail ? 1 : fraction
+}
+
 /** Throws when wind-blown litter spacing, range, travel, lift or chance leave safe bounds. */
 export function validateWindDebris(street = scenery.street, weather = core.weather) {
   const {

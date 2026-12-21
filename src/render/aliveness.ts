@@ -6,7 +6,7 @@
 import * as T from 'three'
 
 import { AliveRoads } from '../core/aliveness.ts'
-import { aliveness, gameplay, worldgen } from '../core/config.ts'
+import { core, aliveness, gameplay, worldgen } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 import { chunkSize } from '../core/roads.ts'
 
@@ -141,6 +141,9 @@ export class Aliveness {
   /** Advance the clock to `time` in seconds and rebuild the batches if needed. */
   update(game: Game, time: number) {
     clock.value = time
+    this.lanes.material.uniforms.motion_blur_strength.value = core.graphics.full_detail
+      ? trailSettings.motion_blur_strength
+      : 0
     if (this.last !== game) {
       this.roads = new AliveRoads()
       this.last = game

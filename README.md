@@ -108,7 +108,7 @@ Use **Jump to section** on wider screens to find a group in Settings. On smaller
 
 ### Performance
 
-Under **Settings → Graphics → Performance preset**, choose **Very low**, **Low**, **Medium**, **High** or **Ultra** (default). If the game runs slowly, try **Medium** first. It drops resolution scale from 150% to 100%. **Low** also disables MSAA and halves road traffic. **Very low** turns off wet reflections and shadows and reduces road traffic to 25%. Traffic changes gradually as vehicles enter and leave.
+Under **Settings → Graphics → Performance preset**, choose **Very low**, **Low**, **Medium**, **High** or **Ultra** (default). **Ultra** renders at 150% of the window dimensions and **High** at 125%. **Medium** renders at 100% with 75% road traffic. **Low** uses 75% scale and half traffic, and **Very low** uses 50% scale and quarter traffic. These three levels turn off MSAA, wet reflections, city shadows and ground mist. They also shorten the range of facade and character detail and simplify road trails. Traffic changes gradually as vehicles enter and leave.
 
 Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled. The default is 4× or the highest supported lower level, with FXAA enabled. Turn on TAA to reduce shimmer during movement. It can leave trails on fast-moving objects, so it starts off. Color grading, chromatic aberration, vignette and film grain can each be switched independently of the selected preset.
 

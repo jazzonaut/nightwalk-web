@@ -2,18 +2,38 @@
   "slider_range": [0, 1, 0.01],
   "performance": {
     "title": "Performance preset",
-    "hint": "Adjust resolution, MSAA, reflections, shadows and road traffic. New traffic enters gradually.",
+    "hint": "Adjust resolution, MSAA, reflections, shadows, mist, city detail and traffic. New traffic enters gradually.",
     "levels": [
       {
         "name": "Very low",
-        "scale": 0.6,
+        "scale": 0.5,
+        "full_detail": false,
+        "mist": false,
         "msaa": 0,
         "wet": false,
         "shadows": false,
         "road_density": 0.25
       },
-      { "name": "Low", "scale": 0.9, "msaa": 0, "road_density": 0.5 },
-      { "name": "Medium", "scale": 1 },
+      {
+        "name": "Low",
+        "scale": 0.75,
+        "full_detail": false,
+        "mist": false,
+        "wet": false,
+        "shadows": false,
+        "msaa": 0,
+        "road_density": 0.5
+      },
+      {
+        "name": "Medium",
+        "scale": 1,
+        "msaa": 0,
+        "wet": false,
+        "shadows": false,
+        "mist": false,
+        "full_detail": false,
+        "road_density": 0.75
+      },
       { "name": "High", "scale": 1.25 },
       { "name": "Ultra (default)" }
     ]
@@ -140,6 +160,11 @@
       "tab": "Graphics",
       "heading": "City detail",
       "items": [
+        {
+          "key": "fullDetail",
+          "title": "Full city detail",
+          "hint": "Extend facade and character detail and add motion blur to road trails"
+        },
         {
           "key": "density",
           "title": "Skycraft Density",

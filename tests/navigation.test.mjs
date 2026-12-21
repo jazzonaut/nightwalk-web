@@ -131,3 +131,15 @@ test('a legal alternative can reconnect to the intended lane while avoiding a bl
   ])
     assert.throws(() => validateLife({ ...cityLife, ...change }), RangeError)
 })
+
+test('long pavement segments keep the first contact in travel order across signed bins', () => {
+  const field = new Obstacles()
+  for (const x of [19, -17]) field.add(x, -8, 0.3, 0.3)
+  const west = { x: -40, z: -8.1 },
+    east = { x: 40, z: -7.9 }
+  assert.equal(field.hit(west, east, 0.3)?.x, -17)
+  assert.equal(field.hit(east, west, 0.3)?.x, 19)
+  assert.equal(field.hit({ x: -40, z: -10 }, { x: 40, z: -10 }, 0.3), undefined)
+  field.add(-8, 24, 0.3, 0.3)
+  assert.equal(field.hit({ x: -8, z: -32 }, { x: -8, z: 32 }, 0.3)?.z, 24)
+})

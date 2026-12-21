@@ -32,12 +32,12 @@ import { LampShafts } from './lamp-shafts.ts'
 import type { Pedestrians } from './pedestrians.ts'
 import { serviceDetails } from './quarter.ts'
 import { addRenovation, renovating } from './renovation.ts'
-import { castCityShadow } from './shadows.ts'
+import type { CityShadows } from './shadows.ts'
 import { StreetAir, gutter } from './street-air.ts'
 import { streetGardens } from './street-gardens.ts'
 import { V, StreetKit } from './street-kit.ts'
 import { addFerryPiers } from './vessels.ts'
-import type { CameraVolumes } from './visibility.ts'
+import { StaticInstances, type CameraVolumes } from './visibility.ts'
 
 /** Instance capacity of the shared neighbourhood detail kit. */
 const kitCapacity = 65536
@@ -70,6 +70,7 @@ export class CityLife {
   private wakes: T.Vector4[]
   private wakeCount: T.IUniform<number>
   private kit: StreetKit
+  private boxes: StaticInstances
   private shafts: LampShafts
   private air: StreetAir
   private fleet: RiverFleet
@@ -88,7 +89,12 @@ export class CityLife {
   private rotation = new T.Quaternion()
   private up = new V(0, 1, 0)
 
-  constructor(scene: T.Scene, atmosphereShader: string, uniforms: Record<string, T.IUniform>) {
+  constructor(
+    scene: T.Scene,
+    atmosphereShader: string,
+    uniforms: Record<string, T.IUniform>,
+    shadows: CityShadows,
+  ) {
     this.celebrations = new Celebrations(scene)
     this.wakes = uniforms.wakes.value
     this.wakeCount = uniforms.wakeCount
@@ -96,7 +102,8 @@ export class CityLife {
     this.fleet = new RiverFleet(scene, atmosphereShader, uniforms)
     this.shafts = new LampShafts(scene, uniforms)
     this.air = new StreetAir(scene, uniforms)
-    castCityShadow(this.kit)
+    this.boxes = new StaticInstances(this.kit, this.kit.details)
+    shadows.addCasters(scene, this.kit, this.boxes)
     this.kit.name = 'Neighbourhood details'
   }
 
@@ -131,9 +138,17 @@ export class CityLife {
   }
 
   /** Rebuilds on a new cell set, then advances ferries, wakes, celebrations and air effects. */
-  update(world: World, eye: T.Vector3, traffic: Craft[], time: number, view: CameraVolumes) {
+  update(
+    world: World,
+    eye: T.Vector3,
+    traffic: Craft[],
+    time: number,
+    view: CameraVolumes,
+    streetView: CameraVolumes,
+  ) {
     if (this.cells !== world.cells) this.rebuild(world)
     this.celebrations.update(this.rooftops, eye, time)
+    this.boxes.filter(streetView, eye)
     this.kit.filterFittings(view, eye)
 
     this.fleet.begin()
@@ -187,7 +202,7 @@ export class CityLife {
     streetGardens(this.kit, world.center.x * chunkSize, world.center.z * chunkSize)
     expressPlatforms(this.kit, world.center.x * chunkSize, world.center.z * chunkSize)
     this.buildHarbour(world)
-    this.kit.flush()
+    this.kit.flush(this.boxes)
   }
 
   /**

@@ -21,6 +21,7 @@ try {
     view.draw(g, 0, 0, 'game', true)
     const traffic = view.effects.traffic
     for (let i = 0; i < 12; i++) traffic.update(g.position, 0.1, g.world)
+    const { CameraVolumes } = await import('/src/render/visibility.ts')
     window.visibility = () => {
       const fleet = view.effects.fleet
       const taxi = traffic.pool.find((c) => c.profile === 'drifter')
@@ -35,7 +36,22 @@ try {
         fleet.update([taxi], direct, mirror)
         return fleet.batches.reduce((sum, b) => sum + b.count, 0)
       }
-      return [count(), count(reflection)]
+      const counts = [count(), count(reflection)]
+      // A wall between the reflection camera and the taxi hides the hull.
+      // Keep drive effects in the broad frustum even when the body is hidden.
+      const hullView = new CameraVolumes()
+      const box = g.world.near[0].box.clone()
+      box.min.set(-20, 17, -20)
+      box.max.set(20, 19, 0)
+      const wall = { box }
+      hullView.update(direct, reflection, [wall])
+      const effects = fleet.drives.mesh.count
+      fleet.update([taxi], direct, reflection, 0, hullView)
+      return [
+        ...counts,
+        fleet.batches.reduce((sum, b) => sum + b.count, 0),
+        effects > 0 && fleet.drives.mesh.count === effects,
+      ]
     }
     g.yaw = 0
     g.pitch = 0.27
@@ -119,7 +135,7 @@ try {
     assert.ok(result.change > 10)
   }
   // A high taxi can appear only in the road reflection when looking down.
-  assert.deepEqual(await page.evaluate(() => window.visibility()), [0, 1])
+  assert.deepEqual(await page.evaluate(() => window.visibility()), [0, 1, 0, true])
   // Against blue street haze, a distant body should barely darken the background.
   const [near, far] = await page.evaluate(() => [40, 256].map(window.fogContrast))
   assert.deepEqual(errors, [])
