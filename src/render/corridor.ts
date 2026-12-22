@@ -6,7 +6,16 @@
 import * as T from 'three'
 
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { trainProgress, trainSpacing } from '../core/rail.ts'
+import {
+  bendAmplitude,
+  stationHalf,
+  stationOffset,
+  railX,
+  bogieOffset,
+  axleOffset,
+  trainProgress,
+  trainSpacing,
+} from '../core/rail.ts'
 import { expressAtlas } from './textures/night-express.ts'
 import expressShader from './shaders/night-express.glsl?raw'
 import { scenery, worldgen } from '../core/config.ts'
@@ -26,7 +35,8 @@ const { roads } = worldgen
 const refreshDistance = 16
 
 /** Instance capacity of the track, train and cable batch. */
-const boxCapacity = 8192
+// Two corridors with subdivided girders, plus the market cables.
+const boxCapacity = 16384
 
 /** Instance capacity of the searchlight batch. At most two lines are in reach, each with three portal pairs. */
 const beamCapacity = 16
@@ -61,12 +71,15 @@ const steel = new T.Color('#637489'),
 const cablePoleKind = -1
 const cableKind = -2
 const trainKind = carriageCount + 1
+const bellows = trainKind + 3
+const bogie = trainKind + 4
+const brass = new T.Color(0xc8934f)
 
 const stopLamp = new T.Color('#ff3920'),
   clearLamp = new T.Color('#27ffac')
 
 const metalColor = new T.Color('#203450')
-const lightColor = new T.Color('#21bddc')
+const lightColor = new T.Color('#f7b564')
 const rubberColor = new T.Color('#0a1020')
 
 /** Scratch transform shared by every instance write. */
@@ -136,17 +149,28 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, atmosphereShade
     uniforms: {
       ...uniforms,
       expressPaint: { value: expressAtlas() },
-      service: { value: new T.Vector2() },
+      service: { value: new T.Vector3() },
       limits: { value: new T.Vector2() },
     },
     vertexShader: `
       uniform float time;
       uniform vec2 cityWind;
       attribute float kind;
-      uniform vec2 service; uniform vec3 detailEye;
+      uniform vec3 service; uniform vec3 detailEye;
       varying vec3 P,tint,N,metres;
       varying vec2 st;
       flat out float part;
+      // Same three quartic lobes as railX, with a straight through every berth.
+      float bend(float track,float z){
+        float run=service.y-${(2 * stationHalf).toFixed(5)};
+        if(run<=0.)return 0.;
+        float along=z-track*${linePhase}-${stationOffset.toFixed(5)};
+        float u=(mod(along,service.y)-${stationHalf.toFixed(5)})*3./run;
+        if(u<=0.||u>=3.)return 0.;
+        float t=fract(u);
+        float reverse=mod(floor(along/service.y)+floor(track/${(2 * boulevard).toFixed(1)}),2.);
+        return (1.-2.*reverse)*(u>=1.&&u<2.?-1.:1.)*service.z*16.*t*t*(1.-t)*(1.-t);
+      }
       void main(){
         P=(instanceMatrix*vec4(position,1.)).xyz;
         // Adjacent segments evaluate the same motion at their shared ends.
@@ -155,7 +179,7 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, atmosphereShade
           P.z+=sag*.035*cityWind.y*sin(1.62*time+P.z*.37);
         }
         // Wrap train parts to the repeat nearest the eye. service = (offset, period).
-        tint=instanceColor;
+        tint=instanceColor;N=normal;
         if(kind>=1.||kind==-6.){
           // All moving parts use the centre of the same rail corridor, including offset wheels.
           float spacing=${(2 * boulevard).toFixed(1)};
@@ -168,11 +192,27 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, atmosphereShade
             tint*=occupied==(tint.r>tint.g)?2.4:.035;
           }else{
             float repeatLength=service.y;
-            P.z+=phase+floor((detailEye.z-phase)/repeatLength+.5)*repeatLength;
+            float shift=phase+floor((detailEye.z-phase)/repeatLength+.5)*repeatLength;
+            // Each wheel pair follows the rail. All body fittings rotate together about
+            // the chord joining the two bogies. Gangways bisect adjoining carriages.
+            float z=instanceMatrix[3].z;
+            float train=floor(z/repeatLength+.5)*repeatLength;
+            float centre=train+floor((z-train)/${carriageLength}.+.5)*${carriageLength}.;
+            float axle=${bogieOffset};
+            if(kind==${bellows}.)centre=z;
+            if(kind==${trainKind + 2}.||kind==${bogie}.){
+              centre+=sign(z-centre)*axle;
+              axle=${axleOffset};
+            }
+            float a=bend(track,centre+shift-axle),b=bend(track,centre+shift+axle);
+            vec2 dir=normalize(vec2(b-a,2.*axle));
+            mat2 turn=mat2(dir.y,-dir.x,dir.x,dir.y);
+            P.xz=vec2(track+.5*(a+b),centre+shift)+turn*(P.xz-vec2(track,centre));
+            N.xz=turn*normal.xz;
           }
         }
         metres=mat3(instanceMatrix)*position;
-        part=kind;st=uv;N=normal;
+        part=kind;st=uv;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
     fragmentShader:
@@ -194,6 +234,7 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, atmosphereShade
         else if(part<=-3.&&part!=-6.)c=railFinish(N,eye);
         else if(part>carCount){
           c=finishSurface(c,N,eye,faceMetres(metres,N),.53,1.);
+          if(part==${bellows}.)c*=.46+.54*smoothstep(-.8,.8,cos(metres.z*67.));
           if(part==carCount+2.&&N.y>.5)c=compressor(c);
           if(part==carCount+3.&&abs(N.x)>.5){
             float r=length(metres.yz);
@@ -271,9 +312,10 @@ export class NightLine {
     const trackRange = Math.min(trackRangeCap, scenery.visibility.aerial_end)
     const cableRange = Math.min(cableRangeCap, scenery.visibility.trim_end)
     const uniforms = this.mesh.material.uniforms
-    uniforms.service.value.set(trainProgress(time), trainPeriod)
+    const changed = uniforms.service.value.y !== trainPeriod
+    uniforms.service.value.set(trainProgress(time), trainPeriod, bendAmplitude(trainPeriod))
     uniforms.limits.value.set(trackRange, cableRange)
-    if (eye.distanceToSquared(this.anchor) < refreshDistance ** 2) return
+    if (!changed && eye.distanceToSquared(this.anchor) < refreshDistance ** 2) return
     this.anchor.copy(eye)
 
     this.bodies.count = this.wheels.count = this.mesh.count = 0
@@ -332,6 +374,31 @@ export class NightLine {
     }
   }
 
+  // Subdivide only longitudinal members. A shear keeps both edges watertight
+  // at the joins and leaves the fixed street portals centred over the kerbs.
+  private trackBox(
+    track: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: T.Color,
+    kind = staticKind,
+  ) {
+    const steps = Math.ceil(d / (railSpan / 16)),
+      step = d / steps
+    let a = railX(track, z - d / 2)
+    for (let i = 0; i < steps; i++) {
+      const b = railX(track, z - d / 2 + (i + 1) * step)
+      this.addBox(x - track + (a + b) / 2, y, z - d / 2 + (i + 0.5) * step, w, h, step, color, kind)
+      boxMatrix.elements[8] = b - a
+      this.mesh.setMatrixAt(this.mesh.count - 1, boxMatrix)
+      a = b
+    }
+  }
+
   /** Places the deck, rails and edge lights of each span, plus piers and portal lamps off the crossings. */
   private placeTrack(x: number, eye: T.Vector3, railHeight: number, trackRange: number) {
     const center = Math.round(eye.z / railSpan)
@@ -339,20 +406,21 @@ export class NightLine {
     const pier = roads.major_width * 0.5 + 0.45
     for (let i = center - spans; i <= center + spans; i++) {
       const z = i * railSpan
-      this.addBox(x, railHeight - 1, z, 4.4, 1.2, railSpan, charcoal, plated)
+      this.trackBox(x, x, railHeight - 1, z, 4.4, 1.2, railSpan, charcoal, plated)
       // Forty sleeper bays per span. Rail heads meet the bottom of the wheel discs at y=0.
       const pitch = railSpan / 40
       for (let j = 0; j < 40; j++) {
         const along = z - railSpan / 2 + (j + 0.5) * pitch
-        this.addBox(x, railHeight - 0.31, along, 3.42, 0.18, 0.26, steel, plated)
+        this.trackBox(x, x, railHeight - 0.31, along, 3.42, 0.18, 0.26, steel, plated)
         for (const side of [-1, 1])
-          this.addBox(x + side * 1.3, railHeight - 0.19, along, 0.44, 0.08, 0.22, rust, plated)
+          this.trackBox(x, x + side * 1.3, railHeight - 0.19, along, 0.44, 0.08, 0.22, rust, plated)
       }
       for (const side of [-1, 1]) {
         const rail = x + side * 1.3
-        this.addBox(rail, railHeight - 0.115, z, 0.085, 0.18, railSpan, rust, plated)
-        this.addBox(rail, railHeight - 0.038, z, 0.15, 0.076, railSpan, steel, polished)
-        this.addBox(
+        this.trackBox(x, rail, railHeight - 0.115, z, 0.085, 0.18, railSpan, rust, plated)
+        this.trackBox(x, rail, railHeight - 0.038, z, 0.15, 0.076, railSpan, steel, polished)
+        this.trackBox(
+          x,
           x + side * 1.99,
           railHeight - 0.25,
           z,
@@ -362,26 +430,57 @@ export class NightLine {
           steel,
           plated,
         )
-        this.addBox(x + side * 2.2, railHeight - 0.54, z, 0.22, 0.2, railSpan, steel, plated)
-        this.addBox(x + side * 2.23, railHeight - 0.73, z, 0.09, 0.08, railSpan - 0.4, lightColor)
-        this.addBox(x + side * 2.19, railHeight - 1.43, z, 0.28, 0.19, railSpan, steel, plated)
-        this.addBox(x + side * 1.32, railHeight - 1.65, z, 0.19, 0.22, railSpan, rust, plated)
+        this.trackBox(x, x + side * 2.2, railHeight - 0.54, z, 0.22, 0.2, railSpan, steel, plated)
+        if (i % 3 === 0)
+          this.trackBox(
+            x,
+            x + side * 2.23,
+            railHeight - 0.73,
+            z,
+            0.09,
+            0.08,
+            railSpan - 0.4,
+            lightColor,
+          )
+        this.trackBox(x, x + side * 2.19, railHeight - 1.43, z, 0.28, 0.19, railSpan, steel, plated)
+        this.trackBox(x, x + side * 1.32, railHeight - 1.65, z, 0.19, 0.22, railSpan, rust, plated)
         for (let j = -7; j <= 7; j += 2) {
           const brace = z + (j * railSpan) / 16
-          this.addBox(x + side * 2.21, railHeight - 1.1, brace, 0.18, 0.58, 0.13, steel, plated)
-          this.addBox(x + side * 2.31, railHeight - 0.57, brace, 0.04, 0.1, 0.36, warning)
+          this.trackBox(
+            x,
+            x + side * 2.21,
+            railHeight - 1.1,
+            brace,
+            0.18,
+            0.58,
+            0.13,
+            steel,
+            plated,
+          )
+          this.trackBox(x, x + side * 2.31, railHeight - 0.57, brace, 0.04, 0.1, 0.36, warning)
         }
       }
       for (let j = -3; j <= 3; j++)
-        this.addBox(x, railHeight - 1.69, z + (j * railSpan) / 8, 4.4, 0.17, 0.22, steel, plated)
+        this.trackBox(
+          x,
+          x,
+          railHeight - 1.69,
+          z + (j * railSpan) / 8,
+          4.4,
+          0.17,
+          0.22,
+          steel,
+          plated,
+        )
 
       // A two-aspect signal every second span, opposite the station platform.
       if (i % 2 === 0) {
-        const mast = x - 2.06
-        this.addBox(mast, railHeight + 0.85, z, 0.11, 1.94, 0.11, steel, plated)
-        this.addBox(mast, railHeight + 1.96, z, 0.4, 0.88, 0.21, rubberColor)
+        const mast = x - 2.38
+        this.trackBox(x, mast, railHeight + 0.85, z, 0.11, 1.94, 0.11, steel, plated)
+        this.trackBox(x, mast, railHeight + 1.96, z, 0.4, 0.88, 0.21, rubberColor)
         for (const side of [-1, 1]) {
-          this.addBox(
+          this.trackBox(
+            x,
             mast,
             railHeight + 1.96 + side * 0.19,
             z - 0.116,
@@ -391,7 +490,8 @@ export class NightLine {
             side === 1 ? stopLamp : clearLamp,
             signal,
           )
-          this.addBox(
+          this.trackBox(
+            x,
             mast,
             railHeight + 2.11 + side * 0.19,
             z - 0.17,
@@ -478,14 +578,26 @@ export class NightLine {
             centerZ - carriageLength / 2,
             2.55,
             2.37,
-            0.4,
+            0.78,
             rubberColor,
-            trainKind,
+            bellows,
           )
         for (const end of [-1, 1]) {
-          const axle = centerZ + end * 4.38
+          // Brass waist mouldings, with a matching drip rail at the roof.
+          for (const h of [0.94, 1.04, 2.77])
+            this.addBox(
+              x + end * 1.782,
+              railHeight + h,
+              centerZ,
+              0.037,
+              h === 1.04 ? 0.056 : 0.026,
+              carriageLength - 0.72,
+              brass,
+              trainKind,
+            )
+          const axle = centerZ + end * bogieOffset
           this.addBox(x, railHeight + 3.27, axle, 2.54, 0.23, 2.18, steel, trainKind + 1)
-          this.addBox(x, railHeight + 0.42, axle, 2.99, 0.26, 2.9, charcoal, trainKind)
+          this.addBox(x, railHeight + 0.42, axle, 2.99, 0.26, 2.9, charcoal, bogie)
           this.addBox(
             x + end * 1.45,
             railHeight + 3.18,
@@ -517,7 +629,7 @@ export class NightLine {
               charcoal,
               trainKind,
             )
-            for (const offset of [-0.85, 0.85])
+            for (const offset of [-axleOffset, axleOffset])
               this.wheels.putMatrix(
                 boxMatrix.makeTranslation(x + side * 1.3, railHeight + 0.37, axle + offset),
                 steel,
@@ -526,6 +638,18 @@ export class NightLine {
         }
         if (car === 0 || car === carriageCount - 1) {
           const end = car === 0 ? -1 : 1
+          // The headboard projects just ahead of the cab glass.
+          for (const h of [0.74, 2.86, 2.93])
+            this.addBox(
+              x,
+              railHeight + h,
+              centerZ + end * 6.87,
+              2.92,
+              0.036,
+              0.05,
+              brass,
+              trainKind,
+            )
           this.addBox(
             x,
             railHeight + 0.39,

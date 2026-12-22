@@ -11,6 +11,7 @@ import { skyLinksNear, type SkyLink } from './sky-links.ts'
 import { courtsNear, type Court } from './sky-courts.ts'
 import { portsNear, type Port } from './moonport.ts'
 import { motorwayContacts, foundingDeckEnd } from './motorways.ts'
+import { trainSpacing } from './rail.ts'
 import { chunkSize } from './roads.ts'
 import { planSkywalks, type Station } from './skywalks.ts'
 import { deckAt, terrainHit } from './terrain.ts'
@@ -150,6 +151,7 @@ export class World {
   near: Block[] = []
 
   /** Rail height the cached fixtures were built for; a change invalidates them. */
+  private railPeriod = trainSpacing()
   private railHeight = scenery.blocks.rail_height
 
   private furniture = new WeakMap<Cell, Contact[]>()
@@ -215,7 +217,8 @@ export class World {
   update(p: Vector3) {
     const x = Math.floor(p.x / chunkSize),
       z = Math.floor(p.z / chunkSize)
-    if (this.railHeight !== scenery.blocks.rail_height) {
+    if (this.railHeight !== scenery.blocks.rail_height || this.railPeriod !== trainSpacing()) {
+      this.railPeriod = trainSpacing()
       this.railHeight = scenery.blocks.rail_height
       this.furniture = new WeakMap()
     } else if (this.center.x === x && this.center.z === z) return false

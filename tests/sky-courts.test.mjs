@@ -22,10 +22,12 @@ import {
   nearestCourt,
 } from '../src/core/sky-courts.ts'
 import { boxContact } from '../src/core/viaduct.ts'
-import { carProgress, portHint } from '../src/core/port-transit.ts'
+import { floorX, carX, carY, carProgress, portRide, portHint } from '../src/core/port-transit.ts'
 const origin = () => courtsNear(0, 80, 2)[0]
 test('S30 rejects unbuildable streets', () => {
   for (const patch of [
+    { comet_bend_m: 1.5 },
+    { comet_climb_m: NaN },
     { liner_spans: Infinity },
     { liner_speed_mps: 0 },
     { liner_climb_mps: NaN },
@@ -345,4 +347,89 @@ test('garden slabs shelter the market and leave all three public promenades clea
   assert.ok(levels.some((l) => l.planted))
   assert.ok(!levels.some((l) => l.planted && l.top < c.middle && l.top + 4.5 > c.middle))
   for (const m of meshes) m.dispose()
+})
+
+test('Comet follows the rising beam and the bridge bore is open through both faces', () => {
+  const court = courtsNear(0, 0, 1200).find((c) => c.name === 'Crescent Junction')
+  const l = court.lines[0]
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100,
+      x = carX(l, t),
+      y = carY(l, t),
+      z = l.z + l.run * t
+    if (i === 0 || i === 100) {
+      assert.equal(x, l.x)
+      assert.equal(y, l.y)
+    }
+    if (i === 50) {
+      assert.ok(x > l.x && y > l.y)
+    }
+    const cabin = boxContact(x, y + 1.7, z, 4.99, 4.16, l.length - 0.01).box
+    for (const part of court.contacts) assert.ok(!part.box.intersectsBox(cabin), part.role)
+    assert.ok(
+      court.contacts.some(
+        (p) => p.role === 'beam' && p.box.distanceToPoint(new Vector3(x, y + 4.92, z)) < 0.001,
+      ),
+    )
+  }
+  const bridge = court.contacts.filter((p) => p.role === 'oculus')
+  const centre = bridge[0].box
+    .getCenter(new Vector3())
+    .lerp(bridge[1].box.getCenter(new Vector3()), 0.5)
+  const bore = boxContact(centre.x, centre.y, centre.z, 8, 8, 14).box
+  assert.ok(!court.contacts.some((p) => p.box.intersectsBox(bore)))
+})
+
+test('a standing Comet rider stays on the level floor through both bends and docks', () => {
+  const c = courtsNear(0, 0, 1200).find((c) => c.name === 'Crescent Junction')
+  const l = c.lines[0]
+  const { ride_s, dwell_s } = worldgen.moonport
+  const period = 2 * (ride_s + dwell_s)
+  const game = {
+    world: { ports: [], courts: [c], skyLinks: [] },
+    position: new Vector3(l.x, l.y, l.z),
+    ground: true,
+    flight: false,
+    time: period - l.phase,
+  }
+  for (let frame = 1; frame <= period * 60; frame++) {
+    game.time = period - l.phase + frame / 60
+    portRide(game, [], 1 / 60)
+    const t = carProgress(game.time + l.phase)
+    assert.ok(game.position.distanceTo(new Vector3(carX(l, t), carY(l, t), l.z + t * l.run)) < 1e-6)
+  }
+})
+
+test('S30 keeps both gangways continuous and carries a rider in each saloon', () => {
+  const c = origin(),
+    line = c.lines[0]
+  assert.equal(line.kind, 'Night tram')
+  const d = worldgen.moonport.car_length_m
+  const { ride_s, dwell_s } = worldgen.moonport
+  const period = 2 * (ride_s + dwell_s)
+  for (const offset of [-d, -d / 2, 0, d / 2, d]) {
+    const game = {
+      world: { ports: [], courts: [c], skyLinks: [] },
+      position: new Vector3(line.x, line.y, line.z + offset),
+      ground: true,
+      flight: false,
+    }
+    for (let frame = 1; frame <= period * 30; frame++) {
+      game.time = period - line.phase + frame / 30
+      portRide(game, [], 1 / 30)
+      const t = carProgress(game.time + line.phase)
+      const x = floorX(line, t, offset)
+      assert.ok(Math.abs(game.position.x - x) < 1e-6)
+      assert.ok(Math.abs(game.position.z - line.z - line.run * t - offset) < 1e-6)
+      if (t === 0 || t === 1) assert.equal(x, line.x)
+      if (Math.abs(offset) === d / 2) {
+        assert.ok(
+          Math.abs(floorX(line, t, offset + 0.0001) - floorX(line, t, offset - 0.0001)) < 0.0001,
+        )
+        assert.ok(Math.abs(x - carX(line, t + offset / line.run)) < 1e-7)
+      }
+    }
+  }
+  const centre = floorX(line, 0.5, 0)
+  assert.ok(centre > floorX(line, 0.5, d) && centre > floorX(line, 0.5, -d))
 })

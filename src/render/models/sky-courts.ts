@@ -1,8 +1,17 @@
 // Bake inhabited street sections from the same world boxes used by movement and rays.
+import { ExtrudeGeometry, Path, Shape, TorusGeometry } from 'three'
+import { carX, carY } from '../../core/port-transit.ts'
 import { wayShell } from './skyway.ts'
 import { atriumShell } from './court-atrium.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { courtKit, crescentAngles, vaultHeight, type Court } from '../../core/sky-courts.ts'
+import {
+  bridgeSide,
+  oculus,
+  courtKit,
+  crescentAngles,
+  vaultHeight,
+  type Court,
+} from '../../core/sky-courts.ts'
 import { hash } from '../../core/seed.ts'
 import { Metalwork, sides, warm, steel, slate, type Point } from '../metalwork.ts'
 import { bronze, lacquer, timber, opal } from './moonport-fixtures.ts'
@@ -73,6 +82,25 @@ export function tramNose(w: number) {
   const m = new Metalwork()
   const bow = rounded(w - 0.08, 1.18, 0.48, 0.225)
   m.part(bow, [0, 0.49, -0.14], [1, 1, 1], lacquer)
+  // Radiating brass fan on the curved enamel windbreak.
+  for (let j = -6; j <= 6; j++) {
+    const angle = j * 0.144
+    const length = 0.53 + Math.abs(j) * 0.028
+    m.box(
+      [(Math.sin(angle) * length) / 2, 0.27 + (Math.cos(angle) * length) / 2, 0.114],
+      [0.027, length, 0.024],
+      bronze,
+      0,
+      0,
+      -angle,
+    )
+  }
+  for (const [r, z, finish] of [
+    [0.155, 0.145, bronze],
+    [0.121, 0.18, lacquer],
+    [0.068, 0.21, opal],
+  ])
+    m.drum([0, 0.31, z], r, 0.039, finish, r, Math.PI / 2)
   for (const h of [0.11, 0.24, 0.84, 1.01])
     m.box([0, h, 0.1], [w - 0.54, 0.045, 0.045], h === 0.84 ? warm : bronze)
   for (const side of sides) {
@@ -145,7 +173,8 @@ function residential(
     if (balcony) {
       m.box([front - s * 0.9, v + 0.63, z], [0.1, 0.88, d - 0.14], lacquer)
       m.box([front - s * 0.92, v + 1.07, z], [0.11, 0.048, d - 0.05], bronze)
-      m.box([front - s * 0.65, v - 0.16, z], [0.17, 0.036, 7.6], warm)
+      if (hash(c.seed, a + 9, s, Math.sign(z)) % 3 === 0)
+        m.box([front - s * 0.65, v - 0.16, z], [0.17, 0.036, 7.6], warm)
     }
   }
 }
@@ -349,10 +378,124 @@ function portal(m: Metalwork, c: Court, s: number) {
   }
 }
 
+// Reuse a vertical extrusion for the windows, slab edge and brass drip moulding.
+// The penthouse depth depends on how many storeys it sits above the opening.
+const floors = new Map<string, ExtrudeGeometry>()
+function bay(w: number, d: number) {
+  const key = w + 'x' + d,
+    known = floors.get(key)
+  if (known) return known
+  const path = new Shape(),
+    r = 2.7
+  for (let j = 0; j < 4; j++) {
+    const angle = (j * Math.PI) / 2
+    path.absarc(
+      (j === 0 || j === 3 ? 1 : -1) * (w / 2 - r),
+      (j < 2 ? 1 : -1) * (d / 2 - r),
+      r,
+      angle,
+      angle + Math.PI / 2,
+      false,
+    )
+  }
+  path.closePath()
+  const shell = new ExtrudeGeometry(path, { depth: 1, bevelEnabled: false, curveSegments: 8 })
+    .translate(0, 0, -0.5)
+    .rotateX(-Math.PI / 2)
+  shell.setIndex(Array.from({ length: shell.attributes.position.count }, (_, i) => i))
+  floors.set(key, shell)
+  return shell
+}
+
+// A continuous bore avoids seams in the soffit and both brass reveals.
+function annexe() {
+  const { halfWidth: w, halfHeight: h, radius: r, depth } = oculus
+  const face = new Shape()
+  face.moveTo(-w, -h)
+  face.lineTo(w, -h)
+  face.lineTo(w, h)
+  face.lineTo(-w, h)
+  face.closePath()
+  const hole = new Path()
+  hole.absarc(0, 0, r, 0, Math.PI * 2, true)
+  face.holes.push(hole)
+  const shell = new ExtrudeGeometry(face, {
+    depth,
+    bevelEnabled: false,
+    curveSegments: 64,
+  }).translate(0, 0, -depth / 2)
+  shell.setIndex(Array.from({ length: shell.attributes.position.count }, (_, i) => i))
+  return shell
+}
+const bridge = annexe(),
+  rim = new TorusGeometry(oculus.radius, 0.16, 10, 112),
+  fillet = new TorusGeometry(oculus.radius + 0.46, 0.061, 8, 112)
+function bridgeHouse(m: Metalwork, c: Court) {
+  const y = c.upper + oculus.centre,
+    z = c.reach * bridgeSide(c)
+  m.part(bridge, [0, y, z], [1, 1, 1], -35)
+  for (const side of sides) {
+    const end = z + (side * oculus.depth) / 2
+    m.part(rim, [0, y, end], [1, 1, 1], bronze)
+    m.part(fillet, [0, y, end], [1, 1, 1], bronze)
+    m.part(rim, [0, y, z + side * 2.7], [1, 1, 1], lacquer)
+    for (let i = -4; i <= 4; i++) {
+      const h = 1.69 - Math.abs(i) * 0.27
+      m.box([i * 0.35, y + oculus.halfHeight - h / 2, end], [0.23, h, 0.34], bronze)
+      m.box(
+        [i * 0.35, y + oculus.halfHeight - h / 2, end + side * 0.18],
+        [0.068, h * 0.81, 0.046],
+        warm,
+      )
+    }
+    for (const a of sides) {
+      for (let j = 0; j < 3; j++) {
+        const x = a * (7.58 + j * 0.34)
+        m.box([x, y, end], [0.21, 17.92, 0.47], lacquer)
+        m.box([x, y, end + side * 0.24], [0.054, 17.84, 0.041], bronze)
+      }
+    }
+  }
+  for (let i = -5; i <= 5; i++) {
+    const angle = (i * Math.PI) / 14
+    for (const side of sides)
+      m.box(
+        [oculus.radius * Math.sin(angle), y + oculus.radius * Math.cos(angle), z + side * 3.86],
+        [0.26, 0.085, 0.93],
+        opal,
+        0,
+        0,
+        -angle,
+      )
+  }
+}
+
+// Sample the same suspension path at the ends of each contact strip.
+function girder(m: Metalwork, c: Court, z: number, d: number) {
+  const l = c.lines[0]
+  const point = (v: number) => {
+    const t = Math.max(0, Math.min(1, (c.z + v - l.z) / l.run))
+    return [carX(l, t) - c.x, carY(l, t) + 4.92]
+  }
+  const [a, b] = point(z - d / 2),
+    [u, v] = point(z + d / 2)
+  const x = (a + u) / 2,
+    y = (b + v) / 2
+  const yaw = Math.atan2(u - a, d),
+    pitch = -Math.atan2(v - b, Math.hypot(u - a, d))
+  const length = Math.hypot(d, u - a, v - b) + 0.012
+  m.box([x, y, z], [1.3, 0.74, length], lacquer, pitch, yaw)
+  for (const s of sides) {
+    m.box([x + s * 0.66, y + 0.19, z], [0.17, 0.17, length], steel, pitch, yaw)
+    m.box([x + s * 0.68, y - 0.15, z], [0.093, 0.052, length], bronze, pitch, yaw)
+  }
+}
+
 /** Main structure is retained out to the skyline fade. Details get a shorter independent range. */
 export function courtShell(c: Court) {
   const m = new Metalwork()
   m.pivot = [c.reach, walk]
+  bridgeHouse(m, c)
   for (const {
     role,
     box: { min, max },
@@ -366,6 +509,7 @@ export function courtShell(c: Court) {
     const at: Point = [x, y, z],
       size: Point = [w, h, d]
     switch (role) {
+      case 'oculus':
       case 'guide':
       case 'arch':
       case 'crescent':
@@ -392,6 +536,13 @@ export function courtShell(c: Court) {
           m.box([Math.sign(x) * 13.89, v, z], [1.22, 0.47, 1.66], stone)
         m.rod([x, y + h * 0.14, z], [x - Math.sign(x) * 4.3, y + h * 0.51, z], 0.41, stone)
         break
+      case 'penthouse': {
+        const shape = bay(w, d)
+        m.part(shape, at, [1, h, 1], facade)
+        m.part(shape, [x, max.y - 0.21, z], [1 + 0.42 / w, 0.42, 1 + 0.42 / d], -35)
+        m.part(shape, [x, max.y - 0.32, z], [1 + 0.48 / w, 0.056, 1 + 0.48 / d], bronze)
+        break
+      }
       case 'arcade':
       case 'block':
         m.box(at, size, facade)
@@ -426,11 +577,7 @@ export function courtShell(c: Court) {
         rail(m, x, y, z, w, d)
         break
       case 'beam':
-        m.box(at, size, lacquer)
-        for (const s of sides) {
-          m.box([s * 0.66, y + 0.19, z], [0.17, 0.17, d - 0.08], steel)
-          m.box([s * 0.68, y - 0.15, z], [0.093, 0.052, d - 0.12], warm)
-        }
+        girder(m, c, z, d)
         break
       case 'post':
         m.box(at, size, stone)

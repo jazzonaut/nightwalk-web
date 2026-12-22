@@ -3,7 +3,7 @@ import { CanvasTexture, SRGBColorSpace } from 'three'
 import { fraction } from '../../core/seed.ts'
 
 const navy = '#0b1726',
-  mint = '#54eee3',
+  mint = '#eac98c',
   gold = '#ffba60',
   steel = '#96b1c0'
 
@@ -42,7 +42,7 @@ export function expressAtlas() {
   }
   function saloon(i: number, row: number) {
     const seed = i + row * 11
-    const warm = fraction(seed, 31) > 0.63
+    const warm = fraction(seed, 31) > 0.24
     panel(-79, 88, 158, 161, steel, 21)
     panel(-77, 90, 154, 157, navy, 20)
     panel(
@@ -55,7 +55,7 @@ export function expressAtlas() {
         142,
         ...(warm
           ? ['#cd8443', '#fff0c2', '#ba825e', '#344056']
-          : ['#387b94', '#ccf6ff', '#84bdd2', '#283e5b']),
+          : ['#355176', '#bddae2', '#66959f', '#263454']),
       ),
       15,
     )
@@ -104,9 +104,9 @@ export function expressAtlas() {
     panel(-29, 65, 58, 5, gold)
   }
   function side(row: number) {
-    panel(0, 0, 2048, 384, wash(0, 384, '#39596e', '#bad8df', '#415b72', '#0a1526'))
+    panel(0, 0, 2048, 384, wash(0, 384, '#223854', '#568080', '#173e49', '#0a1526'))
     panel(0, 55, 2048, 211, navy)
-    panel(0, 265, 2048, 18, '#087d88')
+    panel(0, 265, 2048, 18, '#16424d')
     panel(0, 286, 2048, 4, mint)
     panel(0, 296, 2048, 2, gold)
     for (let i = 0; i < 11; i++) {
@@ -129,7 +129,12 @@ export function expressAtlas() {
   }
   function cab(rear: boolean) {
     panel(0, 0, 320, 256, wash(0, 256, '#577488', navy, '#13767e', navy))
+    panel(9, 12, 302, 170, '#b18558', 35)
     panel(12, 15, 296, 164, navy, 32)
+    for (let i = 0; i < 5; i++) {
+      panel(34 + i * 6, 28 + i * 3, 40 - i * 6, 1.5, gold)
+      panel(246, 28 + i * 3, 40 - i * 6, 1.5, gold)
+    }
     label('R03  EXPRESS', 160, 49, 26, gold)
     for (const hand of [-1, 1]) {
       c.save()
@@ -142,14 +147,21 @@ export function expressAtlas() {
       panel(42, 120, 8, 4, gold)
       panel(21, 177, 118, 4, mint)
       panel(66, 188, 70, 28, navy, 14)
-      for (const x of [84, 116]) panel(x - 10, 192, 20, 20, rear ? '#ff3125' : '#e6fcff', 10)
+      for (const x of [84, 116]) {
+        panel(x - 13, 189, 26, 26, '#d7a260', 13)
+        panel(x - 11, 191, 22, 22, navy, 11)
+        panel(x - 9, 193, 18, 18, rear ? '#ff3125' : '#fff3c8', 9)
+      }
+      for (let j = 0; j < 4; j++) panel(29 + j * 5, 193 + j * 5, 34 - j * 5, 2, gold)
       c.translate(111, 157)
       c.rotate(0.8)
       panel(-2, -8, 4, 93, navy)
       panel(-24, 61, 55, 4, navy)
       c.restore()
     }
-    label('NL  03', 160, 207, 18, '#e1f9f6')
+    panel(135, 180, 50, 45, '#bc8650', 22)
+    panel(138, 183, 44, 39, navy, 19)
+    label('NL', 160, 209, 20, gold)
     panel(30, 228, 260, 14, navy, 7)
   }
   for (let row = 0; row < 2; row++) {

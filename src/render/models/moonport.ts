@@ -597,26 +597,37 @@ function cabinTrim(m: Metalwork, d: number) {
 const saloonRoof = panel(cfg.car_width_m, 0.52, cfg.car_length_m - 0.2, 0.21)
 const saloonSide = panel(0.59, 1.14, cfg.car_length_m - 0.2, 0.21)
 
-/** Three suspended saloons, coupled over one continuous walkable floor at local Y zero. */
-export function portExpress(p: Pick<Port, 'seed'>, inland = false) {
+/** P04 uses a common chassis. For S30 build one saloon at a time, floor at local Y zero. */
+export function portExpress(p: Pick<Port, 'seed'>, saloon?: -1 | 0 | 1) {
+  const inland = saloon !== undefined,
+    length = inland ? cfg.car_length_m : expressLength
   const m = new Metalwork()
   const w = cfg.car_width_m,
     d = cfg.car_length_m
   const paint = [0x982719, 0x126269, 0x332455][hash(p.seed, 418) % 3]
-  cabinTrim(m, expressLength)
-  m.box([0, -cabin.floor / 2, 0], [w - 0.12, cabin.floor, expressLength], enamel)
-  m.box([0, 3.32, 0], [w - 0.49, 0.24, expressLength], slate)
+  cabinTrim(m, length)
+  m.box([0, -cabin.floor / 2, 0], [w - 0.12, cabin.floor, length], enamel)
+  m.box([0, 3.32, 0], [w - 0.49, 0.24, length], slate)
   for (const s of sides) {
-    routePlate(m, s, expressLength, inland)
-    m.box([0, -0.045, (s * expressLength) / 2], [w, 0.08, 0.06], warm)
+    if (inland && s !== saloon) {
+      // A flexible floor plate bridges the wedge between turning car ends.
+      if (s > 0) {
+        m.box([0, 0.014, length / 2], [w - 0.22, 0.022, 0.38], lacquer)
+        for (const side of sides)
+          m.box([side * (w / 2 - 0.29), 1.57, length / 2], [0.33, 3.17, 0.35], slate)
+      }
+      continue
+    }
+    routePlate(m, s, length, inland)
+    m.box([0, -0.045, (s * length) / 2], [w, 0.08, 0.06], warm)
     for (const t of sides)
       m.box(
-        [s * (w / 2 - 0.29), 0.44, t * (expressLength / 2 - 0.087)],
+        [t * (w / 2 - 0.29), 0.44, s * (length / 2 - 0.087)],
         [0.24, 0.15, 0.12],
-        t > 0 ? red : bulb,
+        s > 0 ? red : bulb,
       )
   }
-  for (const car of [-1, 0, 1]) {
+  for (const car of inland ? [0] : [-1, 0, 1]) {
     const z = car * d
     m.part(saloonRoof, [0, 3.46, z], [1, 1, 1], enamel)
     for (const side of sides) {
@@ -653,7 +664,7 @@ export function portExpress(p: Pick<Port, 'seed'>, inland = false) {
       }
     }
     m.box([0, 3.16, z], [0.48, 0.09, d - 0.78], warm)
-    if (car < 1)
+    if (!inland && car < 1)
       for (const s of sides) m.box([s * (w / 2 - 0.29), 1.57, z + d / 2], [0.33, 3.17, 0.23], slate)
   }
   return m.build()

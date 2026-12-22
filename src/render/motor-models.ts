@@ -554,7 +554,7 @@ interface BodyPlan {
   market: boolean
   /** Lowrider, drift or rocket garage body. */
   custom: boolean
-  /** Joint for painted panels: clear-coated on the custom bodies. */
+  /** Joint for painted panels: clear-coated on passenger cars. */
   enamel: number
   bus: boolean
   cab: boolean
@@ -644,7 +644,7 @@ function bodyPlan(kind: RoadKind, style: Kind | BodyStyle): BodyPlan {
     rally,
     market,
     custom,
-    enamel: custom ? Joint.clearCoat : Joint.paint,
+    enamel: car ? Joint.clearCoat : Joint.paint,
     bus,
     cab,
     sport,
@@ -977,7 +977,7 @@ function addLamps(model: Model, plan: BodyPlan, side: number) {
   const sideX = side * x
   for (const end of [-1, 1]) {
     const y = car ? 0.57 : 0.72
-    if (plan.classic) {
+    if (plan.classic || plan.cab) {
       // Twin round lamps with chrome bezels and a low indicator.
       for (const across of [0.492, 0.707]) {
         const disk = (radius: number, depth: number, color: number) =>
@@ -988,7 +988,7 @@ function addLamps(model: Model, plan: BodyPlan, side: number) {
             y,
             end * (z + depth),
           )
-        disk(0.107, 0.008, 0xb9bdbc)
+        disk(0.107, 0.008, plan.cab ? brass : 0xb9bdbc)
         model.joint = end === 1 ? Joint.headlamp : Joint.tailLamp
         disk(0.081, 0.034, ivory)
         model.joint = Joint.trim
@@ -1224,6 +1224,27 @@ function addEnds(model: Model, plan: BodyPlan) {
     model.box(0, 0.875, z + 0.044, 0.166, 0.129, 0.032, 0x8a98ab)
     signPlate(model, 0, 0.489, z + 0.041, 0.49, 0.157, Joint.numberPlate)
   } else {
+    if (plan.cab) {
+      // A fluted radiator and swept bonnet spears echo the tram windbreaks.
+      model.box(0, 0.728, z - 0.012, 0.51, 0.34, 0.046, ink)
+      for (let j = -6; j <= 6; j++) {
+        const h = 0.29 - 0.009 * Math.abs(j)
+        model.box(j * 0.037, 0.65 + h / 2, z + 0.02, 0.014, h, 0.021, brass)
+      }
+      for (const side of [-1, 1]) {
+        model.box(side * 0.48, belt + 0.004, z - 0.49, 0.024, 0.016, 0.54, brass)
+        for (let j = 0; j < 3; j++)
+          model.box(
+            side * (plan.x - 0.002),
+            belt - 0.137 - 0.043 * j,
+            0,
+            0.026,
+            0.018,
+            2 * z - 0.62,
+            j === 0 ? brass : ink,
+          )
+      }
+    }
     // Car grille, badge, boot lid trim and high-level brake light.
     model.box(0, 0.48, z, 0.69, 0.19, 0.03, ink)
     for (let i = 0; i < 3; i++) model.box(0, 0.425 + i * 0.06, z + 0.022, 0.62, 0.015, 0.015, brass)

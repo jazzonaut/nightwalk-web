@@ -81,7 +81,7 @@ function avenue(m: Metalwork, w: Skyway) {
       const z = (j * w.gap) / posts,
         x = rim(z) - s * 0.08
       m.box([x, 0.59 + y, z], [0.12, 0.73, 0.11], lacquer)
-      if (j % 3 === 0) {
+      if (j % 3 === 0 && (Math.abs(j) % 18 < 9 || Math.abs(j) > posts - 4)) {
         m.box([x, y + 1.06, z], [0.2, 0.27, 0.19], opal)
         m.box([x, y + 1.22, z], [0.23, 0.066, 0.23], bronze)
       }
@@ -146,7 +146,7 @@ function gallery(m: Metalwork, w: Skyway) {
     const z = (j * (extent - 0.065)) / posts,
       x = outer(z) + 0.05
     m.box([x, y + 0.48, z], [0.084, 0.96, 0.092], lacquer)
-    if (j % 3 === 0) {
+    if (j % 3 === 0 && (j % 2 === 0 || Math.abs(j) < 5)) {
       m.box([x, y + 1.15, z], [0.14, 0.28, 0.15], opal)
       m.box([x, y + 1.31, z], [0.19, 0.06, 0.19], bronze)
       m.box([x + 1.21, y + 3.22, z], [0.44, 0.09, 0.38], warm)
@@ -181,6 +181,7 @@ function gallery(m: Metalwork, w: Skyway) {
       sheet(lip, lip, h, h + 0.26, lacquer)
       sheet(lip, lip, h + 0.26, h + 0.32, bronze)
       for (let j = -5; j <= 5; j++) {
+        if ((j + Math.round(h / 4.2)) % 3 !== 0) continue
         const z = (extent * j) / 6
         m.box([lip(z) + 0.28, h - 0.383, z], [0.25, 0.078, 0.42], opal)
       }
@@ -208,19 +209,30 @@ export function wayGarden(garden: PortGarden, c: Court) {
   const w = c.way
   for (let h = w.low + 0.38; h < w.high - 0.6; h += 8.4) {
     if (h > w.floor - 1.6 && h < w.floor + 3.8) continue
-    for (let z = -w.extent + 0.55; z < w.extent - 0.4; z += 0.84) {
+    // Each household tends a different length of the common planter.
+    const centre = rng.range(-w.extent * 0.7, w.extent * 0.7)
+    for (let z = -w.extent + 0.55; z < w.extent - 0.4; z += rng.range(0.56, 1.05)) {
+      const lush = Math.abs(z - centre) < w.extent * 0.22
+      if (!lush && hash(c.seed, Math.floor(h), Math.floor(z / 4)) % 3 === 0) continue
       const x = frontage(w, z)
       const a = Math.atan2(1, (frontage(w, z + 0.1) - frontage(w, z - 0.1)) * 5)
       garden.spray(
         rng.int(3),
         [x - 0.56, h + 0.19, z],
-        [-0.14, rng.range(0.54, 1.1), 0],
+        [-0.14, lush ? rng.range(1.05, 1.88) : rng.range(0.32, 0.91), 0],
         1.34,
         a,
         0.94,
       )
-      if (rng.int(3) === 0)
-        garden.spray(3, [x - 0.87, h + 0.28, z], [-0.09, -rng.range(0.65, 1.5), 0], 1.02, a, 0.8)
+      if (lush || rng.int(4) === 0)
+        garden.spray(
+          3,
+          [x - 0.87, h + 0.28, z],
+          [-0.09, -rng.range(0.53, lush ? 2.36 : 1.28), 0],
+          1.02,
+          a,
+          0.8,
+        )
     }
   }
 }

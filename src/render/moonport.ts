@@ -18,7 +18,7 @@ import portSurfaces from './shaders/moonport.glsl?raw'
 /** One shell and one mesh per cabin. Translation only, in world metres. */
 export class Moonport {
   readonly courts: SkyCourts
-  private portMaterial: T.ShaderMaterial
+  readonly portMaterial: T.ShaderMaterial
   private foliage: T.ShaderMaterial
   private lift?: T.BufferGeometry
   private active?: readonly Port[]
@@ -77,17 +77,20 @@ void main(){
 attribute vec4 paint;
 attribute vec2 pivot;
 flat out vec2 layoutData;
+varying vec2 galleryGrid;
 varying vec3 P,N,metres;
 flat out vec4 coating;
 void main(){
- layoutData=pivot;
+ layoutData=pivot;galleryGrid=vec2(0.);
  #ifdef USE_INSTANCING
    vec3 scale=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
    N=normal/scale;
+   // Close the ribbon with a whole number of bays at the perimeter seam.
+   if(paint.a==47.) galleryGrid=pivot*vec2(round(2.*(scale.x+scale.z)/2.58),1.);
    metres=position*scale;
    vec3 local=(instanceMatrix*vec4(position,1.)).xyz;
  #else
-   N=normal;
+   N=mat3(modelMatrix)*normal;
    metres=position;
    vec3 local=position;
  #endif

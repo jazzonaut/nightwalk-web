@@ -2,7 +2,7 @@
 // nearest source of its kind (trains, vents, stalls, traffic, crowds, water).
 
 import { Ray, Vector3 } from 'three'
-import { trainProgress, trainVelocity } from '../core/rail.ts'
+import { carriageX, trainProgress, trainVelocity } from '../core/rail.ts'
 import { audio, scenery, roadTraffic, blueHour } from '../core/config.ts'
 import { lineAt, linePhase } from '../core/rail.ts'
 import { Rng } from '../core/seed.ts'
@@ -316,10 +316,11 @@ export class Soundscape {
     const track = lineAt(x)
     const period = speed * interval
     const phase = trainProgress(city.uniforms.time.value) + track * linePhase
+    const trainZ = phase + Math.round((z - phase) / period) * period
     const train = {
-      x: track,
+      x: carriageX(track, trainZ),
       y: rail_height + 1.5,
-      z: phase + Math.round((z - phase) / period) * period,
+      z: trainZ,
     }
 
     // Both banks of the current and following waterway.

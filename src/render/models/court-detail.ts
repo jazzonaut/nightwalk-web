@@ -1,4 +1,5 @@
 // Furnishings inside walkable gallery bays, foliage and the stocked market counters.
+import { CylinderGeometry, TorusGeometry } from 'three'
 import { wayGarden } from './skyway.ts'
 import { atriumDetail } from './court-atrium.ts'
 import { courtKit, type Court } from '../../core/sky-courts.ts'
@@ -154,15 +155,55 @@ export function courtDetail(c: Court, m: PortShell, garden: PortGarden) {
   return m.build()
 }
 
+/** Local Z in metres of the repeated non-food bay, keeping both hot counters. */
+export function laundryBay(c: Court) {
+  return c.seed % 2 ? 9 : 15
+}
+
+const washerRim = new TorusGeometry(0.302, 0.034, 10, 48).rotateY(Math.PI / 2)
+const porthole = new CylinderGeometry(0.29, 0.29, 0.046, 48).rotateZ(Math.PI / 2)
+
+function laundry(m: PortShell, y: number, z: number) {
+  const saved = m.pivot
+  for (let j = -2; j <= 2; j++) {
+    const u = z + j * 1.01
+    for (let row = 0; row < 2; row++) {
+      const h = y + 1.68 + row * 0.97
+      m.pivot = [u, h]
+      m.box([-12.29, h + 0.04, u], [0.86, 0.952, 0.986], lacquer)
+      m.box([-11.85, h + 0.04, u], [0.043, 0.918, 0.951], 0x698383)
+      m.part(washerRim, [-11.804, h, u], [1, 1, 1], bronze)
+      m.part(porthole, [-11.81, h, u], [1, 1, 1], -46)
+      m.box([-11.813, h + 0.406, u], [0.049, 0.101, 0.912], lacquer)
+      m.box([-11.78, h + 0.406, u - 0.24], [0.021, 0.045, 0.18], (j + row) % 2 ? opal : bronze)
+      for (const s of sides)
+        m.part(porthole, [-11.776, h + 0.406, u + 0.25 + s * 0.09], [1, 0.126, 0.126], bronze)
+    }
+  }
+  m.pivot = saved
+  for (const side of sides) {
+    for (let i = 0; i < 4; i++) {
+      const h = y + 1.285 + i * 0.089
+      m.box(
+        [-11.43, h, z + side * 1.7 + i * 0.012],
+        [0.52, 0.087, 0.82],
+        i % 2 ? 0xc1aa8a : 0x39817e,
+      )
+      m.box([-11.162, h, z + side * 1.7 + 0.26], [0.017, 0.086, 0.036], 0xf1dab1)
+    }
+  }
+}
+
 // A neighbourhood storefront faces east into the walk. The projecting valance,
 // display cases and stock are all behind the primary pedestrian lane.
 function shop(m: PortShell, c: Court, z: number, garden: PortGarden, rng: Rng) {
   const y = c.middle!
   const kind = (Math.floor((z + 18) / 6) + c.seed) % 4
+  const wash = z === laundryBay(c)
   const paint = trim[kind]
   const saved = m.pivot
   m.pivot = [z, y + 3.99]
-  m.box([-6.76, y + 3.99, z], [0.18, 0.68, 4.6], -25 - kind)
+  m.box([-6.76, y + 3.99, z], [0.18, 0.68, 4.6], wash ? -45 : -25 - kind)
   m.pivot = saved
   for (const s of sides) {
     m.box([-12.29, y + 1.71, z + s * 2.7], [0.81, 3.42, 0.16], lacquer)
@@ -177,6 +218,7 @@ function shop(m: PortShell, c: Court, z: number, garden: PortGarden, rng: Rng) {
     m.box([-8.43, y + 2.88, along], [0.038, 0.036, 0.43], bronze)
     m.box([-10.98, y + 0.57, along], [0.124, 1.08, 0.054], bronze)
   }
+  if (wash) return laundry(m, y, z)
   // Neon-backed niches, cut brass shelf lips, staggered books and stoneware.
   for (let i = 0; i < 3; i++) {
     const h = y + 1.31 + i * 0.6

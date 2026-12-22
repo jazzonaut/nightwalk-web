@@ -2,6 +2,7 @@
 varying vec3 N,metres;
 flat in vec4 coating;
 flat in vec2 layoutData;
+varying vec2 galleryGrid;
 uniform float riverEnd;
 uniform sampler2D masonryMap,roomAtlas,courtMap;
 void main(){
@@ -10,7 +11,7 @@ void main(){
  vec2 uv=faceMetres(metres,n);
  int kind=int(coating.a);
  vec3 c=coating.rgb;
- if((kind>=21&&kind<=28)||(kind>=31&&kind<=34)||kind==43||kind==44){
+ if((kind>=21&&kind<=28)||(kind>=31&&kind<=34)||(kind>=43&&kind<=45)){
    // Signs face both ways. Reverse the back face so it remains legible from the lift.
    bool side=abs(n.x)>.5;
    vec2 st=(vec2(side?metres.z:metres.x,metres.y)-layoutData)/vec2(4.6,.68);
@@ -21,6 +22,17 @@ void main(){
    coord.y=(panels-1.-float(row)+coord.y)/panels;
    vec3 ink=texture2D(courtMap,coord).rgb;
    c=abs(n.y)<.5?ink*ink*vec3(1.63,1.31,1.08):vec3(.11,.055,.021);
+ }else if(kind==46){
+   // Wet glass in front of tumbling linen. Opposite stacks alternate wash cycles.
+   vec2 p=(metres.zy-layoutData)*3.45;
+   float phase=time*3.*step(.5,mod(round(layoutData.x)+round(layoutData.y),2.));
+   vec2 spin=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*p;
+   float linen=texture2D(aggregate,.43*spin).r;
+   float fold=smoothstep(.22,.62,linen+.24*spin.x-.35*p.y);
+   c=mix(vec3(.006,.013,.028),vec3(.23,.36,.38)*linen,fold);
+   c*=1.-.77*smoothstep(.62,1.,length(p));
+   c+=vec3(.39,.29,.19)*exp(-80.*abs(length(p)-.82))*max(0.,p.y);
+   c+=vec3(.18,.23,.31)*pow(1.-abs(dot(n,eye)),3.);
  }else if(kind==38||kind==39||kind==42){
     // Rain-dark aggregate and a flush, interrupted centre stripe.
     float grit=texture2D(aggregate,uv*.84).r;
@@ -146,22 +158,38 @@ void main(){
       stone+=lamp*vec3(.62,.27,.078);
     }
     c=stone+vec3(.07,.105,.23)*max(0.,n.y)+vec3(.21,.095,.03)*pow(max(0.,n.y),6.);
- }else if(kind==10||kind==30||kind==40||kind==41){
+ }else if(kind==10||kind==30||kind==40||kind==41||kind==47){
     // The long facade wraps past 45 degrees. Keep room addresses continuous around each bend.
     if(kind==41||kind==40)uv=metres.zy;
     // Moonport stone spandrels, brass reveals and recessed apartment lights.
     vec2 grid=uv/vec2(2.58,4.2);
     if(kind==40)grid=vec2(metres.z/3.3,(metres.y-layoutData.y)/3.4);
+    if(kind==47)grid=galleryGrid;
     vec2 pane=fract(grid)-.5;
     vec2 aa=min(fwidth(grid),vec2(.24));
     vec2 edge=abs(pane);
     vec2 mask=1.-smoothstep(vec2(.365,.31),vec2(.38,.33)+aa,edge);
     vec2 address=floor(grid)*13.2+floor((P.xz-metres.xz)*.34+.5);
     float lit=smoothstep((kind==30||kind==41)?.34:.65,(kind==30||kind==41)?.72:.91,noise(address));
-    if(kind==40)lit=.94;
+    if(kind==47){
+      // A shared dining floor above quieter flats, with a continuous brass transom.
+      float floorUse=hash(floor((P.xz-metres.xz)*.34+.5));
+      float dining=1.-step(.5,abs(floor(grid.y)-floor(floorUse*4.)));
+      lit=mix(.08+.51*lit,.71+.29*hash(address),dining);
+      mask=1.-smoothstep(vec2(.45,.32),vec2(.48,.35)+aa,edge);
+    }
+    // Group shop lights by frontage, then vary apartment glazing by address.
+    if(kind==40){
+      float shop=hash(vec2(floor(grid.x/3.),layoutData.x));
+      lit=shop<.32?.065:shop<.8?.56:1.;
+    }
     if(kind==30||kind==41){
       float occupied=hash(address+floor(metres.xz*.052));
-      lit*=.12+.88*smoothstep(.22,.53,occupied);
+      lit*=.06+.81*smoothstep(.34,.66,occupied);
+      if(hash(address+17.)>.936){
+        mask=1.-smoothstep(vec2(.435,.382),vec2(.45,.4)+aa,edge);
+        lit=.98;
+      }
     }
     vec3 stone=texture2D(masonryMap,uv/vec2(5.76,5.12)).rgb;
     vec3 base=vec3(.096,.126,.212)*(.31+stone.g*.46+.23*abs(n.x));
@@ -191,6 +219,10 @@ void main(){
     float mullion=1.-smoothstep(.012,.024+aa.x,abs(pane.x+.115));
     window*=1.-.82*mullion;
     window+=vec3(.028,.039,.079)*(.35+edge.y);
+    if(kind==47){
+      float transom=1.-smoothstep(.007,.018+aa.y,abs(pane.y-.18));
+      window=mix(window,vec3(.29,.156,.06),transom);
+    }
     if(kind==40 && mod(floor(grid.x),3.)==0.){
       // A full-height pair of glazed lobby doors with a central stile and two brass pulls.
       mask.y=1.-smoothstep(.31,.34+aa.y,pane.y);

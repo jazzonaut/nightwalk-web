@@ -60,7 +60,7 @@ function clearance(craft: Craft) {
     (1 - smoothstep(boulevardDistance, buffer, bay))
   const rail =
     Math.max(0, scenery.blocks.rail_height + skycraft.drifter.altitude_min - y) *
-    (1 - smoothstep(Math.abs(x - lineAt(x)), buffer, buffer + margin))
+    (1 - smoothstep(Math.abs(x - lineAt(x)) - worldgen.rail.bend_m, buffer, buffer + margin))
   return Math.max(deckLift, grove, shuttle, rail)
 }
 

@@ -3,7 +3,7 @@
 
 import { berthRails } from './sky-links.ts'
 import { portRide } from './port-transit.ts'
-import { trainProgress } from './rail.ts'
+import { carriageX, trainProgress } from './rail.ts'
 import { actions } from './actions.ts'
 import { Euler, MathUtils, Vector3 } from 'three'
 
@@ -290,22 +290,32 @@ function collide(game: Game, dt: number) {
     )
   }
   const rail = lineAt(p.x)
-  if (Math.abs(p.x - rail) < TRAIN_CONTACT_RANGE_M) {
+  if (Math.abs(p.x - rail) < TRAIN_CONTACT_RANGE_M + worldgen.rail.bend_m) {
     const { train_speed, train_interval, rail_height } = scenery.blocks
     const phase = trainProgress(game.railTime) + rail * linePhase
     const repeat = train_speed * train_interval
-    addMovingContact(
-      close,
-      p,
-      boxContact(
-        rail,
-        rail_height + TRAIN_CENTRE_ABOVE_RAIL_M,
-        phase + repeat * Math.round((p.z - phase) / repeat),
-        TRAIN_WIDTH_M,
-        TRAIN_HEIGHT_M,
-        carriageCount * carriageLength,
-      ),
-    )
+    const middle = phase + repeat * Math.round((p.z - phase) / repeat)
+    for (let i = 0; i < carriageCount; i++) {
+      const centre = middle + (i - (carriageCount - 1) / 2) * carriageLength
+      if (Math.abs(p.z - centre) > carriageLength) continue
+      // Short contact strips follow the rigid chord, not the curved rail underneath.
+      const step = carriageLength / 4
+      for (let j = 0; j < 4; j++) {
+        const z = centre - carriageLength / 2 + (j + 0.5) * step
+        addMovingContact(
+          close,
+          p,
+          boxContact(
+            carriageX(rail, centre, z, repeat),
+            rail_height + TRAIN_CENTRE_ABOVE_RAIL_M,
+            z,
+            TRAIN_WIDTH_M,
+            TRAIN_HEIGHT_M,
+            step,
+          ),
+        )
+      }
+    }
   }
 
   // Horizontal sweep, one axis at a time.

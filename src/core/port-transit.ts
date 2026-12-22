@@ -31,7 +31,44 @@ export type PortLine = {
   to: string
 }
 
-/** Three contiguous carriages share a level floor and a single translation. */
+// Zero cross-track velocity at both docks, unit displacement at midspan.
+function sweep(l: PortLine, t: number) {
+  if (l.kind === 'Night tram') {
+    // Both end cars must fit on the tangent when either door opens.
+    const run = Math.abs(l.run) - l.length
+    if (run <= 0) return 0
+    const u = (t * Math.abs(l.run) - l.length / 2) / run
+    if (u <= 0 || u >= 1) return 0
+    return 16 * u * u * (1 - u) * (1 - u) * Math.min(1, (run / (2 * l.length)) ** 2)
+  }
+  return l.kind === 'Comet' ? 16 * t * t * (1 - t) * (1 - t) : 0
+}
+
+/** Guideway centre X in metres at normalised progress [0,1]. */
+export function carX(l: PortLine, t: number) {
+  return l.x + worldgen.sky_courts.comet_bend_m * sweep(l, t)
+}
+
+/** Level floor height in metres at normalised progress [0,1]. */
+export function carY(l: PortLine, t: number) {
+  return (
+    l.y + l.rise * t + (l.kind === 'Comet' ? worldgen.sky_courts.comet_climb_m * sweep(l, t) : 0)
+  )
+}
+
+/** X in world metres along a walkable floor. Rigid saloons share their joint
+ * positions on the guideway. Offset is signed Z from the train centre in metres. */
+export function floorX(line: PortLine, t: number, offset: number) {
+  if (line.kind !== 'Night tram') return carX(line, t)
+  const d = cfg.car_length_m
+  const along = Math.min(line.length, Math.max(0, offset + line.length / 2))
+  const start = Math.min(2, Math.floor(along / d)) * d
+  const a = carX(line, t + (start - line.length / 2) / line.run)
+  const b = carX(line, t + (start + d - line.length / 2) / line.run)
+  return a + (b - a) * ((along - start) / d)
+}
+
+/** Three contiguous carriages share a level floor. */
 export const expressLength = 3 * cfg.car_length_m
 /** Half the depth of the crosswalk in the centre of the aperture, in metres. */
 export const bridgeHalf = 2.5
@@ -164,7 +201,7 @@ function guardStops(
     if (sign !== open)
       close.push(
         boxContact(
-          line.x,
+          floorX(line, progress, sign * (line.length / 2 - inset)),
           y + height / 2,
           z + sign * (line.length / 2 - inset),
           width,
@@ -193,25 +230,28 @@ function carry(
     for (const line of site.lines) {
       const width = line.width ?? cfg.car_width_m
       const rim = line.width && line.kind !== 'Sky liner' ? 0.12 : cabin.seatWidth
-      const { x, phase, rise, run, length } = line
+      const { phase, rise, run, length } = line
       if (
-        Math.abs(p.x - x) > width ||
+        Math.abs(p.x - line.x) > width + worldgen.sky_courts.comet_bend_m ||
         Math.abs(p.z - site.z) > Math.abs(line.z - site.z) + length + Math.abs(run) + 2
       )
         continue
       const t = carProgress(game.time + phase, line.ride),
         old = carProgress(game.time + phase - dt, line.ride)
-      const y = line.y + t * rise,
+      const offset = p.z - line.z - old * run,
+        previousX = floorX(line, old, offset),
+        y = carY(line, t),
         z = line.z + t * run
-      const above = p.y - (line.y + old * rise)
+      const above = p.y - carY(line, old)
       const support = above > 2 ? cabin.roof : above > 0.5 ? cabin.seatHeight : 0
       if (
         game.ground &&
         !game.flight &&
         Math.abs(above - support) < 0.01 &&
         Math.abs(p.z - (line.z + old * run)) < length / 2 &&
-        Math.abs(p.x - x) < width / 2
+        Math.abs(p.x - previousX) < width / 2
       ) {
+        p.x += floorX(line, t, offset) - previousX
         p.z += run * (t - old)
         // Keep a passenger leaning against a moving end gate just inside its
         // swept edge. A sub-ulp drift outside would bypass the next axis sweep.
@@ -229,30 +269,39 @@ function carry(
       )
         guardStops(line, site.z, t, y, z, close)
       if (Math.abs(p.z - z) >= length) continue
-      close.push(boxContact(x, y - cabin.floor / 2, z, width, cabin.floor, length, true))
-      for (const s of [-1, 1])
+      // Only the two neighbouring strips can meet a passenger at a gangway.
+      const strips = line.kind === 'Night tram' ? 6 : 1
+      const step = length / strips
+      for (let i = 0; i < strips; i++) {
+        const along = (i - (strips - 1) / 2) * step
+        if (strips > 1 && Math.abs(p.z - z - along) > step + physics.body.radius) continue
+        const x = floorX(line, t, along),
+          centre = z + along
+        close.push(boxContact(x, y - cabin.floor / 2, centre, width, cabin.floor, step, true))
+        for (const s of [-1, 1])
+          close.push(
+            boxContact(
+              x + (s * (width - rim)) / 2,
+              y + cabin.seatHeight / 2,
+              centre,
+              rim,
+              cabin.seatHeight,
+              step,
+              true,
+            ),
+          )
         close.push(
           boxContact(
-            x + (s * (width - rim)) / 2,
-            y + cabin.seatHeight / 2,
-            z,
-            rim,
-            cabin.seatHeight,
-            length,
+            x,
+            y + (cabin.ceiling + cabin.roof) / 2,
+            centre,
+            width,
+            cabin.roof - cabin.ceiling,
+            step,
             true,
           ),
         )
-      close.push(
-        boxContact(
-          x,
-          y + (cabin.ceiling + cabin.roof) / 2,
-          z,
-          width,
-          cabin.roof - cabin.ceiling,
-          length,
-          true,
-        ),
-      )
+      }
     }
 }
 
@@ -280,9 +329,9 @@ export function portHint(game: Game) {
         const wait = Math.ceil(leg - (clock % leg))
         const label = port.name + ' · '
         if (
-          Math.abs(p.x - line.x) < width / 2 &&
+          Math.abs(p.x - floorX(line, t, p.z - line.z - t * line.run)) < width / 2 &&
           Math.abs(p.z - (line.z + t * line.run)) < line.length / 2 &&
-          Math.abs(p.y - line.y - t * line.rise) < 1
+          Math.abs(p.y - carY(line, t)) < 1
         )
           return (
             label +

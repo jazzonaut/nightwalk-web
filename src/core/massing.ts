@@ -4,6 +4,7 @@
 
 import type { Block } from './buildings.ts'
 import { worldgen } from './config.ts'
+import { district, lineAt } from './rail.ts'
 import { roadsBetween } from './roads.ts'
 import { fraction, hash } from './seed.ts'
 
@@ -20,6 +21,8 @@ const UPPER_SETBACK_FRACTION = 0.58
 export function validateMassing(settings = massingSettings) {
   if (
     ![
+      settings.gallery_chance,
+      settings.rail_gallery_chance,
       settings.highrise_height,
       settings.slab_min_aspect,
       settings.slab_max_height,
@@ -30,6 +33,10 @@ export function validateMassing(settings = massingSettings) {
       settings.terrace_fraction,
       settings.court_fraction,
     ].every(Number.isFinite) ||
+    settings.gallery_chance < 0 ||
+    settings.gallery_chance > 1 ||
+    settings.rail_gallery_chance < 0 ||
+    settings.rail_gallery_chance > 1 ||
     settings.slab_min_aspect <= 1 ||
     settings.highrise_height < worldgen.buildings.min_height ||
     settings.slab_max_height < settings.highrise_height ||
@@ -202,4 +209,58 @@ export function shapeTower(blocks: Block[], first: number) {
   if (form === 3 && cross >= worldgen.facades.window_spacing)
     retreat(upper, shortAxis, cross, (base.seed & 1) === 1)
   return limit
+}
+
+/** Four floors fit a common bay casting. Keep the setback and upper wing inside
+ * a single existing solid. Neither the street frontage nor the roof moves. */
+export const galleryFloors = 4
+
+/** Cut one inhabited recess in a non-beacon tower, after all height limits. */
+export function carveGallery(blocks: Block[], first: number) {
+  const base = blocks[first],
+    { min, max } = base.box
+  const x = (min.x + max.x) / 2,
+    z = (min.z + max.z) / 2
+  const railway = district(x, z) === 1
+  const chance = railway ? massingSettings.rail_gallery_chance : massingSettings.gallery_chance
+  if (fraction(base.seed, 0xaced) >= chance) return
+  // S30 evaluates the original ground section height to choose its lift and arch.
+  const stationEdge =
+    worldgen.roads.major_spacing - Math.abs(x - lineAt(x)) <=
+    worldgen.roads.major_width / 2 + worldgen.roads.sidewalk_width + (max.x - min.x) / 2 + 0.01
+  for (let k = blocks.length - 1; k >= first; k--) {
+    if (k === first && stationEdge) continue
+    const section = blocks[k],
+      box = section.box
+    const width = box.max.x - box.min.x,
+      depth = box.max.z - box.min.z
+    const along = width > depth ? 'x' : 'z'
+    const span = Math.max(width, depth)
+    const cut = Math.min(
+      span * massingSettings.terrace_fraction,
+      span - massingSettings.min_wing_span,
+    )
+    if (
+      cut < worldgen.facades.window_spacing ||
+      Math.min(width, depth) < 2 * worldgen.facades.window_spacing
+    )
+      continue
+    const start = k === first ? groundFloorHeight : box.min.y
+    const lower = k === first ? massingSettings.podium_floors : 2
+    const available = Math.floor((box.max.y - start) / floorHeight) - lower - galleryFloors - 2
+    if (available < 0) continue
+    const level = start + (lower + (hash(base.seed, 193) % (available + 1))) * floorHeight
+    const waist = box.clone(),
+      crown = box.clone()
+    box.max.y = waist.min.y = level
+    waist.max.y = crown.min.y = level + galleryFloors * floorHeight
+    // Face the nearest rail boulevard where the broad side permits, otherwise
+    // alternate between a single projecting wing and a paired cantilever.
+    const fractionLow =
+      railway && along === 'x' ? (x > lineAt(x) ? 1 : 0) : (hash(base.seed, 157) % 3) / 2
+    waist.min[along] += fractionLow * cut
+    waist.max[along] -= (1 - fractionLow) * cut
+    blocks.splice(k + 1, 0, { ...section, box: waist, gallery: true }, { ...section, box: crown })
+    return
+  }
 }

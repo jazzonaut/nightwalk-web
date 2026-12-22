@@ -579,6 +579,7 @@ export class Architecture {
       let ground = cell.blocks[0]
       for (const [index, block] of cell.blocks.entries()) {
         if (block.box.min.y === 0) ground = block
+        if (block.gallery) continue
         const reach = block.roof ? aerial + AERIAL_REACH : silhouette + COUNTER_REACH
         if (block.box.distanceToPoint(eye) > reach + step) continue
         let details = this.cache.get(block)

@@ -61,7 +61,7 @@ export function medianPad(p: V) {
   const road = roadAt(p),
     cross = nearestRoad(p[road.axis])
   return (
-    Math.abs(p.x - lineAt(p.x)) >
+    Math.abs(p.x - lineAt(p.x)) - worldgen.rail.bend_m >
       skycraft.render.wash_radius + skycraft.turn.lane_offset_magnitude &&
     road.half === worldgen.roads.major_width / 2 &&
     road.position === p[across(road.axis)] &&

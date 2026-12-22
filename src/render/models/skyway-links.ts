@@ -61,11 +61,11 @@ function span(m: Metalwork, b: WayBlock, strip: RoadStrip) {
       const x = p.x - b.x + (across ? 0 : offset),
         z = p.z - b.z - (across ? offset : 0)
       m.box([x, p.y + 0.6, z], [0.108, 0.63, 0.108], lacquer)
-      if (i % 4 === 0) {
+      if (i % 4 === 0 && (i % 24 < 12 || i === points.length - 2)) {
         m.box([x, p.y + 1.09, z], [0.19, 0.3, 0.19], opal)
         m.box([x, p.y + 1.26, z], [0.24, 0.06, 0.24], bronze)
       }
-      if (i % 8 === 0) {
+      if (i % 24 === 0) {
         m.box([x, p.y - 0.65, z], [0.26, 0.08, 0.26], warm)
       }
     }

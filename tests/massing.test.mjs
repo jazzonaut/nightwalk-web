@@ -82,6 +82,9 @@ test('an offset terrace is solid locally and after cell eviction', () => {
 })
 test('reject invalid podium and setback dimensions', () => {
   for (const change of [
+    { gallery_chance: NaN },
+    { rail_gallery_chance: 1.2 },
+    { gallery_chance: -0.1 },
     { podium_floors: 0 },
     { podium_floors: 3.5 },
     { highrise_height: 0 },
@@ -97,4 +100,34 @@ test('reject invalid podium and setback dimensions', () => {
   ]) {
     assert.throws(() => validateMassing({ ...worldgen.buildings.massing, ...change }), RangeError)
   }
+})
+
+test('inhabited setbacks return to their parent footprint without moving roofs or beacons', () => {
+  let count = 0
+  for (let i = -3; i <= 3; i++)
+    for (let j = -3; j <= 3; j++) {
+      const cell = generate(i, j),
+        decorated = generate(i, j, true)
+      assert.deepEqual(cell.sites, decorated.sites)
+      for (const [k, b] of cell.blocks.entries()) {
+        if (!b.gallery) continue
+        count++
+        const below = cell.blocks[k - 1],
+          above = cell.blocks[k + 1]
+        assert.equal(b.id, below.id)
+        assert.equal(b.id, above.id)
+        assert.equal(b.box.min.y, below.box.max.y)
+        assert.equal(b.box.max.y, above.box.min.y)
+        assert.ok(cell.sites.find((s) => s.id === b.id).frequency < 0)
+        for (const axis of ['x', 'z']) {
+          assert.equal(above.box.min[axis], below.box.min[axis])
+          assert.equal(above.box.max[axis], below.box.max[axis])
+          assert.ok(
+            b.box.min[axis] >= above.box.min[axis] && b.box.max[axis] <= above.box.max[axis],
+          )
+        }
+        assert.ok(b.box.equals(decorated.blocks[k].box))
+      }
+    }
+  assert.ok(count > 0)
 })

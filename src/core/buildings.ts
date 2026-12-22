@@ -6,7 +6,7 @@ import { Box3, Vector3 } from 'three'
 
 import { influence } from './clusters.ts'
 import { beacons, worldgen } from './config.ts'
-import { shapeTower } from './massing.ts'
+import { shapeTower, carveGallery } from './massing.ts'
 import { ceiling, motorwayCell } from './motorways.ts'
 import { towerNeons, type Neon } from './neon.ts'
 import { spans } from './roads.ts'
@@ -39,6 +39,8 @@ const MIN_ROOF_ROOM_M = 2
  * `panels` are the tower's large signs, shared by all its sections.
  */
 export type Block = {
+  /** Recessed residential floors beneath a returning upper wing. */
+  gallery?: boolean
   id: string
   box: Box3
   seed: number
@@ -242,6 +244,8 @@ export function generate(
       depth = top.max.z - top.min.z
     }
     roomHeight = Math.min(roomHeight, limit - y)
+
+    if (massing && channel < 0) carveGallery(blocks, first)
 
     if (decorate) {
       const sections = blocks.slice(first)

@@ -1,11 +1,21 @@
 // Real player journeys from street to observation deck and back to a dry pavement.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
 import { Game, timestep } from '../src/core/game.ts'
 import { audio, validateAudio, scenery } from '../src/core/config.ts'
 import { ferryRoute } from '../src/core/harbour.ts'
-import { railLanding, stationCenter, ferryLanding } from '../src/core/night-lines.ts'
-import { trainProgress, trainSpacing } from '../src/core/rail.ts'
+import { NightLines, railLanding, stationCenter, ferryLanding } from '../src/core/night-lines.ts'
+import {
+  bogieOffset,
+  carriageX,
+  carriageLength,
+  carriageCount,
+  railX,
+  validateRail,
+  trainProgress,
+  trainSpacing,
+} from '../src/core/rail.ts'
 
 function travel(stop, start, seconds) {
   const g = new Game(1)
@@ -117,4 +127,39 @@ test('a glazed alley shelters only the space under its roof', async () => {
   assert.equal(g.world.passageCover(p)?.[4], canopyHeight)
   p.y = canopyHeight + 1
   assert.equal(g.world.passageCover(p), undefined)
+})
+
+test('R03 leaves straight berths, turns on its bogies and reverses the next approach', () => {
+  for (const bad of [NaN, -0.1, Infinity, 30]) assert.throws(() => validateRail(bad), RangeError)
+  const period = trainSpacing(),
+    half = (carriageLength * carriageCount) / 2
+  for (const track of [-480, -160, 160, 480]) {
+    for (const i of [-2, -1, 0, 1]) {
+      const stop = stationCenter(track, i)
+      for (let z = -half; z <= half; z++) assert.equal(railX(track, stop + z), track)
+      const mid = stop + period / 2
+      assert.ok(Math.abs(railX(track, mid) - track) > 1)
+      assert.ok(Math.abs(railX(track, mid) + railX(track, mid + period) - 2 * track) < 1e-8)
+      const centre = mid + carriageLength
+      for (const offset of [-bogieOffset, bogieOffset]) {
+        const z = centre + offset
+        assert.ok(Math.abs(carriageX(track, centre, z) - railX(track, z)) < 1e-8)
+      }
+      const heading = (z) => carriageX(track, z, z + 1) - carriageX(track, z)
+      assert.ok(Math.abs(heading(mid) - heading(centre)) > 0.01)
+      for (let offset = 0; offset < 2 * half; offset++)
+        assert.equal(railX(track, stop + offset, 2 * half), track)
+    }
+  }
+})
+
+test('the R03 observation deck stays centred on the middle carriage across a station interval', () => {
+  const line = new NightLines(),
+    p = new Vector3()
+  line.queued = railLanding(160, stationCenter(160, 0))
+  const ride = line.board(0)
+  for (let t = 0; t < scenery.blocks.train_interval / 2; t += 0.25) {
+    line.advance(p, t)
+    assert.ok(Math.abs(p.x - carriageX(ride.from.track, p.z)) < 1e-7)
+  }
 })

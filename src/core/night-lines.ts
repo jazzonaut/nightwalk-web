@@ -4,6 +4,7 @@ import { scenery, roadTraffic, worldgen } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import { berth, ferryRoute, pierOffset, sailing, type Route } from './harbour.ts'
 import {
+  carriageX,
   trainDwell,
   lineAt,
   linePhase,
@@ -155,7 +156,7 @@ export class NightLines {
     if (from.line === 'R03' && to.line === 'R03') {
       const z = from.center + trainProgress(time) - progress
       if (z < to.center - 0.00001) {
-        p.set(from.track, scenery.blocks.rail_height + 3.18, z)
+        p.set(carriageX(from.track, z), scenery.blocks.rail_height + 3.18, z)
         return
       }
     } else if (from.line === 'F01') {

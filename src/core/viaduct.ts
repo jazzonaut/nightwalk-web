@@ -7,7 +7,7 @@ import { Box3, Vector3 as V } from 'three'
 import type { generate } from './buildings.ts'
 import { worldgen, skycraft, scenery, roadTraffic } from './config.ts'
 import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './bridges.ts'
-import { lineAt, railSpan } from './rail.ts'
+import { railX, lineAt, railSpan } from './rail.ts'
 import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
 import { lampHead } from './street.ts'
 import { laneHalf, approachClearance } from './street-plan.ts'
@@ -238,7 +238,24 @@ function railSolids(out: Contact[], cell: Cell) {
     height = scenery.blocks.rail_height
   // Written positively so a cell without grid coordinates (NaN) adds nothing.
   if (!(rail >= x0 && rail < x0 + chunkSize)) return
-  out.push(boxContact(rail, height - 0.8, z0 + chunkSize / 2, 4.55, 1.6, chunkSize))
+  // Chord bounds share endpoints across signed chunk boundaries.
+  const steps = Math.ceil(chunkSize / (railSpan / 8)),
+    step = chunkSize / steps
+  let a = railX(rail, z0)
+  for (let i = 0; i < steps; i++) {
+    const b = railX(rail, z0 + (i + 1) * step)
+    out.push(
+      boxContact(
+        (a + b) / 2,
+        height - 0.8,
+        z0 + (i + 0.5) * step,
+        4.55 + Math.abs(b - a),
+        1.6,
+        step,
+      ),
+    )
+    a = b
+  }
   const edge = roads.major_width / 2 + 0.45
   for (let z = z0; z < z0 + chunkSize; z += railSpan) {
     const cross = nearestRoad(z)

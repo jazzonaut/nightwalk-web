@@ -6,6 +6,8 @@ import type { WayBlock } from '../core/skyway-network.ts'
 import { wayMesh } from './models/skyway-links.ts'
 import { courtKit, type Court } from '../core/sky-courts.ts'
 import {
+  floorX,
+  carY,
   carProgress,
   openSide,
   platformSide,
@@ -32,7 +34,7 @@ import { PortGarden } from './models/port-garden.ts'
 type Mesh = T.Mesh<T.BufferGeometry, T.ShaderMaterial>
 // The same gate transforms work on a building-local platform and a world-space through service.
 class Service {
-  readonly car: Mesh
+  readonly cars: Mesh[]
   private bars: { gate: Mesh; guard: Mesh; sign: number }[] = []
   constructor(
     private line: PortLine,
@@ -44,11 +46,15 @@ class Service {
     private x = 0,
     private z = 0,
     nose?: T.BufferGeometry,
+    ends?: [T.BufferGeometry, T.BufferGeometry],
   ) {
-    const car = (this.car = new T.Mesh(body, material))
-    car.renderOrder = -1
-    car.name = 'S30 · ' + line.kind
-    parent.add(car)
+    this.cars = (ends ? [ends[0], body, ends[1]] : [body]).map((geometry) => {
+      const car = new T.Mesh(geometry, material)
+      car.renderOrder = -1
+      car.name = 'S30 · ' + line.kind
+      parent.add(car)
+      return car
+    })
     for (const sign of [-1, 1]) {
       const end = sign === 1
       const gate = new T.Mesh(bar, material)
@@ -60,8 +66,8 @@ class Service {
         line.y + (end ? line.rise : 0),
         line.z - z + (end ? line.run : 0) + dir * (line.length / 2 + safetyBar.offset),
       )
-      guard.position.z = sign * (line.length / 2 - safetyBar.inset)
-      car.add(guard)
+      guard.position.z = sign * (line.length / this.cars.length / 2 - safetyBar.inset)
+      this.cars[end ? this.cars.length - 1 : 0].add(guard)
       parent.add(gate)
       this.bars.push({ gate, guard, sign })
     }
@@ -70,7 +76,16 @@ class Service {
   move(time: number) {
     const l = this.line
     const t = carProgress(time + l.phase, l.ride)
-    this.car.position.set(l.x - this.x, l.y + t * l.rise, l.z - this.z + t * l.run)
+    const d = l.length / this.cars.length
+    for (let i = 0; i < this.cars.length; i++) {
+      const car = this.cars[i],
+        offset = (i - (this.cars.length - 1) / 2) * d
+      const a = floorX(l, t, offset - d / 2),
+        b = floorX(l, t, offset + d / 2)
+      car.position.set((a + b) / 2 - this.x, carY(l, t), l.z - this.z + t * l.run + offset)
+      car.rotation.y = Math.atan2(b - a, d)
+      car.scale.z = Math.hypot(b - a, d) / d
+    }
     const open = openSide(l, t, this.centre)
     for (const { gate, guard, sign } of this.bars) {
       gate.visible = t !== (sign === 1 ? 1 : 0)
@@ -79,7 +94,7 @@ class Service {
   }
 
   detach() {
-    this.car.removeFromParent()
+    for (const car of this.cars) car.removeFromParent()
     for (const { gate } of this.bars) gate.removeFromParent()
   }
 }
@@ -219,7 +234,7 @@ export class SkyCourts {
       const model = !l.width
         ? l.kind === 'Comet'
           ? portCar(c, false, true)
-          : portExpress(c, true)
+          : portExpress(c, 0)
         : this.lifts[l.run ? 2 : l.kind !== 'Street lift' ? 1 : 0]
       const service = new Service(
         l,
@@ -231,6 +246,7 @@ export class SkyCourts {
         c.x,
         c.z,
         l.width ? undefined : this.nose,
+        l.kind === 'Night tram' ? [portExpress(c, -1), portExpress(c, 1)] : undefined,
       )
       const key = l.kind
       let pane = this.panes.get(key)
@@ -238,15 +254,17 @@ export class SkyCourts {
         pane = new T.BoxGeometry(
           l.width ? l.width - 0.1 : worldgen.moonport.car_width_m - 0.29,
           2.06,
-          l.length - 0.38,
+          l.length / service.cars.length - 0.38,
         )
         // The two X faces only. Leave both boarding doors completely clear.
         pane.setDrawRange(0, 12)
         this.panes.set(key, pane)
       }
-      const glass = new T.Mesh(pane, this.glazing)
-      glass.position.y = 1.96
-      service.car.add(glass)
+      for (const car of service.cars) {
+        const glass = new T.Mesh(pane, this.glazing)
+        glass.position.y = 1.96
+        car.add(glass)
+      }
       return service
     })
     group.traverse((o) => {
@@ -262,7 +280,7 @@ export class SkyCourts {
         leaves.geometry.dispose()
         group.geometry.dispose()
         mist.dispose()
-        cars[0].car.geometry.dispose()
+        for (const car of cars[0].cars) car.geometry.dispose()
       },
     }
   }

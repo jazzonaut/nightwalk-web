@@ -5,7 +5,15 @@ import { generate, type Block } from './buildings.ts'
 import { gameplay, worldgen } from './config.ts'
 import { shelterAt, sidewalkTop } from './crosswalks.ts'
 import { ceiling } from './motorways.ts'
-import { cabin, carProgress, expressLength, type PortLine } from './port-transit.ts'
+import {
+  cabin,
+  carX,
+  carY,
+  floorX,
+  carProgress,
+  expressLength,
+  type PortLine,
+} from './port-transit.ts'
 import { chunkSize } from './roads.ts'
 import { hash } from './seed.ts'
 import { boxContact, fixtures, type Contact } from './viaduct.ts'
@@ -47,6 +55,8 @@ export function validateCourts(c = cfg) {
     c.turn_speed_mps > 5 ||
     c.traffic_spacing_m < 24 ||
     c.traffic_spacing_m > 52 ||
+    !(c.comet_bend_m >= 0 && c.comet_bend_m <= 1.4) ||
+    !(c.comet_climb_m >= 0 && c.comet_climb_m <= 2) ||
     !Number.isInteger(c.liner_spans) ||
     c.liner_spans < 1 ||
     c.liner_spans > 12 ||
@@ -70,6 +80,8 @@ validateCourts()
 export type CourtPart = Contact & {
   role:
     | 'deck'
+    | 'oculus'
+    | 'penthouse'
     | 'wing'
     | 'rail'
     | 'beam'
@@ -237,11 +249,73 @@ export function terraceLevels(c: Court) {
   return levels
 }
 
+/** One inhabited bridge per paired station. Dimensions in metres, relative to the upper landing. */
+export const oculus = { radius: 6.84, halfWidth: 8.6, halfHeight: 9, depth: 10, centre: 15 }
+
+/** Signed station end. The other end retains a low approach for aircraft. */
+export function bridgeSide(c: Court) {
+  return c.seed % 2 ? 1 : -1
+}
+
+/** Match the hollow bore with horizontal collision chords. */
+function crownBridge(c: Court, put: Put, z: number) {
+  const { radius, halfWidth, halfHeight, depth, centre } = oculus
+  const y = c.upper + centre
+  for (const sign of signs) {
+    put(
+      'oculus',
+      0,
+      y + (sign * (radius + halfHeight)) / 2,
+      z,
+      2 * halfWidth,
+      halfHeight - radius,
+      depth,
+    )
+  }
+  const steps = 48
+  for (let i = 0; i < steps; i++) {
+    const a = Math.PI * (i / steps - 0.5),
+      b = a + Math.PI / steps
+    const lo = radius * Math.sin(a),
+      hi = radius * Math.sin(b)
+    const inner = radius * Math.cos((a + b) / 2)
+    for (const side of signs)
+      put(
+        'oculus',
+        (side * (halfWidth + inner)) / 2,
+        y + (lo + hi) / 2,
+        z,
+        halfWidth - inner,
+        hi - lo,
+        depth,
+      )
+  }
+  // Inverted setbacks above the lintel carry a narrower penthouse.
+  const levels = 2 + (hash(c.seed, 74) % 4)
+  for (let i = 0; i < levels; i++) {
+    const width = i === levels - 1 ? 13 : 18 + i * 2
+    put(
+      'penthouse',
+      0,
+      y + halfHeight + (i + 0.5) * storey,
+      z,
+      width,
+      storey,
+      depth + Math.min(i, 2) * 0.74,
+    )
+  }
+  c.top = Math.max(c.top, y + halfHeight + levels * storey)
+}
+
 function residential(c: Court, put: Put, s: number) {
   const v = s * c.reach
+  const bridge = s === bridgeSide(c)
+  if (bridge) crownBridge(c, put, v)
   for (const a of signs) {
     const u = a * 11.52,
-      crown = c.upper + storey * (2 + (hash(c.seed, s, a) % 5))
+      crown = bridge
+        ? c.upper + oculus.centre + oculus.halfHeight
+        : c.upper + storey * (2 + (hash(c.seed, s, a) % 5))
     let low = c.market - storey - 1.02
     // Piers are inset from the original doors at the street corners.
     put('pier', a * 13.87, (low + 5) / 2, v + s * 3.72, 1.08, low - 5, 1.38)
@@ -404,7 +478,23 @@ function services(c: Court, put: Put) {
     from: 'South arcade',
     to: 'North arcade',
   })
-  put('beam', 0, market + 4.92, 0, 1.3, 0.74, 2 * gap)
+  const line = lines[0]
+  const steps = Math.ceil(-line.run / 1.5)
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps
+    put(
+      'beam',
+      carX(line, t) - x,
+      carY(line, t) + 4.92,
+      line.z - z + t * line.run,
+      1.3,
+      0.74,
+      -line.run / steps,
+    )
+  }
+  for (const side of signs)
+    put('beam', 0, market + 4.92, side * (gap - length / 4), 1.3, 0.74, length / 2)
+
   for (const s of signs) {
     const stop = z + s * (reach + half + depth / 2)
     const station = s > 0 ? 'South arcade' : 'North arcade'
@@ -699,17 +789,21 @@ export function courtCover(
     if (Math.abs(p.x - c.x) > 15 || Math.abs(p.z - c.z) > c.reach + half + depth) continue
     for (const l of c.lines) {
       const w = (l.width ?? service.car_width_m) / 2
-      if (Math.abs(p.x - l.x) > w) continue
+
       const t = carProgress(time + l.phase),
         z = l.z + t * l.run,
-        y = l.y + t * l.rise
+        y = carY(l, t)
+      const x = floorX(l, t, p.z - z)
+      if (Math.abs(p.x - x) > w) continue
       if (Math.abs(p.z - z) < l.length / 2 && p.y > y && p.y < y + cabin.ceiling)
-        return [l.x, z, w, l.length / 2, y + cabin.roof]
+        return [x, z, w, l.length / 2, y + cabin.roof]
     }
     let nearest: CourtPart | undefined
     for (const part of c.contacts) {
       if (
         part.role !== 'vault' &&
+        part.role !== 'penthouse' &&
+        part.role !== 'oculus' &&
         part.role !== 'wing' &&
         part.role !== 'way' &&
         part.role !== 'bearing' &&
