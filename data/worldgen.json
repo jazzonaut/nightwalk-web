@@ -6,6 +6,32 @@
     "minimum_street_m": 32
   },
   "seed": 12345,
+  "sky_courts": {
+    "enabled": true,
+    "traffic_speed_mps": 8,
+    "turn_speed_mps": 3.6,
+    "traffic_spacing_m": 28,
+    "market_floor": 8,
+    "upper_floors": [20, 24, 30],
+    "minimum_run_m": 32,
+    "liner_spans": 12,
+    "liner_speed_mps": 32,
+    "liner_climb_mps": 6
+  },
+  "moonport": {
+    "enabled": true,
+    "radius_m": [21, 28],
+    "pier_width_m": 21,
+    "depth_m": 20,
+    "gallery_m": 6,
+    "tram_offset_m": -20,
+    "channel_half_width_m": 10,
+    "channel_height_m": 12,
+    "car_width_m": 5,
+    "car_length_m": 6,
+    "ride_s": 14,
+    "dwell_s": 6
+  },
   "places": {
     "quarter_m": 224,
     "spans_per_region": 3,

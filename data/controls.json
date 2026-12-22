@@ -129,7 +129,7 @@
     },
     {
       "title": "Stops",
-      "text": "{transit} Find N07 or A02. Hold {run} with {transit} for M05, X09, C01, R03 and F01 where available. Cycle past the last route to hide the guide. At a stop, {board} boards or joins the queue. Press again to leave the queue."
+      "text": "{transit} Find N07 or A02. Hold {run} with {transit} for M05, X09, C01, R03, F01, P04 and S30 where available. Cycle past the last route to hide the guide. Walk onto P04 or S30 transit when it stops. Elsewhere, {board} boards or joins the queue. Press again to leave the queue."
     },
     {
       "title": "Passengers",
@@ -175,6 +175,7 @@
     "approach": "Move closer to board the {vehicle}",
     "sky_ride": "Click Pilot  •  Right click Exit to roof",
     "pilot": "{forward}{left}{back}{right} Fly  •  {jump} Climb  •  {overhead} Descend  •  Middle click Actions",
+    "skyway": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Next turn   •   {motorway}  Street exit",
     "express": "{board}  Exit to roof   •   {drive}  Ride   •   {forward}/{back}  Speed   •   {left}/{right}  Lane   •   {motorway}  Next ramp",
     "queued": "{board}  Exit to roof   •   {drive}  Ride   •   {motorway}  Cancel ramp   •   {forward}/{back}  Speed",
     "recover": "{board}  Exit to roof   •   {interact}  Right car when stopped",

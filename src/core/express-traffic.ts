@@ -4,7 +4,9 @@
 import { actions } from './actions.ts'
 import { Vector3 as V, MathUtils } from 'three'
 
-import { roadTraffic } from './config.ts'
+import { waysNear } from './skyway-network.ts'
+import { signalAspect } from './lanes.ts'
+import { roadTraffic, worldgen } from './config.ts'
 import { Motor, privateCar, type Controls } from './motor-vehicle.ts'
 import type { MotorTraffic } from './motor.ts'
 import { networkNear, type Edge } from './motorways.ts'
@@ -22,7 +24,7 @@ export const exitHold = roadTraffic.motorway_lane_change_m / 2
  * lane (0) to the passing lane (1); `pass` is the lane it is moving towards
  * and `branch` whether it plans to take the next ramp.
  */
-export type Journey = { edge: Edge; offset: number; pass: boolean; branch: boolean }
+export type Journey = { edge: Edge; offset: number; pass: boolean; branch: boolean; turn?: number }
 
 /**
  * Point at arc length `s` metres along `edge`, shifted across mainlines by the
@@ -92,6 +94,7 @@ export class ExpressTraffic {
 
   /** Last ID handed out; motorway cars count down from -1. */
   private serial = 0
+  private skySerial = 0
 
   /** Time in seconds of the next upstream feed. */
   private nextFeed = 0
@@ -114,6 +117,17 @@ export class ExpressTraffic {
         if (!this.outgoing.has(edge.from)) this.outgoing.set(edge.from, [])
         this.outgoing.get(edge.from)!.push(edge)
       }
+    for (const block of waysNear(eye.x, eye.z, roadTraffic.radius + chunkSize)) {
+      for (const edge of block.edges) {
+        if (edge.kind === 'entry') {
+          this.entries.set(edge.street!.key, edge)
+          continue
+        }
+        if (edge.kind === 'exit') this.exits.add(edge.street!.key)
+        if (!this.outgoing.has(edge.from)) this.outgoing.set(edge.from, [])
+        this.outgoing.get(edge.from)!.push(edge)
+      }
+    }
     this.populate(traffic, reset)
   }
 
@@ -123,15 +137,20 @@ export class ExpressTraffic {
    */
   private populate(traffic: MotorTraffic, reset: boolean) {
     const eye = this.anchor
-    const gap = roadTraffic.motorway_gap_m / roadTraffic.density_scale
+    const motorwayGap = roadTraffic.motorway_gap_m / roadTraffic.density_scale
     const p = new V()
     for (const list of this.outgoing.values())
       for (const edge of list) {
+        if (edge.sky?.crossing || (edge.sky && edge.kind === 'exit')) continue
+        const gap = edge.sky
+          ? worldgen.sky_courts.traffic_spacing_m / roadTraffic.density_scale
+          : motorwayGap
         const rng = new Rng(edge.seed)
         const density =
           lerp(roadTraffic.major_density, 1, rng.double()) *
-          (edge.kind === 'main' ? 1 : roadTraffic.motorway_turn_chance)
+          (edge.kind === 'main' || edge.sky ? 1 : roadTraffic.motorway_turn_chance)
         for (let s = gap * (0.5 + rng.double() * 0.5); s < edge.length; s += gap / density) {
+          if (edge.sky && edge.length - s < gap * 0.32) continue
           const pass = edge.kind === 'main' && rng.double() < roadTraffic.turn_chance
           sample(edge, s, +pass, p)
           if (edge.kind === 'exit') {
@@ -164,20 +183,39 @@ export class ExpressTraffic {
           if (
             this.cars.some(
               (v) =>
-                v.p.distanceToSquared(p) < (v.journey!.edge === edge ? gap * 0.95 : gap * 0.6) ** 2,
+                !!edge.sky === !!v.journey!.edge.sky &&
+                v.p.distanceToSquared(p) <
+                  (v.journey!.edge === edge
+                    ? gap * 0.95
+                    : edge.sky && v.journey!.edge.sky
+                      ? v.journey!.edge.from === edge.from
+                        ? gap * 0.95
+                        : 2.9
+                      : gap * 0.6) **
+                    2,
             )
           )
             continue
 
-          const id = -++this.serial
+          const id = edge.sky ? -0x40000000 - ++this.skySerial : -++this.serial
           const trip = journey(edge, id)
           trip.pass = pass
           trip.offset = +pass
-          const kind = id % 4 ? privateCar(hash(edge.seed, id), true) : 'van'
+          const kind =
+            id % 4 === 0
+              ? 'van'
+              : edge.sky
+                ? hash(edge.seed, id) % 3
+                  ? 'coupe'
+                  : 'taxi'
+                : privateCar(hash(edge.seed, id), true)
           const v = new Motor(id, kind, trip, s, traffic.network)
           v.cargo = false
-          v.speed =
-            edge.kind === 'main' ? roadTraffic.motorway_speed_mps : roadTraffic.motorway_ramp_mps
+          v.speed = edge.sky
+            ? worldgen.sky_courts.traffic_speed_mps
+            : edge.kind === 'main'
+              ? roadTraffic.motorway_speed_mps
+              : roadTraffic.motorway_ramp_mps
           pose(v)
           v.prev.copy(v.p)
           v.lastYaw = v.yaw
@@ -194,6 +232,18 @@ export class ExpressTraffic {
     const trip = v.journey!,
       list = this.outgoing.get(trip.edge.to)
     if (!list) return
+    if (trip.edge.sky) {
+      const exit = list.find((e) => e.kind === 'exit')
+      if (exit && (driver ? v.motorwayRequested : trip.branch)) return exit
+      const turn = driver
+        ? (trip.turn ?? 0)
+        : trip.branch
+          ? hash(v.id, trip.edge.seed) % 2
+            ? 1
+            : -1
+          : 0
+      return list.find((e) => e.kind !== 'exit' && e.sky?.turn === turn) ?? list[0]
+    }
     if (
       trip.edge.kind === 'main' &&
       (driver ? v.motorwayRequested : trip.branch) &&
@@ -238,10 +288,13 @@ export class ExpressTraffic {
         }
         v.distanceAlong -= edge.length
         v.journey = journey(next, v.id)
+        if (next.sky && !next.sky.crossing) {
+          v.journey.turn = trip.turn
+        }
         if (next.kind === 'main') {
           v.journey.offset = trip.offset
           v.journey.pass = trip.pass
-        } else v.motorwayRequested = false
+        } else if (next.kind === 'exit' || !next.sky) v.motorwayRequested = false
       }
       pose(v)
     }
@@ -262,6 +315,15 @@ export class ExpressTraffic {
 
     // Target speed for the road type, slowing to take a ramp.
     let speed = main ? roadTraffic.motorway_speed_mps : roadTraffic.motorway_ramp_mps
+    if (edge.sky) {
+      speed = worldgen.sky_courts.traffic_speed_mps
+      if (edge.sky.turn) speed = worldgen.sky_courts.turn_speed_mps
+      else if (edge.sky.node && this.route(v, !!driver)?.sky?.turn)
+        speed = Math.min(
+          speed,
+          Math.sqrt(worldgen.sky_courts.turn_speed_mps ** 2 + 2 * roadTraffic.braking * remaining),
+        )
+    }
     if (main && (v.kind === 'van' || v.kind === 'monster'))
       speed *= roadTraffic.heavy_speed_fraction
     if (edge.kind === 'loop') speed *= roadTraffic.heavy_speed_fraction
@@ -283,10 +345,12 @@ export class ExpressTraffic {
     let room = Infinity,
       passing = false,
       blocked = false
+    if (edge.sky) room = this.skyRoom(traffic, v, edge, remaining, !!driver)
     const sin = Math.sin(v.yaw),
       cos = Math.cos(v.yaw)
     for (const other of this.cars) {
       if (other === v || Math.abs(other.p.y - v.p.y) > 4) continue
+      if (edge.sky && other.journey?.edge.sky) continue
       const dx = other.p.x - v.p.x,
         dz = other.p.z - v.p.z
       if (Math.abs(dx) + Math.abs(dz) > 2 * roadTraffic.motorway_lane_change_m) continue
@@ -374,6 +438,122 @@ export class ExpressTraffic {
     v.waiting = v.speed < roadTraffic.stopped_mps ? v.waiting + dt : 0
   }
 
+  // Reserve the receiving lane before entering and resolve approaching traffic in tick order.
+  private skyRoom(traffic: MotorTraffic, v: Motor, edge: Edge, remaining: number, driver: boolean) {
+    const sky = edge.sky!
+    const stop = remaining - v.length / 2 - 0.65
+    const node = sky.node
+    let room = Infinity
+    const next = this.route(v, driver)
+    const approach = node && stop >= -1e-6 && stop < 32
+    if (approach && signalAspect(node, sky.direction, traffic.time) !== 'green')
+      room = Math.max(0, stop)
+    for (const other of this.cars) {
+      if (v === other || !other.journey?.edge.sky) continue
+      const path = other.journey.edge
+      const gap = (v.length + other.length) / 2 + roadTraffic.gap
+      // A diverging slip shares the through lane's start anchor but leaves
+      // its queue once the two swept car bodies are on separate decks.
+      if (
+        path.from === edge.from &&
+        path.to !== edge.to &&
+        (Math.abs(other.p.y - v.p.y) > 4 || Math.abs(other.p.z - v.p.z) > 2.7) &&
+        !sky.crossing
+      )
+        continue
+      if (path.from === edge.from && other.distanceAlong > v.distanceAlong)
+        room = Math.min(room, other.distanceAlong - v.distanceAlong - gap)
+      if (path.to === edge.to && path.from !== edge.from && !sky.crossing && edge.kind !== 'exit') {
+        // Hold outside the taper. After commitment either lane can lead.
+        const ahead = path.length - other.distanceAlong
+        const hold = 32
+        if (ahead < hold + gap && remaining >= hold && (ahead < hold || edge.kind === 'entry'))
+          room = Math.min(room, remaining - hold)
+        else if (remaining < hold && ahead < remaining)
+          room = Math.min(room, remaining - ahead - gap)
+      }
+      if (path.from === edge.to) room = Math.min(room, remaining + other.distanceAlong - gap)
+      if (!approach || !next) continue
+      if (path.from === next.to && other.distanceAlong < gap) room = Math.min(room, stop)
+      const otherSky = path.sky!
+      // A car entering from the far side may already be committed before
+      // its centre passes the stop bar. Break simultaneous arrivals by ID.
+      if (
+        otherSky.node?.x === node.x &&
+        otherSky.node.z === node.z &&
+        otherSky.direction !== sky.direction &&
+        otherSky.direction % 2 === sky.direction % 2
+      ) {
+        const left = path.length - other.distanceAlong - other.length / 2 - 0.65
+        if (left <= 4 && (left < stop || (left === stop && other.id < v.id)))
+          room = Math.min(room, stop)
+      }
+      if (
+        !otherSky.crossing ||
+        Math.abs(other.p.x - node.x) > 9 ||
+        Math.abs(other.p.z - node.z) > 9
+      )
+        continue
+      if (otherSky.direction === sky.direction) continue
+      room = Math.min(room, stop)
+    }
+    for (const car of traffic.cars) {
+      if (!car.free || Math.abs(car.p.y - v.p.y) > 4) continue
+      const x = car.p.x - v.p.x,
+        z = car.p.z - v.p.z,
+        s = Math.sin(v.yaw),
+        c = Math.cos(v.yaw)
+      const along = x * s + z * c
+      if (along > 0 && Math.abs(x * c - z * s) < (car.width + v.width) / 2 + 0.36)
+        room = Math.min(room, along - (v.length + car.length) / 2 - roadTraffic.gap)
+    }
+    return room
+  }
+
+  /** Reattach a settled vehicle only to a nearby aligned elevated lane. */
+  rejoinSky(v: Motor, traffic: MotorTraffic) {
+    let best = roadTraffic.driving.rejoin_distance_m ** 2,
+      match: Edge | undefined,
+      distance = 0
+    for (const routes of this.outgoing.values())
+      for (const edge of routes) {
+        if (!edge.sky || edge.sky.crossing) continue
+        for (let i = 1; i < edge.points.length; i++) {
+          const a = edge.points[i - 1],
+            b = edge.points[i]
+          nose.subVectors(b.p, a.p)
+          if (
+            nose.x * Math.sin(v.yaw) + nose.z * Math.cos(v.yaw) <
+            (b.s - a.s) * Math.cos(roadTraffic.driving.steer_angle_rad)
+          )
+            continue
+          const t = clamp(tail.subVectors(v.p, a.p).dot(nose) / nose.lengthSq(), 0, 1)
+          const d = tail.copy(a.p).addScaledVector(nose, t).distanceToSquared(v.p)
+          if (d < best) {
+            best = d
+            match = edge
+            distance = lerp(a.s, b.s, t)
+          }
+        }
+      }
+    if (
+      !match ||
+      this.cars.some(
+        (car) =>
+          car.p.distanceToSquared(v.p) < ((car.length + v.length) / 2 + roadTraffic.gap) ** 2,
+      )
+    )
+      return false
+    v.free = undefined
+    v.journey = journey(match, v.id)
+    v.distanceAlong = distance
+    v.speed = Math.min(v.speed, worldgen.sky_courts.traffic_speed_mps)
+    pose(v)
+    traffic.cars = traffic.cars.filter((car) => car !== v)
+    this.cars.push(v)
+    return true
+  }
+
   /**
    * Shrink `room` so a car on an exit slip waits at {@link exitHold} until the
    * outside surface lane past the merge is clear.
@@ -382,7 +562,12 @@ export class ExpressTraffic {
     const lane = edge.street!
     const hold = exitHold
     for (const other of traffic.cars) {
-      if (!other.free && other.lane.key === lane.key && other.occupies(false)) {
+      if (
+        !other.free &&
+        (!edge.sky || !other.turn) &&
+        other.lane.key === lane.key &&
+        other.occupies(false)
+      ) {
         const gap =
           other.distanceAlong - edge.streetS - (other.length + v.length) / 2 - roadTraffic.gap
         room = Math.min(room, remaining + gap)

@@ -96,6 +96,7 @@ export function nearestLane(v: Motor, traffic: MotorTraffic, align = false) {
  */
 export function rejoin(v: Motor, traffic: MotorTraffic) {
   if (!v.free?.ready) return false
+  if (v.p.y > 20 && traffic.express.rejoinSky(v, traffic)) return true
   const match = nearestLane(v, traffic, true)
   if (!match) return false
   Object.assign(v, match)

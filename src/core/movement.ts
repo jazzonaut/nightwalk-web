@@ -1,6 +1,8 @@
 // Player locomotion: walking, flight, jetpack, zipline riding and the swept collision that
 // resolves the body against buildings, vehicles, trains, decks and interiors.
 
+import { berthRails } from './sky-links.ts'
+import { portRide } from './port-transit.ts'
 import { trainProgress } from './rail.ts'
 import { actions } from './actions.ts'
 import { Euler, MathUtils, Vector3 } from 'three'
@@ -253,6 +255,8 @@ function collide(game: Game, dt: number) {
     if (blockIndex >= 0) close.splice(blockIndex, 1, ...room.contacts)
   }
   game.vertical.contacts(game, close, dt)
+  portRide(game, close, dt)
+  berthRails(game.world.courts, game.world.skyLinks, p, close)
   for (const hit of game.world.obstacles) {
     const { min, max } = hit.box
     if (

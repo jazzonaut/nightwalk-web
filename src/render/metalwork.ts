@@ -78,6 +78,15 @@ export class Metalwork {
     this.triangleCount += shape.index!.count / 3
   }
 
+  /** Compress a group vertically about a floor in metres, including its rotated trim. */
+  scaleHeight(floor: number, scale: number, build: () => void) {
+    const first = this.parts.length
+    build()
+    if (scale === 1) return
+    const transform = new T.Matrix4().makeScale(1, scale, 1).setPosition(0, floor * (1 - scale), 0)
+    for (let i = first; i < this.parts.length; i++) this.parts[i].transform.premultiply(transform)
+  }
+
   /** Adds a box with Euler rotation (rx, ry, rz) in radians. */
   box(at: Point, size: Point, finish: number, rx = 0, ry = 0, rz = 0) {
     this.part(boxShape, at, size, finish, partRotation.setFromEuler(new T.Euler(rx, ry, rz)))

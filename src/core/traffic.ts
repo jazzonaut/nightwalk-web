@@ -457,6 +457,69 @@ function flightClearance(world: World, craft: Craft) {
   const radius = (craft.profile === 'express' ? 5 : 3.6) * craft.scale
   let lift = 0
 
+  if (craft.profile !== 'drifter')
+    for (const { lines } of world.skyLinks ?? []) {
+      const l = lines[0]
+      const gap = Math.max(
+        Math.abs(x - l.x) - l.width! / 2,
+        l.z - l.length / 2 - z,
+        z - l.z - l.run - l.length / 2,
+      )
+      if (gap < radius + margin)
+        lift = Math.max(
+          lift,
+          (Math.max(l.y, l.y + l.rise) + 6 + radius - y) *
+            (1 - MathUtils.smoothstep(gap, radius, radius + margin)),
+        )
+    }
+  // Median drifters use the reserved undercroft below the lower street.
+  if (craft.profile !== 'drifter')
+    for (const c of world.courts ?? []) {
+      const gap = Math.max(Math.abs(x - c.x) - 15, Math.abs(z - c.z) - c.reach - 10)
+      if (gap < radius + margin)
+        lift = Math.max(
+          lift,
+          (c.top + radius - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin)),
+        )
+    }
+  // Clear the entire crown, including the moving car's approach to the gallery.
+  for (const port of world.ports ?? []) {
+    const c = worldgen.moonport
+    const dx = Math.abs(x - port.x) - port.radius - c.pier_width_m
+    const gap = Math.max(
+      dx,
+      Math.abs(z - port.z) - Math.max(port.halo, c.depth_m / 2 + c.gallery_m + c.car_length_m),
+    )
+    if (gap < radius + margin)
+      lift = Math.max(
+        lift,
+        (port.roof + 6 + radius - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin)),
+      )
+    if (port.north !== undefined) {
+      const railGap = Math.max(
+        Math.abs(x - port.x) - Math.abs(c.tram_offset_m) - c.car_width_m,
+        port.north - c.car_length_m - z,
+        z - port.z,
+      )
+      if (railGap < radius + margin)
+        lift = Math.max(
+          lift,
+          (port.bridge + 6 + radius - y) *
+            (1 - MathUtils.smoothstep(railGap, radius, radius + margin)),
+        )
+    }
+    const tramGap = Math.max(
+      Math.abs(x - port.x - c.tram_offset_m) - c.car_width_m,
+      port.z - z,
+      z - port.dock - c.car_length_m,
+    )
+    if (tramGap < radius + margin)
+      lift = Math.max(
+        lift,
+        (port.bridge + 5 + radius - y) *
+          (1 - MathUtils.smoothstep(tramGap, radius, radius + margin)),
+      )
+  }
   for (const skywalk of world.skywalks ?? []) {
     const dx = Math.abs(x - skywalk.x)
     if (dx > radius + margin + hall.half) continue

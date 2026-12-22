@@ -11,6 +11,8 @@ import { coaches } from '../core/crosstown.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { robots, robotAt } from '../core/cycles.ts'
 import { timestep, type Game } from '../core/game.ts'
+import { corner } from '../core/skyway-layout.ts'
+import { wayKit } from '../core/skyway.ts'
 import { signalAspect, directions } from '../core/lanes.ts'
 import { garage, type MotorTraffic, type Kind, type Motor } from '../core/motor.ts'
 import { fraction } from '../core/seed.ts'
@@ -651,6 +653,22 @@ export class Motors {
     for (const car of traffic.parked) this.drawVehicle(car, game, lag, time)
     this.drawStopSigns()
     this.drawSignals(time)
+    for (const b of game.world.ways) {
+      if (!b.crossing || Math.hypot(b.x - eye.x, b.z - eye.z) > drawRange) continue
+      for (let d = 0; d < 4; d++) {
+        const x = approachX[d],
+          z = approachZ[d]
+        const wing = wayKit.edge + 0.5
+        signalPosition.set(
+          b.x + x * (corner - 0.5) - z * wing,
+          worldgen.motorway.height_m,
+          b.z + z * (corner - 0.5) + x * wing,
+        )
+        orient(Math.atan2(x, z))
+        const aspect = signalAspect({ x: b.x, z: b.z, signal: true }, d, time)
+        this.put('signal', signalPosition, white, signalLamp[aspect])
+      }
+    }
     this.drawPlatforms(game, time)
     this.drawBays(time)
     this.drawRobots(time)
@@ -724,6 +742,10 @@ export class Motors {
         wheels?.[3] ?? 0,
       )
       attributes.dents.setXYZW(batch.count, dents[0], dents[1], dents[2], dents[3])
+    } else if (!car && attributes.springs && attributes.dents) {
+      // A court car may inherit a pool slot vacated by a damaged street car.
+      attributes.springs.setXYZW(batch.count, 0, 0, 0, 0)
+      attributes.dents.setXYZW(batch.count, 0, 0, 0, 0)
     }
     batch.put(position, scale, color, rotation)
   }

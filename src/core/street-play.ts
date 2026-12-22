@@ -2,6 +2,8 @@
 // shuttles and aircraft, taking the wheel, courier and race runs, and the
 // player's collisions with vehicle bodies.
 
+import { nearestCourt } from './sky-courts.ts'
+import { nearestPort } from './moonport.ts'
 import { NightLines } from './night-lines.ts'
 import { actions } from './actions.ts'
 import { Box3, Ray, Vector3 as V } from 'three'
@@ -99,7 +101,8 @@ export class StreetPlay {
   /** Platform ID where the current shuttle ride began. */
   private origin?: string
 
-  /** Line the transit guide points to. */
+  /** World-space entrance for a P04 or S30 walk-on service. */
+  portGuide?: NonNullable<ReturnType<typeof nearestPort>> & { line: 'P04' | 'S30' }
   private selectedLine?: Platform['line']
 
   /** Current run target: the courier car or the next race gate. */
@@ -129,15 +132,26 @@ export class StreetPlay {
 
   /** Cycle through available routes. Rail and river landings can lie outside the traffic stream. */
   private cycleService(g: Game) {
-    const routes: readonly (Platform['line'] | 'R03' | 'F01')[] = g.keys.has(actions.run)
-      ? ['M05', 'X09', 'C01', 'R03', 'F01']
+    const routes: readonly (Platform['line'] | 'R03' | 'F01' | 'P04' | 'S30')[] = g.keys.has(
+      actions.run,
+    )
+      ? ['M05', 'X09', 'C01', 'R03', 'F01', 'P04', 'S30']
       : ['N07', 'A02']
-    const current = this.selectedLine ?? this.lines.guide?.line
+    const current = this.selectedLine ?? this.lines.guide?.line ?? this.portGuide?.line
+    this.portGuide = undefined
     const local = this.nearbyStop(g.position)?.line
     this.waiting = this.selectedLine = this.lines.guide = this.lines.queued = undefined
     for (let i = current ? routes.indexOf(current) + 1 : 0; i < routes.length; i++) {
       const line = routes[i]
       if (!current && local === line) continue
+      if (line === 'P04' || line === 'S30') {
+        const target = line === 'P04' ? nearestPort(g.position) : nearestCourt(g.position)
+        if (target) {
+          this.portGuide = { ...target, line }
+          return
+        }
+        continue
+      }
       if (line === 'R03' || line === 'F01') {
         this.lines.guide = this.lines.find(g.position, line)
         if (this.lines.guide) return
@@ -314,6 +328,7 @@ export class StreetPlay {
   /** Release the old seat and route when starting a new run at another location. */
   leaveVehicle() {
     this.driverCamera.clear()
+    this.portGuide = undefined
     this.lines.ride = this.lines.queued = this.lines.guide = undefined
     this.seat = this.sky = this.air = this.waiting = this.surf = undefined
     this.steering = 0
@@ -443,6 +458,7 @@ export class StreetPlay {
 
   /** Handle a key press. Returns whether street play consumed it. */
   key(g: Game, key: string) {
+    if (key === actions.board) this.portGuide = undefined
     if (this.lines.ride) {
       if (key === actions.board) g.say('Exit at the next stop')
       return true
@@ -615,13 +631,33 @@ export class StreetPlay {
       }
       this.stopRequested = false
       seat.drive = !seat.drive
-      if (seat.drive && !guided && !v.journey) this.traffic.takeWheel(v)
+      if (seat.drive && !guided && (!v.journey || v.journey.edge.sky)) this.traffic.takeWheel(v)
       v.requestedInner = undefined
       this.steering = 0
       v.dwell = 0
       v.served = true
     }
 
+    if (v.journey?.edge.sky && seat.drive) {
+      if (key === actions.motorway) {
+        v.motorwayRequested = !v.motorwayRequested
+        g.say(v.motorwayRequested ? 'Taking next street exit' : 'Street exit cancelled')
+        return
+      }
+      if (key === actions.left || key === actions.right) {
+        const side = key === actions.left ? -1 : 1
+        const turn = v.journey.turn === side ? 0 : side
+        v.journey.turn = turn
+        g.say(
+          turn === 0
+            ? 'Continuing straight'
+            : turn < 0
+              ? 'Next elevated left'
+              : 'Next elevated right',
+        )
+      }
+      return
+    }
     if (seat.drive && key === actions.motorway) {
       this.toggleMotorway(g, v)
       return
@@ -925,6 +961,12 @@ export class StreetPlay {
 
   /** Expire runs past their deadline or lost couriers, and pass race gates. */
   update(g: Game) {
+    if (
+      this.portGuide &&
+      (this.aboard ||
+        this.portGuide.p.distanceToSquared(g.position) < worldgen.moonport.car_width_m ** 2)
+    )
+      this.portGuide = undefined
     if (!this.goal) return
     if (
       g.time > this.deadline ||

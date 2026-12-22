@@ -52,6 +52,8 @@ test('ride a moving drifter, take over at rendered height, cross chunks and step
   const roof = c.roof
   g.key('KeyG')
   assert.equal(c.roof, roof)
+  // Climb in the open junction before crossing the S30 roofline.
+  ticks(g, 390, 'Space')
   ticks(g, 360, 'KeyW', 'Space', 'ShiftLeft')
   assert.ok(c.p.z > 64 && c.p.y > 60, c.p.toArray().join())
   assert.equal(g.position.y, c.roof)
@@ -71,6 +73,17 @@ test('ride a moving drifter, take over at rendered height, cross chunks and step
   assert.equal(g.ground, true)
   g.key('KeyF')
   assert.equal(g.street.aboard, c)
+})
+
+test('a late climb below Sky Court stops under the elevated roadway', () => {
+  const { g, c } = setup()
+  ticks(g, 10)
+  g.key('KeyG')
+  ticks(g, 360, 'KeyW', 'Space', 'ShiftLeft')
+  const court = g.world.courts.find((court) => court.x === 0 && court.z === 80)
+  assert.ok(court)
+  assert.ok(Math.abs(c.p.z - court.z) < court.way.gap)
+  assert.ok(c.p.y > court.market && c.roof < court.way.floor - 1)
 })
 
 for (const profile of ['commuter', 'express'])

@@ -2,6 +2,7 @@
 // manhole covers in the carriageway, plus the lamp arm orientation.
 
 import { worldgen } from './config.ts'
+import { underSlip } from './skyway-layout.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import { roadsBetween, nearestRoad, chunkSize } from './roads.ts'
 import { hash, fraction } from './seed.ts'
@@ -90,7 +91,7 @@ export function lampHead(x: number, z: number) {
   const col = nearestRoad(x),
     row = nearestRoad(z)
   const angle =
-    col.half >= row.half
+    col.half >= row.half || underSlip(x, row.position)
       ? x > col.position
         ? Math.PI
         : 0

@@ -39,11 +39,9 @@ const variants = worldgen.materials.building_variants
 const silhouettes = aliveness.silhouettes
 
 /**
- * Fragment prelude shared by every city material: weather and torch
- * uniforms, value noise, distance and altitude fog, display light spill and
- * wet glass. Other render modules receive it as `City.atmosphere.shader`.
+ * Shared vertex and fragment prelude for weather, torch, noise and fog.
  */
-export const atmosphereShader =
+export const atmosphereCore =
   `
 uniform float time,flash,lightOn,rainFilm;
 uniform float lampVariation,patina,eventCycle,outage;
@@ -51,11 +49,10 @@ uniform vec3 facing,ambientScale,torchOrigin,torchPower;
 const float torchRange=${tools.spotlight.range.toFixed(2)},torchCutoff=${Math.cos(T.MathUtils.degToRad(tools.spotlight.spot_angle)).toFixed(6)},torchFalloff=${tools.spotlight.attenuation.toFixed(2)};
 varying vec3 P;
 ${noise}
-` +
-  atmosphere +
-  displayLightShader +
-  profiles +
-  wetGlass
+` + atmosphere
+
+/** Fragment prelude with display light spill and wet glass, shared via City.atmosphere. */
+export const atmosphereShader = atmosphereCore + displayLightShader + profiles + wetGlass
 
 /** The atmosphere prelude plus streetlamp lighting for opaque lit surfaces. */
 export const litSurface = atmosphereShader + lampConstants + streetLight

@@ -167,6 +167,10 @@ For a longer session, fly across multiple districts and return to a collected it
 
 ## Rendering performance
 
+For the [Moonport cameras and performance comparison](moonport.md#verification), run `node tests/moonport.mjs` and compare the `MOONPORT=off` and `MOONPORT=on` performance runs. The dedicated capture script uses 1120 × 700 and checks the P04 keyboard guide.
+
+The [S30 checks](sky-courts.md#verification-and-captures) include the walk-on Chrome journey, the wider district survey and the matched `COURTS=off` and `COURTS=on` cameras. Run the catalog generator after the captures.
+
 ### Performance presets
 
 In Settings → Graphics, the performance preset matches resolution scale, MSAA, wet reflections, city shadows, ground mist, full city detail and road traffic. Each level in `data/settings.json` inherits omitted fields from the game defaults. MSAA falls back to the highest supported sample count within the request. Changing a managed setting can yield Custom. The number keys still control the separate color looks.

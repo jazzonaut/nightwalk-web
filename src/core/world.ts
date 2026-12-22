@@ -6,6 +6,10 @@ import { type Box3, Ray, Vector3 } from 'three'
 import type { Room } from './interior.ts'
 import { generate, type Block, type Site } from './buildings.ts'
 import { beacons, gameplay, scenery, worldgen } from './config.ts'
+import { waysNear, type WayBlock } from './skyway-network.ts'
+import { skyLinksNear, type SkyLink } from './sky-links.ts'
+import { courtsNear, type Court } from './sky-courts.ts'
+import { portsNear, type Port } from './moonport.ts'
 import { motorwayContacts, foundingDeckEnd } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { planSkywalks, type Station } from './skywalks.ts'
@@ -176,11 +180,26 @@ export class World {
         found.push(
           ...spans(cell.i).filter(({ box }) => (cell.j === 0 ? box.max.z >= 0 : box.min.z <= 0)),
         )
+      const x = cell.i * chunkSize,
+        z = cell.j * chunkSize
+      for (const port of [
+        ...portsNear(x + chunkSize / 2, z + chunkSize / 2, chunkSize / 2),
+        ...courtsNear(x + chunkSize / 2, z + chunkSize / 2, chunkSize / 2),
+      ])
+        for (const contact of port.contacts) {
+          const { min, max } = contact.box
+          if (min.x <= x + chunkSize && max.x >= x && min.z <= z + chunkSize && max.z >= z)
+            found.push(contact)
+        }
       this.furniture.set(cell, found)
     }
     return found
   }
 
+  skyLinks: SkyLink[] = []
+  ways: WayBlock[] = []
+  courts: Court[] = []
+  ports: Port[] = []
   skywalks: Station[] = []
 
   /** Fixture contacts in the 3x3 chunks around the player. */
@@ -231,6 +250,21 @@ export class World {
           if (!this.cells.has(key)) this.beaconsIn(i, j, next.get(key)!.sites)
         }
 
+    this.ways = waysNear((x + 0.5) * chunkSize, (z + 0.5) * chunkSize, radius * chunkSize)
+    for (const way of this.ways)
+      for (const contact of way.contacts) {
+        const { min, max } = contact.box
+        if (
+          min.x <= (x + 2) * chunkSize &&
+          max.x >= (x - 1) * chunkSize &&
+          min.z <= (z + 2) * chunkSize &&
+          max.z >= (z - 1) * chunkSize
+        )
+          this.obstacles.push(contact)
+      }
+    this.skyLinks = skyLinksNear((x + 0.5) * chunkSize, (z + 0.5) * chunkSize)
+    this.courts = courtsNear((x + 0.5) * chunkSize, (z + 0.5) * chunkSize, radius * chunkSize)
+    this.ports = portsNear((x + 0.5) * chunkSize, (z + 0.5) * chunkSize, radius * chunkSize)
     this.cells = next
     this.skywalks = planSkywalks(next, (x + 0.5) * chunkSize, (z + 0.5) * chunkSize, this.skywalks)
     return true

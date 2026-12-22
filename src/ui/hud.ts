@@ -8,8 +8,10 @@ import { clickAction } from '../core/interactions.ts'
 import type { Platform } from '../core/transit.ts'
 import { timestep, type Game } from '../core/game.ts'
 import { floorNames } from '../core/skywalks.ts'
-import { core, gameplay, roadTraffic, controlSettings, scenery } from '../core/config.ts'
+import { core, gameplay, roadTraffic, controlSettings, scenery, worldgen } from '../core/config.ts'
+import { courtKit } from '../core/sky-courts.ts'
 import { isGarageVehicle } from '../core/motor.ts'
+import { portHint } from '../core/port-transit.ts'
 import { hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
 
 type Focus = ReturnType<Game['street']['focus']>
@@ -106,6 +108,75 @@ function bearing(game: Game, point: { x: number; z: number }) {
   return arrows[((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8]
 }
 
+// The city board uses real kerbs for the transfer, and numbers the public
+// streets in the same storeys as the station plan.
+function courtBoard(game: Game) {
+  const p = game.position
+  for (const c of game.world.courts) {
+    if (
+      Math.abs(p.x - c.x) > courtKit.edge + 0.5 ||
+      Math.abs(p.z - c.z) > c.reach + courtKit.half + courtKit.depth + 4
+    )
+      continue
+    const atStreet =
+      p.y < 1 &&
+      Math.abs(p.x - c.x + courtKit.lift) < 3 &&
+      Math.abs(Math.abs(p.z - c.z) - c.reach - courtKit.half - courtKit.depth / 2) < 6
+    const floor = Math.round(p.y / worldgen.facades.floor_height)
+    const level =
+      Math.abs(p.y - c.market) < 0.35
+        ? 'Market'
+        : Math.abs(p.y - c.upper) < 0.35
+          ? 'High gardens'
+          : c.middle && Math.abs(p.y - c.middle) < 0.35
+            ? 'Lantern Row'
+            : ''
+    if (!atStreet && !level) continue
+    board.hidden = false
+    board.style.setProperty('--route', '#85e3d2')
+    text(boardHeading, 'S30  ·  ' + c.name)
+    if (atStreet) {
+      const next = game.street.traffic.transit.closest(p)
+      text(
+        boardArrival,
+        next
+          ? 'Change for ' +
+              next.line +
+              '  ' +
+              bearing(game, next.kerb) +
+              '  ' +
+              Math.ceil(next.kerb.distanceTo(p)) +
+              ' m'
+          : 'Boulevard',
+      )
+    } else {
+      const kind =
+        level === 'High gardens'
+          ? 'Sky lift'
+          : level === 'Lantern Row'
+            ? 'Local lift'
+            : 'Street lift'
+      const target = c.lines.find((l) => l.kind === kind && p.z < c.z === l.z < c.z)!
+      text(
+        boardArrival,
+        'L' +
+          floor +
+          '  ·  ' +
+          level +
+          '  ·  ' +
+          target.kind +
+          ' ' +
+          bearing(game, target) +
+          ' ' +
+          Math.ceil(Math.hypot(p.x - target.x, p.z - target.z)) +
+          ' m',
+      )
+    }
+    return true
+  }
+  return false
+}
+
 /**
  * Update the transit board for the current shuttle, bus or nearby stop and
  * return the matching hint template, or '' when there is none.
@@ -114,7 +185,29 @@ function publicTransport(game: Game, lookedAt?: Platform) {
   const street = game.street
   const { air, publicBus: bus, waiting } = street
   const lines = street.lines
+  const port = street.portGuide
+  if (port && !street.aboard && !game.overheadView && !game.viewPrism) {
+    board.hidden = false
+    board.style.setProperty('--route', '#ffc58a')
+    text(boardHeading, port.line + '  ·  ' + port.name)
+    text(
+      boardArrival,
+      bearing(game, port.p) + ' ' + Math.ceil(port.p.distanceTo(game.position)) + ' m',
+    )
+    return port.line === 'P04' ? '{run} + {transit}  Next route' : '{run} + {transit}  Hide guide'
+  }
   const guide = street.guide(game.position)
+  if (
+    !guide &&
+    !street.aboard &&
+    !game.flight &&
+    !game.overheadView &&
+    !game.viewPrism &&
+    !lines.guide &&
+    !lines.queued &&
+    courtBoard(game)
+  )
+    return ''
   const nearest = lines.nearby(game.position)
   const landing =
     lines.ride?.from ??
@@ -133,7 +226,7 @@ function publicTransport(game: Game, lookedAt?: Platform) {
         boardArrival,
         bearing(game, landing.p) + ' ' + Math.ceil(landing.p.distanceTo(game.position)) + ' m',
       )
-      return landing.line === 'F01' ? '{run} + {transit}  Hide guide' : hintTemplate('next_service')
+      return hintTemplate('next_service')
     }
     text(
       boardArrival,
@@ -468,17 +561,19 @@ function vehicleHint(game: Game, focus: Focus, routeHint: string) {
     let hint = hintTemplate(
       !seat.drive
         ? 'garage'
-        : seat.car.motorwayRequested
-          ? 'queued'
-          : seat.car.journey
-            ? 'express'
-            : seat.car.free
-              ? !seat.car.free.touching
-                ? 'air_roll'
-                : seat.car.free.overturned
-                  ? 'recover'
-                  : 'free'
-              : 'drive',
+        : seat.car.journey?.edge.sky
+          ? 'skyway'
+          : seat.car.motorwayRequested
+            ? 'queued'
+            : seat.car.journey
+              ? 'express'
+              : seat.car.free
+                ? !seat.car.free.touching
+                  ? 'air_roll'
+                  : seat.car.free.overturned
+                    ? 'recover'
+                    : 'free'
+                : 'drive',
     )
     const { kind, free } = seat.car
     if (!seat.drive) hint = controlSettings.vehicles[kind] + '  •  ' + hint
@@ -529,6 +624,10 @@ function movementHint(
   }
   if (game.resting) return '{rest}   Stand'
   if (canSit) return '{rest}   Sit'
+  if (!game.flight && !game.street.aboard && !game.overheadView) {
+    const port = portHint(game)
+    if (port) return port
+  }
   if (transit) return transit
 
   const onFoot = !game.overheadView && !game.street.aboard

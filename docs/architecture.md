@@ -219,6 +219,10 @@ Keep the fade start below the end and allow at least one chunk between the fade 
 
 ## City and rendering
 
+The [Moonport guide](moonport.md) covers seeded river buildings, the shared construction plan, its collision and rendering paths, and the P04 gondola and lift.
+
+The [S30 guide](sky-courts.md#city-planning) covers inland station siting, stacked public streets, reversible lifts and interdistrict liners. P04 and S30 share the cabin clock and passenger movement.
+
 **roads.ts** generates independent main and side streets at 160 m and 48 m intervals. It suppresses a side street within 31.5 m of a main street. The ground shader uses the same clearance. Air traffic follows the original flight corridors. The camera tour turns at pedestrian links. Chunk edges can divide the space between streets, so **buildings.ts** applies a 4 m sidewalk along roads and a 1.5 m inset along bare chunk boundaries.
 
 In `worldgen.json`, `roads.curb_height` is the rise in metres above `roads.road_height`. The shared `sidewalkTop` in **core/crosswalks.ts** adds these once for pavement, crossings, pedestrians and street furniture.

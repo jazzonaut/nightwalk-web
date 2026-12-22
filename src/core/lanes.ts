@@ -80,7 +80,7 @@ export class Node {
  * Signal aspect at `node` for traffic travelling in direction index `d`
  * at `t` seconds. Unsignalled junctions are always green.
  */
-export function signalAspect(node: Node, d: number, t: number) {
+export function signalAspect(node: Pick<Node, 'x' | 'z' | 'signal'>, d: number, t: number) {
   if (!node.signal) return 'green'
   const half = roadTraffic.green_seconds + roadTraffic.amber_seconds + roadTraffic.clear_seconds
   const cycle = 2 * half

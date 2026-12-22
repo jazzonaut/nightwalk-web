@@ -102,7 +102,7 @@ export function validateNetwork(settings = layout) {
 validateNetwork()
 
 /** Edge role: mainline, right-turn ramp, cloverleaf loop, or surface entry/exit slip. */
-export type Kind = 'main' | 'right' | 'loop' | 'entry' | 'exit'
+export type Kind = 'sky' | 'main' | 'right' | 'loop' | 'entry' | 'exit'
 
 /** A cross-section along an edge. `s` is the arc length in metres from the edge start. */
 export type Sample = { p: V; normal: V; half: number; s: number }
@@ -113,6 +113,13 @@ export type Sample = { p: V; normal: V; half: number; s: number }
  * connect after either region is evicted.
  */
 export type Edge = {
+  /** Elevated grid. Direction follows +X,+Z,-X,-Z. A signed turn changes the direction by one. */
+  sky?: {
+    turn: number
+    direction: number
+    crossing: boolean
+    node?: { x: number; z: number; signal: true }
+  }
   /** Length in metres of the flat surface turn at the street end of a slip. */
   flatLength: number
   /** Position in metres along `street` where a slip leaves or joins it. */

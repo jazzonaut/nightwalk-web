@@ -356,7 +356,8 @@ try {
       const distant = median([354, 312, 333, 43])
       capture([0, 65, 8, 0, 0.25])
       const above = median([400, 120, 160, 60])
-      capture([1, 45, 2, 0, -1.470796])
+      // Look past the new elevated underpass onto the same ground-level junction.
+      capture([8, 45, 2, 0, -1.470796])
       const intersection = median([410, 236, 123, 101])
       return { closeBlue, street, distant, above, intersection }
     }

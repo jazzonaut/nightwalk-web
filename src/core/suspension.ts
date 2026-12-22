@@ -6,6 +6,7 @@ import { MathUtils, Quaternion, Vector3 as V } from 'three'
 
 import { physics, roadTraffic, worldgen } from './config.ts'
 import type { Motor } from './motor.ts'
+import { wayHeight } from './skyway-network.ts'
 import { motorwayCell, motorwayHeight, type Chord } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { groundHeight } from './terrain.ts'
@@ -456,6 +457,7 @@ export class Suspension {
       z = v.p.z + offset.z
     return Math.max(
       roadLevel + groundHeight(x, z),
+      wayHeight(x, z, v.p.y + v.height / 2),
       motorwayHeight(this.decks, x, z, v.p.y + v.height / 2),
     )
   }

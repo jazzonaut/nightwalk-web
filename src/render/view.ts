@@ -5,6 +5,8 @@
  */
 
 import * as T from 'three'
+import { courtCover } from '../core/sky-courts.ts'
+import { courtResidents } from './court-residents.ts'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 
 import {
@@ -560,6 +562,7 @@ export class View {
     const uniforms = this.city.uniforms
     const site = nearestRefuge(game.world, camera.position)
     const shelter =
+      courtCover(game.world.courts, camera.position, game.time, game.world.skyLinks) ??
       game.vertical.cover(camera.position, game.world.skywalks) ??
       game.world.passageCover(camera.position)
     const active = player ? game.room : undefined
@@ -784,6 +787,7 @@ export class View {
     this.city.nightlife.updateCrew(this.city.life.stops, eye, t, this.pedestrians)
     this.motors.update(this.traffic, eye, game, lag, this.streetVolumes, this.pedestrians)
     this.skywalks.update(game, eye, volumes, this.pedestrians)
+    if (this.pedestrians) courtResidents(this.pedestrians, game.world.courts, eye, game.time)
     for (const view of this.rivals) view.visible = false
     const watch = game.range?.surveillance ?? game.range?.deployment?.watch
     if (this.terrace) this.terrace.visible = !!watch

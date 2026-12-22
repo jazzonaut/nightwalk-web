@@ -35,7 +35,8 @@ import { CityLife } from './city-life.ts'
 import { NightLine } from './corridor.ts'
 import { CraftLights } from './craft-lights.ts'
 import { Furnishings } from './furnishings.ts'
-import { Landmarks } from './landmarks.ts'
+import { Moonport } from './moonport.ts'
+import { Landmarks, crownRange } from './landmarks.ts'
 import { recordBranch, recordPalettes } from './lettering.ts'
 import { Nightlife } from './nightlife.ts'
 import { ObjectLights } from './object-lights.ts'
@@ -249,6 +250,7 @@ export class City {
   signage: Signage
   pavement: Pavement
   life: CityLife
+  private port: Moonport
   private landmarks: Landmarks
   private waterways: Waterways
   ground: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
@@ -317,6 +319,7 @@ export class City {
 
     // Scene add order is draw order within a render order. Keep this sequence.
     this.life = new CityLife(scene, litSurface, this.uniforms, this.shadows)
+    this.port = new Moonport(scene, atmosphereShader, this.uniforms, crownRange)
     this.landmarks = new Landmarks(scene, atmosphereShader, this.uniforms, this.shadows)
     this.furnishings = new Furnishings(
       scene,
@@ -400,6 +403,7 @@ export class City {
     this.landmarks.visible.filter(view, eye)
     this.furnishings.filter(view, eye)
     this.architecture.parts.filter(view, eye)
+    this.port.courts.filter(view)
     this.waterways.filter(view, eye)
     this.street.visibleLamps.filter(view, eye)
     this.street.visibleCovers.filter(view, eye)
@@ -412,6 +416,8 @@ export class City {
    */
   update(game: Game, eye: T.Vector3, time = game.time) {
     this.uniforms.detailEye.value.copy(eye)
+    this.port.update(game.world.ports, game.time)
+    this.port.courts.update(game.world.ways, game.world.courts, game.world.skyLinks, eye, game.time)
     this.debris.update(eye)
     this.architecture.update(game.world, eye)
     this.nightlife.setCounters(this.stalls, eye)

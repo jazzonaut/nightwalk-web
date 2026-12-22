@@ -255,8 +255,10 @@ try {
       game.key('KeyF')
       const ride = hint()
       game.key('KeyG')
-      game.keys.add('KeyW')
+      // Match the open ascent in the drifter simulation test before crossing S30.
       game.keys.add('Space')
+      for (let i = 0; i < 390; i++) game.tick(1 / 60)
+      game.keys.add('KeyW')
       game.keys.add('ShiftLeft')
       for (let i = 0; i < 360; i++) game.tick(1 / 60)
       v.draw(game, 1 / 60, game.time, 'game', true)

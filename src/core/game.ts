@@ -4,6 +4,7 @@
 import { offers, opening, type Contract } from './contracts.ts'
 import { clickAction } from './interactions.ts'
 import { actions } from './actions.ts'
+import { courtSeat } from './sky-courts.ts'
 import { Euler, Line3, MathUtils, Ray, Vector3 } from 'three'
 
 import type { Cue } from '../audio/synth.ts'
@@ -525,7 +526,9 @@ export class Game {
     )
       return
     return (
-      this.vertical.bench(this) ?? seatAt(nearestRefuge(this.world, this.position), this.position)
+      courtSeat(this.world.courts, this.position) ??
+      this.vertical.bench(this) ??
+      seatAt(nearestRefuge(this.world, this.position), this.position)
     )
   }
 
@@ -900,9 +903,12 @@ export class Game {
     this.velocity.setScalar(0)
     this.resting = place.seat
     this.renderOffset.setScalar(0)
-    this.yaw = this.vertical.bench(this)
-      ? (place.side * Math.PI) / 2
-      : -place.side * Math.PI * REFUGE_SEATED_YAW_FRACTION
+    this.yaw =
+      'yaw' in place && typeof place.yaw === 'number'
+        ? place.yaw
+        : this.vertical.bench(this)
+          ? (place.side * Math.PI) / 2
+          : -place.side * Math.PI * REFUGE_SEATED_YAW_FRACTION
     this.pitch = SEATED_PITCH
   }
 

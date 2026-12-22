@@ -1,0 +1,210 @@
+// River kit finishes. Avoid the street reflection loop on large, elevated surfaces.
+varying vec3 N,metres;
+flat in vec4 coating;
+flat in vec2 layoutData;
+uniform float riverEnd;
+uniform sampler2D masonryMap,roomAtlas,courtMap;
+void main(){
+ fadeDetail(riverEnd);
+ vec3 n=normalize(N),eye=normalize(cameraPosition-P);
+ vec2 uv=faceMetres(metres,n);
+ int kind=int(coating.a);
+ vec3 c=coating.rgb;
+ if((kind>=21&&kind<=28)||(kind>=31&&kind<=34)||kind==43||kind==44){
+   // Signs face both ways. Reverse the back face so it remains legible from the lift.
+   bool side=abs(n.x)>.5;
+   vec2 st=(vec2(side?metres.z:metres.x,metres.y)-layoutData)/vec2(4.6,.68);
+   st.x*=side?-sign(n.x):sign(n.z);
+   vec2 coord=clamp(st+.5,.012,.988);
+   int row=kind>=43?kind-31:kind>=31?kind-23:kind-21;
+   float panels=float(textureSize(courtMap,0).y)/128.;
+   coord.y=(panels-1.-float(row)+coord.y)/panels;
+   vec3 ink=texture2D(courtMap,coord).rgb;
+   c=abs(n.y)<.5?ink*ink*vec3(1.63,1.31,1.08):vec3(.11,.055,.021);
+ }else if(kind==38||kind==39||kind==42){
+    // Rain-dark aggregate and a flush, interrupted centre stripe.
+    float grit=texture2D(aggregate,uv*.84).r;
+    float damp=texture2D(masonryMap,uv*.16).g;
+    float edge=pow(max(0.,1.-abs(dot(eye,n))),3.);
+    c=vec3(.039,.049,.088)*(.35+grit)+vec3(.095,.144,.29)*edge*(.4+baseWetness*damp);
+    c+=vec3(.24,.108,.038)*pow(max(0.,1.-abs(sin(uv.y*.39))),3.)*baseWetness*grit;
+    if((kind==39||kind==42)&&fract((kind==42?metres.x:metres.z)*.21)<.5)c+=vec3(.42,.38,.28)*(.45+grit);
+    c*=.43+.57*max(0.,n.y);
+ }else if(kind==35){
+   vec3 tint=texture2D(masonryMap,uv*.27).rgb;
+   vec2 joint=abs(fract(uv/vec2(.86,.61))-.5);
+   float seam=smoothstep(.467,.5,max(joint.x,joint.y));
+   float rim=1.-abs(dot(eye,n));
+   c=vec3(.049,.068,.134)*(.42+.68*tint.g+.34*n.y)*(1.-.7*seam);
+   c+=vec3(.05,.074,.148)*rim*rim;
+ }else if(kind==36){
+   vec2 panes=(metres.zy-layoutData)/vec2(5.46,3.54)+.5;
+   vec2 st=vec2(1.-panes.x,panes.y);
+   float room=floor(hash(layoutData+vec2(floor(st.x*2.),0.))*16.);
+   vec2 tile=vec2(mod(room,4.),floor(room*.25));
+   vec2 coord=vec2(fract(st.x*2.),st.y)+vec2(eye.z,-eye.y)*.18;
+   vec3 interior=textureGrad(roomAtlas,(tile+clamp(coord,.042,.958))*.25,dFdx(st)*vec2(.5,.25),dFdy(st)*vec2(.5,.25)).rgb;
+   float trim=1.-smoothstep(.004,.012,abs(st.x-.5));
+   c=interior*interior*vec3(2.7,1.63,.98)*(.57+.43*st.y)*(1.-.9*trim);
+   c+=vec3(.06,.085,.17)*pow(1.-abs(dot(eye,n)),2.);
+ }else if(kind==20||kind==37){
+   vec2 slabs=uv/vec2(.82,1.64);
+   float grain=texture2D(aggregate,uv*.43).r;
+   float fleck=texture2D(masonryMap,uv*.19).g;
+   vec2 joint=abs(fract(slabs)-.5);
+   float rim=smoothstep(.467,.498,max(joint.x,joint.y));
+   float fres=pow(max(0.,1.-abs(dot(n,eye))),3.);
+   c=vec3(.035,.053,.098)*(.35+grain+.29*fleck)*(1.-.72*rim);
+   c+=vec3(.071,.098,.19)*fres*(.22+baseWetness*fleck);
+   float station=abs(abs(metres.z)-layoutData.x);
+   float aisle=abs(abs(metres.x)-layoutData.y);
+   float bay=abs(fract(metres.z/8.+.5)-.5)*8.;
+   float lamp=length(vec2(aisle-1.89,bay));
+   float shop=length(vec2(max(0.,abs(metres.x)-4.),station-4.));
+   float falloff=1./(1.+lamp*lamp)+1.2/(1.+shop*shop*.4);
+   float streak=1./(1.+lamp*lamp*.41+abs(aisle-1.89)*6.);
+   c+=vec3(1.,.418,.116)*(.38+grain)*(.46*falloff+.79*streak*baseWetness);
+   if(kind==37){
+     vec2 tree=metres.xz+vec2(3.,0.);
+     vec2 lantern=abs(tree)-vec2(4.08,1.63);
+     float ring=abs(length(tree)-5.31);
+     c*=.77+.23*smoothstep(.22,.31,ring);
+     c+=vec3(.95,.39,.084)*(.25+grain)*(.77/(1.+dot(lantern,lantern))+.084/(1.+21.*ring*ring));
+   }
+   // Shop lights rake across the windowside pavement and catch the rail caps.
+   float along=abs(fract(metres.z/6.)-.5)*6.;
+   float strip=1.-smoothstep(15.,20.,abs(metres.z));
+   float pool=1./(1.+pow(abs(metres.x+8.)*.76,2.)+.15*along*along);
+   c+=vec3(.68,.27,.078)*pool*strip*(.17+.69*grain);
+   c*=.26+.74*max(0.,n.y);
+ }else if(kind==0){
+   float edge=1.-abs(dot(n,eye));
+   float grain=texture2D(masonryMap,uv*.34).g;
+   float fill=.28+.38*max(0.,n.y)+.14*abs(n.x)+.14*grain;
+   c*=vec3(.69,.78,1.)*fill*ambientScale;
+   c+=vec3(.092,.123,.23)*edge*edge*(.5+grain);
+   c+=flashPower*flash*boltLight*.016*max(0.,dot(n,stormDirection));
+ }else if(kind==13){
+    c=foundryBrass(uv,n,eye)*vec3(.82,.89,1.)*(.61+.28*n.y);
+ }else if(kind==14 || kind==18){
+    // Sandblasted glass and ribbed silk. Suppress subpixel rings in distant lanterns.
+    float textile=texture2D(aggregate,uv*.44).r;
+    float rib=kind==18?metres.y*19.:uv.x*38.;
+    float groove=1.-smoothstep(.015,.09+fwidth(rib),abs(fract(rib)-.5));
+    float glow=.71+.39*textile-.31*groove*(1.-smoothstep(.12,.55,fwidth(rib)));
+    float rim=abs(dot(n,eye));
+    c=glow*(.41+.81*rim)*(kind==18?vec3(2.62,.45,.065):vec3(2.3,1.04,.245));
+ }else if(kind==15 || kind==16 || kind==19){
+    vec3 r=reflect(-eye,n);
+    float fleck=texture2D(aggregate,uv*vec2(.65,3.)).r;
+    float shine=pow(max(0.,1.-abs(r.y-.39)),9.);
+    if(kind==16){
+       float vein=texture2D(masonryMap,uv*vec2(.18,1.94)).g;
+       c=vec3(.24,.084,.031)*(.18+.43*fleck+.54*vein);
+    }else if(kind==19){
+       c=vec3(.29,.046,.032)*(.47+.57*fleck);
+    }else c=vec3(.021,.036,.076)*(.68+.5*fleck);
+    c+=vec3(.18,.22,.33)*(shine*.59+max(0.,n.y)*.24);
+    c+=vec3(.33,.145,.043)*pow(max(0.,r.y),8.);
+ }else if(kind==17 || (kind==10 && abs(n.y)>.9)){
+    vec2 grid=uv/vec2(1.34,.73);
+    grid.x+=.5*mod(floor(grid.y),2.);
+    vec2 edge=abs(fract(grid)-.5);
+    float seam=max(edge.x,edge.y);
+    float gap=smoothstep(.479,.497,seam)*(1.-smoothstep(.04,.3,fwidth(grid.x)));
+    float grain=texture2D(aggregate,uv*.36).r;
+    float veins=texture2D(masonryMap,uv*.12).b;
+    c=vec3(.11,.15,.25)*(.44*veins+.57*grain+.1);
+    c+=vec3(.086,.113,.235)*pow(max(0.,1.-abs(dot(n,eye))),4.)*(.16+baseWetness*veins);
+    c*=1.-.7*gap;
+    c+=vec3(.12,.14,.21)*smoothstep(.467,.481,seam)*(1.-gap)*.22;
+    c*=.47+.53*max(0.,n.y);
+    // Approximate pools on the level decks in local coordinates. The lamp rhythm
+    // follows the same radius and roof height as the geometry.
+    float radius=layoutData.x;
+    bool roof=abs(metres.y-layoutData.y)<.2;
+    float pitch=roof?radius*.61/4.4:radius/5.;
+    float index=clamp(floor(abs(metres.x)/pitch+.5),roof?0.:1.,4.);
+    vec2 delta=vec2(abs(metres.x)-index*pitch,roof?metres.z+.28:abs(metres.z)-2.42);
+    float pool=1./(1.+dot(delta,delta));
+    vec2 spec=delta+eye.xz*(roof?2.86:1.86)/max(.06,eye.y);
+    float gleam=1./(1.+dot(spec,spec)*1.8);
+    c+=vec3(.47,.185,.039)*(pool+.82*gleam*baseWetness)*(.29+grain)*max(n.y,0.);
+    if(roof){
+      vec2 bed=max(vec2(0.),abs(vec2(abs(metres.x)-(radius-6.),abs(metres.z)-portHalfDepth*.65))-vec2(4.3,1.9));
+      float shade=min(dot(bed,bed),pow(max(0.,abs(metres.z+1.)-.55),2.)+max(0.,abs(metres.x)-radius*.305));
+      c*=.36+.64*smoothstep(.0,.68,shade);
+    }
+ }else if(kind==11 || kind==12){
+    vec3 grain=texture2D(masonryMap,uv/vec2(4.,6.)).rgb;
+    float rib=abs(fract(metres.z/3.2)-.5);
+    float groove=smoothstep(.018,.04+fwidth(rib),rib);
+    vec3 stone=vec3(.16,.19,.32)*(.34+.68*grain.g);
+    if(kind==12){
+      stone*=.34+.66*groove;
+      float lamp=pow(max(0.,n.y),3.)*smoothstep(.0,1.,abs(metres.z)/portHalfDepth);
+      stone+=lamp*vec3(.62,.27,.078);
+    }
+    c=stone+vec3(.07,.105,.23)*max(0.,n.y)+vec3(.21,.095,.03)*pow(max(0.,n.y),6.);
+ }else if(kind==10||kind==30||kind==40||kind==41){
+    // The long facade wraps past 45 degrees. Keep room addresses continuous around each bend.
+    if(kind==41||kind==40)uv=metres.zy;
+    // Moonport stone spandrels, brass reveals and recessed apartment lights.
+    vec2 grid=uv/vec2(2.58,4.2);
+    if(kind==40)grid=vec2(metres.z/3.3,(metres.y-layoutData.y)/3.4);
+    vec2 pane=fract(grid)-.5;
+    vec2 aa=min(fwidth(grid),vec2(.24));
+    vec2 edge=abs(pane);
+    vec2 mask=1.-smoothstep(vec2(.365,.31),vec2(.38,.33)+aa,edge);
+    vec2 address=floor(grid)*13.2+floor((P.xz-metres.xz)*.34+.5);
+    float lit=smoothstep((kind==30||kind==41)?.34:.65,(kind==30||kind==41)?.72:.91,noise(address));
+    if(kind==40)lit=.94;
+    if(kind==30||kind==41){
+      float occupied=hash(address+floor(metres.xz*.052));
+      lit*=.12+.88*smoothstep(.22,.53,occupied);
+    }
+    vec3 stone=texture2D(masonryMap,uv/vec2(5.76,5.12)).rgb;
+    vec3 base=vec3(.096,.126,.212)*(.31+stone.g*.46+.23*abs(n.x));
+    base*=.69+.31*smoothstep(.0,.08,abs(pane.y-.42));
+    if(kind==30||kind==41){
+      base*=vec3(.46,.51,.68);
+      float depth=abs(pane.x);
+      float side=smoothstep(.35,.39,depth)*(1.-smoothstep(.41,.44,depth));
+      base+=vec3(.041,.045,.077)*side;
+      base*=.51+.49*smoothstep(.31,.43,edge.y);
+    }
+    vec2 inset=pane-vec2(dot(eye,vec3(n.z,0.,-n.x)),eye.y)*.16;
+    // Sample the recessed wall with derivatives from the uninterrupted facade.
+    // Four tiles per axis, with a gutter so adjacent rooms never leak at the frame.
+    float room=floor(hash(address)*16.);
+    vec2 origin=vec2(mod(room,4.),floor(room*.25));
+    vec2 st=(origin+clamp(inset*vec2(.98,1.14)+.5,.047,.953))*.25;
+    vec3 inside=textureGrad(roomAtlas,st,dFdx(grid)*.25,dFdy(grid)*.25).rgb;
+    float shade=.59+.41*smoothstep(-.32,.0,inset.y);
+    base+=vec3(.18,.077,.029)*lit*max(0.,1.-length(pane)*1.48);
+    vec3 window=mix(vec3(.006,.011,.029),inside*inside*vec3(2.03,1.19,.83)*shade,lit);
+    vec2 frame=abs(edge-vec2(.385,.33));
+    vec2 bevel=1.-smoothstep(vec2(.006),vec2(.019)+aa*.6,frame);
+    base+=vec3(.024,.031,.056)*max(bevel.x,bevel.y);
+    float sill=1.-smoothstep(.01,.038+aa.y,abs(pane.y+.405));
+    base+=sill*vec3(.026,.036,.063)*((kind==30||kind==41)?.23:1.);
+    float mullion=1.-smoothstep(.012,.024+aa.x,abs(pane.x+.115));
+    window*=1.-.82*mullion;
+    window+=vec3(.028,.039,.079)*(.35+edge.y);
+    if(kind==40 && mod(floor(grid.x),3.)==0.){
+      // A full-height pair of glazed lobby doors with a central stile and two brass pulls.
+      mask.y=1.-smoothstep(.31,.34+aa.y,pane.y);
+      mask.x*=smoothstep(.007,.018+aa.x,edge.x);
+      float handle=(1.-smoothstep(.004,.01+aa.x,abs(edge.x-.042)))*(1.-smoothstep(.055,.06+aa.y,abs(pane.y+.2)));
+      window=mix(window,vec3(.84,.46,.12),handle);
+    }
+    c=mix(base,window,mask.x*mask.y*(1.-abs(n.y)));
+ }else if(kind==1){
+   vec2 panel=fract(uv*vec2(.73,.38));
+   c=vec3(.92,.39,.093)*(.58+.42*panel.y)*smoothstep(.0,.11,panel.x);
+ }else if(kind==2)c=vec3(2.4,.94,.18);
+ else if(kind==4)c=vec3(3.,.054,.018)*(.15+.85*smoothstep(.6,.93,sin(time*3.)));
+ else if(kind==5)c=vec3(2.4,2.2,1.74);
+ else c=vec3(.062,.074,.115)*(.52+texture2D(masonryMap,uv*.18).r);
+ gl_FragColor=vec4(fog(c),1.);
+}
