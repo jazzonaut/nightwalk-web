@@ -147,6 +147,8 @@ export const wallFragmentShader =
 uniform float shopBayWidth, retailWidth, vendingHeight;
 uniform vec3 areaTint[3],quarterTint[8];
 uniform sampler2D masonryMap,lettering;
+uniform float inkWeight;
+uniform vec4 inkRooms,inkFacade;
 uniform float masonryDetail,mutedNeon,baseWetness;
 uniform float residentialWarmth,detailFadeStart,frameEnd;
 uniform float districtStrength,cladding,windowRecess,cornerTrim;
@@ -218,6 +220,10 @@ vec3 crownLight=mix(vec3(1.,.83,.68),localTint,districtStrength);
 accent=mix(accent,crownLight,hero);
 // Let landmark crowns and the street-level signage carry the district colour.
 trim*=1.-mutedNeon*(1.-max(hero,landmark));
+if(inkWeight>0.){
+    trim*=mix(1.,step(windowHash(vec2(seed,23.)),inkFacade.x),inkWeight);
+    accent=mix(accent,vec3(.025,.073,.064),inkWeight);
+}
 vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
@@ -252,7 +258,7 @@ if(detail.z<0.){
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
 if(ground>0.&&L.y<shopTop){
     int service=(flags>>2)&7;
-    uint branches=uint(flags>>5);
+    uint branches=uint((flags>>5)&255);
     c+=shopfront(u,w,L.y,towerSeed,N,service,area,branches)*(apartmentBlock?.74:1.);
     // Diffuse spill from the district lamps at the bay divisions.
     int faceId=abs(N.x)>.5?(N.x>0.?1:2):(N.z>0.?3:4);
@@ -475,6 +481,15 @@ if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
     if(ward==3&&phaseNight>.51+.23*floorRand&&r>.096)lit=0.;
     // Vacant shop houses retain only a few lit rooms on the upper floors.
     if(info.y<.5&&towerSeed%25u==0u&&r>.04)lit=0.;
+    bool hall=false;
+    float flatSeed=0.;
+    if(inkWeight>0.){
+        flatSeed=windowHash(vec2(floor(cell.x/3.)+seed,float(level)));
+        float middle=floor((D.y-ground)/floorHeight*.5);
+        hall=(flags&8192)!=0 && cell.y>=middle-floor(inkFacade.y*.5) && cell.y<middle+ceil(inkFacade.y*.5);
+        float occupied=hall?1.:float(floorRand>=inkRooms.x && flatSeed<inkRooms.y)*mix(.7,1.,lit);
+        lit=mix(lit,occupied,inkWeight);
+    }
     // Furnishings follow occupancy even while the building dims.
     float roomLight=lit;
     // A building-wide rolling switch-off. Emergency windows stay on.
@@ -492,6 +507,13 @@ if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
             col=mix(col,windowWarm*vec3(1.,.84,.66)*max(col.r,max(col.g,col.b)),residentialWarmth)*shade;
         }
         col=mix(col,col*(.64+.61*enamel),.52*districtStrength);
+        if(inkWeight>0.){
+            float fade=1.-smoothstep(inkFacade.z,inkFacade.w,distance(P,detailEye));
+            bool warm=flatSeed<mix(.5*inkRooms.z,1.5*inkRooms.z,seed)*inkRooms.y;
+            vec3 lamp=warm?vec3(.55,.28,.105):vec3(.24,.30,.42);
+            vec3 painted=hall?vec3(1.,.43,.095):lamp*inkRooms.w*(.36+.64*variation);
+            col=mix(col,painted*fade,inkWeight);
+        }
         // Reflections retain the overall light of the pane.
         if(!reflected&&coverage>0.&&proximity>0.){
             vec2 paneUV=q/(2.*pane)+.5;

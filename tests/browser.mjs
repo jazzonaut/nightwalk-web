@@ -96,7 +96,7 @@ try {
     )
   }
   const presets = [
-    'Default',
+    'Original',
     'Clean',
     'Blade Runner',
     'Nightfall',
@@ -105,9 +105,12 @@ try {
     'Cinematic',
     'Downpour',
     'Noir',
+    'Long Walk Home',
   ]
   async function selectPreset(n) {
-    await page.keyboard.press(String(n))
+    const current = await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset)
+    for (let i = 0; i < Math.abs(n - 1 - current); i++)
+      await page.keyboard.press(current < n - 1 ? 'ArrowDown' : 'ArrowUp')
     assert.equal(await page.locator('#preset').textContent(), 'Preset: ' + presets[n - 1])
     assert.equal(
       await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset),
@@ -117,6 +120,18 @@ try {
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     )
   }
+  assert.equal(
+    await page.evaluate(async () => {
+      const { presets } = await import('/src/core/config.ts')
+      return presets[JSON.parse(localStorage.getItem('nightwalk')).preset].name
+    }),
+    'Neon Wash',
+  )
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await page.locator('#preset').textContent(), 'Preset: Original')
+  await page.keyboard.press('ArrowUp')
+  assert.equal(await page.locator('#preset').textContent(), 'Preset: Neon Wash')
+  await page.keyboard.press('ArrowDown')
   for (let n = 2; n <= 9; n++) await selectPreset(n)
   await selectPreset(1)
   await page.keyboard.down('w')
@@ -158,6 +173,10 @@ try {
     { timeout: 4000 },
   )
   await page.keyboard.press('Escape')
+  const looks = page.getByLabel('Visual preset', { exact: true })
+  await looks.selectOption({ label: 'Deep Indigo' })
+  assert.equal(await page.locator('#preset').textContent(), 'Preset: Deep Indigo')
+  await looks.selectOption({ label: 'Original' })
   await click('Controls & help')
   assert.ok(await page.locator('.driving-help').evaluate((el) => el.open))
   await page.locator('.actions').getByRole('button', { name: 'Back', exact: true }).click()
@@ -191,7 +210,7 @@ try {
   await click('Main menu')
   await click('City tour')
   await selectPreset(6)
-  await page.keyboard.press('0')
+  await selectPreset(10)
   assert.equal(await page.locator('#preset').textContent(), 'Preset: Long Walk Home')
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 9)
   await selectPreset(1)
@@ -226,6 +245,20 @@ try {
   await page.keyboard.press('j')
   await capture('silence')
   assert.equal(await page.locator('#score').textContent(), '')
+  for (const [key, name] of [
+    ['1', 'Spotlight'],
+    ['2', 'Prism'],
+    ['3', 'Rifle'],
+    ['4', 'Zipline'],
+    ['0', ''],
+  ]) {
+    await page.keyboard.press(key)
+    await page.waitForFunction(
+      (tool) => document.querySelector('#hud .equipment').textContent === tool,
+      name,
+    )
+  }
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 0)
   let toolHintStyle
   for (const tool of ['Spotlight', 'Prism', 'Rifle', 'Zipline', '']) {
     await page.mouse.wheel(0, 50)
@@ -274,7 +307,7 @@ try {
     }
   }
   await page.keyboard.press('Escape')
-  await page.keyboard.press('0')
+  await page.getByLabel('Visual preset', { exact: true }).selectOption({ label: 'Long Walk Home' })
   await page.reload()
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 9)
   await click('Settings')

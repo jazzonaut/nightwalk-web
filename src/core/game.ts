@@ -37,7 +37,7 @@ import {
 } from './routing.ts'
 import { VerticalTravel } from './skywalks.ts'
 import { StreetPlay } from './street-play.ts'
-import { loadouts, toolRegistry, type Tool } from './tool-registry.ts'
+import { loadouts, toolRegistry, toolSlots, type Tool } from './tool-registry.ts'
 import { AirTraffic } from './traffic.ts'
 import { World, pickup, type Site } from './world.ts'
 
@@ -760,6 +760,20 @@ export class Game {
     if (this.overheadView) return this.camera.look(dx, dy)
     this.yaw -= dx
     this.pitch = clamp(this.pitch - dy, -pitchLimit, pitchLimit)
+  }
+
+  /** Select a numbered tool without changing camera zoom or vehicle controls. */
+  selectToolSlot(slot: number) {
+    if (
+      this.street.aboard ||
+      this.vertical.riding ||
+      this.range?.tracking ||
+      this.viewPrism ||
+      this.overheadView
+    )
+      return
+    const tool = toolSlots(this.availableTools)[slot]
+    if (tool !== undefined) this.tool = tool
   }
 
   /** Raised optics and single-tool sessions zoom. Lowered equipment cycles in registry order. */

@@ -365,7 +365,7 @@ Vignette intensity limits how far the corners blend towards the preset colour. *
 
 ## Visual presets
 
-**Long Walk Home** uses key **0**. Key **1** restores Default. Both use the same saved preset field as keys 2–9. Each preset can override `graphics.muted_neon_strength` (0 to 1) and scale the base exposure. The HTML HUD sits outside this pass.
+The up and down arrows cycle saved looks. Pause → Visual preset selects one directly. Ink blends append to the existing list to preserve saved indices. Their weight ranges from 0 to 1 and controls how strongly Midnight Ink affects the original lighting and weather. Each preset can override `graphics.muted_neon_strength` (0 to 1) and scale the base exposure. The HTML HUD sits outside this pass.
 
 **src/core/motorways.ts** creates a directed network in signed 3,200 × 1,280 m regions. Each region owns one crossing. The axis, world coordinates and direction at an endpoint identify the next road after eviction. The first crossing to the east has a full cloverleaf. Other crossings use seeded loops, four directional connectors or a flyover. Where a dry avenue has a long enough lane, two slip roads connect to the surface. **src/core/viaduct.ts** supplies the original central profile, supports, market placement and collision volumes. The original deck extends 832 m either side of the origin with the default layout.
 

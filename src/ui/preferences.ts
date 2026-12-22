@@ -3,6 +3,7 @@
 
 import {
   core,
+  defaultPreset,
   audio,
   skycraft,
   roadTraffic,
@@ -16,7 +17,7 @@ import { bindings } from './controls.ts'
 /**
  * Default preferences, taken from the JSON config at startup. Volumes and
  * fractions are 0 to 1; `mode` is a stable mode ID and `preset`
- * indexes data/presets.json.
+ * indexes the expanded list of visual presets.
  */
 export const defaults = {
   bindings: { ...bindings },
@@ -71,7 +72,7 @@ export const defaults = {
   spatial: audio.sfx.spatial_ambience,
   loop: audio.music.loop_enabled,
   mode: defaultMode as ModeId,
-  preset: 0,
+  preset: defaultPreset,
 }
 
 /** Saved and live player preferences. */

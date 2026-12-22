@@ -20,6 +20,7 @@ const speedSmear = 0.015
 export function gradeReach(grade: ShaderPass) {
   const { dilation, chromatic, speed } = grade.uniforms
   // Time dilation can move samples across the frame. Keep all overscan.
+  if (grade.uniforms.inkMode?.value) return Infinity
   if (dilation.value.x || dilation.value.y || dilation.value.z) return Infinity
   if (chromatic.value < 0) return 0
 
@@ -47,6 +48,11 @@ export function gradingPass() {
       vignetteColor: { value: new T.Color() },
       grading: { value: 0 },
       mutedNeon: { value: 0 },
+      inkMode: { value: false },
+      paperStrength: { value: 0 },
+      surfaceTint: { value: new T.Vector3() },
+      sceneColor: { value: 0 },
+      accentMix: { value: 0 },
       contrast: { value: 1 },
       saturation: { value: 1 },
       chromatic: { value: 0 },
@@ -89,6 +95,23 @@ export function setPreset(view: View, index: number) {
 
   // Scale relative to the browser renderer's calibrated default lighting.
   const city = view.city.uniforms
+  const ink = preset.ink
+  grade.inkMode.value = !!ink
+  city.inkWeight.value = ink?.weight ?? 0
+  grade.paperStrength.value = ink?.paper_strength ?? 0
+  if (ink) {
+    // Surface RGB scales luminance and can exceed one. The two mixes are unit fractions.
+    grade.surfaceTint.value.fromArray(ink.surface_tint)
+    grade.sceneColor.value = ink.scene_color
+    grade.accentMix.value = ink.accent_mix
+    city.inkRooms.value.set(
+      ink.dark_floor_fraction,
+      ink.occupied_fraction,
+      ink.warm_fraction,
+      ink.window_gain,
+    )
+    city.inkFacade.value.set(ink.trim_fraction, ink.hall_floors, ink.fade_start_m, ink.fade_end_m)
+  }
   city.fogTint.value.fromArray(preset.fog_color).convertSRGBToLinear()
   view.climate.fog = (graphics.fog_density * preset.fog_density) / base.fog_density
   view.climate.volume =

@@ -29,6 +29,8 @@ export const actions = {
   lift: 'KeyL',
   floor: 'KeyK',
   grounded: 'KeyV',
+  previous_preset: 'ArrowUp',
+  next_preset: 'ArrowDown',
   race: 'KeyR',
 } as const satisfies Record<Action, string>
 

@@ -4,7 +4,8 @@
 import { appOptions } from './app-options.ts'
 import { standings } from './records.ts'
 import wordmark from './nightwalk.svg'
-import { core, difficulties, settingsMenu, tools } from '../core/config.ts'
+import { loadouts, toolSlots } from '../core/tool-registry.ts'
+import { core, difficulties, settingsMenu, tools, presets } from '../core/config.ts'
 import { gameModes, modeIds, sessions, type SessionId } from '../core/game-modes.ts'
 import { buildControlsPanel } from './controls.ts'
 import {
@@ -53,8 +54,18 @@ const tabs = ['Audio', 'Graphics', 'Gameplay', 'Controls']
 /** MSAA sample counts offered in the graphics menu. */
 const msaaOptions = [0, 2, 4, 8]
 
+function slotHelp(options: typeof loadouts.city | typeof loadouts.deployment) {
+  return toolSlots(options)
+    .slice(1)
+    .map((tool, i) => i + 1 + ' ' + tool)
+    .join(' · ')
+}
 const controlsFooter =
-  '<small>Select a binding and press a key. Escape cancels. Keys 1–9 and 0 switch visual presets. Press 0 for Long Walk Home.</small><p>Wheel　 Equip tool or zoom through optics<br>Left click　 Place an anchor, use a prism in Silence or throw a distraction in Blacklist<br>Right click　 Cancel or remove<br>Middle click　 Action wheel<br>Escape　 Pause or resume</p>'
+  '<small>Select a binding and press a key. Escape cancels.</small><p><strong>Number keys</strong><br>City　' +
+  slotHelp(loadouts.city) +
+  '<br>Deployment　' +
+  slotHelp(loadouts.deployment) +
+  '<br>0　 Empty hands when available<br>Training　 1 equips the available tool</p><p>Wheel　 Equip tool or zoom through optics<br>Left click　 Place an anchor, use a prism in Silence or throw a distraction in Blacklist<br>Right click　 Cancel or remove<br>Middle click　 Action wheel<br>Escape　 Pause or resume</p>'
 
 type Screen = 'title' | 'new' | 'pause' | 'settings' | 'tour'
 
@@ -64,6 +75,7 @@ type Actions = {
   samples: number[]
   /** Apply and save the current preferences. */
   apply: () => void
+  selectPreset: (index: number) => void
   shortcuts: () => HTMLElement
   resume: () => void
   /** Load the terrace once for both observation and deployment. */
@@ -148,6 +160,16 @@ export function createMenus(
   function showPause() {
     panel.innerHTML = '<h2>Paused</h2>'
     button(panel, 'Resume', actions.resume)
+    const label = document.createElement('label')
+    label.className = 'setting visual-preset'
+    label.textContent = 'Visual preset'
+    const look = document.createElement('select')
+    look.setAttribute('aria-label', 'Visual preset')
+    presets.forEach((preset, index) => look.add(new Option(preset.name, String(index))))
+    look.selectedIndex = prefs.preset
+    look.onchange = () => actions.selectPreset(look.selectedIndex)
+    label.append(look)
+    panel.append(label)
     button(panel, 'Controls & help', () => {
       show('settings', 'Controls')
       panel.querySelector<HTMLDetailsElement>('.driving-help')!.open = true

@@ -269,6 +269,15 @@ main:not(.settings) #panel {
   margin-left: auto;
   font-size: 1.2em;
 }
+.pause .visual-preset {
+  background: #071225e8;
+  padding: 8px 12px;
+  max-width: 85vw;
+}
+.pause .visual-preset select {
+  min-width: 0;
+  max-width: 42vw;
+}
 .pause h2 {
   margin-bottom: 24px;
 }
@@ -705,7 +714,7 @@ p {
   }
   .pause .session-actions {
     grid-column: 2;
-    grid-row: 2/7;
+    grid-row: 2/8;
     align-self: center;
     margin-top: 0;
   }

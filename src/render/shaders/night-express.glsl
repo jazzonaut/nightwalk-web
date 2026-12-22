@@ -1,5 +1,6 @@
 // Body coordinates in metres stay fixed to the carriage across timetable wraps.
 uniform sampler2D expressPaint;
+uniform float inkWeight;
 vec3 expressBody(vec3 n,vec3 eye){
     n=normalize(n);
     bool side=abs(n.x)>abs(n.z);
@@ -18,7 +19,18 @@ vec3 expressBody(vec3 n,vec3 eye){
     }
     vec3 ink=texture2D(expressPaint,vec2(0.,1.)+pixel/vec2(2048.,-1024.)).rgb;
     vec3 coat=finishSurface(.46*ink,n,eye,faceMetres(metres,n),.8,1.);
-    return coat+ink*glow*smoothstep(.27,.9,max(ink.r,max(ink.g,ink.b)));
+    vec3 original=coat+ink*glow*smoothstep(.27,.9,max(ink.r,max(ink.g,ink.b)));
+    if(inkWeight>0.){
+        // Keep the atlas passenger silhouettes and dark enamel between the panes.
+        float y=side?mod(pixel.y,384.):pixel.y-768.;
+        bool lamp=!side&&y>185.&&y<216.;
+        bool glass=side&&y>100.&&y<236.;
+        float light=max(ink.r,max(ink.g,ink.b));
+        vec3 amber=lamp?vec3(1.,.61,.23):vec3(1.,.46,.095);
+        vec3 painted=coat*vec3(.38,.47,.46)+amber*light*smoothstep(.08,.48,light)*(glass?1.32:lamp?3.:.52);
+        return mix(original,painted,inkWeight);
+    }
+    return original;
 }
 
 // Recessed fan with radial blades behind a safety grille.

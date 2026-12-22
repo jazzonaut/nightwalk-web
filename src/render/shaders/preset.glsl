@@ -1,6 +1,8 @@
 // Display-space post-processing, after the HDR and anti-aliasing passes.
 uniform sampler2D tDiffuse;
-uniform bool nightVision;
+uniform bool nightVision, inkMode;
+uniform float paperStrength, sceneColor, accentMix;
+uniform vec3 surfaceTint;
 uniform float muzzleFlash;
 uniform vec2 crop;
 uniform vec3 shadowTint, highlightTint, vignetteColor;
@@ -17,6 +19,34 @@ float grain(vec2 p) {
     vec3 h=fract(p.xyx*.1031);
     h+=dot(h,h.yzx+33.33);
     return fract((h.x+h.y)*h.z)*2.-1.;
+}
+// Follow the gentler luminance gradient to simplify painted planes while
+// preserving hard silhouette edges. Static grain breaks up the tonal steps.
+vec3 painted(vec3 c){
+    vec2 px=1./(vec2(textureSize(tDiffuse,0))*crop);
+    vec3 a=sampleScene(vUv+vec2(px.x,0.)),b=sampleScene(vUv-vec2(px.x,0.));
+    vec3 d=sampleScene(vUv+vec2(0.,px.y)),e=sampleScene(vUv-vec2(0.,px.y));
+    vec3 pair=abs(luminance(a-b))<abs(luminance(d-e))?a+b:d+e;
+    c=mix(c,pair*.5,.52*(1.-smoothstep(.025,.16,abs(luminance(pair*.5-c)))));
+    float light=luminance(c);
+    float warmth=smoothstep(.012,.13,c.r-max(c.b,c.g*.84))*smoothstep(-.12,.025,c.g-c.b);
+    warmth=max(warmth,smoothstep(.82,.98,light));
+    float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+    float value=light*(1.-.68*smoothstep(.15,.55,chroma));
+    float bands=value*26.;
+    value=mix(value,(floor(bands)+smoothstep(.2,.8,fract(bands)))/26.,.36);
+    float wash=smoothstep(.09,.28,value);
+    vec3 blue=shadowTint*.21+surfaceTint*value*mix(.56,1.,wash);
+    blue*=1.-.56*smoothstep(.36,.8,value);
+    blue=mix(blue,vec3(.29,.43,.48),smoothstep(.38,1.,value)*.8);
+    vec3 honey=mix(c,highlightTint*c.r,accentMix);
+    honey+=vec3(.0,.14,.31)*smoothstep(.76,1.,light);
+    vec2 p=gl_FragCoord.xy;
+    float paper=grain(p)+.55*grain(floor(vec2(p.x+.35*p.y,p.y)*vec2(.21,.76)));
+    // Retain some local sign and material colours under the ink wash.
+    vec3 surface=mix(blue,c,sceneColor);
+    vec3 paint=mix(surface,honey,warmth);
+    return mix(vec3(luminance(paint)),paint,saturation)+paperStrength*paper;
 }
 void main(){
     vec2 offset=vUv-.5;
@@ -36,6 +66,8 @@ void main(){
         color.r=sampleScene(vUv+shift).r;
         color.b=sampleScene(vUv-shift).b;
     }
+    if(inkMode)color=mix(color,painted(color),grading);
+    else {
     float lum=luminance(color);
     color*=mix(vec3(1.),shadowTint,grading*(1.-smoothstep(0.,.5,lum)));
     color*=mix(vec3(1.),highlightTint,grading*smoothstep(.5,1.,lum));
@@ -47,6 +79,7 @@ void main(){
     // A slate neutral preserves blue-hour shadows as magenta and green recede.
     vec3 slate=mix(vec3(.65,.91,1.59),vec3(1.),smoothstep(.21,.61,peak));
     color=mix(color,slate*luminance(color),quiet);
+    }
     if(filmGrain>0.)color+=grain(vUv*1000.+time*2.5)*filmGrain*max(.3,1.-abs(luminance(color)-.5)*2.);
     if(vignette>0.){
         // The corner of the viewport is at sqrt(0.5) in centered UVs.

@@ -26,7 +26,7 @@ export function loadPreferences(initial = defaults): Preferences {
     if (saved.ambienceVolume === undefined) prefs.ambienceVolume = prefs.sfxEnabled ? prefs.sfx : 0
   } catch {}
   normalizeSettings(prefs)
-  if (!Number.isInteger(prefs.preset) || !presets[prefs.preset]) prefs.preset = 0
+  if (!Number.isInteger(prefs.preset) || !presets[prefs.preset]) prefs.preset = initial.preset
   restoreBindings(prefs.bindings)
   prefs.bindings = bindings
   return prefs

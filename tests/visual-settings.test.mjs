@@ -106,6 +106,26 @@ test('jet bounds cover the full boost, wake and downwash at both scale extremes'
   }
 })
 
+test('ink lighting requires ordered fade distances, unit fractions and whole floors', () => {
+  const ink = presets.find((p) => p.ink).ink
+  const original = { ...ink }
+  for (const change of [
+    { fade_end_m: ink.fade_start_m },
+    { trim_fraction: 1.1 },
+    { scene_color: 1.2 },
+    { weight: -1 },
+    { surface_tint: [0, 1] },
+    { hall_floors: 0.5 },
+  ]) {
+    try {
+      Object.assign(ink, change)
+      assert.throws(() => validateVisualSettings(), /ink lighting/)
+    } finally {
+      Object.assign(ink, original)
+    }
+  }
+})
+
 test('all rain presets fit one seeded buffer and retain distinct intensities', () => {
   const rain = new Rain()
   const drops = rain.geometry.getAttribute('emit')

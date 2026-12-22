@@ -37,35 +37,36 @@ Silence and Blacklist share street travel, driving and rifle controls. Middle cl
 
 Equip the **Rifle** to shoot in either city, including between contracts. **Q** toggles Overclock. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. In flight, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians in both modes. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel. Free shots leave pending jobs untouched.
 
-| Default input       | Action                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| Mouse, WASD, Shift  | Look, move and sprint                                                                   |
-| Space               | Jump, hold for thrust, detach from a cable or transfer to another                       |
-| Tab, mouse, W       | Toggle flight in Silence, aim up or down and fly forward                                |
-| Q, wheel            | Toggle overhead view and zoom in Silence with the rifle stowed                          |
-| Wheel               | Cycle equipment or zoom raised optics                                                   |
-| Left click          | Fire, place a prism or cable anchor, drag a prism to rotate, or throw a Blacklist decoy |
-| Right click         | Toggle optics, remove a cable or editable prism, or cancel a pending anchor             |
-| E                   | Interact with a beacon, prism or cable, or accept a Blacklist offer on foot             |
-| Wheel in prism view | Zoom                                                                                    |
-| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof                     |
-| T                   | Find the N07 bus or A02 shuttle with the rifle stowed                                   |
-| G                   | Take the wheel or return to passenger mode in an open lane                              |
-| W, S                | Accelerate or brake while driving. S reverses immediately at rest                       |
-| A, D                | Steer on the road or roll in the air                                                    |
-| Q while driving     | Apply the handbrake                                                                     |
-| Shift while driving | Hold for progressively stronger Nitro                                                   |
-| Space while driving | Jump with all four wheels loaded                                                        |
-| Q + Space           | High jump for flips                                                                     |
-| Q + W / S in air    | Pitch forward / backward                                                                |
-| Q + A / D in air    | Fast barrel roll                                                                        |
-| E while driving     | Right a stopped, overturned vehicle                                                     |
-| Shift+G             | Start guided driving as a passenger                                                     |
-| M                   | Request or cancel a motorway ramp                                                       |
-| C, R                | Start a courier job or checkpoint race. Press either again to cancel                    |
-| N                   | Enter the street tour. Any key returns                                                  |
-| 1–9, 0              | Switch visual preset and save the choice                                                |
-| Escape              | Pause or release the pointer                                                            |
+| Default input       | Action                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| Mouse, WASD, Shift  | Look, move and sprint                                                                       |
+| Space               | Jump, hold for thrust, detach from a cable or transfer to another                           |
+| Tab, mouse, W       | Toggle flight in Silence, aim up or down and fly forward                                    |
+| Q, wheel            | Toggle overhead view and zoom in Silence with the rifle stowed                              |
+| Wheel               | Cycle equipment or zoom raised optics                                                       |
+| Left click          | Fire, place a prism or cable anchor, drag a prism to rotate, or throw a Blacklist decoy     |
+| Right click         | Toggle optics, remove a cable or editable prism, or cancel a pending anchor                 |
+| E                   | Interact with a beacon, prism or cable, or accept a Blacklist offer on foot                 |
+| Wheel in prism view | Zoom                                                                                        |
+| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof                         |
+| T                   | Find the N07 bus or A02 shuttle with the rifle stowed                                       |
+| G                   | Take the wheel or return to passenger mode in an open lane                                  |
+| W, S                | Accelerate or brake while driving. S reverses immediately at rest                           |
+| A, D                | Steer on the road or roll in the air                                                        |
+| Q while driving     | Apply the handbrake                                                                         |
+| Shift while driving | Hold for progressively stronger Nitro                                                       |
+| Space while driving | Jump with all four wheels loaded                                                            |
+| Q + Space           | High jump for flips                                                                         |
+| Q + W / S in air    | Pitch forward / backward                                                                    |
+| Q + A / D in air    | Fast barrel roll                                                                            |
+| E while driving     | Right a stopped, overturned vehicle                                                         |
+| Shift+G             | Start guided driving as a passenger                                                         |
+| M                   | Request or cancel a motorway ramp                                                           |
+| C, R                | Start a courier job or checkpoint race. Press either again to cancel                        |
+| N                   | Enter the street tour. Any key returns                                                      |
+| 1–5, 0              | Select equipment in wheel order, skipping empty hands. Use 0 for empty hands when available |
+| ↑ / ↓               | Previous / next visual preset                                                               |
+| Escape              | Pause or release the pointer                                                                |
 
 ### Skycraft and public transport
 
@@ -114,7 +115,7 @@ Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled
 
 ### Visual presets
 
-[Compare the original nine presets](docs/media/presets.jpg). Use the number row during play or a city tour. The game shows the preset name briefly and remembers your selection on this device. Press **1** to restore the Default preset. Press **0** for Long Walk Home, a softer blue night with more subdued neon. The rain and bloom switches in Graphics still take priority.
+[Compare the original nine presets](docs/media/presets.jpg). Use **↑ / ↓** during play or a city tour, or choose **Visual preset** while paused. New players start with **Neon Wash**. Press **↑** for Blue Hour and again for Deep Indigo, or **↓** from Neon Wash for Original. The game remembers your selection. Settings → Controls lists tool slots and lets you rebind the preset arrows. The rain and bloom switches in Graphics still take priority.
 
 | Key | Preset       | Key | Preset      | Key | Preset    |
 | --- | ------------ | --- | ----------- | --- | --------- |

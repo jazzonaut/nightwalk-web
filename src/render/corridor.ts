@@ -224,6 +224,7 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, atmosphereShade
       varying vec2 st;
       flat in float part;
       uniform vec2 limits;
+      uniform vec3 service;
       const float carCount=${carriageCount}.;
       ${expressShader}
       void main(){
@@ -231,7 +232,16 @@ function createBoxMaterial(uniforms: Record<string, T.IUniform>, atmosphereShade
         vec3 c=tint*(.58+.42*max(N.y,0.));
         vec3 eye=normalize(cameraPosition-P);
         if(part>=1.&&part<=carCount)c=expressBody(N,eye);
-        else if(part<=-3.&&part!=-6.)c=railFinish(N,eye);
+        else if(part<=-3.&&part!=-6.){
+          c=railFinish(N,eye);
+          if(inkWeight>0.){
+            float spacing=${(2 * boulevard).toFixed(1)};
+            float track=(floor(P.x/spacing)+.5)*spacing;
+            float front=service.x+track*${linePhase}+.5*${(carriageCount * carriageLength).toFixed(1)};
+            float dz=mod(P.z-front+.5*service.y,service.y)-.5*service.y;
+            c=mix(c,c*.18+vec3(.24,.097,.022)*max(N.y,0.)*exp(-abs(dz-1.6)*.86),inkWeight);
+          }
+        }
         else if(part>carCount){
           c=finishSurface(c,N,eye,faceMetres(metres,N),.53,1.);
           if(part==${bellows}.)c*=.46+.54*smoothstep(-.8,.8,cos(metres.z*67.));

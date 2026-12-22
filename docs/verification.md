@@ -173,7 +173,7 @@ The [S30 checks](sky-courts.md#verification-and-captures) include the walk-on Ch
 
 ### Performance presets
 
-In Settings → Graphics, the performance preset matches resolution scale, MSAA, wet reflections, city shadows, ground mist, full city detail and road traffic. Each level in `data/settings.json` inherits omitted fields from the game defaults. MSAA falls back to the highest supported sample count within the request. Changing a managed setting can yield Custom. The number keys still control the separate color looks.
+In Settings → Graphics, the performance preset matches resolution scale, MSAA, wet reflections, city shadows, ground mist, full city detail and road traffic. Each level in `data/settings.json` inherits omitted fields from the game defaults. MSAA falls back to the highest supported sample count within the request. Changing a managed setting can yield Custom. The up and down arrows cycle the separate color looks.
 
 For a 1920 × 1200 display set `LEVEL=Medium` and `VIEWPORT_HEIGHT=1200`. Run `pnpm benchmark` with normal frame pacing for production gameplay including simulation and streaming. Run `pnpm test:performance` separately to isolate rendering. Both commands default to 1920 × 1080 and the default graphics level.
 

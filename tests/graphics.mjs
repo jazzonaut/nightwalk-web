@@ -22,6 +22,7 @@ try {
     window.checkHighlights = (label) => checkHighlights(view, label)
     window.rain = view.effects.rain
     const { setPreset } = await import('/src/render/presets.ts')
+    window.lookCount = (await import('/src/core/config.ts')).presets.length
     window.preset = (i) => setPreset(view, i)
     // A level camera places the horizon exactly between the two center rows.
     // Use the median change across columns to reject isolated windows and spires.
@@ -33,7 +34,7 @@ try {
       const jumps = []
       const rain = window.rain.visible
       window.rain.visible = false
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < window.lookCount; i++) {
         window.preset(i)
         window.frame([0, 260, 0, -0.25, 0, 4])
         ctx.drawImage(view.renderer.domElement, 0, -265)
@@ -616,15 +617,15 @@ try {
   const looks = await page.evaluate(() => {
     const colors = []
     window.rain.visible = true
-    for (let i = 0; i <= 10; i++) {
-      window.preset(i % 10)
+    for (let i = 0; i <= window.lookCount; i++) {
+      window.preset(i % window.lookCount)
       colors.push(window.frame([1, 3, 8, -0.25, 0.12, 4]))
     }
     return colors
   })
   console.log('Visual presets', looks)
-  assert.deepEqual(looks[0], looks[10])
-  assert.equal(new Set(looks.map((rgb) => rgb.join(','))).size, 10)
+  assert.deepEqual(looks[0], looks.at(-1))
+  assert.equal(new Set(looks.map((rgb) => rgb.join(','))).size, looks.length - 1)
   const roof = await page.evaluate(() => {
     window.frame([0, 2, 0, -0.25, 0.12, 4])
     return window.activateRoof()

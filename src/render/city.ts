@@ -527,6 +527,18 @@ export class City {
     this.wallBounds.makeEmpty()
     for (const cell of cells) {
       // Upper sections share the frontage plan of the street-level block below them.
+      // One broad, tall section per cell gets a communal dining room.
+      let dining
+      let largest = 0
+      for (const section of cell.blocks) {
+        if (section.roof) continue
+        const { min, max } = section.box
+        const area = (max.y - min.y) * Math.min(max.x - min.x, max.z - min.z)
+        if (area > largest) {
+          dining = section
+          largest = area
+        }
+      }
       let streetBlock = cell.blocks[0]
       for (const block of cell.blocks) {
         if (block.box.min.y === 0) streetBlock = block
@@ -535,7 +547,10 @@ export class City {
         // Material is the remainder. Pack the crown, housing, service face
         // and two palette bits per ground face into the quotient.
         let flags =
-          Number(winners.has(block)) | (Number(plan.apartments) << 1) | ((plan.service + 1) << 2)
+          (Number(block === dining) << 13) |
+          Number(winners.has(block)) |
+          (Number(plan.apartments) << 1) |
+          ((plan.service + 1) << 2)
         if (bounds.min.y === 0)
           for (let face = 0; face < 4; face++)
             flags |= recordBranch(face, seed, plan.streetMask) << (5 + 2 * face)

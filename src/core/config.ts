@@ -19,7 +19,7 @@ import gameplay from '../../data/gameplay.json' with { type: 'json' }
 import modelEffects from '../../data/model-effects.json' with { type: 'json' }
 import physics from '../../data/physics.json' with { type: 'json' }
 import police from '../../data/police.json' with { type: 'json' }
-import presets from '../../data/presets.json' with { type: 'json' }
+import basePresets from '../../data/presets.json' with { type: 'json' }
 import roadTraffic from '../../data/road-traffic.json' with { type: 'json' }
 import sceneryEditor from '../../data/scenery-editor.json' with { type: 'json' }
 import scenery from '../../data/scenery.json' with { type: 'json' }
@@ -27,6 +27,46 @@ import settingsMenu from '../../data/settings.json' with { type: 'json' }
 import skycraft from '../../data/skycraft.json' with { type: 'json' }
 import tools from '../../data/tools.json' with { type: 'json' }
 import worldgen from '../../data/worldgen.json' with { type: 'json' }
+
+// Append colour variations so saved preset indices remain stable.
+const presets = [...basePresets]
+for (const base of basePresets) {
+  if (!base.ink) continue
+  for (const variant of base.variants ?? []) {
+    presets.push({ ...base, ...variant, ink: { ...base.ink, ...variant.ink } })
+  }
+  // Blend scalar lighting and weather parameters with Original. The shader
+  // uses the same ink weight for trim, room occupancy, trains and grading.
+  const day = basePresets[0]
+  for (const { name, weight } of base.blends ?? []) {
+    const mix = (a: number, b: number) => a + (b - a) * weight
+    const rgb = (a: number[], b: number[]) => a.map((v, i) => mix(v, b[i]))
+    presets.push({
+      ...base,
+      name,
+      ink: { ...base.ink, weight },
+      color_grading_strength: weight,
+      fog_density: mix(day.fog_density, base.fog_density),
+      fog_color: rgb(day.fog_color, base.fog_color),
+      volumetric_fog_density: mix(day.volumetric_fog_density, base.volumetric_fog_density),
+      ambient_color: rgb(day.ambient_color, base.ambient_color),
+      ambient_energy: mix(day.ambient_energy, base.ambient_energy),
+      bloom_intensity: mix(day.bloom_intensity, base.bloom_intensity),
+      bloom_threshold: mix(day.bloom_threshold, base.bloom_threshold),
+      rain_intensity: mix(core.weather.rain_intensity, base.rain_intensity),
+      vignette_intensity: mix(day.vignette_intensity, base.vignette_intensity),
+      film_grain_intensity: mix(day.film_grain_intensity, base.film_grain_intensity),
+      chromatic_strength: mix(day.chromatic_strength, base.chromatic_strength),
+      muted_neon_strength: mix(core.graphics.muted_neon_strength, base.muted_neon_strength),
+    })
+  }
+}
+
+/** Startup look in the expanded list. Keep saved indices independent of the default. */
+export const defaultPreset = presets.findIndex(
+  (preset) => preset.name === settingsMenu.default_visual_preset,
+)
+if (defaultPreset < 0) throw RangeError('Unknown default visual preset')
 
 if (!Object.values(awareness).every((value) => Number.isFinite(value) && value > 0))
   throw RangeError('Invalid awareness intervals or beam margin')
@@ -571,6 +611,32 @@ export function validateVisualSettings(
     )
   )
     throw RangeError('Invalid headlight dimensions')
+
+  for (const { ink } of presets) {
+    if (!ink) continue
+    // Probabilities and gain are unit fractions. Keep GLSL smoothstep edges ordered.
+    if (
+      ![
+        ink.trim_fraction,
+        ink.window_gain,
+        ink.dark_floor_fraction,
+        ink.occupied_fraction,
+        ink.warm_fraction,
+        ink.paper_strength,
+        ink.weight,
+        ink.scene_color,
+        ink.accent_mix,
+      ].every((v) => isFiniteNonNegative(v) && v <= 1) ||
+      ink.surface_tint.length !== 3 ||
+      !ink.surface_tint.every(isFiniteNonNegative) ||
+      !Number.isInteger(ink.hall_floors) ||
+      ink.hall_floors < 1 ||
+      !isFiniteNonNegative(ink.fade_start_m) ||
+      !Number.isFinite(ink.fade_end_m) ||
+      ink.fade_end_m <= ink.fade_start_m
+    )
+      throw RangeError('Invalid ink lighting preset')
+  }
 
   // Linear RGB. Leave room above every preset's threshold and stay within the finite range of
   // the half-float bloom buffer.

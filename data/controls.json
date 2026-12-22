@@ -80,6 +80,8 @@
       "key": "KeyV",
       "label": "Toggle walking only"
     },
+    "previous_preset": { "key": "ArrowUp", "label": "Previous visual preset" },
+    "next_preset": { "key": "ArrowDown", "label": "Next visual preset" },
     "race": {
       "key": "KeyR",
       "label": "Street race"

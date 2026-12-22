@@ -79,6 +79,11 @@ export type Tool = keyof typeof definitions
 /** Empty hands use the empty ID. Other IDs double as the equipment label. */
 export const toolRegistry: Readonly<Record<Tool, Definition>> = definitions
 
+/** Digit 0 is empty hands. Slots 1 onward follow the session wheel order. */
+export function toolSlots(options: readonly Tool[]): readonly Tool[] {
+  return ['', ...options.filter((tool) => tool !== '')]
+}
+
 /** First item starts equipped. Reverse scroll reaches Zipline or Decoy from spawn. */
 export const loadouts = {
   city: ['', 'Spotlight', 'Prism', 'Rifle', 'Zipline'],

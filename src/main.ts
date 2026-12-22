@@ -171,6 +171,7 @@ const menu = createMenus(panel, prefs, initial, {
   editScenery: openEditor,
   samples: view.antiAlias.supported,
   apply,
+  selectPreset,
   shortcuts: () => sessionActions(game, resume),
   prepareTerrace: () => view.prepareTerrace(),
   resume,
@@ -298,15 +299,21 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.repeat) return
 
-  // The number row selects presets 1-9 then 0, stored as indices 0-9.
-  if (!editor?.open && /^Digit[0-9]$/.test(event.code)) {
+  if (editor?.open) return
+  const key = action(event.code)
+  if ((playing || tour) && (key === actions.previous_preset || key === actions.next_preset)) {
     if (modified) return
     event.preventDefault()
-    selectPreset((Number(event.code.slice(-1)) + 9) % 10)
+    const step = key === actions.previous_preset ? -1 : 1
+    selectPreset((prefs.preset + step + presets.length) % presets.length)
     return
   }
-
-  if (editor?.open) return
+  if (playing && !tour && /^Digit[0-9]$/.test(event.code)) {
+    if (modified) return
+    event.preventDefault()
+    game.selectToolSlot(Number(event.code.slice(-1)))
+    return
+  }
   if (tour) {
     leaveTour()
     return
@@ -320,7 +327,7 @@ window.addEventListener('keydown', (event) => {
     return
   }
   event.preventDefault()
-  handleGameKey(action(event.code))
+  handleGameKey(key)
 })
 
 window.addEventListener('keyup', (event) => game.keys.delete(action(event.code)))
