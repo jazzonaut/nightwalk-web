@@ -150,7 +150,7 @@ export class CityLife {
     if (this.cells !== world.cells) this.rebuild(world)
     this.celebrations.update(this.rooftops, eye, time)
     this.boxes.filter(streetView, eye)
-    this.kit.filterFittings(view, eye)
+    this.kit.filterFittings(streetView, eye)
 
     this.fleet.begin()
     let wakeCount = 0

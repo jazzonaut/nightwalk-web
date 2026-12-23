@@ -650,7 +650,7 @@ export class View {
       this.streetVolumes,
     )
     const volumes = this.effects.fleet.visibility
-    this.viaduct.filter(volumes, eye)
+    this.viaduct.filter(this.streetVolumes, eye)
     this.city.filterStreet(this.streetVolumes, eye)
     this.city.life.update(
       game.world,
@@ -686,7 +686,7 @@ export class View {
 
   /** Draw only the sampled part of the live reflection, after shared visibility and shadows. */
   private renderMirror() {
-    const { ground, pavement, walls, uniforms, mirror: target } = this.city
+    const { ground, pavement, uniforms, mirror: target } = this.city
     const first = pavement.mirrorCoverage.firstRow(
       this.camera,
       target.height,
@@ -699,16 +699,12 @@ export class View {
     target.scissorTest = first > 0
     target.scissor.set(0, first, target.width, target.height - first)
     const rain = this.effects.rain
-    const order = walls.renderOrder
     const rainVisible = rain.visible
     const groundVisible = ground.visible
     const tilesVisible = pavement.tiles.visible
     const previous = this.renderer.getRenderTarget()
     try {
       ground.visible = pavement.tiles.visible = rain.visible = false
-      // The cheap wall depth pass stays first. Shade the facades after
-      // opaque props have covered them, before the distant skyline and sky.
-      walls.renderOrder = 1
       this.renderer.setRenderTarget(target)
       this.renderer.render(this.scene, this.mirror)
       uniforms.mirrorVP.value.multiplyMatrices(
@@ -717,7 +713,6 @@ export class View {
       )
       uniforms.wet.value = uniforms.baseWetness.value * uniforms.mirrorFade.value
     } finally {
-      walls.renderOrder = order
       ground.visible = groundVisible
       pavement.tiles.visible = tilesVisible
       rain.visible = rainVisible

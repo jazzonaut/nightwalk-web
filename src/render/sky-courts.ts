@@ -183,6 +183,7 @@ export class SkyCourts {
     }
   }
   private through = new Map<SkyLink, Service>()
+  private carBounds = new T.Box3()
   private liners: T.BufferGeometry[] = []
   private gantry = linerGantry()
   private jetty = threshold(courtKit.lane)
@@ -401,6 +402,21 @@ export class SkyCourts {
    */
   filter(view: CameraVolumes, eye: T.Vector3) {
     for (const road of this.roads.values()) road.filter(view, eye)
+    // Through cars move in world space. Keep child guards independent of
+    // the hull's visibility and use the same end distance as its material.
+    for (const service of this.through.values()) {
+      for (const car of service.cars) {
+        if (!car.geometry.boundingBox) car.geometry.computeBoundingBox()
+        car.updateMatrix()
+        const bounds = this.carBounds.copy(car.geometry.boundingBox!).applyMatrix4(car.matrix)
+        if (
+          bounds.distanceToPoint(eye) <= car.material.uniforms.riverEnd.value &&
+          view.intersectsBox(bounds)
+        )
+          car.layers.enable(0)
+        else car.layers.disable(0)
+      }
+    }
     for (const site of this.live.values()) {
       site.building.visible = view.intersectsBox(site.bounds)
       if (!site.building.visible) continue

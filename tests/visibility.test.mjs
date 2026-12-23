@@ -172,6 +172,12 @@ test('occlusion keeps silhouettes, objects in front and a clear line from the mi
   const sphere = new T.Sphere(new T.Vector3(0, 2, -15), 0.5)
   view.update(camera, undefined, [wall])
   assert.equal(view.intersects(sphere), false)
+  const section = sphere.getBoundingBox(new T.Box3())
+  assert.equal(view.intersectsBox(section), false)
+  assert.equal(view.intersectsBox(wall.box), true)
+  view.update(camera, undefined, [{ ...wall, indigo: {} }])
+  assert.equal(view.intersectsBox(section), true)
+  view.update(camera, undefined, [wall])
   sphere.center.x = 6
   assert.equal(view.intersects(sphere), true)
   sphere.center.set(0, 2, -4.9)
@@ -179,11 +185,35 @@ test('occlusion keeps silhouettes, objects in front and a clear line from the mi
   sphere.center.z = -15
   view.update(camera, mirror, [wall])
   assert.equal(view.intersects(sphere), true)
+  assert.equal(view.intersectsBox(section), true)
   sphere.center.y = 6
   assert.equal(view.intersects(sphere), false)
   // Opening a doorway must clear both sets without moving either camera.
   view.update(camera, mirror)
   assert.equal(view.intersects(sphere), true)
+  assert.equal(view.intersectsBox(section), true)
+})
+
+test('a box behind a wall must clear both projected edges at every depth', () => {
+  const camera = new T.PerspectiveCamera(90, 1, 0.1, 100)
+  const view = new CameraVolumes()
+  for (const sign of [-1, 1]) {
+    const wall = new T.Box3().setFromCenterAndSize(
+      new T.Vector3(sign * 2, 0, -6),
+      new T.Vector3(2, 12, 2),
+    )
+    view.update(camera, undefined, [{ box: wall }])
+    const section = new T.Box3().setFromCenterAndSize(
+      new T.Vector3(sign * 5, 0, -15),
+      new T.Vector3(1, 18, 10),
+    )
+    assert.equal(view.intersectsBox(section), false)
+    section.min.z = -24
+    assert.equal(view.intersectsBox(section), true)
+    section.min.z = -20
+    section.max.z = -9
+    assert.equal(view.intersectsBox(section), true)
+  }
 })
 
 test('near-clipped faces and disabled wall layers cannot occlude street props', () => {
@@ -212,9 +242,46 @@ test('all six solid faces occlude only beyond the nearest surface', () => {
       view.update(camera, undefined, [wall])
       const sphere = new T.Sphere(camera.position.clone().multiplyScalar(-1), 1)
       assert.equal(view.intersects(sphere), false)
+      assert.equal(view.intersectsBox(sphere.getBoundingBox(new T.Box3())), false)
       sphere.center.copy(camera.position).multiplyScalar(0.5)
       assert.equal(view.intersects(sphere), true)
+      assert.equal(view.intersectsBox(sphere.getBoundingBox(new T.Box3())), true)
     }
+})
+
+test('translated fittings use world bounds and retain local instance matrices after filtering', () => {
+  const camera = new T.PerspectiveCamera()
+  const view = new CameraVolumes()
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 2)
+  const matrix = new T.Matrix4()
+  mesh.setMatrixAt(0, matrix.makeTranslation(0, 0, 2))
+  mesh.setMatrixAt(1, matrix.makeTranslation(-20, 0, 2))
+  const list = new StaticInstances(mesh)
+  list.capture(undefined, 0, new T.Vector3(20, 0, -12))
+  view.update(camera)
+  list.filter(view, camera.position, 10)
+  assert.equal(mesh.count, 1)
+  mesh.getMatrixAt(0, matrix)
+  assert.deepEqual(matrix.elements.slice(12, 15), [-20, 0, 2])
+  camera.position.x = 20
+  view.update(camera)
+  list.filter(view, camera.position, 10)
+  assert.equal(mesh.count, 1)
+  mesh.getMatrixAt(0, matrix)
+  assert.deepEqual(matrix.elements.slice(12, 15), [0, 0, 2])
+})
+
+test('a side wall hides distant street fixtures even when the view is nearly parallel', () => {
+  const view = new CameraVolumes()
+  const camera = new T.PerspectiveCamera(75, 1, 0.1, 200)
+  const wall = { box: new T.Box3(new T.Vector3(5, -4, -60), new T.Vector3(7, 8, -20)) }
+  view.update(camera, undefined, [wall])
+  const target = new T.Sphere(new T.Vector3(10, 0, -80), 1)
+  assert.equal(view.intersects(target), false)
+  assert.equal(view.intersectsBox(target.getBoundingBox(new T.Box3())), false)
+  target.center.x = 7
+  assert.equal(view.intersects(target), true)
+  assert.equal(view.intersectsBox(target.getBoundingBox(new T.Box3())), true)
 })
 
 test('a candidate that shares a direction cell cannot hide a gap beside its edge', () => {

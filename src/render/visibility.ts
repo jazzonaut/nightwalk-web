@@ -4,6 +4,7 @@
  */
 
 import * as T from 'three'
+import type { Block } from '../core/buildings.ts'
 import { uploadInstances } from './batch.ts'
 import { WallOcclusion } from './wall-occlusion.ts'
 
@@ -24,7 +25,7 @@ export class CameraVolumes {
   }
 
   /** Rebuild the frustums. Pass `mirror` only when the reflection renders this frame. */
-  update(camera: T.Camera, mirror?: T.Camera, walls?: readonly { box: T.Box3 }[]) {
+  update(camera: T.Camera, mirror?: T.Camera, walls?: readonly Pick<Block, 'box' | 'indigo'>[]) {
     this.prepare(this.direct, camera)
     this.directWalls.update(camera, this.direct, walls)
     this.wet = !!mirror
@@ -44,7 +45,10 @@ export class CameraVolumes {
 
   /** True when the box is visible to either camera. */
   intersectsBox(bounds: T.Box3) {
-    return this.direct.intersectsBox(bounds) || (this.wet && this.reflected.intersectsBox(bounds))
+    return (
+      (this.direct.intersectsBox(bounds) && !this.directWalls.hidesBox(bounds)) ||
+      (this.wet && this.reflected.intersectsBox(bounds) && !this.reflectedWalls.hidesBox(bounds))
+    )
   }
 }
 
@@ -80,9 +84,10 @@ export class StaticInstances {
   /**
    * Snapshot the mesh's current instances and their world bounding spheres.
    * `localBounds` overrides the geometry's own bounding box. Include the maximum
-   * world-space vertex displacement in metres in `motion`.
+   * world-space vertex displacement in metres in `motion`. For a translated
+   * parent, supply its fixed world offset without changing the local matrices.
    */
-  capture(localBounds?: T.Box3, motion = 0) {
+  capture(localBounds?: T.Box3, motion = 0, parentOffset?: T.Vector3) {
     const mesh = this.mesh
     this.count = mesh.count
     if (!this.count) return
@@ -121,6 +126,7 @@ export class StaticInstances {
         const extent = Math.abs(x) * half.x + Math.abs(y) * half.y + Math.abs(z) * half.z
         squared += extent * extent
       }
+      if (parentOffset) bounds.center.add(parentOffset)
       bounds.radius = Math.sqrt(squared) + motion
       const reach = bounds.radius + (this.spec?.getY(i) ?? 0)
       this.minY = Math.min(this.minY, bounds.center.y - reach)

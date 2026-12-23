@@ -1,5 +1,7 @@
 // Stream river architecture independently of ordinary façades and advance its cabins.
 import * as T from 'three'
+import { StaticInstances, type CameraVolumes } from './visibility.ts'
+import { StaticSections } from './static-sections.ts'
 import { teaPivot } from './models/tea-crescent.ts'
 import { courtKit, teaPotX } from '../core/sky-courts.ts'
 import { SkyCourts } from './sky-courts.ts'
@@ -142,8 +144,30 @@ void main(){
   }
   private ports = new Map<
     Port,
-    { building: T.Mesh; lights: T.InstancedMesh[]; plants: T.Mesh; cars: T.Mesh[] }
+    {
+      building: StaticSections
+      lights: T.InstancedMesh[]
+      fittings: StaticInstances[]
+      plants: T.Mesh
+      cars: T.Mesh[]
+    }
   >()
+  private bounds = new T.Box3()
+
+  /** Test static sections and translated cabins independently, using the physical eye for fades. */
+  filter(view: CameraVolumes, eye: T.Vector3) {
+    this.courts.filter(view, eye)
+    const end = this.portMaterial.uniforms.riverEnd.value
+    for (const { building, cars, fittings } of this.ports.values()) {
+      building.filter(view, eye)
+      for (const car of cars) {
+        if (!car.geometry.boundingBox) car.geometry.computeBoundingBox()
+        this.bounds.copy(car.geometry.boundingBox!).translate(car.position)
+        car.visible = this.bounds.distanceToPoint(eye) <= end && view.intersectsBox(this.bounds)
+      }
+      for (const batch of fittings) batch.filter(view, eye, end)
+    }
+  }
 
   /** Align cabins with the simulation clock in seconds, including paused frames. */
   update(active: readonly Port[], time: number) {
@@ -165,7 +189,7 @@ void main(){
       if (this.ports.has(p)) continue
       const garden = new PortGarden()
       const shell = new PortShell()
-      const building = new T.Mesh(portModel(p, garden, shell), this.portMaterial)
+      const building = new StaticSections(portModel(p, garden, shell), this.portMaterial, p.x, p.z)
       const lights = shell.lights(this.portMaterial)
       building.add(...lights)
       const plants = new T.Mesh(garden.build(), this.foliage)
@@ -176,6 +200,12 @@ void main(){
       building.renderOrder = -1
       building.name = p.name
       building.position.set(p.x, 0, p.z)
+      const fittings = lights.map((light) => {
+        light.frustumCulled = false
+        const batch = new StaticInstances(light)
+        batch.capture(undefined, 0, building.position)
+        return batch
+      })
       const cars = p.lines.map((line) => {
         const car = new T.Mesh(
           line.kind === 'Express'
@@ -190,7 +220,7 @@ void main(){
         return car
       })
       this.scene.add(building, plants, ...cars)
-      this.ports.set(p, { building, plants, cars, lights })
+      this.ports.set(p, { building, plants, cars, lights, fittings })
     }
     for (const [p, { building, plants, cars, lights }] of this.ports) {
       if (active.includes(p)) continue

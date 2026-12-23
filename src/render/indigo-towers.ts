@@ -73,6 +73,7 @@ export class IndigoTowers {
     }
     const { glazes } = scenery.indigo_tower
     const geometry = indigoGeometry(block, above, near, sockets)
+    geometry.computeBoundingBox()
     const uniforms = {
       ...this.uniforms,
       ...this.atlas,
@@ -167,6 +168,13 @@ export class IndigoTowers {
 
   /** Upload the modules visible in the main view or its reflection. */
   filter(view: CameraVolumes) {
+    // Positions are already in world metres. Keep offscreen shells on the
+    // shadow layer even when both colour cameras miss them.
+    for (const { shell, detail } of this.tiers.values()) {
+      if (view.intersectsBox(shell.geometry.boundingBox!)) shell.layers.enable(0)
+      else shell.layers.disable(0)
+      if (detail?.visible) detail.visible = view.intersectsBox(detail.geometry.boundingBox!)
+    }
     this.salonModule?.flush(view)
     this.sashModule?.flush(view)
     this.treeModule?.flush(view)

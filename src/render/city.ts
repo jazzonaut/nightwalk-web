@@ -348,6 +348,9 @@ export class City {
     this.wallDepth.instanceMatrix = this.walls.instanceMatrix
     this.wallDepth.frustumCulled = false
     this.wallDepth.renderOrder = -2
+    // Let opaque props cover the prepass before shading the remaining windows
+    // and shops, in both the main view and the pavement reflection.
+    this.walls.renderOrder = 1
     this.walls.add(this.wallDepth)
     this.furnishings.ready.then(
       () => this.shadows.invalidate(),
@@ -416,7 +419,7 @@ export class City {
     this.landmarks.visible.filter(view, eye)
     this.furnishings.filter(view, eye)
     this.architecture.parts.filter(view, eye)
-    this.port.courts.filter(view, eye)
+    this.port.filter(view, eye)
     this.castings.filter(view)
     this.indigo.filter(view)
     this.waterways.filter(view, eye)

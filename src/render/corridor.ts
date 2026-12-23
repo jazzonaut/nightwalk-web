@@ -45,6 +45,14 @@ const beamCapacity = 16
 const trackRangeCap = 135
 const cableRangeCap = 78
 
+// The shader wraps the central train to within half a period of the eye.
+// The next copy can only reach the fade if (n - 0.5) * period <= range + extent.
+// Allow an extra carriage length for rotated fittings and bogies at either end.
+function trainRepeats(range: number, period: number) {
+  const extent = (carriageCount / 2 + 1) * carriageLength
+  return Math.floor((range + extent) / period + 0.5)
+}
+
 /** Lateral distance in metres from the eye within which portal searchlights are placed. */
 const beamReach = 166
 
@@ -270,6 +278,7 @@ export class NightLine {
 
   /** Eye position at the last rebuild. Infinite x forces the next update to rebuild. */
   private anchor = new T.Vector3(Infinity, 0, 0)
+  private trackReachSquared = 0
 
   constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
     this.beams = createBeamBatch(uniforms)
@@ -288,9 +297,7 @@ export class NightLine {
     scene.add(this.mesh)
     // Two neighbouring corridors at minimum legal headway, with eight wheel discs per car.
     const capacity =
-      2 *
-      carriageCount *
-      (2 * Math.ceil((trackRangeCap + 46) / (carriageCount * carriageLength) + 0.5) + 1)
+      2 * carriageCount * (2 * trainRepeats(trackRangeCap, carriageCount * carriageLength) + 1)
     const body = new RoundedBoxGeometry(3.55, 2.69, carriageLength - 0.28, 2, 0.23)
     body.setAttribute(
       'kind',
@@ -322,11 +329,13 @@ export class NightLine {
     const trackRange = Math.min(trackRangeCap, scenery.visibility.aerial_end)
     const cableRange = Math.min(cableRangeCap, scenery.visibility.trim_end)
     const uniforms = this.mesh.material.uniforms
-    const changed = uniforms.service.value.y !== trainPeriod
+    const changed =
+      uniforms.service.value.y !== trainPeriod || uniforms.limits.value.x !== trackRange
     uniforms.service.value.set(trainProgress(time), trainPeriod, bendAmplitude(trainPeriod))
     uniforms.limits.value.set(trackRange, cableRange)
     if (!changed && eye.distanceToSquared(this.anchor) < refreshDistance ** 2) return
     this.anchor.copy(eye)
+    this.trackReachSquared = (trackRange + refreshDistance) ** 2
 
     this.bodies.count = this.wheels.count = this.mesh.count = 0
     this.beams.count = 0
@@ -402,9 +411,17 @@ export class NightLine {
     let a = railX(track, z - d / 2)
     for (let i = 0; i < steps; i++) {
       const b = railX(track, z - d / 2 + (i + 1) * step)
-      this.addBox(x - track + (a + b) / 2, y, z - d / 2 + (i + 0.5) * step, w, h, step, color, kind)
-      boxMatrix.elements[8] = b - a
-      this.mesh.setMatrixAt(this.mesh.count - 1, boxMatrix)
+      const cx = x - track + (a + b) / 2
+      const cz = z - d / 2 + (i + 0.5) * step
+      // Include both ends of the shear and one full upload step of eye
+      // travel. Only fixed fittings use this path, never moving carriages.
+      const dx = Math.max(0, Math.abs(cx - this.anchor.x) - (w + Math.abs(b - a)) / 2)
+      const dz = Math.max(0, Math.abs(cz - this.anchor.z) - step / 2)
+      if (dx * dx + dz * dz <= this.trackReachSquared) {
+        this.addBox(cx, y, cz, w, h, step, color, kind)
+        boxMatrix.elements[8] = b - a
+        this.mesh.setMatrixAt(this.mesh.count - 1, boxMatrix)
+      }
       a = b
     }
   }
@@ -574,7 +591,7 @@ export class NightLine {
    */
   private placeTrains(x: number, railHeight: number, trackRange: number, trainPeriod: number) {
     // Cover the full fade radius on both sides, even at minimum headway.
-    const repeats = Math.ceil((trackRange + 46) / trainPeriod + 0.5)
+    const repeats = trainRepeats(trackRange, trainPeriod)
     for (let n = -repeats; n <= repeats; n++)
       for (let car = 0; car < carriageCount; car++) {
         const centerZ = n * trainPeriod + (car - (carriageCount - 1) / 2) * carriageLength

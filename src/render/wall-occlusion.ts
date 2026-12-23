@@ -1,14 +1,16 @@
 // Conservative shadows of solid, axis-aligned tower faces as seen from one eye.
 import * as T from 'three'
+import type { Block } from '../core/buildings.ts'
 
 type Axis = 'x' | 'y' | 'z'
 
-// A cube map of candidate walls, with one 16 × 16 array per axis direction.
-// A coarse lookup can miss a blocker. Only the exact sphere test can hide geometry.
-const side = 16
+// One slope grid per axis direction. Compress infinite slopes into [-1,1]
+// so the side walls along a street can occlude even at grazing angles.
+// A coarse lookup can miss a blocker. Only exact coverage tests can hide geometry.
+const side = 32
 const area = side * side
 const cell = (slope: number) =>
-  Math.min(side - 1, Math.max(0, Math.floor(((slope + 1) * side) / 2)))
+  Math.min(side - 1, Math.floor((slope / (1 + Math.abs(slope)) + 1) * (side / 2)))
 
 // The two axes of a face use the same test. Each plane has equation
 // u - slope * depth = 0, so its normal has length sqrt(1 + slope²).
@@ -31,6 +33,14 @@ class Interval {
       this.high * depth - u > this.highLength * radius
     )
   }
+
+  // Test each edge at the box corner nearest its plane. Tall, narrow
+  // buildings rarely fit behind another wall if tested as spheres.
+  covers(min: number, max: number, near: number, far: number) {
+    return (
+      min > this.low * (this.low < 0 ? near : far) && max < this.high * (this.high < 0 ? far : near)
+    )
+  }
 }
 
 class Face {
@@ -48,7 +58,7 @@ export class WallOcclusion {
   private corner = new T.Vector3()
 
   /** Rebuild from nearby walls, excluding faces that could cross the near clip plane. */
-  update(camera: T.Camera, frustum: T.Frustum, walls?: readonly { box: T.Box3 }[]) {
+  update(camera: T.Camera, frustum: T.Frustum, walls?: readonly Pick<Block, 'box' | 'indigo'>[]) {
     this.count = 0
     if (!walls?.length || !camera.layers.isEnabled(0) || !(camera instanceof T.PerspectiveCamera))
       return
@@ -64,8 +74,9 @@ export class WallOcclusion {
           this.corner.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse).length(),
         )
 
-    for (const { box } of walls) {
-      if (!frustum.intersectsBox(box)) continue
+    for (const { box, indigo } of walls) {
+      // Indigo collision boxes include open space outside the rounded corners.
+      if (indigo || !frustum.intersectsBox(box)) continue
       this.add(box, 'x', 'z', 'y', 0, near)
       this.add(box, 'z', 'x', 'y', 2, near)
       this.add(box, 'y', 'x', 'z', 4, near)
@@ -79,14 +90,13 @@ export class WallOcclusion {
     const offset = (eye < box.min[axis] ? box.min[axis] : box.max[axis]) - eye
     if (Math.abs(offset) <= near) return
 
-    // Project onto the perpendicular cube face. At a bin boundary a
+    // Project onto the perpendicular plane. At a bin boundary a
     // nearby wall can win despite missing the ray, hence the exact test below.
     const distance = Math.abs(offset)
     const u0 = (box.min[across] - this.eye[across]) / distance
     const u1 = (box.max[across] - this.eye[across]) / distance
     const v0 = (box.min[up] - this.eye[up]) / distance
     const v1 = (box.max[up] - this.eye[up]) / distance
-    if (u0 > 1 || u1 < -1 || v0 > 1 || v1 < -1) return
 
     const start = (pair + Number(offset < 0)) * area
     const face = (this.faces[this.count] ??= new Face())
@@ -110,18 +120,48 @@ export class WallOcclusion {
     const x = center.x - this.eye.x,
       y = center.y - this.eye.y,
       z = center.z - this.eye.z
-    const ax = Math.abs(x),
-      ay = Math.abs(y),
-      az = Math.abs(z)
-    const d = Math.max(ax, ay, az)
-    if (d <= radius) return false
-    if (d === ax) return this.test(0, x, z, y, radius)
-    if (d === az) return this.test(2, z, x, y, radius)
-    return this.test(4, y, x, z, radius)
+    return (
+      this.test(0, x, z, y, radius) ||
+      this.test(2, z, x, y, radius) ||
+      this.test(4, y, x, z, radius)
+    )
+  }
+
+  /** True when a single opaque face covers all eight corners in world metres. */
+  hidesBox(box: T.Box3) {
+    if (!this.count) return false
+    box.getCenter(this.corner).sub(this.eye)
+    return (
+      this.testBox(box, 0, 'x', 'z', 'y') ||
+      this.testBox(box, 2, 'z', 'x', 'y') ||
+      this.testBox(box, 4, 'y', 'x', 'z')
+    )
+  }
+
+  private testBox(box: T.Box3, pair: number, axis: Axis, u: Axis, v: Axis) {
+    const { min, max } = box
+    const eye = this.eye
+    const negative = this.corner[axis] < 0
+    const near = negative ? eye[axis] - max[axis] : min[axis] - eye[axis]
+    if (near <= 0) return false
+    const far = negative ? eye[axis] - min[axis] : max[axis] - eye[axis]
+    const depth = Math.abs(this.corner[axis])
+    const index =
+      (pair + Number(negative)) * area +
+      cell(this.corner[v] / depth) * side +
+      cell(this.corner[u] / depth)
+    const face = this.candidates[index]
+    return (
+      !!face &&
+      near > face.depth &&
+      face.across.covers(min[u] - eye[u], max[u] - eye[u], near, far) &&
+      face.up.covers(min[v] - eye[v], max[v] - eye[v], near, far)
+    )
   }
 
   private test(pair: number, offset: number, u: number, v: number, radius: number) {
     const depth = Math.abs(offset)
+    if (depth <= radius) return false
     const index = (pair + Number(offset < 0)) * area + cell(v / depth) * side + cell(u / depth)
     const face = this.candidates[index]
     return (
