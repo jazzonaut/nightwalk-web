@@ -1,4 +1,5 @@
 // Residents use the existing animated commuter batch. Their routes are intrinsic to each deck.
+import { TeaVisitor, teaVisitorCount } from './tea-visitors.ts'
 import { Quaternion, Vector3 } from 'three'
 import { carProgress, floorX, carY } from '../core/port-transit.ts'
 import { scenery, worldgen } from '../core/config.ts'
@@ -11,6 +12,7 @@ import type { Pedestrians } from './pedestrians.ts'
 const point = new Vector3(),
   rotation = new Quaternion(),
   up = new Vector3(0, 1, 0)
+const visitor = new TeaVisitor()
 const directions = [-1, 1]
 
 function along(
@@ -105,6 +107,24 @@ export function courtResidents(
       eye.y > c.upper + range
     )
       continue
+    const visitors = teaVisitorCount(c)
+    for (let i = 0; i < visitors; i++) {
+      visitor.sample(c, i, time)
+      point.set(c.x + visitor.x, c.market, c.z + visitor.z)
+      rotation.setFromAxisAngle(up, visitor.yaw)
+      people.walk(
+        point,
+        rotation,
+        visitor.reach,
+        visitor.lift,
+        visitor.variant,
+        visitor.look,
+        time,
+        true,
+        visitor.gesture,
+        'tea',
+      )
+    }
     // Stand beside the luggage racks, leaving a continuous central boarding aisle.
     const train = c.lines[0]
     const t = carProgress(time + train.phase),
@@ -179,7 +199,7 @@ export function courtResidents(
         time,
         true,
       )
-      along(people, c, -courtKit.walk, c.market, time, 1 * s, s)
+      if (!visitors) along(people, c, -courtKit.walk, c.market, time, 1 * s, s)
       along(people, c, courtKit.walk, c.upper, time, 2 * s, s)
       if (c.middle) {
         if (s > 0) {

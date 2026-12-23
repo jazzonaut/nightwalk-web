@@ -1,12 +1,50 @@
 /**
- * Signature props worn by named regulars (guitar case, rucksack, camera, headphones). Each prop is
+ * Street tailoring, hats and signature props worn by regulars. Each set is
  * a merged model rigged to the torso or head joint of the shared walking shader.
  */
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 import { Model } from './night-models.ts'
-import type { Regular } from '../core/wardrobe.ts'
+import {
+  jacketLooks,
+  commuterLooks,
+  streetTailoring,
+  type StreetLook,
+} from './models/street-tailoring.ts'
+import { regular, walkingModel, type Regular } from '../core/wardrobe.ts'
+
+/** District headwear shares the stroller's rig and load path. */
+export const teaHats = ['fedora', 'cloche'] as const
+/** Props are cosmetic and never drive traffic or named character selection. */
+export type Outfit = Regular | (typeof teaHats)[number] | StreetLook
+const styles = new Set<Outfit>([...jacketLooks, ...commuterLooks])
+
+/** Whether this accessory set replaces the original character's hair. */
+export function isStreetLook(name: Outfit): name is StreetLook {
+  return styles.has(name)
+}
+
+/** Match head accessories to the lower eye line of phone users. */
+export function commuterKit(name: Outfit) {
+  return name === 'headphones' || name === 'pageboy' || name === 'beret'
+}
+
+/** Pick one compatible prop for a seeded walker in [0,1). Street hats
+ * stay with their owners through rain and shelter. Market visitors always
+ * use the sheltered rig and retain their original selection. */
+export function walkingOutfit(variant: number, teaMarket = false): Outfit | undefined {
+  const role = regular(variant)
+  if (!teaMarket && role) return role
+  const body = walkingModel(variant, teaMarket ? 0 : 1)
+  // The last slot leaves room for a regular's gear or an uncovered hairstyle.
+  const slot = Math.floor(((variant * 211) % 1) * (teaHats.length + 1))
+  if (body === 'stroller' && teaHats[slot]) return teaHats[slot]
+  if (role) return role
+  const looks = body === 'commuter' ? commuterLooks : jacketLooks
+  // Keep the original close crops in the mix, including the rain cap.
+  return looks[Math.floor(((variant * 157) % 1) * (looks.length + 1))]
+}
 
 const V = T.Vector3
 
@@ -28,7 +66,7 @@ function indexSequentially(geometry: T.BufferGeometry) {
  * Build the prop geometry for a regular, in metres relative to the walker's feet (+z forward).
  * The joint attribute is renamed `_rig` so the walking shader can read it as a custom rig index.
  */
-export function regularProp(name: Regular) {
+export function regularProp(name: Outfit) {
   const model = new Model()
   model.joint = TORSO_JOINT
 
@@ -227,7 +265,7 @@ export function regularProp(name: Regular) {
       model.rod(new V(side * 0.073, 1.699, 0.144), new V(side * 0.104, 1.708, -0.015), 0.003, brass)
     }
     model.box(0, 1.705, 0.144, 0.018, 0.005, 0.007, brass)
-  } else {
+  } else if (name === 'headphones') {
     // Over-ear headphones: headband arc and layered ear cups.
     model.joint = HEAD_JOINT
     model.part(
@@ -255,8 +293,100 @@ export function regularProp(name: Regular) {
     }
   }
 
+  if (name === 'fedora' || name === 'cloche') millinery(model, name === 'fedora')
+  else if (isStreetLook(name)) streetTailoring(model, name)
+
   const geometry = model.build()
   geometry.setAttribute('_rig', geometry.getAttribute('joint'))
   geometry.deleteAttribute('joint')
   return geometry
+}
+
+// Elliptical hat blocks fitted to the uncovered stroller. Heights are relative
+// to the brow, measured on the rest mesh before head yaw and breathing.
+function millinery(m: Model, fedora: boolean) {
+  m.joint = HEAD_JOINT
+  const felt = fedora ? 0x303143 : 0x753444,
+    ribbon = fedora ? 0x974628 : 0xe2a85c
+  function turn(profile: number[][], color: number) {
+    const geometry = new T.LatheGeometry(
+      profile.map(([r, y]) => new T.Vector2(r, y)),
+      36,
+    )
+    m.part(geometry.scale(1, 1, 1.14), color, 0, 1.742, 0.014)
+  }
+  turn(
+    fedora
+      ? [
+          [0.107, 0],
+          [0.185, -0.007],
+          [0.189, -0.004],
+          [0.188, 0.002],
+          [0.123, 0.013],
+          [0.118, 0.088],
+          [0.108, 0.118],
+          [0.086, 0.126],
+          [0.052, 0.107],
+          [0, 0.105],
+        ]
+      : [
+          [0.096, 0],
+          [0.14, -0.024],
+          [0.148, -0.016],
+          [0.132, 0.014],
+          [0.12, 0.04],
+          [0.112, 0.083],
+          [0.09, 0.113],
+          [0.053, 0.132],
+          [0, 0.138],
+        ],
+    felt,
+  )
+  turn(
+    [
+      [0.122, 0.017],
+      [0.125, 0.021],
+      [0.122, 0.052],
+      [0.117, 0.054],
+    ],
+    ribbon,
+  )
+  turn(
+    [
+      [0.125, 0.021],
+      [0.126, 0.024],
+      [0.125, 0.026],
+    ],
+    cream,
+  )
+  if (fedora) {
+    for (const s of [-1, 1]) {
+      const rim = new T.TorusGeometry(0.032, 0.0026, 6, 28)
+      m.part(rim, brass, s * 0.039, 1.699, 0.137)
+      m.rod(new V(0.07 * s, 1.701, 0.137), new V(0.102 * s, 1.706, 0.004), 0.0025, brass)
+    }
+    m.rod(new V(-0.009, 1.705, 0.137), new V(0.009, 1.705, 0.137), 0.0028, brass)
+  } else {
+    for (let i = 0; i < 7; i++) {
+      const a = (i * Math.PI * 2) / 7
+      m.ball(
+        -0.112,
+        1.782 + 0.018 * Math.sin(a),
+        0.072 + 0.019 * Math.cos(a),
+        0.012,
+        0.013,
+        0.013,
+        0xce765c,
+      )
+    }
+    m.ball(-0.125, 1.782, 0.072, 0.012, 0.012, 0.012, cream)
+  }
+  m.joint = TORSO_JOINT
+  const silk = fedora ? 0x326468 : 0x944354
+  for (let i = 0; i < 3; i++) {
+    const fold = new T.TorusGeometry(0.128, 0.022, 8, 36).rotateX(Math.PI / 2).scale(1.11, 1, 1)
+    m.part(fold.rotateZ(0.09 * (i - 1)), i === 1 ? ribbon : silk, 0, 1.482 + i * 0.022, 0.006)
+  }
+  m.ball(0.073, 1.474, 0.127, 0.027, 0.023, 0.013, brass)
+  m.ball(0.073, 1.474, 0.136, 0.018, 0.016, 0.009, 0x327e75)
 }

@@ -175,8 +175,9 @@ const menu = createMenus(panel, prefs, initial, {
   shortcuts: () => sessionActions(game, resume),
   prepareTerrace: () => view.prepareTerrace(),
   resume,
-  start(level, activity) {
+  start(level, activity, tea) {
     game = new Game(level, activity, {
+      tea,
       lastSite: activity === 'deployment' ? lastOpening() : undefined,
     })
     session = true

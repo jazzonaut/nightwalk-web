@@ -12,6 +12,8 @@
     "turn_speed_mps": 3.6,
     "traffic_spacing_m": 28,
     "market_floor": 8,
+    "tea_bays": 6,
+    "tea_address": [3, 2],
     "upper_floors": [20, 24, 30],
     "minimum_run_m": 32,
     "comet_bend_m": 1.24,

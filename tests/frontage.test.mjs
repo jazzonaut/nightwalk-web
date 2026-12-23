@@ -96,3 +96,26 @@ test('invalid spacing cannot stall the facade generator', () => {
     settings.vent_interval_floors = original
   }
 })
+
+test('street blocks keep one quarter across streaming cells and reserve marquees for public roads', () => {
+  const districts = new Map()
+  const cells = new Map()
+  let avenues = 0
+  for (let i = -3; i <= 3; i++)
+    for (let j = -3; j <= 3; j++) {
+      for (const b of generate(i, j).blocks) {
+        if (b.box.min.y !== 0) continue
+        const { quarter, streetBlock, streetMask, boulevardMask, service } = frontage(b)
+        if (districts.has(streetBlock)) assert.equal(districts.get(streetBlock), quarter)
+        districts.set(streetBlock, quarter)
+        if (!cells.has(streetBlock)) cells.set(streetBlock, new Set())
+        cells.get(streetBlock).add(i + ',' + j)
+        assert.equal(boulevardMask & ~streetMask, 0)
+        if (service >= 0) assert.equal((boulevardMask >> service) & 1, 0)
+        if (boulevardMask) avenues++
+      }
+    }
+  assert.ok(avenues > 0)
+  assert.ok([...cells.values()].some((set) => set.size > 1))
+  assert.ok(new Set(districts.values()).size > 1)
+})

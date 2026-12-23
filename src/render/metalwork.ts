@@ -78,6 +78,18 @@ export class Metalwork {
     this.triangleCount += shape.index!.count / 3
   }
 
+  /** Merge a reusable casting into this batch with a rigid placement in local metres. */
+  place(casting: Metalwork, transform: T.Matrix4) {
+    for (const part of casting.parts) {
+      this.parts.push({
+        ...part,
+        transform: new T.Matrix4().multiplyMatrices(transform, part.transform),
+      })
+    }
+    this.vertexCount += casting.vertexCount
+    this.triangleCount += casting.triangleCount
+  }
+
   /** Compress a group vertically about a floor in metres, including its rotated trim. */
   scaleHeight(floor: number, scale: number, build: () => void) {
     const first = this.parts.length
@@ -147,7 +159,7 @@ export class Metalwork {
    * Bakes every recorded part into a new geometry with `position`, `normal`,
    * `paint` (rgb colour, w = optical finish index) and `pivot` attributes.
    */
-  build() {
+  build(quarter = -1) {
     // Allocate once. Pushing each vertex into growing JS arrays causes a
     // noticeable garbage collection pause on the first wheel approach.
     const vertices = new Float32Array(this.vertexCount * 3),
@@ -163,8 +175,11 @@ export class Metalwork {
       index = 0
     for (const { shape, transform, finish, pivot } of this.parts) {
       normalMatrix.getNormalMatrix(transform)
-      const { position, normal } = shape.attributes
+      const { position, normal, roomGrid } = shape.attributes
       paintColor.setHex(Math.max(0, finish))
+      // Stone, lacquer and fan enamel have procedural albedo. Encode the
+      // station quarter in their unused red channel, reserving zero for ports.
+      if (finish === -35 || finish === -15 || finish === -52) paintColor.r = quarter + 1
       for (let i = 0; i < position.count; i++) {
         const v = offset + i
         vertex
@@ -177,8 +192,9 @@ export class Metalwork {
           .toArray(normals, 3 * v)
         paintColor.toArray(paint, 4 * v)
         paint[4 * v + 3] = Math.max(0, -finish)
-        motion[2 * v] = pivot[0]
-        motion[2 * v + 1] = pivot[1]
+        // Swept architectural panels can carry continuous room coordinates across bends.
+        motion[2 * v] = roomGrid ? roomGrid.getX(i) : pivot[0]
+        motion[2 * v + 1] = roomGrid ? roomGrid.getY(i) : pivot[1]
       }
       for (const i of shape.index!.array) indices[index++] = offset + i
       offset += position.count

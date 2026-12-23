@@ -17,6 +17,7 @@ const rows = [
   ['↗', 'SKYWAY', '高架道路', 'S30  /  ENTRANCE'],
   ['↙', 'BOULEVARD', '一般道', 'STREET EXIT'],
   ['洗', 'NIGHT LAUNDRY', 'コインランドリー', 'WASH  /  FOLD'],
+  ['茶', 'TEA CRESCENT', '三日月茶房', 'S30  /  WEST'],
 ]
 /** Equal panels with an inset brass keyline to keep mip bleed off the lettering. */
 export function courtDirectory() {

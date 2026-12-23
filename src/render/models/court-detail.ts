@@ -1,8 +1,10 @@
 // Furnishings inside walkable gallery bays, foliage and the stocked market counters.
 import { CylinderGeometry, TorusGeometry } from 'three'
+import { gardenRoom } from './court-families.ts'
+import { teaDetail } from './tea-crescent.ts'
 import { wayGarden } from './skyway.ts'
 import { atriumDetail } from './court-atrium.ts'
-import { courtKit, type Court } from '../../core/sky-courts.ts'
+import { courtKit, teaBays, type Court } from '../../core/sky-courts.ts'
 import { hash, Rng } from '../../core/seed.ts'
 import { sides, warm } from '../metalwork.ts'
 import {
@@ -144,14 +146,17 @@ export function courtDetail(c: Court, m: PortShell, garden: PortGarden) {
     }
     const h = s < 0 ? c.market : c.upper
     for (let k = -Math.floor((c.reach - half - 1) / 8); k <= (c.reach - half - 1) / 8; k++) {
+      if (s < 0 && Math.abs(k * 8) < (teaBays(c) * courtKit.teaBay) / 2) continue
       lampPost(m, s * (walk + 1.9), h, k * 8, 1.8, 0.145, 0.49)
       m.box([s * walk, h + 0.011, k * 8], [0.094, 0.018, 2.11], bronze)
     }
     for (const a of sides)
       m.box([s * walk + a * 1.49, h + 0.012, 0], [0.055, 0.019, 2 * (c.reach - half)], bronze)
   }
+  gardenRoom(m, c, garden)
   wayGarden(garden, c)
   atriumDetail(m, garden, c)
+  teaDetail(m, c)
   return m.build()
 }
 

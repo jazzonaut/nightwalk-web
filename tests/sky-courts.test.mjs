@@ -1,6 +1,10 @@
 // End-to-end walk-on transfers, clearance and repeatable signed district planning.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { teaVisitorCount, TeaVisitor } from '../src/render/tea-visitors.ts'
+import { teaBotany } from '../src/render/models/tea-botany.ts'
+import { teaHats, regularProp } from '../src/render/outfits.ts'
+import { teaGarden, teaFixtures } from '../src/render/models/tea-crescent.ts'
 import { courtShell } from '../src/render/models/sky-courts.ts'
 import { courtDetail } from '../src/render/models/court-detail.ts'
 import { PortGarden } from '../src/render/models/port-garden.ts'
@@ -12,9 +16,13 @@ import { AirTraffic } from '../src/core/traffic.ts'
 import { landing } from '../src/core/flight-height.ts'
 import { Game } from '../src/core/game.ts'
 import { generate } from '../src/core/buildings.ts'
-import { worldgen } from '../src/core/config.ts'
+import { scenery, validateAmbience, worldgen } from '../src/core/config.ts'
 import {
   courtCover,
+  winterGarden,
+  teaEntrance,
+  teaBays,
+  courtAt,
   terraceLevels,
   courtKit,
   courtsNear,
@@ -24,8 +32,36 @@ import {
 import { boxContact } from '../src/core/viaduct.ts'
 import { floorX, carX, carY, carProgress, portRide, portHint } from '../src/core/port-transit.ts'
 const origin = () => courtsNear(0, 80, 2)[0]
+test('garden glazing shelters the orchard and leaves both approaches and the through lane clear', () => {
+  const { x, spring, rise } = winterGarden
+  for (const [u, v] of [
+    [0, 80],
+    [640, 80],
+    [960, 400],
+  ]) {
+    const c = courtsNear(u, v, 2)[0]
+    const cover = courtCover([c], new Vector3(u + x, c.upper + 2, v), 0)
+    assert.ok(Math.abs(cover[4] - c.upper - spring - rise) < 0.2)
+    for (const dz of [-4.6, 4.6]) {
+      const path = new Box3(
+        new Vector3(u - 5, c.upper + 0.05, v + dz - 0.38),
+        new Vector3(u + courtKit.walk, c.upper + 2.25, v + dz + 0.38),
+      )
+      for (const p of c.contacts.filter((p) =>
+        ['winterPost', 'teaTable', 'winterRoof'].includes(p.role),
+      ))
+        assert.ok(!path.intersectsBox(p.box))
+    }
+  }
+})
+
 test('S30 rejects unbuildable streets', () => {
   for (const patch of [
+    { tea_bays: 0 },
+    { tea_bays: 13 },
+    { tea_bays: 2.5 },
+    { tea_address: [NaN, 2] },
+    { tea_address: [3] },
     { comet_bend_m: 1.5 },
     { comet_climb_m: NaN },
     { liner_spans: Infinity },
@@ -75,6 +111,127 @@ test('paired anchor lots, clear swept paths, stable after eviction', () => {
   assert.equal(families.size, 3)
   assert.notEqual(first, origin())
   assert.deepEqual(first, origin())
+})
+test('Tea Crescent launches on the Comet promenade and the shop apron is open on foot', () => {
+  const c = courtAt(...worldgen.sky_courts.tea_address)
+  assert.equal(c.lines[0].kind, 'Comet')
+  const count = teaBays(c)
+  assert.ok(count > 0)
+  assert.equal(c.contacts.filter((p) => p.role === 'teaBar').length, count)
+  assert.equal(teaBays({ ...c, reach: 19 }), 0)
+  const game = new Game(0, 'city', { tea: true }),
+    p = game.position
+  assert.deepEqual({ x: p.x, y: p.y, z: p.z }, teaEntrance())
+  assert.ok(courtCover([c], p.clone().setY(p.y + game.eyeHeight), 0))
+  game.yaw = Math.PI / 2
+  game.keys.add('KeyW')
+  for (let i = 0; i < 120; i++) {
+    game.tick(1 / 60)
+    assert.equal(p.y, c.market)
+  }
+  const counter = c.contacts.find(
+    (part) => part.role === 'teaBar' && part.box.min.z < p.z && part.box.max.z > p.z,
+  )
+  assert.ok(p.x > counter.box.max.x && p.x < counter.box.max.x + 1)
+  assert.equal(game.session, 'city')
+})
+test('Tea Crescent streams reproducible beds using all eight baked cultivars', () => {
+  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const a = teaGarden(c),
+    b = teaGarden(c)
+  assert.deepEqual(a.attributes.rootTile.array, b.attributes.rootTile.array)
+  assert.equal(
+    new Set(Array.from({ length: a.instanceCount }, (_, i) => a.attributes.rootTile.getW(i))).size,
+    8,
+  )
+  assert.ok(a.boundingSphere.radius > 0 && Number.isFinite(a.boundingSphere.radius))
+  a.dispose()
+  b.dispose()
+})
+test('Tea Crescent visitors turn continuously, stop to browse and keep clear of the furniture', () => {
+  for (const spacing of [0, 5, 37, Infinity, NaN])
+    assert.throws(
+      () => validateAmbience({ ...scenery.street, tea_walker_spacing_m: spacing }),
+      RangeError,
+    )
+  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const count = teaVisitorCount(c)
+  assert.ok(count > teaBays(c))
+  const obstacles = c.contacts.filter(
+    (part) =>
+      ['teaPost', 'teaPot', 'teaBar', 'rail'].includes(part.role) &&
+      part.box.min.y < c.market + 1 &&
+      part.box.max.y > c.market,
+  )
+  const visitor = new TeaVisitor(),
+    foot = new Vector3()
+  for (let id = 0; id < count; id++) {
+    let moving = false,
+      stopped = false,
+      gesture = false
+    const first = { ...visitor.sample(c, id, 0) }
+    for (let frame = 1; frame <= 800; frame++) {
+      const { x, z } = visitor
+      visitor.sample(c, id, frame / 10)
+      const distance = Math.hypot(visitor.x - x, visitor.z - z)
+      assert.ok(distance < 0.22)
+      moving ||= distance > 0.08
+      stopped ||= distance < 0.001
+      gesture ||= visitor.gesture > 0.5
+      foot.set(c.x + visitor.x, c.market + 0.2, c.z + visitor.z)
+      for (const part of obstacles) assert.ok(part.box.distanceToPoint(foot) > 0.28, part.role)
+    }
+    assert.ok(moving)
+    if (id < teaBays(c)) assert.ok(stopped && gesture)
+    assert.deepEqual({ ...visitor.sample(c, id, 0) }, first)
+  }
+})
+
+test('Tea Crescent foreground plants reuse both leaf meshes across streams', () => {
+  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const first = teaBotany(c),
+    second = teaBotany(c)
+  assert.equal(first[0].count, c.contacts.filter((p) => p.role === 'teaPot').length)
+  for (const [i, mesh] of first.entries()) {
+    assert.equal(mesh.geometry, second[i].geometry)
+    assert.deepEqual(mesh.instanceMatrix.array, second[i].instanceMatrix.array)
+    mesh.computeBoundingSphere()
+    assert.ok(Number.isFinite(mesh.boundingSphere.radius))
+    mesh.dispose()
+    second[i].dispose()
+  }
+})
+test('Tea Crescent fixtures share geometry and line up with every column', () => {
+  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const first = teaFixtures(c),
+    second = teaFixtures(c)
+  const posts = c.contacts.filter((part) => part.role === 'teaPost')
+  assert.equal(first.geometry, second.geometry)
+  assert.equal(first.count, posts.length)
+  for (const [i, post] of posts.entries()) {
+    const centre = post.box.getCenter(new Vector3())
+    const xyz = first.instanceMatrix.array.subarray(i * 16 + 12, i * 16 + 15)
+    assert.deepEqual([...xyz], [0, c.market, centre.z - c.z])
+  }
+  first.dispose()
+  second.dispose()
+})
+test('Tea Crescent headwear and collars follow separate joints on the stroller rig', () => {
+  for (const style of teaHats) {
+    const model = regularProp(style)
+    const { position, _rig } = model.attributes
+    const head = new Box3(),
+      torso = new Box3(),
+      v = new Vector3()
+    for (let i = 0; i < position.count; i++) {
+      const joint = _rig.getX(i)
+      assert.ok(joint === 8 || joint === 9)
+      ;(joint === 9 ? head : torso).expandByPoint(v.fromBufferAttribute(position, i))
+    }
+    assert.ok(head.min.y > 1.6 && head.max.y < 1.92)
+    assert.ok(torso.min.y > 1.4 && torso.max.y < 1.6)
+    model.dispose()
+  }
 })
 function journey() {
   const g = new Game(0),

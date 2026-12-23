@@ -553,8 +553,10 @@ export function validateWindDebris(street = scenery.street, weather = core.weath
 
 validateWindDebris()
 
-/** Throws when shop spill, lamp shafts or tyre spray leave their scenery editor ranges. */
+/** Validate street ambience and bound the number of people on both market lanes. */
 export function validateAmbience(street = scenery.street) {
+  if (!(street.tea_walker_spacing_m >= 6 && street.tea_walker_spacing_m <= 36))
+    throw new RangeError('Invalid scenery.street.tea_walker_spacing_m')
   for (const key of ['shop_spill', 'lamp_shafts', 'tyre_spray'] as const) {
     const [min, max] = sceneryEditor.ranges[key]
     if (!Number.isFinite(street[key]) || street[key] < min || street[key] > max)

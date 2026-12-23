@@ -36,9 +36,12 @@ export function overhead(x: number, lo: number, hi: number) {
   return limit
 }
 
+/** Steepest descent in metres per horizontal metre along a constrained approach. */
+export const approachGrade = 0.22
+
 /** Upper bound for the deck. Approach the low point at a maximum 22% grade. */
 export function gradeLimit(constraints: ReturnType<typeof overhead>, z: number) {
   let y = level
-  for (const h of constraints) y = Math.min(y, h.y + 0.22 * Math.max(0, h.a - z, z - h.b))
+  for (const h of constraints) y = Math.min(y, h.y + approachGrade * Math.max(0, h.a - z, z - h.b))
   return y
 }

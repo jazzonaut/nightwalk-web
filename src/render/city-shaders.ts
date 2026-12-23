@@ -205,7 +205,7 @@ vec2 a=max(fwidth(grid),vec2(.004));
 // The integer holds both the frontage district and the larger quarter.
 int area=int(info.z)%3, ward=int(info.z)/3;
 vec3 enamel=quarterTint[ward];
-vec3 localTint=mix(areaTint[area],enamel,.59);
+vec3 localTint=mix(areaTint[area],enamel,.76);
 // Give a few towers a signature light. Their neighbours pick up the sky.
 int flags=int(detail.w)/${variants.length};
 bool apartmentBlock=(flags&2)!=0;
@@ -268,7 +268,7 @@ if(ground>0.&&L.y<shopTop){
       vec2 d=vec2(dx,max(0.,abs(L.y-ground-floorHeight+1.59)-.36));
       float reach=1.-smoothstep(frameEnd*detailFadeStart,frameEnd,distance(P,detailEye));
       vec3 glow=area==0?vec3(.39,.078,.014):area==1?vec3(.021,.165,.32):vec3(.21,.125,.27);
-      c+=glow*reach*exp(-dot(d,d)*2.65);
+      c+=mix(glow,enamel*.32,districtStrength)*reach*exp(-dot(d,d)*2.65);
     }
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
     return;
@@ -404,6 +404,25 @@ if(closeWall>0.&&!painted){
     c+=relief*enamel*(.018+.052*shine)*(.3+.7*stain);
  }
 }
+// A street block shares one ceramic finish and a cornice height. Pick up
+// the quarter colour on fluted piers along avenues, on recessed tiles in
+// side streets, and under the coping along the length of the shop row.
+int elevation=abs(N.x)>.5?(N.x>0.?0:1):(N.z>0.?2:3);
+bool avenue=((flags>>17)&(1<<elevation))!=0;
+float batch=float((flags>>15)&3);
+float shoulder=${(worldgen.facades.ground_floor_height + worldgen.buildings.massing.podium_floors * worldgen.facades.floor_height).toFixed(3)};
+float plinth=1.-smoothstep(shoulder-.3,shoulder+.1,P.y);
+float jointX=(.5-abs(q.x))*spacingX;
+float jointY=(.5-abs(q.y))*floorHeight;
+float pilaster=strip(jointX,.17,pixel.x);
+float tile=strip(jointY-.36,.21,pixel.y);
+float ribbon=strip(P.y-shoulder+.26,.21,pixel.y);
+float ceramic=avenue?pilaster:tile;
+vec3 glaze=mix(enamel,areaTint[area],.07*batch);
+float pigment=districtStrength*(painted?0.:1.)*(.64+.5*stain);
+c*=1.+pigment*(glaze-.45)*.7;
+c+=pigment*glaze*(.019+.019*plinth+(.058+.064*plinth)*ceramic+.22*ribbon);
+c+=pigment*material.rgb*.48;
 // Three-window bays and stone string courses give homes a smaller rhythm.
 if(apartmentBlock){
     float pier=strip(mod(uv.x-start+spacingX*1.5,spacingX*3.)-spacingX*1.5,.24,pixel.x);
@@ -474,6 +493,9 @@ if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
     if(ward==2&&floorRand<.21&&r<.55)lit=1.;
     if(ward==4&&phaseNight<.68&&r<.42)lit=1.;
     if(ward==3&&r>.29)lit=0.;
+    // The recessed common rooms stay occupied in the evening, using
+    // the same reveals, glass and interior lighting as the rest of the shaft.
+    if((flags&16384)!=0&&info.y<.5&&r<.51)lit=1.;
     // The first kitchen shift reaches the market and waterfront before dawn.
     if((ward==1||ward==7)&&P.y<22.&&phaseNight>.79+.16*floorRand&&r<.53)lit=1.;
     if(ward==5&&floorRand<.38&&r<.42)lit=1.;

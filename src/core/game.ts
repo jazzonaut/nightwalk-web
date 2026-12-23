@@ -4,7 +4,7 @@
 import { offers, opening, type Contract } from './contracts.ts'
 import { clickAction } from './interactions.ts'
 import { actions } from './actions.ts'
-import { courtSeat } from './sky-courts.ts'
+import { courtSeat, teaEntrance } from './sky-courts.ts'
 import { Euler, Line3, MathUtils, Ray, Vector3 } from 'three'
 
 import type { Cue } from '../audio/synth.ts'
@@ -498,7 +498,7 @@ export class Game {
   constructor(
     level = 1,
     session: SessionId = 'city',
-    launch: { fixed?: Contract; lastSite?: string } = {},
+    launch: { tea?: boolean; fixed?: Contract; lastSite?: string } = {},
   ) {
     this.world = new World()
     this.street.traffic.world = this.world
@@ -506,6 +506,12 @@ export class Game {
     this.position.set(x, this.position.y, z)
     this.yaw = yaw
     this.pitch = pitch
+    const entrance = session === 'city' && launch.tea && teaEntrance()
+    if (entrance) {
+      this.position.set(entrance.x, entrance.y, entrance.z)
+      this.yaw = 0.24
+      this.pitch = 0.1
+    }
     this.difficulty = difficulties[level]
     this.world.update(this.position)
     if (session === 'deployment') this.startDeployment(launch.fixed, launch.lastSite)

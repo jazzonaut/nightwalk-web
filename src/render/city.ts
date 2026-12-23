@@ -35,7 +35,6 @@ import { CityLife } from './city-life.ts'
 import { NightLine } from './corridor.ts'
 import { CraftLights } from './craft-lights.ts'
 import { Furnishings } from './furnishings.ts'
-import { ResidentialGalleries } from './models/residential-gallery.ts'
 import { Moonport } from './moonport.ts'
 import { Landmarks, crownRange } from './landmarks.ts'
 import { recordBranch, recordPalettes } from './lettering.ts'
@@ -97,6 +96,8 @@ function rebuildsArchitecture(section?: SceneryKey, key?: string) {
     (section === 'blocks' &&
       (!key ||
         [
+          'quarter_colors',
+          'garden_chance',
           'district_colors',
           'district_strength',
           'balcony_chance',
@@ -251,7 +252,6 @@ export class City {
   signage: Signage
   pavement: Pavement
   life: CityLife
-  private galleries: ResidentialGalleries
   private port: Moonport
   private landmarks: Landmarks
   private waterways: Waterways
@@ -322,7 +322,6 @@ export class City {
     // Scene add order is draw order within a render order. Keep this sequence.
     this.life = new CityLife(scene, litSurface, this.uniforms, this.shadows)
     this.port = new Moonport(scene, atmosphereShader, this.uniforms, crownRange)
-    this.galleries = new ResidentialGalleries(scene, this.port.portMaterial, wallCapacity)
     this.landmarks = new Landmarks(scene, atmosphereShader, this.uniforms, this.shadows)
     this.furnishings = new Furnishings(
       scene,
@@ -407,7 +406,6 @@ export class City {
     this.furnishings.filter(view, eye)
     this.architecture.parts.filter(view, eye)
     this.port.courts.filter(view)
-    this.galleries.visible.filter(view, eye, crownRange)
     this.waterways.filter(view, eye)
     this.street.visibleLamps.filter(view, eye)
     this.street.visibleCovers.filter(view, eye)
@@ -438,7 +436,6 @@ export class City {
     this.builtCells = world.cells
     this.climbedCount = climbed.size
     this.rebuildWalls(world, climbed, winners)
-    this.galleries.rebuild(world)
   }
 
   /** Light spill from lit shop displays, faded out towards the facade range. */
@@ -465,6 +462,7 @@ export class City {
         shops.bay_width,
       )
     }
+    this.port.courts.marketLights(this.displays, this.displayColors[0])
     this.displays.finish()
   }
 
@@ -545,8 +543,12 @@ export class City {
         const plan = frontage(streetBlock)
         const { box: bounds, id, seed, roof, lit, panels } = block
         // Material is the remainder. Pack the crown, housing, service face
-        // and two palette bits per ground face into the quotient.
+        // and shop palettes below the dining and loggia flags. The upper
+        // six bits carry the block glaze and the public boulevard faces.
         let flags =
+          (plan.boulevardMask << 17) |
+          ((plan.streetBlock >>> 30) << 15) |
+          (Number(!!block.gallery) << 14) |
           (Number(block === dining) << 13) |
           Number(winners.has(block)) |
           (Number(plan.apartments) << 1) |
@@ -561,7 +563,7 @@ export class City {
           seed & 65535,
           seed >>> 16,
           roof ? -1 : lit,
-          (hash(seed, 0) % variantCount) + flags * variantCount,
+          ((hash(plan.streetBlock, 0) >>> 8) % variantCount) + flags * variantCount,
         )
         this.writeSignPanels(count, panels)
         bounds.getSize(wallSize)

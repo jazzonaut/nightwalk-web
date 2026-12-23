@@ -4,6 +4,36 @@
 
 S30 turns a pair of existing high-rise frontages at each end of a block into a station. A public street at market height links the two ends. A second street above it has a planted common, two lift landings and berths for the next district. Taller residential sites can support a third street between them. The original boulevard, shops, kerbs, bus routes and ground-level addresses stay in place.
 
+## Fan Vault II
+
+On the default seed stand near X −2.3, Z 170 at street height and face north along −Z. Look up towards the south entrance of Sky Court. Triple-deck courts offset the centre lantern on the north entrance to leave room for climbing aircraft. The inner face serves the existing longitudinal tram and boarding platforms. Compare the outer facades at The Underpass (X 640) and Crescent Junction (X 960, Z 310).
+
+The Blender reference at `C:\Stuff\NW\ArtDeco\Generator\Fan-Vault\II` has a transverse train. Nightwalk gives its three glazed bays to a fixed gallery above the boulevard. The moving tram follows the original timetable. The elevated road limits the crown height, so steep approaches use a single central reading floor.
+
+- [Court sections](../src/core/sky-courts.ts) define the meridian, clearance envelope, side braces and rain cover. Keep the rear face beyond the lift sweep. `fanExtent` includes the projecting roof and is used by both streaming and visibility.
+- [Fan construction](../src/render/models/fan-vault.ts) uses the study's twenty angular panels, six horizontal courses and flared profile. Both ends share the arch and gallery casting. The station side uses a parabolic return with the same six courses. Match `fanKit.returnRatio` in the collision profile and keep trim inside the 0.91 m lift clearance. The closest drums have a 160 mm joint, so the end jambs turn inward and the mouldings taper to a 65 mm projection on each side. The profile cache depends on the market height, reach and central crown height.
+- [Moonport finishes](../src/render/shaders/moonport.glsl) read continuous panel coordinates from the pivot attribute. Finish 52 shades the fluted enamel and lamps. Finishes 53 and 54 map the room atlas around the reading rooms and lower gallery respectively.
+
+## Tea Crescent
+
+See [Building an architectural family in Nightwalk](architectural-families.md) for the Blender studies, procedural reconstruction and review checklist.
+
+Choose **New game → Silence → Tea Crescent** at any difficulty. On the default seed the entrance is on the west promenade at X 953.75, Y 30, Z 417 metres. Walk north to the Comet platform, or turn left between the fluted columns to reach the tea counters. The ordinary **Start game** entrance stays at the waterfront.
+
+In `data/worldgen.json`, `sky_courts.tea_address` is a signed pair of boulevard and road span indices. The menu offers the entrance only if that address has a suitable Crescent Junction. `tea_bays` limits each arcade to 1–12 six-metre bays. Short sites reserve the two ends for the station arches before fitting complete bays.
+
+Each stall has a shopper. Set `street.tea_walker_spacing_m` in `data/scenery.json` between 6 and 36 metres to control passing foot traffic. The default 11 metres gives seven walkers over the two lanes of a six-bay market. The shared walking speed and browsing time control the gait and stops. `src/render/tea-visitors.ts` samples both the commuter rig and its contact shadow from the same clock. These are ambient residents, so they leave boarding queues and player movement alone.
+
+`src/render/models/tea-botany.ts` supplies the curled leaves and hanging stems at arm’s length. The layered flowers use the Blender atlas. Pendants contribute to the existing shop light pool, controlled by `street.shop_spill`. The port shader uses the bay centre and market height for the brass reflections and paving.
+
+Use `teaArcade` in `src/core/sky-courts.ts` for contacts and cover. The matching model in `src/render/models/tea-crescent.ts` separates permanent geometry from close furnishings, instanced stock and garden sprays. The curves in `src/render/models/tea-arcade.ts` share one bow profile for the bar, canvas and shelving. The rear stays flush with the cabinet. The projected face stays within 13 cm of the collision box. `teaFixtures` instances the dome, ribs and planter trim once per bay. Keep those instances translation-only so the lighting shader can work in local metres. The two market hats in `src/render/outfits.ts` use the stroller's head and torso joints. Street walkers who never carry umbrellas or phones and have no regular prop share the market wardrobe. Their seeded variant selects a fedora, cloche or uncovered head. Hats replace the built-in cap and bring a scarf and coat detailing. Only visitors inside Tea Crescent receive the additional counter lighting.
+
+Keep the two rows of four cultivars in sync with `tests/bake-tea-garden.py`. The shipped atlas works without Blender. To regenerate it from the original study with Blender 5.3, run this from the repository root in PowerShell.
+
+```powershell
+blender -b "C:/Stuff/NW/ArtDeco/Generator/IV/Tea-Crescent-IV-72.blend" --python-exit-code 1 -P tests/bake-tea-garden.py -- "$PWD/src/render/textures/tea-garden.png"
+```
+
 ## Driving the elevated grid
 
 [Road map and six chase-camera views](../artifacts/skyway-guide.html)
@@ -50,7 +80,7 @@ Look east from the Sky Court incline, or fly to (645, 59, 103) and look north al
 
 Each eligible S30 district gets a through street. Its address selects one of four road profiles, one to three curved bays, the deck elevation, the residential height and the initial traffic mix. Sky Court limits the bend to leave the incline clear. The same address regenerates after eviction. Districts recur in new combinations as the player travels, with gaps wherever anchor buildings or clearances rule out a station.
 
-- `src/core/skyway.ts` defines the street section, the east facade and lane positions. The residential gallery is accessible by flight. Its lit doorways and rooms are scenery.
+- `src/core/skyway.ts` defines the street section, the east facade and lane positions. The residential gallery is accessible by flight. The street wall, roof and soffit follow `galleryBack`. The station wings and gallery share two bearings at each end. Long spans carry a glazed arcade on an elliptical arch. Keep the centre clear for flight when changing the profile in `archSpring` or the matching contacts in `sky-courts.ts`. The stone returns and planting live in `src/render/models/gallery-exterior.ts`. Its lit doorways and rooms are scenery.
 - `src/render/models/skyway.ts` sweeps adjoining strips along the same curves. Cars, residents and hanging plants reuse the fleet, commuter and foliage batches. Each district uses an independent decoration seed.
 - `tests/skyway.test.mjs` walks both market approaches, samples vehicle footprints at the merge and regenerates distant neighbourhoods. Set `SKYWAYS=1` for `node tests/sky-courts.mjs` and `node tests/court-atrium.mjs` to rebuild the comparison. Preserve the earlier capture as `artifacts/court-oldway-*.jpg` before making the later `court-way-*.jpg` captures.
 
@@ -66,6 +96,14 @@ In Chrome on Intel Graphics 0x7D67 at 1920 × 1080 with 4× MSAA, `COURTS=on pnp
 | Crossing     |          116.6 |           83.4 |       133.5 |       100.2 |
 
 The default seed produced all three families and all four bend profiles around both (32000, −45000) and (−32000, 45000) with a 1500 m query radius. The positions are horizontal world coordinates in metres. The market regression checks the baked arch triangles at all three sample districts and walks the full bridge from its midpoint in each direction at The Underpass.
+
+## Tram corridor
+
+At Sky Court, fly to (1.75, 35.9, 62) and face south towards the arch. Check the reverse approach from (−2, 36, 103), then walk the market platform at X −5. The train and portal should be easy to pick out against the housing. The shops stay brighter than the apartments.
+
+The west arcade uses two windows per pilaster bay starting above the market terrace. The east windows match the curved frontage posts. Finishes 55 and 56 read the bay width and sill elevation in metres from the two pivot components. Keep the lamp rows broken at the balcony centres and group planting at the returns so the open railing remains visible.
+
+The motor deck tapers under its outer edges. Its full-width collision envelope, centre depth and driving surface remain fixed.
 
 ## West galleries art pass
 

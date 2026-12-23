@@ -1,4 +1,11 @@
-import { regularProp } from '../src/render/outfits.ts'
+import {
+  regularProp,
+  teaHats,
+  walkingOutfit,
+  commuterKit,
+  isStreetLook,
+} from '../src/render/outfits.ts'
+import { jacketLooks, commuterLooks } from '../src/render/models/street-tailoring.ts'
 import { walkingModel, regular, regulars } from '../src/core/wardrobe.ts'
 import { Game } from '../src/core/game.ts'
 import assert from 'node:assert/strict'
@@ -259,6 +266,49 @@ test('a seeded street mixes outfits and paces and keeps identities through a dry
   )
   const speeds = sim.walkers.map((w) => w.tempo)
   assert.ok(Math.min(...speeds) < -0.75 && Math.max(...speeds) > 0.75)
+})
+
+test('street walkers share Tea Crescent outfits without replacing regulars or umbrella users', () => {
+  const sim = new FootTraffic()
+  sim.stream(new Vector3())
+  const styles = new Set()
+  for (const { variant } of sim.walkers) {
+    const outfit = walkingOutfit(variant)
+    if (regular(variant)) assert.equal(outfit, regular(variant))
+    if (!teaHats.includes(outfit)) continue
+    styles.add(outfit)
+    assert.equal(walkingOutfit(variant, true), outfit)
+    for (const rain of [0, 0.5, 1]) assert.equal(walkingModel(variant, rain), 'stroller')
+  }
+  assert.deepEqual(styles, new Set(teaHats))
+})
+
+test('street tailoring matches the walking rig in dry weather and rain', () => {
+  const seen = new Set()
+  for (let i = 0; i < 4096; i++) {
+    const variant = i / 4096
+    const look = walkingOutfit(variant)
+    if (!look || !isStreetLook(look)) continue
+    seen.add(look)
+    assert.equal(regular(variant), undefined)
+    for (const rain of [0, 0.5, 1]) {
+      assert.equal(commuterKit(look), walkingModel(variant, rain) === 'commuter')
+    }
+  }
+  assert.deepEqual(seen, new Set([...jacketLooks, ...commuterLooks]))
+  for (const look of seen) {
+    const mesh = regularProp(look)
+    const { position, normal, color, _rig } = mesh.attributes
+    for (const attr of [position, normal, color, _rig]) {
+      assert.equal(attr.count, position.count)
+      assert.ok(attr.array.every(Number.isFinite))
+    }
+    assert.ok(_rig.array.every((j) => j === 8 || j === 9))
+    assert.ok(_rig.array.includes(9))
+    mesh.computeBoundingBox()
+    assert.ok(mesh.boundingBox.max.y < 2 && mesh.boundingBox.min.y > 0.7)
+    mesh.dispose()
+  }
 })
 
 test('regulars keep compatible head and torso props when it rains', () => {

@@ -15,7 +15,7 @@ import { fraction } from '../core/seed.ts'
 import { markets } from '../core/viaduct.ts'
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
-import { localTint } from './districts.ts'
+import { residentialGallery } from './models/residential-gallery.ts'
 import { frameRange } from './facade-models.ts'
 import { FacadeParts, hasDivider } from './facade-parts.ts'
 import { recordBranch } from './lettering.ts'
@@ -259,8 +259,29 @@ function addShopfronts(
       }
 
       // Projecting rain hood, its illuminated lip and the recessed bay dividers.
-      trim(0, hoodTop - 0.01, 0.48, width + 0.36, 0.24, 1.04, steel)
-      trim(0, hoodTop - 0.05, 1.01, width - 0.38, 0.075, 0.045, neon)
+      const avenue = !!(plan.boulevardMask & (1 << faceId))
+      const projection = avenue ? Math.min(worldgen.roads.sidewalk_width * 0.76, 2.4) : 1
+      trim(0, hoodTop - 0.01, (projection - 0.04) / 2, width + 0.36, 0.24, projection + 0.04, steel)
+      trim(0, hoodTop - 0.05, projection + 0.01, width - 0.38, 0.075, 0.045, neon)
+      if (avenue) {
+        // A deeper enamel marquee follows the public pavement, in register
+        // with each tenant. Keep the kerb and the pedestrian path clear.
+        trim(0, hoodTop + 0.17, projection - 0.08, width, 0.19, 0.23, colors.enamel)
+        trim(0, hoodTop + 0.28, projection - 0.08, width + 0.08, 0.06, 0.29, accent)
+        for (let bay = 0; bay < bays; bay++) {
+          const u = width * ((bay + 0.5) / bays - 0.5)
+          trim(u, hoodTop - 0.145, projection * 0.69, (width / bays) * 0.57, 0.052, 0.23, neon)
+          trim(
+            width * (bay / bays - 0.5) + 0.1,
+            hoodTop - 0.21,
+            projection * 0.48,
+            0.18,
+            0.18,
+            projection,
+            colors.alloy,
+          )
+        }
+      }
       for (let k = 0; k <= bays; k++) {
         if (!hasDivider(faceId, k, bays, width, seed)) continue
         trim(width * (k / bays - 0.5), 2.65, 0.08, 0.24, 4.5, 0.34, steel)
@@ -372,10 +393,21 @@ function addTerraceCaps(
         d: number,
         color: T.Color,
         fine = false,
+        artwork = 0,
       ) => {
         const u = centre[along] + offset,
           n = face + sign * outward
-        box(side ? n : u, top + y, side ? u : n, side ? d : w, h, side ? w : d, color, fine)
+        box(
+          side ? n : u,
+          top + y,
+          side ? u : n,
+          side ? d : w,
+          h,
+          side ? w : d,
+          color,
+          fine,
+          artwork,
+        )
       }
       // Projecting cornice, patinated coping and an inset line of soffit lamps.
       trim(0, 0.12, -0.35, width - 0.14, 0.62, 0.43, colors.graphite)
@@ -383,7 +415,25 @@ function addTerraceCaps(
       trim(0, -0.18, 0.29, width - 0.74, 0.59, 0.237, colors.enamel)
       trim(0, -0.18, 0.615, width - 0.64, 0.087, 0.318, colors.steel)
       trim(0, 0.347, -0.49, width - 0.81, 0.077, 0.037, accent.clone().multiplyScalar(0.52))
+      // Plant the edges of inhabited loggias and a seeded subset of
+      // exposed terraces. Keep the centre of every landing unobstructed.
       const posts = Math.ceil(width / floorHeight)
+      if (above.gallery || fraction(block.seed, Math.round(top)) < scenery.blocks.garden_chance) {
+        const bay = (width - 0.86) / posts
+        for (let i = 0; i < posts; i++) {
+          if (
+            i > 0 &&
+            i < posts - 1 &&
+            fraction(block.seed, i + 761) > scenery.blocks.garden_chance
+          )
+            continue
+          const u = bay * (i + 0.5 - posts / 2)
+          const leaves = 0.78 + 0.54 * fraction(block.seed, i + 489)
+          trim(u, -0.52, 0.41, bay - 0.27, 0.49, 0.53, colors.graphite)
+          trim(u, -0.52, 0.65, bay - 0.23, 0.095, 0.56, colors.alloy, true)
+          trim(u, -0.42, 0.62 + leaves * 0.5, bay - 0.12, leaves, 0.023, colors.alloy, true, -7)
+        }
+      }
       for (let i = 0; i <= posts; i++)
         trim(
           (width - 0.86) * (i / posts - 0.5),
@@ -408,7 +458,7 @@ function generate(block: Block, colors: Palette, plan: Frontage, above?: Block):
   const { box: bounds, roof } = block
   const size = bounds.getSize(new T.Vector3()),
     centre = bounds.getCenter(new T.Vector3())
-  const accent = localTint(plan.area)
+  const accent = colors.inlays[plan.quarter]
   const out: BlockDetails = {
     boxes: [],
     vents: [],
@@ -453,6 +503,7 @@ function generate(block: Block, colors: Palette, plan: Frontage, above?: Block):
   if (above && above.id === block.id && !above.roof)
     addTerraceCaps(block, above, size, centre, colors, accent, box)
 
+  if (block.gallery && above?.id === block.id) residentialGallery(block, above, colors, accent, box)
   relief(block, box, colors, out.vents, plan)
   out.fixtures = out.boxes.filter((b) => b.blade >= 5 && b.blade <= 7)
   return out
@@ -579,7 +630,6 @@ export class Architecture {
       let ground = cell.blocks[0]
       for (const [index, block] of cell.blocks.entries()) {
         if (block.box.min.y === 0) ground = block
-        if (block.gallery) continue
         const reach = block.roof ? aerial + AERIAL_REACH : silhouette + COUNTER_REACH
         if (block.box.distanceToPoint(eye) > reach + step) continue
         let details = this.cache.get(block)

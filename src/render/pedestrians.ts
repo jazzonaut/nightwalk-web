@@ -8,9 +8,17 @@ import * as T from 'three'
 import type { Blacklist } from '../core/blacklist.ts'
 import { detailFraction, blacklist, roadTraffic, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
-import { pedestrianSize, regular, regulars, walkingModel, type Regular } from '../core/wardrobe.ts'
+import { pedestrianSize, regulars, walkingModel } from '../core/wardrobe.ts'
 import { Batch, uploadInstances } from './batch.ts'
-import { regularProp } from './outfits.ts'
+import {
+  commuterKit,
+  isStreetLook,
+  regularProp,
+  teaHats,
+  walkingOutfit,
+  type Outfit,
+} from './outfits.ts'
+import { jacketLooks, commuterLooks } from './models/street-tailoring.ts'
 import { shadowShader } from './shadows.ts'
 import type { CameraVolumes } from './visibility.ts'
 import asset from './models/pedestrians.glb?url'
@@ -104,6 +112,10 @@ void main(){
  // Distances in metres measured on the rest mesh. Keep the foot level.
  const float hipY=.90,ankleY=.08,bone=(hipY-ankleY)*.5;
  float reach=clamp(state.r,-bone*1.8,bone*1.8);
+ // Each person keeps a gait through outfit changes. Vary swing and recovery
+ // without changing the horizontal distance travelled by a planted foot.
+ vec3 gait=fract(state.b*vec3(83.,103.,131.))-.5;
+ float recovery=state.g*abs(state.g);
  float drop=2.*bone-sqrt(4.*bone*bone-reach*reach);
  p.y-=drop;
  #ifdef PASSENGER
@@ -116,7 +128,7 @@ void main(){
  if(_rig==1.){
  #endif
    float side=sign(position.x);
-   float lift=.078*pow(max(0.,side*state.g),1.5);
+   float lift=(.078+.032*gait.x)*pow(max(0.,side*state.g),1.5);
    vec2 ankle=vec2(lift+drop,side*reach);
    vec2 axis=ankle-vec2(2.*bone,0.);
    vec2 knee=.5*ankle+normalize(vec2(axis.y,-axis.x))*sqrt(max(0.,bone*bone-.25*dot(axis,axis)));
@@ -134,7 +146,7 @@ void main(){
    #endif
  }else if(_rig==2.){
    // Counter-swing the free sleeve. Keep the other hand fixed to the handle.
-   float swing=-sign(position.x)*reach*.92*smoothstep(0.,.2,1.47-position.y);
+   float swing=-sign(position.x)*(reach*(.92+.45*gait.y)+.034*recovery)*smoothstep(0.,.2,1.47-position.y);
    // Lift one free sleeve towards the counter, independent of the planted feet.
    if(position.x>0.)swing+=attention.z*smoothstep(0.,.16,1.47-position.y);
    mat2 shoulder=mat2(cos(swing),-sin(swing),sin(swing),cos(swing));
@@ -146,7 +158,7 @@ void main(){
  else p.z+=hem;
  #endif
  #ifndef PASSENGER
- if(_rig==7. && fract(state.b*37.)<.5)p=vec3(0.,1.76,0.);
+ if(_rig==7. && (state.b>=2. || fract(state.b*37.)<.5))p=vec3(0.,1.76,0.);
  #endif
  // Vary jaw width per person. local keeps rest-space positions for the painted face.
  #ifdef PASSENGER
@@ -166,11 +178,23 @@ void main(){
  #else
  float head=(_rig==0.||_rig==7.||_rig==9.)?smoothstep(1.49,1.61,position.y):0.;
  #endif
- float yaw=reach*.22*upper*(1.-head)+attention.x*head;
+ // Shape clothing and its fittings in the same rest frame. Taper the
+ // changes at the throat, keeping face, headwear and feet at their size.
+ vec2 build=fract(state.b*vec2(67.,97.))-.5;
+ float waist=1.-smoothstep(.06,.41,abs(position.y-1.03));
+ float chest=smoothstep(.98,1.35,position.y)*(1.-smoothstep(1.38,1.56,position.y));
+ vec2 fit=vec2(1.)+vec2(.21,.32)*build.x*waist+vec2(.24,.16)*build.y*chest;
+ if(_rig<3.||_rig>=8.){
+   p.xz*=fit;
+   n.xz/=fit;
+ }
+ float yaw=(reach*(.22+.13*gait.z)-.019*recovery)*upper*(1.-head)+attention.x*head;
  mat2 turn=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw));
  p.xz=turn*p.xz;
  n.xz=turn*n.xz;
- p.x-=.032*state.g*smoothstep(.06,.91,position.y);
+ p.x-=(.032+.019*gait.z)*state.g*smoothstep(.06,.91,position.y);
+ p.z+=upper*(.047*gait.x+.008*recovery);
+ p.y+=upper*position.x*state.g*(.033+.02*gait.y);
  p.y+=attention.y*upper;
  #endif
  #ifdef CYCLIST
@@ -293,6 +317,41 @@ void main(){
  #endif
  cloth*=1.-skin;
  pigment=mix(pigment,dye*clamp(.14+weave*8.,.18,1.55),coat*cloth*.92);
+ #ifdef WALKER
+ // Cut patterns in rest space so checks and seams travel with the fabric.
+ // Fade the threads before their projected spacing drops below two pixels.
+ float cut=floor(fract(state.b*79.)*5.);
+ vec2 tailor=vec2(local.x+.65*abs(local.z),local.y);
+ vec2 repeatUV=tailor*vec2(12.,10.);
+ vec2 footprint=fwidth(repeatUV);
+ vec2 thread=(1.-smoothstep(vec2(.025),vec2(.055)+footprint,abs(fract(repeatUV)-.5)))
+              *(1.-smoothstep(vec2(.17),vec2(.49),footprint));
+ vec3 facingDye=fabric(state.b*13.+.41);
+ vec3 garment=pigment;
+ if(cut==1.){
+   // Windowpane check and darker turn-back cuffs.
+   garment+=max(thread.x,thread.y)*(.055+facingDye*.32);
+   garment*=.58+.42*smoothstep(.86,.88,local.y);
+ }else if(cut==2.){
+   // Two-tone rain shell with a piped shoulder yoke.
+   float line=local.y-1.25+.32*abs(local.x);
+   garment=mix(garment,facingDye*(.28+weave*5.),smoothstep(-.012,.012,line));
+   garment+=vec3(.39,.34,.23)*(1.-smoothstep(.004,.01+fwidth(line),abs(line)));
+ }else if(cut==3.){
+   // Belt on a wool coat, with a burnished rectangular buckle.
+   vec2 belt=abs(local.xy-vec2(0.,1.02));
+   float strap=1.-smoothstep(.033,.039,belt.y);
+   float buckle=max(belt.x-.047,belt.y-.029);
+   garment=mix(garment,vec3(.056,.026,.021)+vec3(.43,.23,.07)*step(.12,local.z)
+     *(1.-smoothstep(.004,.008+fwidth(buckle),abs(buckle))),strap);
+ }else if(cut==4.){
+   // Pinstriped jacket over a contrasting waistcoat.
+   garment+=thread.x*vec3(.113,.097,.076);
+   float panel=abs(local.x)-.46*(local.y-1.03);
+   garment=mix(garment,facingDye*(.26+weave*4.),step(.083,local.z)*(1.-smoothstep(-.01,.01,panel)));
+ }
+ pigment=mix(pigment,garment,coat*cloth);
+ #endif
  if(local.y>.14) pigment=mix(pigment,fabric(state.b*29.)*(.06+weave*2.),(1.-coat)*cloth*.52);
  pigment*=mix(vec3(1.),vec3(.48,.33,.28),fract(state.b*23.)*max(face,skin));
  // Vary hair and stubble independently of skin tone and jacket colour.
@@ -301,7 +360,14 @@ void main(){
  pigment+=hair*head*(1.-max(face,skin));
  #ifndef PASSENGER
  float beard=1.-smoothstep(1.61,1.625,local.y-.68*abs(local.x));
- beard*=smoothstep(.023,.061,local.z)*step(.67,fract(state.b*47.));
+ if(state.b>=1.){
+   // Softer stubble on the turned jaw and a shaded lip below the nose.
+   float lip=length(vec2(local.x*32.,(local.y-1.632-2.*local.x*local.x)*126.));
+   float mouth=(1.-smoothstep(.54,1.15,lip))*smoothstep(.089,.123,local.z);
+   pigment=mix(pigment,vec3(.27,.064,.056),.61*mouth);
+   beard*=.65*step(.69,fract(state.b*113.));
+ }else beard*=step(.67,fract(state.b*47.));
+ beard*=smoothstep(.023,.061,local.z);
  pigment=mix(pigment,hair+.014,beard*head*.82);
  #endif
  if(part==7.)pigment=fabric(state.b*7.)*(.48+.08*sin(local.x*940.));
@@ -333,6 +399,26 @@ void main(){
  #endif
  #endif
  #ifdef WALKER
+ if(state.b>=1.){
+   vec3 amber=vec3(1.,.51,.21);
+   if(state.b<3.||state.b>=5.){
+     // Only the market receives bounce light from the amber counters.
+     float sideLight=max(0.,-n.x+.22*n.y);
+     col+=base*(amber*(.19+.57*sideLight)+vec3(.09,.17,.27)*max(0.,n.x));
+     col+=amber*.092*pow(1.-abs(dot(n,eye)),3.)*sideLight;
+   }
+   #ifndef KIT
+   // Two bound lapels and brass studs in rest space, above the coat fastening.
+   vec2 coatUV=local.xy;
+   float lapel=abs(coatUV.x)-.42*(coatUV.y-1.11);
+   float trim=1.-smoothstep(.002,.006+fwidth(lapel),abs(lapel));
+   float stud=length(vec2(abs(coatUV.x)-.047,mod(coatUV.y,.098)-.049));
+   float metal=1.-smoothstep(.007,.012+fwidth(stud),stud);
+   float facing=smoothstep(.04,.115,local.z)*smoothstep(.91,1.,coatUV.y)*(1.-smoothstep(1.39,1.44,coatUV.y));
+   if(cut!=2.&&cut!=3.)
+     col+=facing*amber*(.087*trim*step(1.11,coatUV.y)+.34*metal*step(coatUV.y,1.18));
+   #endif
+ }
  if(state.b<0.) {
  float jacket=smoothstep(.55,.6,local.y)*(1.-smoothstep(1.38,1.44,local.y));
  col=col*1.6+vec3(.96,.105,.025)*jacket*(.4+.4*max(0.,normalize(N).y));
@@ -342,8 +428,8 @@ void main(){
 }`
 
 /** Which mesh in the GLB a batch draws: kits reuse a body, commuters share the passenger. */
-function sourceMesh(name: string, kit?: Regular) {
-  if (kit) return kit === 'headphones' ? 'passenger' : 'stroller'
+function sourceMesh(name: string, kit?: Outfit) {
+  if (kit) return commuterKit(kit) ? 'passenger' : 'stroller'
   return name === 'commuter' ? 'passenger' : name
 }
 
@@ -375,7 +461,7 @@ export class Pedestrians {
     readonly cyclist: Batch,
     readonly farCycle: Batch,
     readonly cleaner: Batch,
-    private kits: Map<Regular, Batch>,
+    private kits: Map<Outfit, Batch>,
     /** Shared `activityEnd` uniform: walker draw distance in metres. */
     private activityEnd: T.IUniform<number>,
   ) {
@@ -395,7 +481,7 @@ export class Pedestrians {
     const [glb, workers] = await Promise.all([loader.loadAsync(asset), loader.loadAsync(crew)])
     const activityEnd = { value: 0 }
 
-    const createBatch = (name: string, kit?: Regular) => {
+    const createBatch = (name: string, kit?: Outfit) => {
       const moving = !!kit || ['walker', 'stroller', 'commuter'].includes(name)
       const source = sourceMesh(name, kit)
       const { geometry: original, material } = (glb.scene.getObjectByName(source) ??
@@ -458,7 +544,12 @@ export class Pedestrians {
       createBatch('cyclist'),
       createBatch('farCycle'),
       createBatch('cleaner'),
-      new Map(regulars.map((name) => [name, createBatch(name, name)])),
+      new Map(
+        [...regulars, ...teaHats, ...jacketLooks, ...commuterLooks].map((name) => [
+          name,
+          createBatch(name, name),
+        ]),
+      ),
       activityEnd,
     )
     for (const batch of people.batches) await prepare(batch)
@@ -518,10 +609,12 @@ export class Pedestrians {
     time = 0,
     sheltered = false,
     gesture = 0,
+    setting?: 'tea',
   ) {
     const scale = pedestrianSize(variant, this.bodyScale)
     const model = this[walkingModel(variant, sheltered ? 0 : this.rain)]
-    const role = regular(variant)
+    const teaMarket = setting === 'tea'
+    const role = walkingOutfit(variant, teaMarket)
     const kit = role ? this.kits.get(role) : undefined
     const end = this.activityEnd.value
     if (
@@ -534,9 +627,15 @@ export class Pedestrians {
     if (weight > 0)
       this.platform.put(p, scale, this.instanceState.setRGB(end, weight, variant), rotation)
     if (weight === 1) return
-    this.putWalker(model, p, rotation, scale, reach, lift, variant, look, time, gesture, weight)
+    // Keep the palette in the fraction. Codes 2–5 hide the built-in cap,
+    // and only the market codes (1, 2, 5) receive the counter lighting.
+    let style = teaMarket ? 1 : 0
+    if (role === 'fedora' || role === 'cloche') style = teaMarket ? 2 : 3
+    else if (role && isStreetLook(role)) style = teaMarket ? 5 : 4
+    const wardrobe = variant + style
+    this.putWalker(model, p, rotation, scale, reach, lift, wardrobe, look, time, gesture, weight)
     if (kit)
-      this.putWalker(kit, p, rotation, scale, reach, lift, variant, look, time, gesture, weight)
+      this.putWalker(kit, p, rotation, scale, reach, lift, wardrobe, look, time, gesture, weight)
   }
 
   private targetRotation = new T.Quaternion()
@@ -574,10 +673,13 @@ export class Pedestrians {
     gesture: number,
     weight = 0,
   ) {
+    const seed = variant % 1
+    const breath = time * (1.45 + seed * 0.6) + seed * 31
+    const glance = Math.sin(breath * 0.53) * Math.max(0, Math.sin(breath * 0.27 + seed * 17)) ** 4
     model.geometry.attributes.attention.setXYZW(
       model.count,
-      look,
-      0.006 * Math.sin(time * (1.45 + variant * 0.6) + variant * 31),
+      look + 0.105 * glance * Math.max(0, 1 - Math.abs(look) * 2),
+      0.005 * Math.sin(breath) + 0.002 * Math.sin(breath * 2.13),
       gesture,
       weight,
     )

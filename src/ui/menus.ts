@@ -6,6 +6,7 @@ import { standings } from './records.ts'
 import wordmark from './nightwalk.svg'
 import { loadouts, toolSlots } from '../core/tool-registry.ts'
 import { core, difficulties, settingsMenu, tools, presets } from '../core/config.ts'
+import { teaEntrance } from '../core/sky-courts.ts'
 import { gameModes, modeIds, sessions, type SessionId } from '../core/game-modes.ts'
 import { buildControlsPanel } from './controls.ts'
 import {
@@ -80,7 +81,7 @@ type Actions = {
   resume: () => void
   /** Load the terrace once for both observation and deployment. */
   prepareTerrace: () => Promise<void>
-  start: (level: number, session: SessionId) => void
+  start: (level: number, session: SessionId, tea?: boolean) => void
   quit: () => void
   tour: () => void
   editScenery: () => void
@@ -252,6 +253,8 @@ export function createMenus(
         const start = button(row, session.label, () => actions.start(level, id))
         if (session.terrace) prepare(start, id, () => showOptions(training))
       }
+      if (mode.primary === 'city' && teaEntrance())
+        button(row, 'Tea Crescent', () => actions.start(level, 'city', true))
       if (!training && mode.training.length) button(row, 'Training', () => showOptions(true))
       button(row, 'Back', training ? () => showOptions() : back)
       row.firstElementChild?.insertAdjacentHTML('beforeend', '<span aria-hidden="true">→</span>')

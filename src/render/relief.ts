@@ -249,7 +249,7 @@ function balcony(
  * signs and the walkable roof surface stay unobstructed.
  */
 export function relief(
-  { box: { min, max }, seed, panels }: Block,
+  { box: { min, max }, seed, panels, gallery }: Block,
   box: AddBox,
   palette: Palette,
   vents: Vent[],
@@ -290,8 +290,45 @@ export function relief(
         )
       }
 
-      if (frontFace && !serviceFace && height >= floorHeight * 3) {
-        quarterFrame(put, plan.quarter, seed, width, base, height, palette, signs, facesX, mid)
+      // A shared street wall wraps public corners. Carry its coping through
+      // changes of tenant, stopping at setbacks and the mouths of alleys.
+      const avenue = !!(plan.boulevardMask & (1 << faceId))
+      const shoulder =
+        worldgen.facades.ground_floor_height +
+        worldgen.buildings.massing.podium_floors * floorHeight
+      if (
+        !serviceFace &&
+        shoulder > base &&
+        shoulder < max.y - 0.5 &&
+        !signOverlaps(signs, facesX, mid, 0, width, shoulder, 0.56, 0.56)
+      ) {
+        const depth = avenue ? 0.65 : 0.37
+        put(0, shoulder - 0.19, depth / 2, width, 0.45, depth, palette.graphite)
+        put(0, shoulder + 0.08, depth / 2, width + 0.08, 0.11, depth + 0.13, palette.alloy)
+        put(
+          0,
+          shoulder - 0.28,
+          depth + 0.025,
+          width - 0.12,
+          0.095,
+          0.064,
+          palette.inlays[plan.quarter],
+        )
+      }
+      if (gallery) continue
+      if ((frontFace || avenue) && !serviceFace && height >= floorHeight * 3) {
+        quarterFrame(
+          put,
+          plan.quarter,
+          plan.streetBlock,
+          width,
+          base,
+          height,
+          palette,
+          signs,
+          facesX,
+          mid,
+        )
       }
 
       // One core per tower. Keep all utility hardware on the same vertical

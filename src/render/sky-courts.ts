@@ -1,10 +1,18 @@
 // Stream one continuous shell per boulevard, then layer short-range furnishings and rolling stock.
 import * as T from 'three'
+import { barrelGlass } from './models/court-families.ts'
+import { winterGarden, fanExtent } from '../core/sky-courts.ts'
+
 import type { CameraVolumes } from './visibility.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import type { WayBlock } from '../core/skyway-network.ts'
 import { wayMesh } from './models/skyway-links.ts'
-import { courtKit, type Court } from '../core/sky-courts.ts'
+import type { ObjectLights } from './object-lights.ts'
+import { TeaVisitor, teaVisitorCount } from './tea-visitors.ts'
+import shadowFragment from './shaders/tea-shadow.frag.glsl?raw'
+import { teaBotany } from './models/tea-botany.ts'
+import { teaDisplays, teaGarden, teaFixtures } from './models/tea-crescent.ts'
+import { courtKit, teaBays, type Court } from '../core/sky-courts.ts'
 import {
   floorX,
   carY,
@@ -30,6 +38,17 @@ import { connection, type SkyLink } from '../core/sky-links.ts'
 import { skyLiner } from './models/sky-liner.ts'
 import { PortShell } from './models/moonport-fixtures.ts'
 import { PortGarden } from './models/port-garden.ts'
+
+const gardenGlass = new T.MeshBasicMaterial({
+  color: 0x568b9b,
+  transparent: true,
+  opacity: 0.24,
+  depthWrite: false,
+  side: T.DoubleSide,
+})
+const footPlane = new T.PlaneGeometry(1.8, 1.26).rotateX(-Math.PI / 2)
+const visitor = new TeaVisitor(),
+  footMatrix = new T.Matrix4()
 
 type Mesh = T.Mesh<T.BufferGeometry, T.ShaderMaterial>
 // The same gate transforms work on a building-local platform and a world-space through service.
@@ -116,6 +135,8 @@ function air(c: Court, shell: PortShell) {
     puff(1, -3 + side * 2.35, c.upper + 4.4, 0, 17)
   }
   for (const part of c.contacts) {
+    if (part.role === 'teaBar')
+      puff(0, -11.42, c.market + 1.39, (part.box.max.z + part.box.min.z) / 2 - c.z, 15)
     if (part.role !== 'counter') continue
     const z = (part.box.max.z + part.box.min.z) / 2 - c.z
     if ((Math.floor((z + 18) / 6) + c.seed) % 2 === 0)
@@ -168,6 +189,8 @@ export class SkyCourts {
   private panes = new Map<string, T.BoxGeometry>()
   private trim: T.ShaderMaterial
   private foliage: T.ShaderMaterial
+  private botanical?: T.ShaderMaterial
+  private shadows: T.ShaderMaterial
   private steam: T.ShaderMaterial
   constructor(
     private scene: T.Scene,
@@ -199,6 +222,21 @@ export class SkyCourts {
       vertexShader: plants.vertexShader,
       fragmentShader: plants.fragmentShader,
     })
+    this.shadows = new T.ShaderMaterial({
+      uniforms: { detailEye: main.uniforms.detailEye, endDistance: { value: 0 } },
+      vertexShader: `
+       varying vec3 P;
+       varying vec2 offset;
+       void main(){
+         offset=uv*2.-1.;
+         vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
+         P=world.xyz;
+         gl_Position=projectionMatrix*viewMatrix*world;
+       }`,
+      fragmentShader: shadowFragment,
+      transparent: true,
+      depthWrite: false,
+    })
     this.steam = new T.ShaderMaterial({
       uniforms: main.uniforms,
       transparent: true,
@@ -209,6 +247,23 @@ export class SkyCourts {
     })
   }
 
+  private teaFoliage() {
+    if (!this.botanical) {
+      const map = new T.TextureLoader().load(
+        new URL('./textures/tea-garden.png', import.meta.url).href,
+      )
+      map.premultiplyAlpha = true
+      this.botanical = new T.ShaderMaterial({
+        uniforms: { ...this.foliage.uniforms, gardenMap: { value: map } },
+        defines: { GARDEN_COLUMNS: 4 },
+        side: T.DoubleSide,
+        vertexShader: this.foliage.vertexShader,
+        fragmentShader: this.foliage.fragmentShader,
+      })
+    }
+    return this.botanical
+  }
+
   /** Build only when the full district envelope reaches the close range. Coordinates are local. */
   furnish(c: Court) {
     const shell = new PortShell(),
@@ -216,6 +271,23 @@ export class SkyCourts {
     const group = new T.Mesh(courtDetail(c, shell, garden), this.trim)
     const lights = shell.lights(this.trim)
     const leaves = new T.Mesh(garden.build(), this.foliage)
+    const flowers = teaBays(c) ? new T.Mesh(teaGarden(c), this.teaFoliage()) : undefined
+    const fittings = flowers ? [...teaBotany(c, this.trim), teaFixtures(c, this.trim)] : []
+    if (fittings.length) group.add(...fittings)
+    const displays = flowers && teaDisplays(c, this.trim)
+    if (flowers && displays) group.add(flowers, displays)
+    const spill: T.Vector3[] = []
+    const shadows = flowers && new T.InstancedMesh(footPlane, this.shadows, teaVisitorCount(c))
+    if (shadows) {
+      for (const row of shell.fittings[2]) {
+        const p = new T.Vector3().setFromMatrixPosition(row)
+        if (Math.abs(p.z) < (teaBays(c) * courtKit.teaBay) / 2 && Math.abs(p.y - c.market) < 4)
+          spill.push(p.add(new T.Vector3(c.x, 0, c.z)))
+      }
+      // Positions change every tick. Use the existing district visibility test.
+      shadows.frustumCulled = false
+      group.add(shadows)
+    }
     const mist = air(c, shell)
     const plume = new T.Points(mist, this.steam)
     group.add(...lights, leaves, plume)
@@ -274,14 +346,29 @@ export class SkyCourts {
       group,
       cars,
       closures,
+      spill,
+      shadows,
       dispose() {
         group.removeFromParent()
         for (const light of lights) light.dispose()
+        shadows?.dispose()
+        for (const mesh of fittings) mesh.dispose()
+        displays?.dispose()
+        flowers?.geometry.dispose()
         leaves.geometry.dispose()
         group.geometry.dispose()
         mist.dispose()
         for (const car of cars[0].cars) car.geometry.dispose()
       },
+    }
+  }
+
+  /** Offer pendant centres to the city's nearest-four display light pool in world metres. */
+  marketLights(pool: ObjectLights, tint: T.Color) {
+    for (const site of this.live.values()) {
+      if (!site.detail) continue
+      for (const p of site.detail.spill)
+        pool.add(p, tint, 9 * scenery.street.shop_spill, courtKit.teaBay)
     }
   }
 
@@ -320,6 +407,10 @@ export class SkyCourts {
     time: number,
   ) {
     const near = scenery.visibility.facade_end
+    this.shadows.uniforms.endDistance.value = Math.min(
+      scenery.visibility.model_end,
+      scenery.blocks.activity_range,
+    )
     this.trim.uniforms.riverEnd.value = near
     this.foliage.uniforms.gardenEnd.value = near
     this.streamRoads(ways)
@@ -336,11 +427,14 @@ export class SkyCourts {
       if (!site) {
         const building = new T.Mesh(courtShell(c), this.main)
         building.position.set(c.x, 0, c.z)
+        const barrel = new T.Mesh(barrelGlass, gardenGlass)
+        barrel.position.set(winterGarden.x, c.upper + winterGarden.spring, 0)
+        building.add(barrel)
         building.name = 'S30 · ' + c.name
         building.renderOrder = -1
         this.scene.add(building)
         // Include both lift skirts below the kerb, guide rails and projecting signs.
-        const extent = c.reach + courtKit.half + courtKit.depth + 2
+        const extent = fanExtent(c)
         const bounds = new T.Box3(
           new T.Vector3(c.x - 15, -1, c.z - extent),
           new T.Vector3(c.x + 15, c.top + 1, c.z + extent),
@@ -361,6 +455,14 @@ export class SkyCourts {
         site.building.add(site.detail.group)
       }
       site.detail.group.visible = true
+      const { shadows } = site.detail
+      if (shadows) {
+        for (let i = 0; i < shadows.count; i++) {
+          visitor.sample(c, i, time)
+          shadows.setMatrixAt(i, footMatrix.makeTranslation(visitor.x, c.market + 0.008, visitor.z))
+        }
+        shadows.instanceMatrix.needsUpdate = true
+      }
       for (const { sign, bar, s } of site.detail.closures) {
         sign.visible = !!connection(links, c, s)
         bar.visible = !sign.visible

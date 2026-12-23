@@ -17,6 +17,8 @@ import type { PortGarden } from './port-garden.ts'
 const cladding = -35,
   glazing = -36
 const rear = courtKit.terraceRear
+/** Distance in metres between the paired pilasters over the market. */
+export const arcadeBay = 5.87
 type Level = ReturnType<typeof terraceLevels>[number]
 const shapes = new Map<string, { solid: ExtrudeGeometry; rim: BufferGeometry }>()
 
@@ -74,7 +76,7 @@ function terrace(m: Metalwork, level: Level) {
   layer(-0.08, 0.08, -0.054, lacquer)
   layer(-0.024, 0.023, -0.074, bronze)
 
-  for (let z = -15; z <= 15; z += 5) {
+  for (const z of [-12, 0, 12]) {
     m.box([front - 0.55, top - 1.05, z], [0.39, 0.06, 0.47], bronze)
     m.box([front - 0.55, top - 1.09, z], [0.29, 0.033, 0.36], opal)
   }
@@ -108,14 +110,14 @@ function arcade(m: Metalwork, c: Court) {
   }
   // Stone ceiling ribs tie the garden ledge back to the pilasters.
   for (let i = -3; i <= 3; i++) {
-    const z = i * 5.87
+    const z = i * arcadeBay
     m.box([-6.98, y + 4.78, z], [4.42, 0.27, 0.39], cladding)
     m.box([-6.98, y + 4.64, z], [3.72, 0.035, 0.086], bronze)
     m.box([-8.59, y + 4.43, z], [0.94, 0.27, 0.39], cladding, 0, 0, 0.61)
   }
   // Tall paired pilasters divide the apartment bays and return into the cap.
   for (let j = -3; j <= 3; j++) {
-    const z = j * 5.87
+    const z = j * arcadeBay
     const high = c.middle! - 9.8
     m.box([-9.17, (y + high) / 2, z], [0.61, high - y, 0.31], cladding)
     for (const a of sides)
@@ -183,6 +185,10 @@ function foliage(garden: PortGarden, level: Level, rng: Rng) {
   const end = turn + (radius * Math.PI) / 2
   for (let j = -Math.floor(end / 0.53); j <= end / 0.53; j++) {
     const u = j * 0.53
+    // Let the corner gardens frame an open central stretch of railing.
+    // Stagger the smaller beds so they don't form stacked horizontal stripes.
+    const centre = Math.sign(Math.sin(top)) * turn * 0.37
+    if (Math.abs(u) < turn * 0.76 && Math.abs(u - centre) > turn * 0.14) continue
     const angle = (Math.sign(u) * Math.max(0, Math.abs(u) - turn)) / radius
     const dx = Math.cos(angle),
       dz = Math.sin(angle)
@@ -246,8 +252,7 @@ export function atriumDetail(m: PortShell, garden: PortGarden, c: Court) {
         if (j % 4 === 2) m.box([x, level.top + 0.42, z], [0.052, 0.84, 0.062], lacquer)
       }
     }
-    for (let j = -8; j <= 8; j++) {
-      const z = j * 1.88
+    for (const z of [-length, length]) {
       m.box([level.front - 0.13, level.top + 0.101, z], [0.14, 0.13, 0.31], opal)
     }
   }
@@ -273,7 +278,7 @@ export function atriumDetail(m: PortShell, garden: PortGarden, c: Court) {
       lantern(m, x + 0.46, y + 0.78, z, 0.103, 0.38)
     }
   }
-  for (let j = -3; j <= 3; j++) lantern(m, -8.72, c.market + 2.54, j * 5.87, 0.136, 0.48)
+  for (let j = -3; j <= 3; j++) lantern(m, -8.72, c.market + 2.54, j * arcadeBay, 0.136, 0.48)
   const end = Math.floor((c.reach - courtKit.half - 1) / 4)
   for (const [x, y] of [
     [-2.1, c.middle],

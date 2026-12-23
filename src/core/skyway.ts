@@ -10,6 +10,13 @@ export const wayKit = {
   apron: 5.74,
   lip: 0.16,
   back: 13.88,
+  linkX: 12.46,
+  jambDepth: 0.82,
+  jambInset: 0.16,
+  linkCap: 0.277,
+  linkWidth: 2.72,
+  linkDepth: 0.88,
+  linkHeight: 3.4,
   walk: 2.08,
 }
 const { edge, lane, turn, apron } = wayKit
@@ -79,6 +86,32 @@ export function frontage(w: Skyway, z: number) {
   return w.constrained
     ? 10.74 + 1.93 * bulge
     : Math.max(axis(w, z) + verge(w, z) + 2.41, 6.65 + 5.32 * bulge)
+}
+
+/** Group three room windows in each bowed bay, with a solid pier at either end. */
+export function galleryBays(w: Skyway) {
+  return Math.max(2, Math.round((2 * w.extent) / (3 * 2.58)))
+}
+
+/** Street face in local metres. Keep relief within the 14.5 m facade line. */
+export function galleryBack(w: Skyway, z: number) {
+  const phase = (z / w.extent + 1) * Math.PI * galleryBays(w)
+  return wayKit.back - 0.06 - 0.245 * Math.cos(phase)
+}
+
+/** The station ties have a common bearing at each end. Only a full span can house a glazed link. */
+export function gallerySpan(w: Skyway) {
+  const run = w.gap - w.extent
+  const base = w.low + 0.89,
+    deck = w.floor - 0.54
+  return { run, base, deck, centre: w.extent + run / 2, long: run > wayKit.linkWidth * 2 }
+}
+
+/** Bottom of the elliptical spandrel at normalized position -1..1 across the opening. */
+export function archSpring(w: Skyway, u: number) {
+  const { base, deck } = gallerySpan(w)
+  const rise = deck - base - wayKit.linkDepth
+  return base + wayKit.linkDepth / 2 + rise * (0.09 + 0.78 * Math.sqrt(Math.max(0, 1 - u * u)))
 }
 
 function flare(w: Skyway, z: number) {

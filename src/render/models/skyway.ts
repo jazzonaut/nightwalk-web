@@ -1,6 +1,15 @@
 // Continuous sweep meshes for S30's curved residential galleries and motor decks.
 import { BufferGeometry, Float32BufferAttribute } from 'three'
-import { axis, frontage, verge, wayKit, type Skyway } from '../../core/skyway.ts'
+import { streetElevation, streetGarden, galleryBridges } from './gallery-exterior.ts'
+import {
+  axis,
+  frontage,
+  galleryBack,
+  galleryBays,
+  verge,
+  wayKit,
+  type Skyway,
+} from '../../core/skyway.ts'
 import type { Court } from '../../core/sky-courts.ts'
 import { Metalwork, sides, warm } from '../metalwork.ts'
 import { bronze, lacquer, opal } from './moonport-fixtures.ts'
@@ -10,9 +19,8 @@ import { Rng, hash } from '../../core/seed.ts'
 const masonry = -35,
   asphalt = -38,
   stripe = -39,
-  apartments = -41
+  apartments = -56
 type Curve = (z: number) => number
-const constant = (v: number) => () => v
 
 // Each strip has a single exterior skin. Adjacent strips share their exact
 // boundary rather than layering decals and coplanar boxes along the curve.
@@ -52,7 +60,10 @@ function avenue(m: Metalwork, w: Skyway) {
       axis(w, z) + side * (verge(w, z) - inset)
   const centre = (s: number) => (z: number) => axis(w, z) + s * 0.057
   strip(centre(-1), centre(1), 0, 0, stripe)
-  strip(edge(1), edge(-1), -1.14, -1.14, masonry)
+  // Taper the underside into the kerbs. Keep the deck and road surface
+  // at their full width and the central spine at its original depth.
+  const shoulder = 1.16
+  strip(edge(1, shoulder), edge(-1, shoulder), -1.14, -1.14, masonry)
   for (const s of sides) {
     const rim = edge(s),
       inner = edge(s, wayKit.lip)
@@ -63,9 +74,10 @@ function avenue(m: Metalwork, w: Skyway) {
     horizontal(centre(s), edge(s, 0.53), 0, asphalt)
     horizontal(edge(s, 0.53), edge(s, 0.435), 0, 0xeac385)
     horizontal(edge(s, 0.435), inner, 0, asphalt)
-    wall(rim, -1.14, -0.94, lacquer)
-    wall(rim, -0.94, -0.87, bronze)
-    wall(rim, -0.87, 0.26, masonry)
+    if (s > 0) strip(rim, edge(s, shoulder), -0.39, -1.14, lacquer)
+    else strip(edge(s, shoulder), rim, -1.14, -0.39, lacquer)
+    wall(rim, -0.39, -0.33, bronze)
+    wall(rim, -0.33, 0.26, masonry)
     wall(inner, 0, 0.26, masonry, -s)
     horizontal(inner, rim, 0.26, bronze)
     for (const h of [0.48, 0.91]) {
@@ -118,18 +130,21 @@ function terminal(m: Metalwork, w: Skyway, s: number) {
 
 function gallery(m: Metalwork, w: Skyway) {
   const { extent, low, high } = w
-  const steps = 64
+  const steps = galleryBays(w) * 12
   const face = (offset: number) => (z: number) => frontage(w, z) + offset
-  const rear = constant(wayKit.back)
+  const rear = (z: number) => galleryBack(w, z)
   const sheet = (a: Curve, b: Curve, lo: number, hi: number, paint: number) =>
     ribbon(m, extent, steps, a, b, lo, hi, paint)
   const y = w.floor,
     outer = face(-wayKit.walk),
     inner = face(-wayKit.walk + 0.1)
   const saved = m.pivot
-  m.pivot = [w.gap, y]
+  const n = Math.ceil(extent / 3.3)
+  m.pivot = [(extent - 0.29) / n, low + 0.38]
   sheet(face(0), face(0), low, y, apartments)
+  m.pivot = [w.gap, y]
   sheet(face(0), face(0), y, y + 3.4, -40)
+  m.pivot = [(extent - 0.29) / n, y + 3.4]
   sheet(face(0), face(0), y + 3.4, high, apartments)
   m.pivot = saved
   sheet(outer, face(0), y, y, masonry)
@@ -153,9 +168,16 @@ function gallery(m: Metalwork, w: Skyway) {
     }
   }
 
-  sheet(rear, rear, high, low, apartments)
+  m.pivot = [w.extent, 3 * galleryBays(w)]
+  sheet(rear, rear, high, low, -51)
+  m.pivot = saved
+  streetElevation(m, w)
+  galleryBridges(m, w)
   sheet(rear, face(0), low, low, masonry)
   sheet(face(0), rear, high, high, masonry)
+  sheet(face(0), face(0), high, high + 0.36, lacquer)
+  sheet(face(0), face(0.23), high + 0.36, high + 0.36, bronze)
+  sheet(face(0.23), face(0.23), high + 0.36, high, masonry)
   for (const side of sides) {
     const x = frontage(w, side * extent)
     for (const h of [0.46, 0.99])
@@ -164,11 +186,6 @@ function gallery(m: Metalwork, w: Skyway) {
         [wayKit.walk, 0.065, 0.09],
         bronze,
       )
-    m.box(
-      [(x + wayKit.back) / 2, (low + high) / 2, side * (extent - 0.052)],
-      [wayKit.back - x - 0.036, high - low - 0.04, 0.104],
-      masonry,
-    )
   }
   for (let h = low + 0.38; h <= high; h += 4.2) {
     if (h > y - 1.6 && h < y + 3.8) continue
@@ -187,7 +204,6 @@ function gallery(m: Metalwork, w: Skyway) {
       }
     }
   }
-  const n = Math.ceil(extent / 3.3)
   for (let j = -n; j <= n; j++) {
     const z = (j / n) * (extent - 0.29),
       x = frontage(w, z)
@@ -205,6 +221,7 @@ export function wayShell(m: Metalwork, c: Court) {
 
 /** Close-range foliage follows the curved lip and has its own decoration stream. */
 export function wayGarden(garden: PortGarden, c: Court) {
+  streetGarden(garden, c)
   const rng = new Rng(hash(c.seed, 6713))
   const w = c.way
   for (let h = w.low + 0.38; h < w.high - 0.6; h += 8.4) {
@@ -213,7 +230,7 @@ export function wayGarden(garden: PortGarden, c: Court) {
     const centre = rng.range(-w.extent * 0.7, w.extent * 0.7)
     for (let z = -w.extent + 0.55; z < w.extent - 0.4; z += rng.range(0.56, 1.05)) {
       const lush = Math.abs(z - centre) < w.extent * 0.22
-      if (!lush && hash(c.seed, Math.floor(h), Math.floor(z / 4)) % 3 === 0) continue
+      if (!lush && Math.abs(z) < w.extent * 0.84) continue
       const x = frontage(w, z)
       const a = Math.atan2(1, (frontage(w, z + 0.1) - frontage(w, z - 0.1)) * 5)
       garden.spray(

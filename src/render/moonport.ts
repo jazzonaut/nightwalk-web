@@ -1,5 +1,7 @@
 // Stream river architecture independently of ordinary façades and advance its cabins.
 import * as T from 'three'
+import { teaPivot } from './models/tea-crescent.ts'
+import { courtKit, teaPotX } from '../core/sky-courts.ts'
 import { SkyCourts } from './sky-courts.ts'
 import { courtDirectory } from './textures/court-directory.ts'
 import { PortShell } from './models/moonport-fixtures.ts'
@@ -45,8 +47,14 @@ void main(){
  P.x+=.048*h*h*sin(time*1.35+P.x*.94+P.z*.7);
  vec3 veil=fog(vec3(0.));
  gardenFog=vec4(veil,fog(vec3(1.)).r-veil.r);
- vec2 tile=vec2(mod(rootTile.w,2.),1.-floor(rootTile.w/2.));
- foliage=vec4((tile+vec2(position.x+.5,h))*.5,spanLight.z,h);
+ #ifndef GARDEN_COLUMNS
+ #define GARDEN_COLUMNS 2
+ #endif
+ float columns=float(GARDEN_COLUMNS);
+ vec2 tile=vec2(mod(rootTile.w,columns),1.-floor(rootTile.w/columns));
+ // The baked hanging cultivars have their roots at the top of the tile.
+ float v=columns==4. && axis.y<0.?1.-h:h;
+ foliage=vec4((tile+vec2(position.x+.5,v))/vec2(columns,2.),spanLight.z,h);
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`,
       fragmentShader:
@@ -62,6 +70,13 @@ void main(){
  if(leaf.a<.32)discard;
  vec3 tint=leaf.rgb/max(leaf.a,.55);
  vec3 light=mix(vec3(.81,.43,.21),vec3(.46,.78,1.08),foliage.w);
+ #ifdef GARDEN_COLUMNS
+ #if GARDEN_COLUMNS == 4
+ // Transmitted lantern light along the edges of the baked leaves.
+ float edge=1.-smoothstep(.35,.91,leaf.a);
+ light=mix(vec3(.81,.52,.33),vec3(1.,.98,.83),foliage.w)+vec3(.39,.21,.08)*edge;
+ #endif
+ #endif
  vec3 c=tint*tint*light*foliage.z*(.5+.54*foliage.w)*ambientScale;
  gl_FragColor=vec4(gardenFog.rgb+gardenFog.a*c,1.);
 }`,
@@ -81,12 +96,10 @@ varying vec2 galleryGrid;
 varying vec3 P,N,metres;
 flat out vec4 coating;
 void main(){
- layoutData=pivot;galleryGrid=vec2(0.);
+ layoutData=pivot;galleryGrid=pivot;
  #ifdef USE_INSTANCING
    vec3 scale=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
    N=normal/scale;
-   // Close the ribbon with a whole number of bays at the perimeter seam.
-   if(paint.a==47.) galleryGrid=pivot*vec2(round(2.*(scale.x+scale.z)/2.58),1.);
    metres=position*scale;
    vec3 local=(instanceMatrix*vec4(position,1.)).xyz;
  #else
@@ -104,6 +117,21 @@ void main(){
         fade +
         '\nconst float portHalfDepth=' +
         (worldgen.moonport.depth_m / 2).toFixed(3) +
+        ';\n' +
+        'const float teaPotX=' +
+        teaPotX.toFixed(3) +
+        ';const float teaPotOffset=' +
+        courtKit.teaPotOffset.toFixed(3) +
+        ';\n' +
+        'const float teaPivot=' +
+        teaPivot.toFixed(1) +
+        ';\n' +
+        'const float teaBay=' +
+        courtKit.teaBay.toFixed(3) +
+        ';const float teaPost=' +
+        courtKit.teaPost.toFixed(3) +
+        ';const float courtWalk=' +
+        courtKit.walk.toFixed(3) +
         ';\n' +
         portSurfaces,
     })

@@ -5,14 +5,169 @@ import { Box3, Triangle, Vector3 } from 'three'
 import { courtShell } from '../src/render/models/sky-courts.ts'
 import { Game } from '../src/core/game.ts'
 import { roadTraffic, worldgen } from '../src/core/config.ts'
-import { courtsNear, courtKit, validateCourts } from '../src/core/sky-courts.ts'
+import { fanElevation } from '../src/render/models/fan-vault.ts'
+import {
+  courtsNear,
+  courtKit,
+  validateCourts,
+  fanLayout,
+  fanProfile,
+  fanExtent,
+  fanKit,
+  vaultHeight,
+} from '../src/core/sky-courts.ts'
 import { MotorTraffic } from '../src/core/motor.ts'
 import { Motor } from '../src/core/motor-vehicle.ts'
 import { sample } from '../src/core/express-traffic.ts'
 import { World } from '../src/core/world.ts'
 import { waysNear, wayHeight } from '../src/core/skyway-network.ts'
 import { motorwayCell, motorwayHeight } from '../src/core/motorways.ts'
-import { axis, frontage, verge, wayKit } from '../src/core/skyway.ts'
+import { Metalwork } from '../src/render/metalwork.ts'
+import { streetElevation, galleryBridges } from '../src/render/models/gallery-exterior.ts'
+import { axis, frontage, verge, wayKit, gallerySpan } from '../src/core/skyway.ts'
+
+test('Fan Vault returns fit beneath graded approaches and leave the boulevard open', () => {
+  const floors = new Set()
+  for (const c of courtsNear(0, 0, 3200)) {
+    const top = fanProfile(c, true, 1)
+    floors.add(top.floors)
+    for (const s of [-1, 1]) {
+      for (let v = c.reach + fanKit.face; v < fanExtent(c); v += 0.5) {
+        const road = wayHeight(c.x, c.z + s * v, Infinity)
+        if (Number.isFinite(road)) assert.ok(road - top.cap > 1.5)
+      }
+    }
+  }
+  assert.equal(floors.size, 2)
+  for (const [x, z] of [
+    [0, 80],
+    [640, 80],
+    [960, 400],
+  ]) {
+    const c = courtsNear(x, z, 1)[0]
+    const m = new Metalwork()
+    for (const s of [-1, 1]) fanElevation(m, c, s)
+    const g = m.build()
+    g.computeBoundingBox()
+    const { min, max } = g.boundingBox
+    assert.ok(Math.max(max.z, -min.z) <= fanExtent(c))
+    assert.ok(
+      Math.max(max.x, -min.x) < worldgen.roads.major_width / 2 + worldgen.roads.sidewalk_width,
+    )
+    assert.ok(g.attributes.normal.array.every(Number.isFinite))
+    const open = new Box3(
+      new Vector3(x - 8, 0, z - fanExtent(c)),
+      new Vector3(x + 8, c.market - 12, z + fanExtent(c)),
+    )
+    for (const p of c.contacts.filter((p) => p.role === 'fanVault'))
+      assert.ok(!open.intersectsBox(p.box))
+    g.dispose()
+  }
+})
+
+test('Fan Vault windows stay on vertical walls below the station vault and above the soffit', () => {
+  for (const x of [0, 640]) {
+    const c = courtsNear(x, 80, 1)[0]
+    for (const end of [-1, 1]) {
+      const m = new Metalwork()
+      fanElevation(m, c, end)
+      const g = m.build()
+      const { position, paint, normal } = g.attributes
+      let panes = 0
+      for (let i = 0; i < position.count; i++) {
+        const kind = paint.getW(i)
+        assert.notEqual(kind, 30, 'apartment material wraps the structural box')
+        if (kind !== 53 && kind !== 54) continue
+        assert.ok(Math.abs(normal.getY(i)) < 0.001)
+        const depth = end * position.getZ(i) - c.reach
+        if (depth > courtKit.half) continue
+        assert.ok(end * normal.getZ(i) < -0.99)
+        assert.ok(position.getY(i) > c.market - 3.5)
+        assert.ok(position.getY(i) < vaultHeight(c, position.getX(i)) - 0.23)
+        panes++
+      }
+      assert.ok(panes > 0)
+      g.dispose()
+    }
+  }
+})
+
+test('Fan Vault glazing and enamel turn behind each drum without crossing the adjoining window jamb', () => {
+  const c = courtsNear(0, 80, 1)[0]
+  const face = c.reach + fanKit.face
+  for (const end of [-1, 1]) {
+    const m = new Metalwork()
+    fanElevation(m, c, end)
+    const g = m.build()
+    const { position, paint } = g.attributes
+    const layout = fanLayout(c, end).map((b) => ({
+      ...b,
+      r: b.scale * fanProfile(c, b.central, 1).r,
+    }))
+    const returns = layout.map(() => new Set())
+    const sill = fanProfile(c, false, 1).eave + 0.5
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        depth = end * position.getZ(i) - face
+      const kind = paint.getW(i)
+      // The lower station windows share the reading-room finish.
+      if (depth < -0.05 && (kind === 52 || (kind === 53 && position.getY(i) > c.market))) {
+        const index = layout.findIndex((b) => Math.abs(x - b.x) < b.r)
+        assert.ok(
+          index >= 0 &&
+            depth >= -layout[index].r * fanKit.returnRatio - (kind === 52 ? 0.033 : 0.001),
+        )
+        returns[index].add(kind)
+      }
+    }
+    // Each stone triangle at a window joint belongs to just one drum.
+    const indices = g.index.array
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i]
+      if (
+        paint.getW(a) !== 35 ||
+        position.getY(a) <= sill ||
+        Math.abs(end * position.getZ(a) - face) > 0.16
+      )
+        continue
+      const xs = [position.getX(a), position.getX(indices[i + 1]), position.getX(indices[i + 2])]
+      assert.ok(
+        layout.some((b) => xs.every((x) => Math.abs(x - b.x) < b.r + 0.07)),
+        'stone jamb crosses the joint',
+      )
+    }
+    for (const finishes of returns) assert.deepEqual(finishes, new Set([52, 53]))
+    g.dispose()
+  }
+})
+
+test('gallery masonry stays inside the lot and the station arches stay open to flight', () => {
+  const seen = new Set()
+  const lot = worldgen.roads.major_width / 2 + worldgen.roads.sidewalk_width
+  for (const c of courtsNear(0, 0, 2400)) {
+    const w = c.way
+    const { long, centre, base, deck, run } = gallerySpan(w)
+    const links = c.contacts.filter((p) => p.role === 'galleryLink')
+    for (const sign of [-1, 1]) {
+      const inside = (y, z = centre) =>
+        links.some((p) => p.box.containsPoint(new Vector3(c.x + wayKit.linkX, y, c.z + sign * z)))
+      assert.ok(inside(base, w.extent) && inside(deck, w.gap))
+      assert.equal(inside(w.floor + 1), long)
+      assert.equal(inside((base + deck) / 2), false)
+      if (long) assert.ok(inside((base + deck) / 2, centre + run / 2 - 0.2))
+    }
+    if (seen.has(long)) continue
+    seen.add(long)
+    const m = new Metalwork()
+    streetElevation(m, w)
+    galleryBridges(m, w)
+    const geometry = m.build()
+    geometry.computeBoundingBox()
+    assert.ok(geometry.boundingBox.max.x < lot)
+    geometry.dispose()
+  }
+  assert.equal(seen.size, 2)
+})
 
 test('both market bridge approaches at The Underpass are open', () => {
   const c = courtsNear(640, 80, 2)[0]

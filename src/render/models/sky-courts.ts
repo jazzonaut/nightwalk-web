@@ -1,13 +1,18 @@
 // Bake inhabited street sections from the same world boxes used by movement and rays.
 import { ExtrudeGeometry, Path, Shape, TorusGeometry } from 'three'
+import { quarter } from '../../core/places.ts'
+import { fanElevation } from './fan-vault.ts'
+import { fanVault, skyConservatory, funicularTower, tramTerminal } from './court-families.ts'
+import { teaShell } from './tea-crescent.ts'
 import { carX, carY } from '../../core/port-transit.ts'
 import { wayShell } from './skyway.ts'
-import { atriumShell } from './court-atrium.ts'
+import { arcadeBay, atriumShell } from './court-atrium.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {
   bridgeSide,
   oculus,
   courtKit,
+  teaBays,
   crescentAngles,
   vaultHeight,
   type Court,
@@ -156,7 +161,37 @@ function residential(
   d: number,
 ) {
   const s = Math.sign(x)
-  m.box([x, y, z], [w, h, d], facade)
+  // Indigo Tower. Deep jambs frame the rooms and carry the stepped crown.
+  const body = bay(w, d, 0.76)
+  const cut = y + h / 2 > c.upper ? 1.64 : 0
+  m.part(body, [x, y - cut / 2, z], [1, h - cut, 1], facade)
+  const cap = y + h / 2
+  y -= cut / 2
+  h -= cut
+  for (const a of sides) {
+    if (a * z < 0)
+      for (const offset of [-1.88, 0, 1.88]) {
+        m.box([x + offset, y, z + (a * d) / 2], [0.24, h, 0.38], -35)
+        m.box([x + offset, y, z + a * (d / 2 + 0.198)], [0.05, h, 0.03], bronze)
+      }
+    for (const offset of [-2.64, 0, 2.64]) {
+      const u = x - s * (w / 2 + 0.1)
+      if (a < 0) m.box([u, y, z + offset], [0.38, h, 0.26], -35)
+      m.box([u - s * 0.198, y, z + offset + a * 0.082], [0.035, h, 0.032], bronze)
+    }
+  }
+  if (cap > c.upper) {
+    for (let j = 0; j < 3; j++) {
+      const scale = 1 - j * 0.17
+      m.part(body, [x, cap - 1.42 + j * 0.54, z], [scale, 0.55, scale], lacquer)
+      m.part(
+        body,
+        [x, cap - 1.21 + j * 0.54, z],
+        [scale + 0.012, 0.066, scale + 0.012],
+        j === 1 ? opal : bronze,
+      )
+    }
+  }
   const front = x - (s * w) / 2
   for (const t of sides) {
     m.box([front, y, z + t * 5.77], [0.54, h - 0.05, 0.47], stone)
@@ -381,12 +416,11 @@ function portal(m: Metalwork, c: Court, s: number) {
 // Reuse a vertical extrusion for the windows, slab edge and brass drip moulding.
 // The penthouse depth depends on how many storeys it sits above the opening.
 const floors = new Map<string, ExtrudeGeometry>()
-function bay(w: number, d: number) {
-  const key = w + 'x' + d,
+function bay(w: number, d: number, r = 2.7) {
+  const key = w + 'x' + d + 'r' + r,
     known = floors.get(key)
   if (known) return known
-  const path = new Shape(),
-    r = 2.7
+  const path = new Shape()
   for (let j = 0; j < 4; j++) {
     const angle = (j * Math.PI) / 2
     path.absarc(
@@ -484,7 +518,7 @@ function girder(m: Metalwork, c: Court, z: number, d: number) {
   const yaw = Math.atan2(u - a, d),
     pitch = -Math.atan2(v - b, Math.hypot(u - a, d))
   const length = Math.hypot(d, u - a, v - b) + 0.012
-  m.box([x, y, z], [1.3, 0.74, length], lacquer, pitch, yaw)
+  m.box([x, y, z], [1.3, 0.74, length], -35, pitch, yaw)
   for (const s of sides) {
     m.box([x + s * 0.66, y + 0.19, z], [0.17, 0.17, length], steel, pitch, yaw)
     m.box([x + s * 0.68, y - 0.15, z], [0.093, 0.052, length], bronze, pitch, yaw)
@@ -509,10 +543,16 @@ export function courtShell(c: Court) {
     const at: Point = [x, y, z],
       size: Point = [w, h, d]
     switch (role) {
+      case 'fanVault':
+      case 'platformRoof':
+      case 'winterRoof':
+      case 'winterPost':
+      case 'teaTable':
       case 'oculus':
       case 'guide':
       case 'arch':
       case 'crescent':
+      case 'galleryLink':
       case 'vault':
         break
       case 'bearing':
@@ -543,7 +583,13 @@ export function courtShell(c: Court) {
         m.part(shape, [x, max.y - 0.32, z], [1 + 0.48 / w, 0.056, 1 + 0.48 / d], bronze)
         break
       }
-      case 'arcade':
+      case 'arcade': {
+        const saved = m.pivot
+        m.pivot = [arcadeBay / 2, c.market + courtKit.marketTerraceRise]
+        m.box(at, size, -55)
+        m.pivot = saved
+        break
+      }
       case 'block':
         m.box(at, size, facade)
         break
@@ -568,11 +614,19 @@ export function courtShell(c: Court) {
       case 'wing':
         residential(m, c, x, y, z, w, h, d)
         break
-      case 'deck':
-        m.box(at, size, c.middle && max.y === c.upper && Math.abs(z) < 0.01 && x < 0 ? -37 : deck)
+      case 'deck': {
+        const end = (teaBays(c) * courtKit.teaBay) / 2
+        if (end && max.y === c.market && x < 0 && Math.abs(z) < 0.01) {
+          const saved = m.pivot
+          m.pivot = [end, c.reach]
+          m.box(at, size, -50)
+          m.pivot = saved
+        } else
+          m.box(at, size, c.middle && max.y === c.upper && Math.abs(z) < 0.01 && x < 0 ? -37 : deck)
         m.box([x, y - h * 0.33, z], [w + 0.08, 0.087, d - 0.055], bronze)
         m.box([x, y - h * 0.5, z], [w - 0.12, 0.105, d - 0.12], stone)
         break
+      }
       case 'rail':
         rail(m, x, y, z, w, d)
         break
@@ -598,6 +652,9 @@ export function courtShell(c: Court) {
         break
     }
   }
+  skyConservatory(m, c)
+  funicularTower(m, c)
+  teaShell(m, c)
   wayShell(m, c)
   atriumShell(m, c)
   incline(m, c)
@@ -606,6 +663,9 @@ export function courtShell(c: Court) {
     shafts(m, c, s)
     portal(m, c, s)
     vault(m, c, s)
+    fanVault(m, c, s)
+    fanElevation(m, c, s)
+    tramTerminal(m, c, s)
     const gap = c.reach - half
     panel(m, 0, c.market + 3.89, s * (gap + 0.44), s > 0 ? 2 : 3)
     m.box([0, c.market + 4.43, s * (gap + 0.44)], [4.76, 0.36, 0.33], lacquer)
@@ -622,9 +682,14 @@ export function courtShell(c: Court) {
         bronze,
       )
     }
-    m.rod([-8.41, c.market + 5.38, s * (gap + 0.56)], [-8.41, c.market - 0.27, 0], 0.14, steel)
+    // Tie into the canopy girder where the open lane widens into a tea arcade.
+    const end = (teaBays(c) * courtKit.teaBay) / 2
+    const anchor: Point = end
+      ? [courtKit.teaPost, c.market + 4.94, s * end]
+      : [-8.41, c.market - 0.27, 0]
+    m.rod([-8.41, c.market + 5.38, s * (gap + 0.56)], anchor, 0.14, steel)
   }
-  return m.build()
+  return m.build(quarter(c.x, c.z))
 }
 
 /** A boarding gantry at a served garden edge. Local +Z points along the route. */

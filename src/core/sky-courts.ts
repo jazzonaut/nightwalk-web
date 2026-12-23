@@ -1,5 +1,16 @@
 // Pair inhabited boulevard frontages into dry, double-ended transit districts.
-import { planWay, axis, frontage, verge, wayKit, type Skyway } from './skyway.ts'
+import {
+  planWay,
+  axis,
+  frontage,
+  galleryBack,
+  gallerySpan,
+  archSpring,
+  verge,
+  wayKit,
+  type Skyway,
+} from './skyway.ts'
+import { approachGrade } from './skyway-grade.ts'
 import { Vector3 } from 'three'
 import { generate, type Block } from './buildings.ts'
 import { gameplay, worldgen } from './config.ts'
@@ -31,9 +42,15 @@ export const courtKit = {
   depth: 3.6,
   walk: 6.25,
   lane: 4,
+  teaBay: 6,
+  teaPost: -8.65,
+  teaPotOffset: 1.95,
   terraceRear: -13.54,
+  marketTerraceRise: 6.04,
 }
 const { half, lift, depth, width, walk, lane, edge } = courtKit
+/** Centre of the fluted pots along the tram parapet in court-local metres. */
+export const teaPotX = -walk + lane / 2 - 0.37
 const signs = [-1, 1]
 /** Continuous underside profile above the road. The lowest spring is above the taxi lanes. */
 export function vaultHeight(c: Court, u: number) {
@@ -61,6 +78,11 @@ export function validateCourts(c = cfg) {
     c.liner_spans < 1 ||
     c.liner_spans > 12 ||
     ![c.liner_speed_mps, c.liner_climb_mps].every((v) => Number.isFinite(v) && v >= 1 && v <= 48) ||
+    !Number.isInteger(c.tea_bays) ||
+    c.tea_bays < 1 ||
+    c.tea_bays > 12 ||
+    c.tea_address.length !== 2 ||
+    !c.tea_address.every(Number.isSafeInteger) ||
     typeof c.enabled !== 'boolean' ||
     !Number.isInteger(c.market_floor) ||
     c.market_floor * storey < 30 ||
@@ -79,6 +101,12 @@ validateCourts()
 /** Solid parts carry their architectural role into the renderer. Coordinates are world metres. */
 export type CourtPart = Contact & {
   role:
+    | 'teaPot'
+    | 'teaPost'
+    | 'teaBar'
+    | 'teaRoom'
+    | 'teaHouse'
+    | 'teaRoof'
     | 'deck'
     | 'oculus'
     | 'penthouse'
@@ -87,6 +115,10 @@ export type CourtPart = Contact & {
     | 'beam'
     | 'post'
     | 'stall'
+    | 'platformRoof'
+    | 'winterRoof'
+    | 'winterPost'
+    | 'teaTable'
     | 'garden'
     | 'awning'
     | 'bench'
@@ -101,8 +133,10 @@ export type CourtPart = Contact & {
     | 'doorpost'
     | 'canopy'
     | 'vault'
+    | 'fanVault'
     | 'crescent'
     | 'bearing'
+    | 'galleryLink'
     | 'promenade'
     | 'galleryRail'
     | 'garage'
@@ -136,6 +170,10 @@ type Put = (role: Role, u: number, y: number, v: number, w: number, h: number, d
 // open only at an actual walking connection or car threshold.
 function station(c: Court, put: Put, s: number, y: number) {
   const v = s * c.reach
+  if (y === c.market) {
+    put('platformRoof', 0, y + 6.05, v - s * 3.58, 6.14, 0.18, 4.76)
+    put('platformRoof', 0, y + 5.75, v + s * 0.2, 9.8, 0.22, 4.14)
+  }
   const rail = (a: number, b: number, side: number) => {
     if (b > a) put('rail', (a + b) / 2, y + 0.56, v + s * side * (half - 0.08), b - a, 1.12, 0.14)
   }
@@ -230,7 +268,7 @@ export function terraceLevels(c: Court) {
   if (!y) return []
   const levels = [
     { planted: false, top: c.market - 0.18, front: -7.9, halfLength: 19.8 },
-    { planted: true, top: c.market + 6.04, front: -4.38, halfLength: 20.8 },
+    { planted: true, top: c.market + courtKit.marketTerraceRise, front: -4.38, halfLength: 20.8 },
     { planted: false, top: y - 0.84, front: -6.6, halfLength: 19.5 },
     { planted: true, top: y + 5.72, front: -6.05, halfLength: 20.2 },
     { planted: true, top: y + 13.5, front: -6.76, halfLength: 19.4 },
@@ -241,7 +279,7 @@ export function terraceLevels(c: Court) {
     const varied = hash(c.seed, 474, i) % 3
     levels.push({
       planted: true,
-      top: c.market + 6.04 + i * 8.4,
+      top: c.market + courtKit.marketTerraceRise + i * 8.4,
       front: -6.08 - varied * 0.78,
       halfLength: 19.2 + 0.65 * varied,
     })
@@ -305,6 +343,139 @@ function crownBridge(c: Court, put: Put, z: number) {
     )
   }
   c.top = Math.max(c.top, y + halfHeight + levels * storey)
+}
+
+/** Fan Vault II section. The outward face starts past the full sweep of both lifts. */
+export const fanKit = {
+  face: half + depth + 0.91,
+  // Sagitta as a fraction of radius. Leave the lift sweep clear of the brasswork.
+  returnRatio: 0.11,
+  wing: 9.44,
+  radius: 4.96,
+  sideRadius: 4.32,
+  spring: 12,
+  pier: 13.46,
+  room: 3.26,
+}
+
+/** Height and radius in metres at meridian fraction t (throat 0, eave 1). */
+export function fanProfile(c: Court, central: boolean, t: number) {
+  const radius = central ? fanKit.radius : fanKit.sideRadius
+  // Allow for the entire descending approach, its 1.14 m slab, roof trim and sample spacing.
+  const projection = fanExtent(c) - c.reach - half
+  const headroom = Math.min(
+    14.4,
+    c.way.floor - c.market - (1.14 + 0.68 + projection * approachGrade),
+  )
+  const floors = central && headroom >= 11.9 ? 2 : 1
+  const cap = c.market + headroom - (central ? 0 : 3.04)
+  const base = c.market + (central ? 0.36 : -1.84)
+  const eave = cap - floors * fanKit.room
+  const a = (t * Math.PI) / 2
+  return {
+    base,
+    cap,
+    floors,
+    eave,
+    y: base + (eave - base) * Math.sin(a),
+    r: 0.82 + (radius - 0.82) * (1 - Math.cos(a)) ** 0.81,
+  }
+}
+
+/** Triple-deck courts leave a climb lane beside the north reading room.
+ * Reduce both adjoining radii so the towers never overlap the offset centre. */
+export function fanLayout(c: Court, end: number) {
+  const open = !!c.middle && end < 0
+  return [
+    { x: -fanKit.wing, central: false, scale: open ? 0.68 : 1 },
+    { x: open ? -2.96 : 0, central: true, scale: open ? 0.66 : 1 },
+    { x: fanKit.wing, central: false, scale: 1 },
+  ]
+}
+
+/** Outer edge of the projecting galleries, including their roof trim, in local metres. */
+export function fanExtent(c: Court) {
+  return c.reach + fanKit.face + fanKit.radius + 0.42
+}
+
+/** Return arch centre in local metres between a side lantern and its bearing. */
+export function fanBrace(c: Court, direction: number, t: number) {
+  const { wing, pier, spring } = fanKit
+  const foot = direction > 0 ? spring : c.market - 6.1
+  const reach = direction > 0 ? pier - wing : 3.74
+  return {
+    x: wing + direction * reach * Math.cos((t * Math.PI) / 2),
+    y: foot + (c.market - foot - 2.25) * Math.sin((t * Math.PI) / 2),
+  }
+}
+
+function fanContacts(c: Court, put: Put, s: number) {
+  const { face, wing, spring, pier } = fanKit
+  const z = c.reach + face
+  const slab = (x: number, bottom: number, top: number, w: number, d: number, mid: number) =>
+    put('fanVault', x, (bottom + top) / 2, s * mid, w, top - bottom, d)
+  // Cantilever back to the station between the two lift shafts.
+  slab(
+    0,
+    c.market - 3.68,
+    c.market + 0.38,
+    18.42,
+    face - half + 2.21,
+    c.reach + (face + half + 2.21) / 2,
+  )
+  for (const { x, central, scale } of fanLayout(c, s)) {
+    for (let j = 0; j < 6; j++) {
+      const low = fanProfile(c, central, j / 6),
+        high = fanProfile(c, central, (j + 1) / 6)
+      const r = fanProfile(c, central, (j + 0.5) / 6).r * scale
+      const rear = r * fanKit.returnRatio
+      slab(x, low.y, high.y, 2 * r, r + rear, z + (r - rear) / 2)
+    }
+    const { cap, eave, r: radius } = fanProfile(c, central, 1)
+    const r = radius * scale
+    for (let j = -4; j <= 4; j++) {
+      const d = r * Math.sqrt(1 - ((2 * j) / 9) ** 2)
+      const rear = (fanKit.returnRatio * d * d) / r
+      slab(x + (2 * r * j) / 9, eave, cap, (2 * r) / 9, d + rear, z + (d - rear) / 2)
+    }
+  }
+  for (const side of signs) {
+    slab(side * pier, 5, spring, 1.32, 1.41, z)
+    for (const direction of signs) {
+      const n = direction > 0 ? 12 : 5
+      for (let j = 0; j < n; j++) {
+        const a = fanBrace(c, direction, j / n),
+          b = fanBrace(c, direction, (j + 1) / n)
+        slab(
+          (side * (a.x + b.x)) / 2,
+          a.y - 0.38,
+          b.y + 0.38,
+          Math.abs(a.x - b.x) + 0.84,
+          1,
+          z + 0.34,
+        )
+      }
+    }
+    slab(
+      (side * (pier + wing)) / 2,
+      c.market - 2.54,
+      c.market - 0.14,
+      pier - wing + 1.1,
+      1.45,
+      z + 0.3,
+    )
+    for (let j = 0; j < 16; j++) {
+      const a = ((j + 0.5) * Math.PI) / 32
+      slab(
+        side * pier * Math.cos(a),
+        spring + (c.market - 4.1 - spring) * Math.sin(a) - 0.94,
+        spring + (c.market - 4.1 - spring) * Math.sin(a) + 0.94,
+        1.82,
+        1.46,
+        z,
+      )
+    }
+  }
 }
 
 function residential(c: Court, put: Put, s: number) {
@@ -397,9 +568,49 @@ function elevated(c: Court, put: Put) {
       1.02,
       0.09,
     )
-    const span = w.gap - w.extent
-    for (const y of [w.low + 0.89, w.floor - 0.54])
-      put('bearing', 12.46, y, s * (w.extent + span / 2), 2.72, 0.88, span + 0.16)
+    const { centre, run, base, deck, long } = gallerySpan(w)
+    const { linkX, linkWidth, linkDepth, linkHeight } = wayKit
+    for (const y of [base, deck])
+      put('galleryLink', linkX, y, s * centre, linkWidth, linkDepth, run + 0.16)
+    if (long) {
+      const top = deck - linkDepth / 2
+      const ceiling = w.floor + linkHeight + wayKit.linkCap
+      for (const end of [-1, 1]) {
+        put(
+          'galleryLink',
+          linkX,
+          (base + ceiling) / 2,
+          s * (centre + end * (run / 2 - wayKit.jambInset)),
+          linkWidth + 0.31,
+          ceiling - base,
+          wayKit.jambDepth,
+        )
+      }
+      put(
+        'galleryLink',
+        linkX,
+        (ceiling + deck + linkDepth / 2) / 2,
+        s * centre,
+        linkWidth,
+        ceiling - deck - linkDepth / 2,
+        run + 0.16,
+      )
+      // Short contact strips leave the space under the arch open to flight.
+      const segments = Math.ceil(run / 0.65)
+      for (let j = 0; j < segments; j++) {
+        const u = (2 * j + 1) / segments - 1
+        const bottom = archSpring(w, u)
+        put(
+          'galleryLink',
+          linkX,
+          (top + bottom) / 2,
+          s * (centre + (u * run) / 2),
+          linkWidth,
+          top - bottom,
+          run / segments,
+        )
+      }
+    }
     put('garage', 0, w.floor - 0.57, z, 2 * wayKit.apron, 1.14, 2 * half)
     for (const a of signs) put('garage', a * 7.14, w.floor + 2.14, z, 2.8, 4.28, 2 * half - 0.06)
     // Close only the shoulders of the outer mouth, leaving both through lanes open.
@@ -424,28 +635,118 @@ function elevated(c: Court, put: Put) {
     const dz = (2 * w.extent) / bays,
       z = (j + 0.5) * dz - w.extent
     const front = frontage(w, z)
+    const back = galleryBack(w, z)
     put('promenade', front - wayKit.walk / 2, w.floor - 0.36, z, wayKit.walk, 0.72, dz)
     put('galleryRail', front - wayKit.walk + 0.07, w.floor + 0.51, z, 0.13, 1.02, dz)
+    put('gallery', (front + back) / 2, (w.high + w.low) / 2, z, back - front, w.high - w.low, dz)
+  }
+}
+
+/** Whole six-metre modules only. Reserve both station arches and their landings. */
+export function teaBays(c: Court) {
+  if (c.name !== 'Crescent Junction') return 0
+  return Math.max(0, Math.min(cfg.tea_bays, Math.floor((2 * (c.reach - 18)) / courtKit.teaBay)))
+}
+
+/** Optional Silence entrance. A changed city seed may have no crescent at this address. */
+export function teaEntrance() {
+  const [i, j] = cfg.tea_address
+  const c = cfg.enabled ? courtAt(i, j) : undefined
+  if (!c || !teaBays(c)) return
+  return { x: c.x - walk, y: c.market, z: c.z + (teaBays(c) * courtKit.teaBay) / 2 - 1 }
+}
+
+function teaArcade(c: Court, put: Put) {
+  const count = teaBays(c)
+  if (!count) return 0
+  const { teaBay, teaPost, terraceRear } = courtKit
+  const end = (count * teaBay) / 2,
+    y = c.market
+  const edge = -walk - lane / 2
+  put('deck', (edge + terraceRear) / 2, y - 0.37, 0, edge - terraceRear, 0.74, 2 * end)
+  for (const s of signs)
     put(
-      'gallery',
-      (front + wayKit.back) / 2,
-      (w.high + w.low) / 2,
-      z,
-      wayKit.back - front,
-      w.high - w.low,
-      dz,
+      'rail',
+      (edge + terraceRear) / 2,
+      y + 0.56,
+      s * (end - 0.07),
+      edge - terraceRear,
+      1.12,
+      0.14,
     )
+  put('teaHouse', terraceRear + 0.32, y + 4.5, 0, 0.64, 9, 2 * end)
+  put('teaRoom', -12, y + 7, 0, 1.8, 3.8, 2 * end)
+  put('teaRoof', teaPost, y + 4.94, 0, 8.7, 0.28, 2 * end)
+  for (let i = 0; i < count; i++) {
+    const z = (i + 0.5) * teaBay - end
+    for (const s of signs)
+      put('teaPot', teaPotX, y + 0.25, z + s * courtKit.teaPotOffset, 0.62, 0.5, 0.62)
+    put('teaBar', -12, y + 0.56, z, 1.8, 1.12, teaBay - 0.08)
+    put('teaPost', teaPost, y + 2.4, z, 0.51, 4.8, 0.51)
+  }
+  return end
+}
+
+/** Upper garden barrel section and tea tables in court-local metres. */
+export const winterGarden = {
+  x: -3,
+  radius: 6,
+  spring: 4.6,
+  rise: 3.4,
+  half: 7.6,
+  frames: 4,
+  tableX: -8.05,
+}
+
+function conservatory(c: Court, put: Put) {
+  const { x, radius, spring, rise, half, frames, tableX } = winterGarden
+  const steps = 32
+  for (let i = 0; i < steps; i++) {
+    const a = (i * Math.PI) / steps,
+      b = ((i + 1) * Math.PI) / steps
+    const left = radius * Math.cos(b),
+      right = radius * Math.cos(a)
+    const lo = rise * Math.min(Math.sin(a), Math.sin(b)),
+      hi = rise * Math.max(Math.sin(a), Math.sin(b))
+    put(
+      'winterRoof',
+      x + (left + right) / 2,
+      c.upper + spring + (hi + lo) / 2,
+      0,
+      right - left,
+      hi - lo + 0.13,
+      2 * half,
+    )
+  }
+  for (const s of signs) {
+    for (let j = 0; j <= frames; j++)
+      put(
+        'winterPost',
+        x + s * radius,
+        c.upper + spring / 2,
+        half * ((2 * j) / frames - 1),
+        0.23,
+        spring,
+        0.23,
+      )
+    put('winterPost', x - radius, c.upper + 1.05, s * 4.8, 0.18, 2.1, 1.92)
+    put('teaTable', tableX, c.upper + 0.39, s * 4.8, 1, 0.78, 1)
   }
 }
 
 function walks(c: Court, put: Put) {
+  conservatory(c, put)
+  const teaEnd = teaArcade(c, put)
   const gap = c.reach - half
   for (const s of signs) {
     const y = s < 0 ? c.market : c.upper
     put('deck', s * walk, y - 0.37, 0, lane, 0.74, 2 * gap)
     for (const a of signs) {
       const u = s * walk + a * (lane / 2 - 0.08)
-      if (s === 1 && a === -1) {
+      if (s === -1 && a === -1 && teaEnd) {
+        for (const b of signs)
+          put('rail', u, y + 0.56, (b * (gap + teaEnd)) / 2, 0.14, 1.12, gap - teaEnd)
+      } else if (s === 1 && a === -1) {
         for (const b of signs) put('rail', u, y + 0.56, (b * (gap + 8)) / 2, 0.14, 1.12, gap - 8)
       } else put('rail', u, y + 0.56, 0, 0.14, 1.12, 2 * gap)
     }
@@ -627,6 +928,7 @@ function design(
     if (middle) station(c, put, s, middle)
     station(c, put, s, upper)
     residential(c, put, s)
+    fanContacts(c, put, s)
   }
   elevated(c, put)
   walks(c, put)
@@ -726,7 +1028,7 @@ export function courtsNear(x: number, z: number, range: number) {
   )
     for (let j = Math.floor((z - range) / span); j <= Math.floor((z + range) / span); j++) {
       const p = courtAt(i, j)
-      if (p && Math.abs(z - p.z) <= range + p.reach + half + depth + 1) out.push(p)
+      if (p && Math.abs(z - p.z) <= range + fanExtent(p)) out.push(p)
     }
   return out
 }
@@ -786,7 +1088,7 @@ export function courtCover(
       return [l.x, z, courtKit.lane / 2, l.length / 2, y + cabin.roof]
   }
   for (const c of courts) {
-    if (Math.abs(p.x - c.x) > 15 || Math.abs(p.z - c.z) > c.reach + half + depth) continue
+    if (Math.abs(p.x - c.x) > 15 || Math.abs(p.z - c.z) > fanExtent(c)) continue
     for (const l of c.lines) {
       const w = (l.width ?? service.car_width_m) / 2
 
@@ -801,12 +1103,17 @@ export function courtCover(
     let nearest: CourtPart | undefined
     for (const part of c.contacts) {
       if (
+        part.role !== 'platformRoof' &&
+        part.role !== 'winterRoof' &&
+        part.role !== 'teaRoof' &&
+        part.role !== 'fanVault' &&
         part.role !== 'vault' &&
         part.role !== 'penthouse' &&
         part.role !== 'oculus' &&
         part.role !== 'wing' &&
         part.role !== 'way' &&
         part.role !== 'bearing' &&
+        part.role !== 'galleryLink' &&
         part.role !== 'garage' &&
         part.role !== 'headhouse' &&
         part.role !== 'gallery' &&
