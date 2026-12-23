@@ -9,6 +9,7 @@ import { scenery, worldgen } from '../core/config.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import type { Frontage } from '../core/frontage.ts'
 import { boothFront } from '../core/refuges.ts'
+import { homeSlots, type Home } from '../core/window-life.ts'
 import { hash } from '../core/seed.ts'
 import {
   windowSizes,
@@ -241,6 +242,8 @@ export function visitWindows(
  * each block, then `capture`; `filter` then selects instances for both cameras each frame.
  */
 export class FacadeParts {
+  /** Potential acoustic sources, rebuilt with the actual unobstructed frames. */
+  readonly homes: Home[] = []
   /** Selected first-storey window heads in the current padded upload, in world metres. */
   readonly lintels: T.Matrix4[] = []
   /** Mounts below the outer timber rafters of street-facing market eaves. */
@@ -284,6 +287,7 @@ export class FacadeParts {
 
   /** Clear all instances and start a new upload centred on `eye`. */
   reset(eye: T.Vector3) {
+    this.homes.length = 0
     this.drops.length = 0
     this.lintels.length = 0
     this.eye.copy(eye)
@@ -307,7 +311,9 @@ export class FacadeParts {
       fixtures,
       this.eye,
       this.range + Math.max(frames.radius, plantBounds),
-      (x, y, z, angle) => {
+      (x, y, z, angle, key) => {
+        if (plan.apartments && block.seed % 25 !== 0 && (key & 255) < homeSlots)
+          this.homes.push({ x, y, z, key })
         frames.put(x, y, z, angle)
         // Keep the decorative course on street elevations and clear of balcony brackets.
         const first = block.box.min.y || groundFloorHeight + floorHeight

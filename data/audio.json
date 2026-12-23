@@ -57,6 +57,8 @@
       "street_volume": 1,
       "canopy_rain_gain": 0.4,
       "audible_range": 24,
+      "apartment_range_m": 15,
+      "apartment_cutoff_hz": 1650,
       "train_range": 86,
       "harbour_range": 110,
       "rain_crossfade_duration": 1.5,

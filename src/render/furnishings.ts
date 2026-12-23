@@ -5,6 +5,7 @@
 import * as T from 'three'
 
 import { modelEffects, scenery } from '../core/config.ts'
+import { lastStop } from '../core/last-stop.ts'
 import { kerbProps } from '../core/obstacles.ts'
 import { refuges } from '../core/refuges.ts'
 import { chunkSize } from '../core/roads.ts'
@@ -84,6 +85,7 @@ void main(){
 const fragmentShader = `
 uniform sampler2D paint,relief,finish;
 uniform float modelEnd;
+uniform vec3 faultyMachine;
 uniform float fanSpeed;
 varying vec3 N,U,B,local;
 varying vec2 st;
@@ -111,7 +113,9 @@ void main(){
   #ifdef VENDING
   // Light the cyan glass independently of the enamel and printed sides.
   float screen=smoothstep(.06,.32,min(base.g,base.b)-base.r);
-  col+=base*(.14+screen*.87);
+  // The right tube at Last Stop has failed, leaving a little light from the left.
+  float tube=distance(P.xz,faultyMachine.xz)<1.5 ? smoothstep(-.05,.14,-local.x) : 1.;
+  col+=base*(.14+screen*.87*tube);
   #elif defined(KIOSK)
   float glass=smoothstep(.06,.28,min(base.g,base.b)-base.r);
   vec2 p=local.xy-vec2(0.,1.95);
@@ -291,6 +295,7 @@ export class Furnishings {
   private sizes = new Map<PropModel, number>()
   /** Uniforms refreshed from the scenery settings. */
   private live = {
+    faultyMachine: { value: new T.Vector3(1e6, 0, 1e6) },
     modelEnd: { value: visibility.model_end },
     orbShape: { value: new T.Vector3() },
     orbMotion: { value: new T.Vector4() },
@@ -424,6 +429,9 @@ export class Furnishings {
     if (this.cells !== world.cells || this.reservedRoofs !== reservedRoofs) {
       this.reservedRoofs = reservedRoofs
       this.cells = world.cells
+      const site = lastStop(world)
+      if (site) this.live.faultyMachine.value.copy(site.vending)
+      else this.live.faultyMachine.value.setScalar(1e6)
       this.placeModels(world)
       this.lastEye.x = Infinity
     }

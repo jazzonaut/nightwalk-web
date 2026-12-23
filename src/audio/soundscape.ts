@@ -1,8 +1,13 @@
 // Spatial street ambience. Each layer is a generated loop panned towards the
 // nearest source of its kind (trains, vents, stalls, traffic, crowds, water).
 
+import { homeGain, homeSlots, routines, type Home } from '../core/window-life.ts'
+import { homeLoop } from './window-life.ts'
 import { Ray, Vector3 } from 'three'
 import { carriageX, trainProgress, trainVelocity } from '../core/rail.ts'
+import { lastStop } from '../core/last-stop.ts'
+import { dayPhase } from '../core/city-life.ts'
+import { shopPower } from '../core/shop-hours.ts'
 import { audio, scenery, roadTraffic } from '../core/config.ts'
 import { lineAt, linePhase } from '../core/rail.ts'
 import { Rng } from '../core/seed.ts'
@@ -27,6 +32,8 @@ const layers = [
   'beep',
   'shuttle',
   'crowd',
+  'compressor',
+  ...routines,
 ] as const
 
 type Layer = (typeof layers)[number]
@@ -85,6 +92,8 @@ export function layerVolume(kind: Layer) {
  * stream independent of world generation.
  */
 function layerLoop(ctx: BaseAudioContext, kind: Layer) {
+  const routine = routines.find((r) => r === kind)
+  if (routine) return homeLoop(ctx, routine, loopRate)
   const buffer = ctx.createBuffer(1, loopSeconds * loopRate, loopRate)
   const samples = buffer.getChannelData(0)
   const rng = new Rng(755 + layers.indexOf(kind))
@@ -115,6 +124,11 @@ function layerLoop(ctx: BaseAudioContext, kind: Layer) {
       // Low-passed noise with syllable-rate amplitude modulation inside slow phrases.
       const phrase = 0.5 + 0.5 * tone(0.375)
       value = (low * 0.62 + mid * 0.12) * (0.5 + 0.3 * tone(3.25) + 0.2 * tone(4.875)) * phrase
+    } else if (kind === 'compressor') {
+      // Motor hum beating against a loose panel, with a slow thermostat cycle.
+      value =
+        (0.09 * tone(59) + 0.041 * tone(120) + 0.033 * tone(121) + 0.083 * low) *
+        (0.68 + 0.32 * tone(0.125))
     } else if (kind === 'engine')
       value = 0.16 * tone(48) + 0.085 * tone(96) + 0.06 * tone(145) + 0.18 * low
     else if (kind === 'shuttle')
@@ -185,6 +199,9 @@ function createVoice(ctx: BaseAudioContext, out: AudioNode, kind: Layer) {
 
 /** Positional street ambience, one voice per layer, following the camera. */
 export class Soundscape {
+  private homes = routines.map((): Home[] => [])
+  private apartmentGain = 0
+  private radio = new Vector3()
   private ray = new Ray()
   private contact = new Vector3()
   private voices
@@ -217,12 +234,19 @@ export class Soundscape {
     // The first matrix column is the camera's right vector.
     const right = camera.matrixWorld.elements
     const trainSpeed = trainVelocity(view.city.uniforms.time.value)
+    this.listen(view)
     const sources = this.sources(view, x, z)
 
     for (const [i, list] of sources.entries()) {
       const kind = layers[i]
-      const radius =
-        kind === 'train' ? env.train_range : kind === 'horn' ? env.harbour_range : env.audible_range
+      const apartment = i >= layers.length - routines.length
+      const radius = apartment
+        ? env.apartment_range_m
+        : kind === 'train'
+          ? env.train_range
+          : kind === 'horn'
+            ? env.harbour_range
+            : env.audible_range
 
       // Offset to the nearest source within range.
       let dx = 0,
@@ -259,6 +283,7 @@ export class Soundscape {
       const distance = Math.sqrt(nearestSq)
       const pan = (dx * right[0] + dy * right[1] + dz * right[2]) / Math.max(distance, 1)
       let level = env.spatial_volume * layerVolume(kind) * (1 - distance / radius) ** 2
+      if (apartment) level *= this.apartmentGain
       // Stop short of the source so a grille on a wall can still be heard from outside.
       let muffled = false
       const world = view.traffic?.world
@@ -277,7 +302,11 @@ export class Soundscape {
         }
       }
       voice.cutoff.setTargetAtTime(
-        muffled ? env.behind_wall_cutoff_hz : this.ctx.sampleRate / 2,
+        muffled
+          ? env.behind_wall_cutoff_hz
+          : apartment
+            ? env.apartment_cutoff_hz
+            : this.ctx.sampleRate / 2,
         when,
         0.14,
       )
@@ -299,6 +328,32 @@ export class Soundscape {
       voice.pan.setTargetAtTime(pan, when, 0.085)
       voice.gain.setTargetAtTime(level, when, 0.1)
     }
+  }
+
+  // Give the nearest awake household the room to be heard. Leave pauses in
+  // its score intact, even when other apartments are within earshot.
+  private listen({ city, camera }: View) {
+    for (const list of this.homes) list.length = 0
+    if (!city.homes?.length) return
+    const u = city.uniforms
+    if (u.interiorStrength.value <= 0 || scenery.interiors.room_depth <= 0) return
+    const time = u.time.value * scenery.interiors.activity_speed
+    let best = 0,
+      source: Home | undefined
+    for (const home of city.homes) {
+      if ((home.key & 255) >= homeSlots * scenery.interiors.resident_chance) continue
+      const { x, y, z } = camera.position
+      const d2 = (home.x - x) ** 2 + (home.y - y) ** 2 + (home.z - z) ** 2
+      if (d2 >= env.apartment_range_m ** 2) continue
+      const gain = homeGain(home.key, time, u.nightCycle.value)
+      const score = gain * (1 - Math.sqrt(d2) / env.apartment_range_m) ** 2
+      if (score > best) {
+        best = score
+        source = home
+        this.apartmentGain = gain * Math.min(1, u.interiorStrength.value)
+      }
+    }
+    if (source) this.homes[(source.key >>> 8) & 3].push(source)
   }
 
   /** Candidate source positions for each layer, in `layers` order. */
@@ -326,14 +381,26 @@ export class Soundscape {
       ]
     })
 
+    const site = traffic?.world && lastStop(traffic.world)
+    const records = [...city.records]
+    if (site) {
+      // As the shop shutters descend the same tune continues on the upstairs radio.
+      const power = shopPower(site.closure, dayPhase(city.uniforms.time.value))
+      for (let i = 0; i < records.length; i++) {
+        const p = records[i]
+        if (p.x === site.origin.x && Math.abs(p.z - site.radio.z) < 1) {
+          records[i] = this.radio.copy(site.radio).lerp(p, power)
+          break
+        }
+      }
+    }
+    if (traffic)
+      for (const w of traffic.foot.walkers) if (w.status === 'performing') records.push(w.p)
     return [
       [train],
       view.mist.outlets,
       city.stalls,
-      [
-        ...city.records,
-        ...(traffic?.foot.walkers.filter((w) => w.status === 'performing').map((w) => w.p) ?? []),
-      ],
+      records,
       city.nightlife.shelters,
       city.nightlife.drones,
       banks,
@@ -348,6 +415,8 @@ export class Soundscape {
             !w.indoors && (w.conversation || w.companion !== undefined || w.status === 'queuing'),
         )
         .map((w) => w.p) ?? [],
+      site ? [site.vending] : [],
+      ...this.homes,
     ]
   }
 }

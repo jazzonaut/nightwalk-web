@@ -2,6 +2,7 @@
 
 import { type Box3, Ray, Vector3 } from 'three'
 
+import { lastStopIn, van } from './last-stop.ts'
 import type { Room } from './interior.ts'
 import { generate, type Block, type Site } from './buildings.ts'
 import { gameplay, scenery, worldgen } from './config.ts'
@@ -93,6 +94,13 @@ export class World {
     let found = this.furniture.get(cell)
     if (!found) {
       found = fixtures(cell)
+      const site = lastStopIn(cell)
+      if (site) {
+        const { x, y, z } = site.origin
+        found.push(
+          boxContact(x + van.x, y + van.height / 2, z + van.z, van.width, van.height, van.length),
+        )
+      }
       for (const { across, line, width, display } of passages(cell.blocks)) {
         if (display === undefined) continue
         const { length, depth, height } = caseSize

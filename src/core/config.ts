@@ -194,8 +194,15 @@ export function validateAudio(settings = audio) {
   ))
     throw new RangeError('Invalid Thread mix in audio.json')
   const { master_volume, midpoint_gain, max_gain } = settings.music
-  const { behind_wall_gain, behind_wall_cutoff_hz, full_wind_height_m, thunder_delay_s } =
-    settings.sfx.environment
+  const {
+    behind_wall_gain,
+    behind_wall_cutoff_hz,
+    full_wind_height_m,
+    thunder_delay_s,
+    apartment_range_m,
+    apartment_cutoff_hz,
+    audible_range,
+  } = settings.sfx.environment
   if (!(
     master_volume >= 0 &&
     master_volume <= 1 &&
@@ -208,6 +215,10 @@ export function validateAudio(settings = audio) {
     max_gain < 1 &&
     Number.isFinite(full_wind_height_m) &&
     full_wind_height_m > 0 &&
+    apartment_range_m > 0 &&
+    apartment_range_m <= audible_range &&
+    apartment_cutoff_hz >= 80 &&
+    apartment_cutoff_hz <= 8000 &&
     behind_wall_gain >= 0 &&
     behind_wall_gain <= 1 &&
     behind_wall_cutoff_hz >= 80 &&

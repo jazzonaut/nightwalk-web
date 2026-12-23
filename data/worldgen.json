@@ -6,6 +6,7 @@
     "minimum_street_m": 32
   },
   "seed": 12345,
+  "last_stop": { "chunk": [1, 0], "parcel": "1/0/r2/48/0/0", "parcel_seed": 901828772 },
   "indigo_tower": {
     "minimum_height_m": 100,
     "minimum_span_m": 7,

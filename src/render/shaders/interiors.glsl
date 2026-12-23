@@ -71,7 +71,33 @@ float resident(vec2 p,float clock,float seed,float retreat,float lod,float walk)
     return max(portrait,.93*(1.-smoothstep(-blur,blur,d)))*(1.-.39*retreat);
 }
 
-vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float seed){
+// The lower 1536 px of the profile atlas hold eight rows of poses.
+vec3 homePose(vec2 p,float tile,float lod){
+    vec2 cell=vec2(mod(tile,8.),7.-floor(tile/8.));
+    return textureLod(profiles,(cell+clamp(p,.024,.976))*vec2(.125,192./1792.),min(3.,lod)).rgb;
+}
+
+vec3 household(vec3 light,vec3 backdrop,vec2 uv,vec2 ray,vec2 aperture,float lod,int routine,float t,float shut){
+    vec2 p=uv+ray*roomDepth*.22/aperture;
+    vec2 scale=vec2(max(.68,aperture.x/aperture.y),1.);
+    p=(p-.5)*scale+.5;
+    p.y=.89*p.y+.058;
+    float frame=16.*fract(t*(routine==1?4.:routine==3?1.:3.)/max(.1,residentCycleSeconds));
+    float start=float(routine*16);
+    vec3 pose=mix(homePose(p,start+floor(frame),lod),homePose(p,start+mod(floor(frame)+1.,16.),lod),fract(frame));
+    pose*=1.-smoothstep(.48,.5,max(abs(p.x-.5),p.y-.5));
+    float tv=routine==3?.7+.2*sin(t*3.)+.1*sin(t*7.):1.;
+    vec2 delta=p-(routine==3?vec2(.75,.44):vec2(.68,.64));
+    float glow=exp(-5.*dot(delta,delta));
+    vec3 color=backdrop*.53+light*(.15+.75*glow)*tv;
+    color=color*(1.-pose.r*.97)+pose.g*vec3(.83,.39,.11)+pose.b*vec3(.13,.25,.58)*tv;
+    float fold=uv.x+.012*sin(uv.y*4.+t*.75)*(1.-uv.y);
+    float hem=min(fold,1.-fold);
+    float cloth=.12+.09*cos(100.*fold)+.05*cos(193.*fold);
+    return mix(color,light*cloth+.09*color,1.-smoothstep(.056,.085,hem-.46*shut));
+}
+
+vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float seed,int routine,float localTime,float shut){
     float amount=interiorStrength*nearGlass()*smoothstep(0.,.1,roomDepth);
     if(amount<=0.)return light;
     float resolution=max(pixel.x/aperture.x,pixel.y/aperture.y);
@@ -86,6 +112,10 @@ vec3 apartment(vec3 light,vec2 paneUV,vec2 aperture,vec2 pixel,vec3 normal,float
     vec2 back=mix(vec2(.035),vec2(.965),hit.xy);
     vec3 texel=textureLod(rooms,(tile+back)/3.,lod).rgb;
     float clock=time*activitySpeed;
+    if(routine>=0){
+        vec3 backdrop=mix(light*.21,texel,smoothstep(.94,1.,hit.z));
+        return mix(light,household(light,backdrop,paneUV,ray,aperture,lod,routine,localTime,shut),weight);
+    }
     float offset=seed*137.;
     float screen=id==4.||id==0.||id==6.?1.:0.;
     float tv=screen*(.5+.27*sin(clock*2.4+offset)+.21*sin(clock*4.7+offset));

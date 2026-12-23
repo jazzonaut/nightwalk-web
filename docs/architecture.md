@@ -55,6 +55,12 @@ Open **F2 → City life** to inspect the paused neighbourhood in order of distan
 
 **core/city-life.ts** shares the rail, market and court boundaries with the street signs. A separate hash of the major block selects a local specialisation. Water takes precedence along the quays. **core/frontage.ts** and the shared shop bay codes let **core/foot-traffic.ts** check the use of a building and the opening hours of a particular display. A reachable frontage connects to a wall entrance between the bay dividers. The final door position selects a bay in the same orientation as the facade shader. Ramen, robot repair, record, pharmacy and capsule hotel entrances use that bay’s business even on apartment blocks. Repair shops and hotels stay open all night. Service shutters, loading gates and vending banks keep the underlying parcel use. An unobstructed approach, a reserved address and an open shop are required for entry. Visits use a timed indoor state. The rendered last step passes behind the jamb while the collision body remains outside. Inside residents leave the pavement neighbour and cycle avoidance queries until the exit clears. Frontages without an accessible door retain outdoor visits. A person's first home and workplace become preferred return addresses. A disconnected or occupied address can be skipped. People sharing a stretch of pavement may match pace and glance at one another. Approaches to crossings still use the signal and gap checks.
 
+### Last Stop
+
+The corner east of the starting market belongs to one generated parcel. `worldgen.last_stop` identifies its owner chunk (column, row), parcel ID and parcel seed. `core/last-stop.ts` checks the parcel dimensions, tenants and shelter before attaching the scene. The north-west wall corner at pavement height is the origin in metres. The parked van shares one footprint with world contacts, and the pavement route bends around the counter stools. The shelter uses the regular Sit action.
+
+`render/models/last-stop.ts` builds the street fittings as one mesh. The sleeping tabby uses a separate indexed mesh with a 2048 × 2048 coat atlas, a warm light under the tailgate and a breathing motion that leaves its paws on the ground. The street detail shader fades it by distance from the physical eye. The two seated regulars and cook use the pedestrian batch. As the record shop closes, its existing music source moves to the radio in the upstairs window. The vending machine hum follows the street ambience volume.
+
 ### Walk-in interiors
 
 **core/interior.ts** resolves one nearby public entrance against its ground parcel. The door stores its bay limits in room coordinates. Each shop fits its floor to those limits and leaves the original wall contact across the windows. A seed derived from the parcel and entrance determines depth, shelf runs and occupant routines. Clear stretches of floor beside workbenches, shelving and counters support short walks with pauses to browse or reach for stock. These local occupants use the pedestrian rig and stay separate from visitors arriving from the street. The door is the local origin and positive Z points inside. The active room substitutes a split ground-floor shell, lintel and furniture contacts for the original block only during player movement. The solid upper slab keeps the roof ID. World rays, cables and vehicle collisions retain the original box. Closing time prevents a new visit and always allows departure. A visit uses the same street coordinates and camera on both sides of the threshold.
@@ -496,6 +502,14 @@ The two adults in `pedestrians.glb` came from Scenario Rodin Gen-2.5. The walker
 ### Painted street characters
 
 The detailed character batches share `shaders/painted-people.glsl`. Brush strokes sample the existing aggregate texture in rest coordinates so the paint moves with clothing. The passenger, walker and cyclist have eye landmarks in local metres. Update these when replacing a mesh or changing its rest pose. Fine eye details fade with projected pixel size. The cleaner uses the eyelids in the original texture under the brim. The delivery rider wears a closed visor. Equipment retains its own surface finish through the rig IDs and rest-space masks on the combined rider and vehicle meshes. The distant batches use vertex colours.
+
+### Living windows
+
+`visitWindows` gives each unobstructed opening a key based on the block seed, local floor, column and face. The wall shader rebuilds that key. The low byte selects a quarter of the configured resident chance, the next two bits select piano, waltz, supper or television, and the high half offsets the household clock. The night length comes from `blocks.night_cycle_seconds` and the clock runs at `interiors.activity_speed`. The fractions in `core/window-life.ts` drive the curtains, lamp and audio fade. Disabling apartment interiors mutes the household layer.
+
+The profile texture holds four original portraits in the top strip and 16 poses per routine below it. The wall shader blends adjacent poses at a shallower depth than the room. Keep the tile layout in `textures/window-life.ts`, `profiles.glsl` and `interiors.glsl` aligned.
+
+`Soundscape` chooses one awake window by gain after distance attenuation, preserving the rests in its score. The environment settings in `audio.json` limit `apartment_range_m` to the positive street hearing radius and `apartment_cutoff_hz` to 80–8000 Hz. Walls add the usual street occlusion. Audio loops run on the audio clock independently of individual gestures.
 
 ### After dark
 

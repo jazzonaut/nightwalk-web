@@ -19,6 +19,7 @@ import {
 import { updateRoom, type Room } from './interior.ts'
 import { move } from './movement.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
+import { lastStopSeat } from './last-stop.ts'
 import { nearestRefuge, seatAt } from './refuges.ts'
 
 import { blocked, cable, sightDistance } from './routing.ts'
@@ -343,6 +344,7 @@ export class Game {
       return
     return (
       courtSeat(this.world.courts, this.position) ??
+      lastStopSeat(this.world, this.position) ??
       this.vertical.bench(this) ??
       seatAt(nearestRefuge(this.world, this.position), this.position)
     )

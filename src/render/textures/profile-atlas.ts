@@ -1,12 +1,13 @@
 // Side profiles for backlit figures. Red stores coverage, green warm light
 // on skin and hair, blue cooler light on outerwear. Black is clear glass.
 import * as T from 'three'
+import { drawHomes } from './window-life.ts'
 
 /** Four 256 px portraits in one row. The ear is about 0.24 m below the top. */
 export function profileAtlas() {
   const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 256
+  canvas.width = 1536
+  canvas.height = 1792
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = 'black'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -84,5 +85,6 @@ export function profileAtlas() {
     shape('#ff0435', 'M110 205 L147 197 L130 205 L148 212 L118 207 L138 220Z')
     ctx.restore()
   }
+  drawHomes(ctx)
   return new T.CanvasTexture(canvas)
 }

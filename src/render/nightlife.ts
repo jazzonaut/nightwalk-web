@@ -7,6 +7,14 @@
  */
 import * as T from 'three'
 
+import { lastStop, van } from '../core/last-stop.ts'
+import { dayPhase } from '../core/city-life.ts'
+import { shopPower } from '../core/shop-hours.ts'
+import { chestRise, sleepingCat } from './models/sleeping-cat.ts'
+import coatUrl from './textures/ginger-tabby.webp?url'
+import catVertex from './shaders/tabby.vert.glsl?raw'
+import catFragment from './shaders/tabby.frag.glsl?raw'
+import { catBed, lastStopModel, menuTexture, stools } from './models/last-stop.ts'
 import { fallAngle } from '../core/pedestrian-motion.ts'
 import { pedestrianSize } from '../core/wardrobe.ts'
 import { cityCombat, scenery, worldgen } from '../core/config.ts'
@@ -110,14 +118,23 @@ const vertex = `
   flat out float plate, crewRange;
   varying vec3 P,tint,local;
   centroid out vec3 N;
-  uniform float time;
+  uniform float time, rainFilm;
   void main(){
     vec3 p=position;local=position;plate=joint;
     crewRange=instanceColor.b;
     // Joint 10 lifts the shutter. 11-12 encode sweep weights from
     // the jacket shoulder to the broom so both gloves stay on its shaft.
     if(instanceColor.g>0. && (joint==14.||joint==15.))p=vec3(0.);
-    if(abs(joint)==13.)p.x+=sign(joint)*instanceColor.r*.646;
+    // Hide the kitchen fittings when the editor disables takeaway counters.
+    if(instanceColor.r<0. && (joint==16.||(joint==9.&&p.z<0.)))p=vec3(0.);
+    if(joint==17.){
+      // One drip at a time, accelerating under gravity from the pipe lip.
+      float drop=mod(time,.66);
+      p.y-=4.905*drop*drop;
+      if(drop>.21)p=vec3(0.);
+      if(rainFilm<=0.)p=vec3(0.);
+    }
+    else if(abs(joint)==13.)p.x+=sign(joint)*instanceColor.r*.646;
     else if(joint==10.) p.y+=instanceColor.g;
     else if(joint>=11.&&joint<=12.) p.x+=(joint-11.)*instanceColor.r;
     else if(abs(joint)==1.){
@@ -153,7 +170,7 @@ const fragment = `
  centroid in vec3 N;
  uniform float activityEnd;
  flat in float plate, crewRange;
- uniform sampler2D serviceGuide;
+ uniform sampler2D serviceGuide,lastMenu;
  void main(){
    if(plate==10.&&P.y>${(worldgen.roads.road_height + shutterLip).toFixed(4)}) discard;
    fadeDetail(crewRange>0.?crewRange:activityEnd);
@@ -165,6 +182,10 @@ const fragment = `
    vec3 c=tint*light*skyExposure(P,n)+rim*vec3(.026,.06,.105)+tint*flash*flashPower*.2;
    c=finishSurface(c,n,v,faceMetres(local,normalize(N)),.18,1.);
    if(max(tint.x,max(tint.y,tint.z))>1.)c=tint;
+   if(plate==16.) {
+     vec2 uv=(local.xy-vec2(4.44,1.58))/vec2(-.61,.8)+.5;
+     c=texture2D(lastMenu,uv).rgb*vec3(1.22,.93,.72);
+   }
    if(plate==14.){
      // Recessed lobby with a warm ceiling and threshold strips.
      float y=local.y;
@@ -242,6 +263,10 @@ export class Nightlife {
   private sites?: Places
   private publicLife = new PublicLife()
   private crew: Batch
+  private corner: Batch
+  private cat: T.Mesh
+  private catReach: number
+  private cornerReach: number
   /** Crew model reach from its origin in metres, for culling. */
   private crewRadius: number
   /** Soft contact shadows under people and the refuse truck. */
@@ -267,7 +292,12 @@ export class Nightlife {
     return this.sites?.shelters ?? []
   }
 
-  constructor(scene: T.Scene, uniforms: Record<string, T.IUniform>, atmosphereShader: string) {
+  constructor(
+    scene: T.Scene,
+    uniforms: Record<string, T.IUniform>,
+    atmosphereShader: string,
+    textures: T.TextureLoader,
+  ) {
     const material = new T.ShaderMaterial({
       vertexColors: true,
       side: T.DoubleSide,
@@ -275,6 +305,7 @@ export class Nightlife {
         ...uniforms,
         activityEnd: this.activityEnd,
         serviceGuide: { value: serviceGuideTexture() },
+        lastMenu: { value: menuTexture() },
       },
       vertexShader: vertex,
       fragmentShader: atmosphereShader + shadowShader + finish + fade + fragment,
@@ -302,6 +333,39 @@ export class Nightlife {
     castCityShadow(this.batches.garden)
     castCityShadow(this.batches.stop)
     castCityShadow(this.batches.dock)
+
+    const corner = lastStopModel()
+    corner.computeBoundingSphere()
+    this.cornerReach = corner.boundingSphere!.radius + corner.boundingSphere!.center.length()
+    this.corner = new Batch(scene, corner, 1, 1, material)
+    this.corner.name = 'Last Stop'
+    this.corner.frustumCulled = true
+    const coat = textures.load(coatUrl)
+    coat.colorSpace = T.SRGBColorSpace
+    coat.anisotropy = 4
+    this.cat = new T.Mesh(
+      sleepingCat(),
+      new T.ShaderMaterial({
+        vertexColors: true,
+        uniforms: {
+          ...uniforms,
+          activityEnd: this.activityEnd,
+          chestRise: { value: chestRise },
+          coat: { value: coat },
+        },
+        vertexShader: catVertex,
+        fragmentShader: atmosphereShader + fade + catFragment,
+      }),
+    )
+    this.cat.geometry.computeBoundingSphere()
+    const bounds = this.cat.geometry.boundingSphere!
+    // Include the full chest movement at the edge of the viewing volume.
+    bounds.radius += chestRise
+    this.catReach = bounds.radius + bounds.center.length()
+    this.cat.name = 'Sleeping tabby'
+    this.cat.rotation.y = -Math.PI / 2
+    this.cat.visible = false
+    scene.add(this.cat)
 
     const crew = nightShiftModel()
     crew.computeBoundingSphere()
@@ -471,6 +535,7 @@ export class Nightlife {
     if (people)
       this.publicLife.draw(people, batches.ball, this.shadows, sites, seats, eye, end, walkTime)
     batches.ball.flush()
+    this.placeCorner(world, eye, end, time, people)
     if (people && this.stalls && scenery.street.pedestrian_chance > 0)
       for (const stall of this.stalls) {
         if (stall.vendor === undefined || stall.distanceToSquared(eye) > (end + 2) ** 2) continue
@@ -592,6 +657,84 @@ export class Nightlife {
       )
       this.put(this.shadows, position.x, position.y + 0.026, position.z, room.face + pose.yaw)
     }
+  }
+
+  /** The counter stays open after the record shop closes. The two diners turn towards
+   * one another between bites, then follow the sound from the upstairs window. */
+  private placeCorner(
+    world: World,
+    eye: T.Vector3,
+    end: number,
+    time: number,
+    people?: Pedestrians,
+  ) {
+    const site = lastStop(world)
+    this.cat.visible = false
+    const batch = this.corner
+    batch.count = 0
+    if (site && eye.distanceToSquared(site.origin) < (end + this.cornerReach) ** 2) {
+      const { x, y, z } = site.origin
+      this.cat.position.copy(site.origin).add(catBed)
+      this.cat.visible = eye.distanceToSquared(this.cat.position) < (end + this.catReach) ** 2
+      let serving = false
+      if (this.stalls)
+        for (const stall of this.stalls)
+          if (stall.distanceToSquared(site.counter) < 0.01) {
+            serving = true
+            break
+          }
+      this.put(batch, x, y, z, 0, serving ? 0 : -1)
+      this.shadows.put(
+        this.position.set(x + van.x, y + 0.018, z + van.z),
+        this.scale.set(2.55, 1, 5.48),
+        this.tint,
+        this.rotation.identity(),
+      )
+      this.put(this.shadows, this.cat.position.x, y + 0.017, this.cat.position.z)
+      this.put(this.shadows, x - 0.8, y + 0.016, z + 5.54)
+      if (serving)
+        for (const stool of stools) this.put(this.shadows, x + stool.x, y + 0.018, z + stool.z)
+      if (serving && people && scenery.street.pedestrian_chance > 0) {
+        const [, first, second] = stools
+        const late = 1 - shopPower(site.closure, dayPhase(time))
+        const glance = Math.sin(time * 0.49)
+        const reply = Math.sin(time * 0.49 - 1.1)
+        this.rotation.identity()
+        people.resident(
+          this.position.set(x + first.x, y, z + first.z),
+          this.rotation,
+          0.18,
+          0.39 * glance - 0.29 * late,
+          time,
+          0.82 + 0.42 * Math.max(0, Math.sin(time * 1.6)),
+          first.h,
+          0.22,
+        )
+        people.resident(
+          this.position.set(x + second.x, y, z + second.z),
+          this.rotation,
+          0.67,
+          -0.36 * reply - 0.31 * late,
+          time,
+          0.74 + 0.38 * Math.max(0, reply),
+          second.h,
+          0.22,
+        )
+        people.walk(
+          this.position.set(x + 3.57, y, z - 1.05),
+          this.rotation.setFromAxisAngle(up, Math.PI + 0.38 * glance),
+          0,
+          0,
+          0.49,
+          0.35 * reply,
+          time,
+          true,
+          0.4 + 0.82 * Math.max(0, glance),
+          'tea',
+        )
+      }
+    }
+    batch.flush()
   }
 
   /** Passengers standing at transit stops. */

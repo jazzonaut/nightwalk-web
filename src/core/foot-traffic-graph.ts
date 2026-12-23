@@ -7,6 +7,7 @@ import { MathUtils, Vector3 } from 'three'
 import { core, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { address, pedestrianArea, type Area, type Entrance, type Venue } from './city-life.ts'
 import { crossings, kerbSetback, kioskAt, shelterAt, type Walk } from './crosswalks.ts'
+import { lastStop } from './last-stop.ts'
 import { passages } from './passages.ts'
 import { Node } from './lanes.ts'
 import type { Obstacles } from './obstacles.ts'
@@ -576,6 +577,8 @@ class FootwayBuilder {
     const inLine = nearby.filter((o) => Math.abs(o.line - line) < 1.1)
 
     // Waypoint at a position along the side, eased around fixtures in line.
+    // Pass the counter stools on the kerb side, keeping the spur to the shop door.
+    const counter = runsAlongX && this.world && lastStop(this.world)?.counter
     const at = (s: number) => {
       let offset = line
       for (const o of inLine)
@@ -583,6 +586,12 @@ class FootwayBuilder {
           offset,
           o.detourLine,
           1 - MathUtils.smoothstep(Math.abs(s - o.at), o.half, o.half + detourEase),
+        )
+      if (counter && Math.abs(line - counter.z) < 1)
+        offset = MathUtils.lerp(
+          counter.z - 1.78,
+          offset,
+          MathUtils.smoothstep(Math.abs(s - counter.x), 2, 2 + detourEase),
         )
       return runsAlongX ? this.node(s, offset) : this.node(offset, s)
     }
@@ -644,6 +653,13 @@ class FootwayBuilder {
       path.push(p)
       if (distance(p, eye) <= radius && fraction(seed, 77) < street.pedestrian_chance)
         this.homes.set(seed, p)
+    }
+
+    // Anchor both ends after choosing doorways so a long diagonal cannot cut across the stools.
+    if (counter && Math.abs(line - counter.z) < 1) {
+      for (const s of [counter.x - 2, counter.x + 2]) {
+        if (s > start && s < end && !path.some((p) => Math.abs(p.x - s) < 0.2)) path.push(at(s))
+      }
     }
 
     // Chain the sorted waypoints, routing around anything in between.

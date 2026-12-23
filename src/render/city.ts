@@ -237,6 +237,11 @@ export class City {
     return this.architecture.stalls
   }
 
+  /** Nearby apartment windows for the spatial mix. */
+  get homes() {
+    return this.architecture.parts.homes
+  }
+
   get records() {
     return this.architecture.records
   }
@@ -365,7 +370,7 @@ export class City {
     })
     this.architecture = new Architecture(scene, this.propMaterial, trim)
     this.corridor = new NightLine(scene, this.uniforms, atmosphereShader)
-    this.nightlife = new Nightlife(scene, this.uniforms, atmosphereShader)
+    this.nightlife = new Nightlife(scene, this.uniforms, atmosphereShader, this.textures)
   }
 
   /**

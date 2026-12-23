@@ -6,5 +6,5 @@ vec3 profileAt(vec2 metres,float style,float lod){
     if(abs(uv.x-.5)>.46||uv.y>1.)return vec3(0.);
     float level=clamp(lod,0.,4.);
     vec2 tile=vec2(mod(floor(style),4.),0.);
-    return textureLod(profiles,(tile+clamp(uv,.04,.96))*vec2(.25,1.),level).rgb;
+    return textureLod(profiles,(tile+vec2(0.,6.)+clamp(uv,.04,.96))/vec2(6.,7.),level).rgb;
 }

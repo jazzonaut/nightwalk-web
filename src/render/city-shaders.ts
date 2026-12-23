@@ -9,6 +9,7 @@ import * as T from 'three'
 import { aliveness, core, tools, worldgen } from '../core/config.ts'
 import { clearance } from '../core/roads.ts'
 import { frontagePaletteSize } from '../core/frontage.ts'
+import { bedtime, homeSlots } from '../core/window-life.ts'
 import { closingTime } from '../core/shop-hours.ts'
 
 import { rollerShiftEdges } from './architecture.ts'
@@ -528,6 +529,22 @@ if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
         float occupied=hall?1.:float(floorRand>=inkRooms.x && flatSeed<inkRooms.y)*mix(.7,1.,lit);
         lit=mix(lit,occupied,inkWeight);
     }
+    // Match visitWindows by local floor, column and face (including setbacks).
+    int routine=-1;
+    float shut=0.,localTime=0.;
+    float life=proximity*min(1.,interiorStrength)*smoothstep(0.,.1,roomDepth);
+    if(life>0.&&apartmentBlock&&info.y<.5&&towerSeed%25u!=0u&&(ground==0.||cell.y>=1.)){
+        uint key=combine(combine(maskHash(uint(cell.y),uint(cell.x)),uint(elevation)),0x65b4u);
+        if(float(key&255u)<residentChance*${homeSlots.toFixed(1)}){
+            routine=int((key>>8u)&3u);
+            localTime=time*activitySpeed+float(key>>16u)/65536.*nightCycle;
+            float hour=fract(localTime/nightCycle);
+            const float bed[6]=float[6](${bedtime.join(',')});
+            shut=smoothstep(bed[0],bed[1],hour)-smoothstep(bed[4],bed[5],hour);
+            float awake=1.-smoothstep(bed[1],bed[2],hour)+smoothstep(bed[3],bed[4],hour);
+            lit=mix(lit,awake,life);
+        }
+    }
     // Furnishings follow occupancy even while the building dims.
     float roomLight=lit;
     // A building-wide rolling switch-off. Emergency windows stay on.
@@ -552,11 +569,15 @@ if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
             vec3 painted=hall?vec3(1.,.43,.095):lamp*inkRooms.w*(.36+.64*variation);
             col=mix(col,painted*fade,inkWeight);
         }
+        if(routine>=0){
+            vec3 bulb=routine==3?vec3(.22,.37,.67):routine==1?vec3(.67,.23,.18):vec3(.76,.42,.18);
+            col=mix(col,bulb,life);
+        }
         // Reflections retain the overall light of the pane.
         if(!reflected&&coverage>0.&&proximity>0.){
             vec2 paneUV=q/(2.*pane)+.5;
             if(N.x>0.||N.z<0.)paneUV.x=1.-paneUV.x;
-            col=mix(col,apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed))),smoothstep(.0,.5,roomLight));
+            col=mix(col,apartment(col,paneUV,2.*pane*vec2(spacingX,floorHeight),pixel,N,windowHash(vec2(variation,seed)),routine,localTime,shut),smoothstep(.0,.5,roomLight));
         }
         col*=windowEmission;
         // Match SilhouetteState.Generate. Only cats can drift in the original atlas.
