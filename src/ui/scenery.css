@@ -298,3 +298,56 @@
 #scenery .sc-places > button {
   margin-top: 12px;
 }
+#scenery .sc-compare,
+#scenery .sc-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+#scenery .sc-compare {
+  position: sticky;
+  top: -2px;
+  z-index: 2;
+  background: #091628;
+  padding: 6px 0;
+}
+#scenery .sc-compare button,
+#scenery .sc-looks button {
+  width: auto;
+  padding: 6px 10px;
+  height: auto;
+  border: 1px solid #91b9cd44;
+  background: #15293e;
+  font-size: 13px;
+  border-radius: 7px;
+  color: #d5e4fa;
+}
+#scenery .sc-compare button {
+  flex: 1;
+  color: var(--accent);
+  white-space: nowrap;
+}
+#scenery .sc-compare button[aria-pressed='true'],
+#scenery .sc-looks button:hover,
+#scenery .sc-compare button:hover {
+  background: #195059;
+  border-color: var(--accent);
+}
+#scenery .sc-fields > h4 {
+  margin: 18px 0 0;
+  color: var(--accent);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#scenery #sc-medium {
+  background: #10233a;
+  color: #def6ff;
+  border: 1px solid #91b9cd44;
+  border-radius: 6px;
+  padding: 5px 8px;
+  grid-area: auto;
+  max-width: 145px;
+  font-size: 14px;
+}

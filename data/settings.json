@@ -1,5 +1,5 @@
 {
-  "default_visual_preset": "Neon Wash",
+  "default_visual_preset": "Amber stencil",
   "slider_range": [0, 1, 0.01],
   "performance": {
     "title": "Performance preset",

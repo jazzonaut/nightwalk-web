@@ -23,6 +23,8 @@ import tools from '../../data/tools.json' with { type: 'json' }
 import worldgen from '../../data/worldgen.json' with { type: 'json' }
 
 // Append colour variations so saved preset indices remain stable.
+/** Neutral values for F2 looks that only specify some atmosphere controls. */
+export const neutralAtmosphere = { ...scenery.atmosphere }
 const presets = [...basePresets]
 for (const base of basePresets) {
   if (!base.ink) continue
@@ -53,6 +55,21 @@ for (const base of basePresets) {
       chromatic_strength: mix(day.chromatic_strength, base.chromatic_strength),
       muted_neon_strength: mix(core.graphics.muted_neon_strength, base.muted_neon_strength),
     })
+  }
+}
+
+// Append atmosphere variants last so old saves keep their visual preset indices.
+const looks: Record<string, Partial<typeof neutralAtmosphere>> = sceneryEditor.atmosphere_looks
+/** Initial F2 values by visual preset. Live edits never change these defaults. */
+export const presetAtmospheres = presets.map(() => neutralAtmosphere)
+for (const preset of basePresets) {
+  for (const { name, atmosphere_variant: variant } of preset.blends ?? []) {
+    if (!variant) continue
+    const parent = presets.find((p) => p.name === name)
+    if (!parent || !Object.hasOwn(looks, variant) || presets.some((p) => p.name === variant))
+      throw RangeError('Invalid atmosphere variant ' + variant)
+    presets.push({ ...parent, name: variant })
+    presetAtmospheres.push({ ...neutralAtmosphere, ...looks[variant] })
   }
 }
 
@@ -307,6 +324,28 @@ export function validateAfterDark(afterDark = scenery.after_dark, walk = gamepla
 }
 
 validateAfterDark()
+
+/** Reject non-finite gains, invalid colour swatches and fractional style indices. */
+export function validateAtmosphere(settings = scenery.atmosphere) {
+  for (const key of Object.keys(scenery.atmosphere) as (keyof typeof settings)[]) {
+    if (key === 'fog_tint') {
+      if (!/^#[0-9a-f]{6}$/i.test(settings[key])) throw RangeError('Invalid fog tint')
+      continue
+    }
+    const [min, max, step] = sceneryEditor.ranges[key]
+    const value = settings[key]
+    if (
+      !Number.isFinite(value) ||
+      value < min ||
+      value > max ||
+      (step === 1 && !Number.isInteger(value))
+    )
+      throw RangeError('Invalid atmosphere value ' + key)
+  }
+}
+validateAtmosphere()
+for (const look of Object.values(sceneryEditor.atmosphere_looks))
+  validateAtmosphere({ ...scenery.atmosphere, ...look })
 
 /**
  * Throws on invalid city shadow settings. The light direction must have a unit Y component and

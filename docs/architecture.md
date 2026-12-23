@@ -366,7 +366,17 @@ Vignette intensity limits how far the corners blend towards the preset colour. *
 
 **render/antialias.ts** requests MSAA on the HDR scene target. The available counts are the intersection supported by the color and depth buffers. Optional TAA jitters the projection over eight samples, reprojects previous colors using scene depth and camera matrices, rejects disocclusions and clamps history to a 3 × 3 neighborhood. Moving objects have no individual motion vectors and may leave trails. FXAA runs after tone mapping. The HTML interface stays at display resolution. The browser uses WebGL 2 and does not run Godot's FSR 2.2 upscaler.
 
+## Atmosphere controls
+
+F2 → Atmosphere adjusts the active visual preset until reload. Choose a starting look to replace the atmosphere group, then change Medium to keep the lighting and air settings. Freeze time holds the editor clock. Show original temporarily bypasses just this group, and Full view hides the panel. Export JSON includes the edits even during comparison.
+
+`scenery.atmosphere` stores gains relative to the selected preset. One preserves the underlying value. Ground mist respects the graphics toggle. Fog tint blends in linear RGB by a fraction from zero to one. Warmth runs from −1 (cool) to 1 (warm). Medium 0 keeps the natural surface. Rough paint, Stencil and Pencil use indices 1–3, a zero-to-one mix, stroke width in render pixels and 2–16 tonal steps. The display shader samples the ungraded colour buffer for contours, so those modes retain overscan. The HTML HUD remains outside the effect.
+
+The Dusky stencil look pairs muted colour and warm windows with a softer horizon. Under Air, Skyline softness runs from 0 to 2. From 0 to 1, distant surfaces and the sky behind them converge in colour beyond the street haze ramp. From 1 to 2, the transition moves closer, the distant skyline ring fades and the sky glow carries through the far buildings. Amber stencil uses 2 with a 25% stencil mix, 3 px strokes, 0.35 paper grain, 0.5 warmth, 50% fog tint and 1.5 volumetric fog. At steep upward angles, the upper range of Skyline softness brings the tower tops toward the sky colour and scatters some of the same light into the sky.
+
 ## Visual presets
+
+Amber stencil is the startup preset. It combines Neon Wash with the Amber stencil entry from the F2 editor. Switching visual presets restores their own atmosphere values. Reset group in F2 restores the atmosphere of the current preset. Older saves on the previous default, Neon Wash, move to Amber stencil once. Other saved choices stay in place.
 
 The up and down arrows cycle saved looks. Pause → Visual preset selects one directly. Ink blends append to the existing list to preserve saved indices. Their weight ranges from 0 to 1 and controls how strongly Midnight Ink affects the original lighting and weather. Each preset can override `graphics.muted_neon_strength` (0 to 1) and scale the base exposure. The HTML HUD sits outside this pass.
 

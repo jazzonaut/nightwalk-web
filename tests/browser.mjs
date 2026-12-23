@@ -126,12 +126,12 @@ try {
       const { presets } = await import('/src/core/config.ts')
       return presets[JSON.parse(localStorage.getItem('nightwalk')).preset].name
     }),
-    'Neon Wash',
+    'Amber stencil',
   )
   await page.keyboard.press('ArrowDown')
   assert.equal(await page.locator('#preset').textContent(), 'Preset: Original')
   await page.keyboard.press('ArrowUp')
-  assert.equal(await page.locator('#preset').textContent(), 'Preset: Neon Wash')
+  assert.equal(await page.locator('#preset').textContent(), 'Preset: Amber stencil')
   await page.keyboard.press('ArrowDown')
   for (let n = 2; n <= 9; n++) await selectPreset(n)
   await selectPreset(1)

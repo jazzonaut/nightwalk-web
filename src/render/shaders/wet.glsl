@@ -139,8 +139,8 @@ vec3 groundFog(vec3 color){
     float blend=(1.-streetLayer())*smoothstep(610.,950.,length(v));
     float d=max(length(v),.001);
     vec3 ray=v/d;
-    vec3 sky=air(ray);
-    vec3 shaded=scatterAlong(color,ray,d,sky,streetLayer());
+    vec3 sky;
+    vec3 shaded=surfaceFog(color,ray,d,true,sky);
     if(blend<=0.)return shaded;
     return mix(shaded,sky,blend);
 }

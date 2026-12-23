@@ -281,6 +281,7 @@ export function createCityUniforms(sources: CityUniformSources) {
     skyCurve: { value: graphics.sky_curve },
     stormDirection: { value: new T.Vector3() },
     mistRadius: { value: core.weather.ground_mist_coverage_radius },
+    skylineSoftness: { value: scenery.atmosphere.skyline_softness },
     horizonRange: {
       value: new T.Vector2(horizonDistance * haze.horizon_fade_start_fraction, horizonDistance),
     },

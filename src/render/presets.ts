@@ -6,7 +6,7 @@
 import * as T from 'three'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 
-import { core, presets } from '../core/config.ts'
+import { core, presets, presetAtmospheres, worldgen } from '../core/config.ts'
 
 import timeLens from './shaders/overclock.glsl?raw'
 import fragmentShader from './shaders/preset.glsl?raw'
@@ -20,7 +20,7 @@ const speedSmear = 0.015
 export function gradeReach(grade: ShaderPass) {
   const { dilation, chromatic, speed } = grade.uniforms
   // Time dilation can move samples across the frame. Keep all overscan.
-  if (grade.uniforms.inkMode?.value) return Infinity
+  if (grade.uniforms.inkMode?.value || grade.uniforms.medium?.value) return Infinity
   if (dilation.value.x || dilation.value.y || dilation.value.z) return Infinity
   if (chromatic.value < 0) return 0
 
@@ -49,6 +49,10 @@ export function gradingPass() {
       grading: { value: 0 },
       mutedNeon: { value: 0 },
       inkMode: { value: false },
+      medium: { value: 0 },
+      strokes: { value: new T.Vector4() },
+      steps: { value: 0 },
+      balance: { value: new T.Vector2(0, 1) },
       paperStrength: { value: 0 },
       surfaceTint: { value: new T.Vector3() },
       sceneColor: { value: 0 },
@@ -69,7 +73,12 @@ export function gradingPass() {
  * Apply preset `index`. Fog, ambient light and bloom scale relative to
  * preset 0, the browser renderer's calibrated default.
  */
-export function setPreset(view: View, index: number) {
+export function setPreset(
+  view: View,
+  index: number,
+  bypassAtmosphere = false,
+  atmosphere = presetAtmospheres[index],
+) {
   const preset = presets[index],
     base = presets[0],
     graphics = core.graphics
@@ -122,6 +131,35 @@ export function setPreset(view: View, index: number) {
     .multiplyScalar(preset.ambient_energy / base.ambient_energy)
   view.bloom.threshold = preset.bloom_threshold
   view.bloom.strength = (graphics.bloom_strength * preset.bloom_intensity) / base.bloom_intensity
+  // Start from the selected preset every time, including on a slider drag.
+  const a = atmosphere
+  city.windowEmission.value = worldgen.windows.emission_strength
+  city.volumeLight.value
+    .set(graphics.volumetric_fog_emission)
+    .multiplyScalar(graphics.volumetric_fog_emission_energy)
+  city.skylineSoftness.value = bypassAtmosphere ? 0 : a.skyline_softness
+  view.climate.mist = 1
+  grade.medium.value = 0
+  grade.balance.value.set(0, 1)
+  if (!bypassAtmosphere) {
+    grade.medium.value = a.mix_strength > 0 ? a.medium : 0
+    grade.strokes.value.set(a.mix_strength, a.stroke_size_px, a.line_weight, a.paper_grain)
+    grade.steps.value = a.tone_steps
+    grade.balance.value.set(a.warmth, a.color_gain)
+    view.renderer.toneMappingExposure *= a.exposure_gain
+    city.ambientScale.value.multiplyScalar(a.ambient_gain)
+    city.windowEmission.value *= a.window_gain
+    view.bloom.strength *= a.bloom_gain
+    view.climate.fog *= a.fog_gain
+    view.climate.volume *= a.volume_gain
+    view.climate.mist = a.mist_gain
+    const tint = new T.Color(a.fog_tint)
+    city.fogTint.value.lerp(tint, a.tint_mix)
+    city.volumeLight.value.lerp(
+      tint.multiplyScalar(graphics.volumetric_fog_emission_energy),
+      a.tint_mix,
+    )
+  }
   view.effects.rain.setIntensity(index === 0 ? core.weather.rain_intensity : preset.rain_intensity)
   view.antiAlias.reset()
 }

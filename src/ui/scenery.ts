@@ -5,7 +5,13 @@
 import type { Vector3 } from 'three'
 import './scenery.css'
 import { activity, pedestrianArea, dayPhase } from '../core/city-life.ts'
-import { cityLife, scenery, sceneryEditor } from '../core/config.ts'
+import {
+  cityLife,
+  scenery,
+  sceneryEditor,
+  neutralAtmosphere,
+  presetAtmospheres,
+} from '../core/config.ts'
 import { Game } from '../core/game.ts'
 import type { MotorTraffic } from '../core/motor.ts'
 import { monuments, spaces, crowns, quarters, quarter } from '../core/places.ts'
@@ -16,6 +22,7 @@ type Group = keyof typeof scenery
 /** Tab label for each scenery group, in tab order. */
 const groups: Record<Group, string> = {
   visibility: 'Range',
+  atmosphere: 'Atmosphere',
   after_dark: 'After dark',
   islands: 'Islands',
   facades: 'Facades',
@@ -32,6 +39,19 @@ const groups: Record<Group, string> = {
 
 /** Field labels that differ from the capitalised key, with units. */
 const labels: Record<string, string> = {
+  medium: 'Medium',
+  mix_strength: 'Style mix',
+  stroke_size_px: 'Stroke size · px',
+  tone_steps: 'Tonal steps',
+  exposure_gain: 'Exposure',
+  ambient_gain: 'Ambient light',
+  window_gain: 'Window light',
+  bloom_gain: 'Bloom',
+  color_gain: 'Saturation',
+  fog_gain: 'Distance fog',
+  volume_gain: 'Volumetric fog',
+  mist_gain: 'Ground mist',
+  tint_mix: 'Fog tint mix',
   grass_patches_per_m2: 'Grass patches per m²',
   shore_rock_spacing_m: 'Shore rock spacing · m',
   trail_width_m: 'Trail width · m',
@@ -256,6 +276,7 @@ function showCityLife(container: HTMLElement, traffic: MotorTraffic, eye: Vector
 export function createSceneryPanel(
   changed: (group?: Group, key?: string) => void,
   close: () => void,
+  compare: (bypass: boolean) => void,
 ) {
   const dialog = document.createElement('dialog')
   dialog.id = 'scenery'
@@ -336,6 +357,42 @@ export function createSceneryPanel(
     showPlace(x, z)
   }
 
+  const compareButton = document.createElement('button')
+  const freeze = document.createElement('button')
+  let bypass = false
+  function showOriginal(active: boolean) {
+    if (bypass !== active) compare(active)
+    bypass = active
+    compareButton.textContent = active ? 'Show edits' : 'Show original'
+    compareButton.setAttribute('aria-pressed', String(active))
+  }
+  showOriginal(false)
+  compareButton.onclick = () => showOriginal(!bypass)
+  freeze.textContent = 'Freeze time'
+  freeze.onclick = () => {
+    const active = freeze.getAttribute('aria-pressed') !== 'true'
+    freeze.setAttribute('aria-pressed', String(active))
+    freeze.textContent = active ? 'Run clock' : 'Freeze time'
+  }
+  function atmosphereControls() {
+    const tools = document.createElement('section')
+    tools.className = 'sc-compare'
+    tools.append(compareButton, freeze)
+    const looks = document.createElement('section')
+    looks.className = 'sc-looks'
+    for (const [name, look] of Object.entries(sceneryEditor.atmosphere_looks)) {
+      const button = document.createElement('button')
+      button.textContent = name
+      button.onclick = () => {
+        Object.assign(scenery.atmosphere, neutralAtmosphere, look)
+        changed('atmosphere')
+        render()
+      }
+      looks.append(button)
+    }
+    fields.append(tools, looks)
+  }
+
   const nav = dialog.querySelector('nav')!
   for (const [key, label] of Object.entries(groups)) {
     const button = document.createElement('button')
@@ -373,6 +430,7 @@ export function createSceneryPanel(
         if (Array.isArray(value)) value[i] = input.value
         else values[key] = input.value
         markModified()
+        showOriginal(false)
         changed(group, key)
       }
       swatches.append(input)
@@ -406,6 +464,7 @@ export function createSceneryPanel(
         values[key] = input.valueAsNumber
         markModified()
         syncAll()
+        showOriginal(false)
         changed(group, key)
       }
     number.onblur = () => {
@@ -433,6 +492,7 @@ export function createSceneryPanel(
 
   /** Rebuild the fields for the selected group. */
   function render() {
+    showOriginal(false)
     for (const button of nav.children)
       button.setAttribute('aria-pressed', String(button.textContent === groups[group]))
     const heading = document.createElement('h3')
@@ -440,6 +500,10 @@ export function createSceneryPanel(
     heading.textContent = groups[group]
     fields.replaceChildren(heading, places, fields.querySelector('.sc-life')!)
     fields.scrollTop = 0
+    const atmosphere = group === 'atmosphere'
+    places.hidden = atmosphere
+    fields.querySelector<HTMLElement>('.sc-life')!.hidden = atmosphere
+    if (atmosphere) atmosphereControls()
 
     const values: Values = scenery[group]
     const original: Values = defaults[group]
@@ -448,10 +512,33 @@ export function createSceneryPanel(
       for (const apply of sync) apply()
     }
     for (const [key, value] of Object.entries(values)) {
+      if (atmosphere) {
+        const section =
+          key === 'medium'
+            ? 'Surface'
+            : key === 'exposure_gain'
+              ? 'Lighting'
+              : key === 'fog_gain'
+                ? 'Air'
+                : ''
+        if (section) {
+          const h = document.createElement('h4')
+          h.textContent = section
+          fields.append(h)
+        }
+      }
       const name = fieldLabel(key)
       const row = document.createElement('div')
       const title = document.createElement('label')
       title.textContent = name
+      if (
+        atmosphere &&
+        ['mix_strength', 'stroke_size_px', 'line_weight', 'paper_grain', 'tone_steps'].includes(key)
+      ) {
+        sync.push(() => {
+          row.style.display = values.medium === 0 ? 'none' : ''
+        })
+      }
       title.htmlFor = 'sc-' + key
       row.title = group + '.' + key
       row.append(title)
@@ -463,7 +550,21 @@ export function createSceneryPanel(
         )
       }
       markModified()
-      if (typeof value !== 'number') colorField(row, key, name, values, markModified)
+      if (key === 'medium') {
+        const medium = document.createElement('select')
+        medium.id = title.htmlFor
+        for (const label of ['Natural', 'Rough paint', 'Stencil', 'Pencil'])
+          medium.add(new Option(label))
+        medium.selectedIndex = Number(value)
+        medium.onchange = () => {
+          showOriginal(false)
+          values[key] = medium.selectedIndex
+          syncAll()
+          markModified()
+          changed(group, key)
+        }
+        row.append(medium)
+      } else if (typeof value !== 'number') colorField(row, key, name, values, markModified)
       else sync.push(numberField(row, key, name, values, markModified, syncAll))
     }
     syncAll()
@@ -511,8 +612,13 @@ export function createSceneryPanel(
     get preview() {
       return camera.value ? preview : undefined
     },
+    /** Hold the shader clock for repeatable comparisons. */
+    get frozen() {
+      return group === 'atmosphere' && freeze.getAttribute('aria-pressed') === 'true'
+    },
     /** Open the editor at the player's camera `eye`, describing nearby `traffic`. */
-    show(traffic: MotorTraffic, eye: Vector3) {
+    show(traffic: MotorTraffic, eye: Vector3, preset: number) {
+      defaults.atmosphere = presetAtmospheres[preset]
       fullView(false)
       origin = [eye.x, eye.z]
       camera.value = ''
@@ -522,6 +628,7 @@ export function createSceneryPanel(
       dialog.showModal()
     },
     hide() {
+      showOriginal(false)
       dialog.querySelector('.sc-life div')!.replaceChildren()
       dialog.close()
     },

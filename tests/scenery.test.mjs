@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { modelEffects, scenery, sceneryEditor, worldgen } from '../src/core/config.ts'
+import {
+  presets,
+  defaultPreset,
+  presetAtmospheres,
+  modelEffects,
+  scenery,
+  sceneryEditor,
+  worldgen,
+  validateAtmosphere,
+} from '../src/core/config.ts'
 import { boulevard, district, lineAt } from '../src/render/districts.ts'
 
 const { visibility, hologram, facades, shops, model_scale } = scenery
@@ -23,6 +32,57 @@ test('districts follow major roads on either side of the origin', () => {
   assert.ok(sceneryEditor.ranges.train_speed[0] * sceneryEditor.ranges.train_interval[0] > 70)
 })
 
+test('atmosphere looks stay within the controls and keep shader divisors positive', () => {
+  for (const look of Object.values(sceneryEditor.atmosphere_looks)) {
+    const state = { ...scenery.atmosphere, ...look }
+    validateAtmosphere(state)
+    for (const [key, value] of Object.entries(state)) {
+      if (typeof value === 'number') {
+        const [min, , step] = sceneryEditor.ranges[key]
+        const n = (value - min) / step
+        assert.ok(Math.abs(n - Math.round(n)) < 1e-6, key)
+      }
+    }
+  }
+  for (const bad of [
+    { medium: 1.5 },
+    { medium: 4 },
+    { tone_steps: 1 },
+    { stroke_size_px: 0 },
+    { fog_gain: NaN },
+    { skyline_softness: 2.01 },
+    { skyline_softness: -0.01 },
+    { fog_tint: 'blue' },
+  ]) {
+    assert.throws(() => validateAtmosphere({ ...scenery.atmosphere, ...bad }), RangeError)
+  }
+})
+
+test('Amber stencil is the default and leaves the original Neon Wash available', () => {
+  const amber = presetAtmospheres[defaultPreset]
+  assert.equal(presets[defaultPreset].name, 'Amber stencil')
+  assert.deepEqual(amber, {
+    ...scenery.atmosphere,
+    ...sceneryEditor.atmosphere_looks['Amber stencil'],
+  })
+  const base = presets.findIndex((p) => p.name === 'Neon Wash')
+  assert.deepEqual(presetAtmospheres[base], scenery.atmosphere)
+  assert.deepEqual(presets[defaultPreset], { ...presets[base], name: 'Amber stencil' })
+  assert.deepEqual(
+    [
+      amber.mix_strength,
+      amber.stroke_size_px,
+      amber.paper_grain,
+      amber.warmth,
+      amber.volume_gain,
+      amber.tint_mix,
+    ],
+    [0.25, 3, 0.35, 0.5, 1.5, 0.5],
+  )
+  assert.equal(amber.skyline_softness, 2)
+  assert.equal(amber.fog_gain, sceneryEditor.atmosphere_looks['Sodium fog'].fog_gain / 2)
+  assert.equal(amber.mist_gain, sceneryEditor.atmosphere_looks['Sodium fog'].mist_gain / 2)
+})
 test('interior settings fit their live controls', () => {
   for (const [key, value] of Object.entries(scenery.interiors)) {
     const [min, max, step] = sceneryEditor.ranges[key]

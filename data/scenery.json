@@ -1,4 +1,24 @@
 {
+  "atmosphere": {
+    "medium": 0,
+    "mix_strength": 0.85,
+    "stroke_size_px": 1.4,
+    "line_weight": 0.65,
+    "paper_grain": 0.25,
+    "tone_steps": 6,
+    "exposure_gain": 1,
+    "ambient_gain": 1,
+    "window_gain": 1,
+    "bloom_gain": 1,
+    "warmth": 0,
+    "color_gain": 1,
+    "fog_gain": 1,
+    "volume_gain": 1,
+    "mist_gain": 1,
+    "fog_tint": "#ad849c",
+    "tint_mix": 0,
+    "skyline_softness": 0
+  },
   "islands": {
     "grass_patches_per_m2": 0.32,
     "shore_rock_spacing_m": 1.15,

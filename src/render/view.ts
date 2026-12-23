@@ -66,7 +66,7 @@ export class View {
   lightning = new Lightning()
 
   /** Preset fog multipliers, before weather and open-water scaling. */
-  climate = { fog: 0, volume: 0 }
+  climate = { fog: 0, volume: 0, mist: 1 }
 
   /** Weather factors at the camera for the current frame. */
   weather = weatherAt(0, 0, 0)
@@ -566,7 +566,7 @@ export class View {
     uniforms.fogDensity.value = this.climate.fog * weather.fog * air
     uniforms.volumeDensity.value = this.climate.volume * weather.fog * air
     uniforms.mistDensity.value = core.graphics.ground_mist_enabled
-      ? core.graphics.ground_mist_density * weather.fog * air
+      ? core.graphics.ground_mist_density * this.climate.mist * weather.fog * air
       : 0
     // Keep the built-in materials and air traffic in the same weather as the walls.
     this.sceneFog.color.copy(uniforms.fogTint.value)

@@ -10,6 +10,7 @@ import {
   sections,
 } from '../src/ui/preferences.ts'
 import {
+  presets,
   detailFraction,
   core,
   physics,
@@ -183,6 +184,11 @@ test('retired options are dropped when existing browser preferences are saved ag
     for (const key of ['showFps', 'music', 'preset', 'bindings'])
       assert.deepEqual(restored[key], saved[key])
     assert.ok(!('mode' in restored) && !('showModes' in restored))
+    const previousDefault = presets.findIndex((p) => p.name === 'Neon Wash')
+    stored = JSON.stringify({ ...saved, preset: previousDefault })
+    assert.equal(loadPreferences().preset, defaults.preset)
+    savePreferences({ ...prefs, preset: previousDefault })
+    assert.equal(loadPreferences().preset, previousDefault)
   } finally {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
     else delete globalThis.localStorage

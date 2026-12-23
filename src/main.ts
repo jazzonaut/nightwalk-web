@@ -21,7 +21,7 @@ import { action } from './ui/controls.ts'
 import { Game } from './core/game.ts'
 import { defaults, applySettings, performanceLevels } from './ui/preferences.ts'
 import { loadPreferences, savePreferences } from './ui/saved-preferences.ts'
-import { presets } from './core/config.ts'
+import { presets, presetAtmospheres, scenery } from './core/config.ts'
 import { View } from './render/view.ts'
 import { Sound } from './audio/sound.ts'
 
@@ -54,6 +54,16 @@ const initial = touchMode
   ? { ...defaults, ...performanceLevels(view.antiAlias.supported)[0].values }
   : defaults
 const prefs = loadPreferences(initial)
+let activePreset = -1
+
+// Restore a look on selection, preserving live F2 edits across resizes.
+function refreshLook(bypass = false) {
+  if (activePreset !== prefs.preset) {
+    activePreset = prefs.preset
+    Object.assign(scenery.atmosphere, presetAtmospheres[activePreset])
+  }
+  setPreset(view, activePreset, bypass, scenery.atmosphere)
+}
 
 /** Push preferences into the config, renderer and post effects, then save. */
 function apply() {
@@ -62,7 +72,7 @@ function apply() {
   view.resize(prefs.scale)
   view.bloom.enabled = prefs.bloom
   view.effects.rain.visible = prefs.rain
-  setPreset(view, prefs.preset)
+  refreshLook()
   save()
 }
 
@@ -109,13 +119,18 @@ async function openEditor() {
   try {
     if (!editor) {
       const { createSceneryPanel } = await import('./ui/scenery.ts')
-      editor = createSceneryPanel((group, key) => {
-        view.city.refreshScenery(group, key)
-        view.antiAlias.reset()
-      }, closeEditor)
+      editor = createSceneryPanel(
+        (group, key) => {
+          if (!group || group === 'atmosphere') refreshLook()
+          if (group !== 'atmosphere') view.city.refreshScenery(group, key)
+          view.antiAlias.reset()
+        },
+        closeEditor,
+        refreshLook,
+      )
     }
     game.clearInput()
-    editor.show(view.traffic, view.camera.position)
+    editor.show(view.traffic, view.camera.position, prefs.preset)
     touch.show(false)
     document.exitPointerLock?.()
     main.hidden = true
@@ -237,7 +252,7 @@ window.addEventListener('blur', () => {
 /** Select visual preset `index`, save it and briefly show its name. */
 function selectPreset(index: number) {
   prefs.preset = index
-  setPreset(view, prefs.preset)
+  refreshLook()
   save()
   const label = element('#preset')
   label.textContent = 'Preset: ' + presets[prefs.preset].name
@@ -428,7 +443,7 @@ function drawFrame(now: number, dt: number) {
   if (!playing || tour || editor?.open) rangeHud.hidden = true
   if (editor?.open) {
     // Freeze gameplay and the tour camera while shaders keep animating.
-    time += dt
+    if (!editor.frozen) time += dt
     const preview = editor.preview
     view.draw(preview ?? game, 0, time, tour && !preview ? 'tour' : 'game', prefs.wet)
     sound.update(game, false, prefs, view)

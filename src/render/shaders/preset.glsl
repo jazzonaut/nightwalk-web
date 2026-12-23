@@ -4,7 +4,10 @@ uniform bool nightVision, inkMode;
 uniform float paperStrength, sceneColor, accentMix;
 uniform vec3 surfaceTint;
 uniform float muzzleFlash;
-uniform vec2 crop;
+uniform vec2 crop, balance;
+uniform int medium;
+uniform vec4 strokes;
+uniform float steps;
 uniform vec3 shadowTint, highlightTint, vignetteColor;
 uniform float mutedNeon,grading, contrast, saturation, chromatic;
 uniform float vignette, softness, filmGrain, time, speed;
@@ -48,6 +51,49 @@ vec3 painted(vec3 c){
     vec3 paint=mix(surface,honey,warmth);
     return mix(vec3(luminance(paint)),paint,saturation)+paperStrength*paper;
 }
+// Sample the scene before grading for contours. Keep paper fibres fixed to
+// the screen so marks don't swim when standing still.
+vec3 illustration(vec3 c){
+    vec2 px=strokes.y/(vec2(textureSize(tDiffuse,0))*crop);
+    vec2 p=gl_FragCoord.xy;
+    float tooth=grain(p)+.55*grain(floor(vec2(p.x+.36*p.y,p.y)*vec2(.21,.76)));
+    float rough=tooth*strokes.w;
+    vec2 uv=vUv+px*rough*vec2(.45,-.32);
+    vec3 left=sampleScene(uv-vec2(px.x,0.)),right=sampleScene(uv+vec2(px.x,0.));
+    vec3 up=sampleScene(uv+vec2(0.,px.y)),down=sampleScene(uv-vec2(0.,px.y));
+    vec2 gradient=vec2(luminance(right-left),luminance(up-down));
+    float edge=smoothstep(.04,.32,length(gradient))*strokes.z;
+    float light=clamp(luminance(c),0.,1.);
+    float bands=steps-1.;
+    if(medium==1){
+        // Dry brush. Drag pigment along the contour, breaking up flat washes.
+        vec2 tangent=vec2(-gradient.y,gradient.x)+vec2(.014,.006);
+        vec2 delta=px*tangent/max(.001,length(tangent))*(1.9+.75*rough);
+        vec3 brush=(sampleScene(uv+delta)+sampleScene(uv-delta)+left+right+up+down)/6.;
+        vec3 paint=c+.72*(1.-edge)*(brush-sampleScene(vUv));
+        float value=luminance(paint);
+        float wash=floor(max(0.,value+.045*rough)*bands+.5)/bands;
+        return (paint+.42*(wash-value))*(1.-.52*edge)+rough*.055;
+    }
+    if(medium==2){
+        // Screen print with narrow, ragged cuts between flat colour plates.
+        float cut=floor(clamp(sqrt(light)+.058*rough,0.,1.)*bands+.5)/bands;
+        vec3 ink=mix(vec3(.019,.028,.075),vec3(.98,.85,.61),cut*cut);
+        ink+=clamp(c-light,-.36,.36)*cut;
+        return ink*(1.-edge)+.036*rough;
+    }
+    // Graphite. Layer diagonal strokes in darker planes, leaving the
+    // brightest faces as bare stock and a trace of colour in luminous signs.
+    vec2 paper=p/strokes.y;
+    float wobble=.3*sin(paper.y*.18)+.9*rough;
+    float hatch=smoothstep(.35,.91,sin(dot(paper,vec2(.92,.62))+wobble));
+    float crossHatch=smoothstep(.44,.94,sin(dot(paper,vec2(.74,-1.13))+wobble));
+    float shade=1.-sqrt(light);
+    shade=mix(shade,floor(shade*bands+.5)/bands,.36);
+    float graphite=shade*(.57+.26*hatch+.22*crossHatch*shade)+edge*.75;
+    return mix(vec3(.96,.91,.80),vec3(.045,.048,.075),clamp(graphite,0.,1.))+.13*(c-light)+.072*rough;
+}
+
 void main(){
     vec2 offset=vUv-.5;
     float radius=length(offset);
@@ -79,6 +125,11 @@ void main(){
     // A slate neutral preserves blue-hour shadows as magenta and green recede.
     vec3 slate=mix(vec3(.65,.91,1.59),vec3(1.),smoothstep(.21,.61,peak));
     color=mix(color,slate*luminance(color),quiet);
+    }
+    if(medium!=0)color=mix(color,illustration(color),strokes.x);
+    if(balance.x!=0.||balance.y!=1.){
+        color=mix(vec3(luminance(color)),color,balance.y);
+        color*=1.+balance.x*vec3(.37,.04,-.34);
     }
     if(filmGrain>0.)color+=grain(vUv*1000.+time*2.5)*filmGrain*max(.3,1.-abs(luminance(color)-.5)*2.);
     if(vignette>0.){

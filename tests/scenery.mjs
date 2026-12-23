@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { scenery } from '../src/core/config.ts'
+import { scenery, defaultPreset, presetAtmospheres } from '../src/core/config.ts'
 
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
@@ -24,6 +24,33 @@ try {
   }
   await press('F2')
   await panel.waitFor()
+  await click('Atmosphere')
+  await click('Freeze time')
+  const startup = { ...scenery, atmosphere: presetAtmospheres[defaultPreset] }
+  assert.deepEqual(await exported(), startup)
+  await click('Amber stencil')
+  const amber = (await exported()).atmosphere
+  assert.equal(amber.skyline_softness, 2)
+  assert.deepEqual(amber, startup.atmosphere)
+  assert.equal(amber.volume_gain, 1.5)
+  await click('Dusky stencil')
+  const dusk = (await exported()).atmosphere
+  assert.ok(dusk.skyline_softness > 0)
+  await fill('skyline_softness', 0)
+  assert.deepEqual((await exported()).atmosphere, { ...dusk, skyline_softness: 0 })
+  await click('Sodium fog')
+  await panel.locator('#sc-medium').selectOption({ label: 'Pencil' })
+  await fill('fog_gain', 2.5)
+  await click('Show original')
+  const atmosphere = (await exported()).atmosphere
+  assert.equal(atmosphere.medium, 3)
+  assert.equal(atmosphere.fog_gain, 2.5)
+  assert.ok(atmosphere.warmth > 0)
+  await click('Show edits')
+  await click('Run clock')
+  await click('Reset group')
+  assert.deepEqual((await exported()).atmosphere, startup.atmosphere)
+  await click('Range')
   await panel.getByText('City of Landmarks', { exact: true }).click()
   for (const name of ['Tidewheel', 'Cascade fountain', 'Helix']) {
     await click(name)
@@ -133,7 +160,7 @@ try {
   edited.model_scale = scenery.model_scale
   assert.deepEqual(await exported(), edited)
   await click('Reset all')
-  assert.deepEqual(await exported(), scenery)
+  assert.deepEqual(await exported(), startup)
   await press('Escape')
   await click('New game')
   await click('Start game')

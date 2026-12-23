@@ -216,7 +216,7 @@
     "blends": [
       { "name": "Deep Indigo", "weight": 0.75 },
       { "name": "Blue Hour", "weight": 0.5 },
-      { "name": "Neon Wash", "weight": 0.25 }
+      { "name": "Neon Wash", "weight": 0.25, "atmosphere_variant": "Amber stencil" }
     ],
     "variants": [
       {

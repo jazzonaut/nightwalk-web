@@ -25,6 +25,10 @@ export function loadPreferences(initial = defaults): Preferences {
     for (const key of Object.keys(initial)) {
       if (Object.hasOwn(saved, key)) Object.assign(prefs, { [key]: saved[key] })
     }
+    // Older builds saved Neon Wash automatically even on the first launch.
+    // Once migrated, an explicit choice of Neon Wash persists like any other.
+    if (!saved.visualVersion && presets[saved.preset]?.name === 'Neon Wash')
+      prefs.preset = initial.preset
     Object.assign(prefs, restoreLevels(saved))
     // Older saves used SFX for both movement and environmental sounds.
     if (saved.ambienceVolume === undefined) prefs.ambienceVolume = prefs.sfxEnabled ? prefs.sfx : 0
@@ -39,6 +43,6 @@ export function loadPreferences(initial = defaults): Preferences {
 /** Save preferences, ignoring storage that is full or unavailable. */
 export function savePreferences(prefs: Preferences) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ ...prefs, audioVersion }))
+    localStorage.setItem(storageKey, JSON.stringify({ ...prefs, audioVersion, visualVersion: 1 }))
   } catch {}
 }

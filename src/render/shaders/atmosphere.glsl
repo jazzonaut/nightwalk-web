@@ -5,6 +5,7 @@ uniform vec4 stratus;
 uniform vec2 cityWind;
 uniform vec4 hazeRange,hazeOptics;
 uniform vec2 horizonRange;
+uniform float skylineSoftness;
 uniform vec3 hazeScatter;
 uniform float streetHaze,fogDensity, aerial, volumeDensity, volumeRange, mistHeight, flashPower;
 uniform vec3 fogTint, volumeLight, mistLight, boltLight;
@@ -182,20 +183,47 @@ vec3 scatterAlong(vec3 c,vec3 ray,float d,vec3 sky,float layerWeight){
     return mix(groundLight,distant,exp(-groundDepth));
 }
 
+// X adds haze to the sky, Y brings distant surfaces toward the sky.
+// At steep upward angles, favour the dark dome over the lit fog so the
+// roofs recede without turning the whole sky orange. Keep downward rays intact.
+vec2 skylineBlend(vec3 ray,float layer){
+    float exposed=1.-layer*lowAngle(ray);
+    float steep=smoothstep(.48,.92,abs(ray.y));
+    float overhead=ray.y>0.?steep*max(0.,skylineSoftness-1.):0.;
+    return exposed*(vec2(.5*min(1.,skylineSoftness)*(1.-steep))+vec2(.25,.75)*overhead);
+}
+
+// Pavement traditionally uses the full dome. Above softness one, bring
+// that background into the same air as the towers so their bases disappear.
+vec3 surfaceFog(vec3 c,vec3 ray,float d,bool pavement,out vec3 sky){
+    float layer=streetLayer();
+    // Above one, bring the transition closer and carry the same sky glow
+    // through the far buildings. Keep the two blend weights complementary.
+    float extra=max(0.,skylineSoftness-1.);
+    float start=mix(hazeRange.y,hazeRange.x,extra);
+    float end=mix(horizonRange.x,hazeRange.y,extra);
+    float distant=smoothstep(start,max(start+1.,end),d);
+    vec2 blend=skylineBlend(ray,layer);
+    float dome=1.-layer*lowAngle(ray)-blend.x;
+    float matchSky=pavement?extra:1.;
+    sky=air(ray,mix(1.,extra*distant*dome,matchSky));
+    vec3 surface=scatterAlong(c,ray,d,sky,layer);
+    return mix(surface,sky,distant*blend.y*matchSky);
+}
+
 vec3 fog(vec3 c){
-    vec3 v=P-cameraPosition;
+    vec3 v=P-cameraPosition,sky;
     float d=max(length(v),.001);
-    vec3 ray=v/d;
-    return scatterAlong(c,ray,d,air(ray,0.),streetLayer());
+    return surfaceFog(c,v/d,d,false,sky);
 }
 
 vec3 backdrop(vec3 ray,vec3 tint,float amount){
     float layer=streetLayer();
     // Use the same angular falloff as the low city lights. The aurora
     // and silhouette tint remain visible above the street canyon.
-    float weight=layer*lowAngle(ray);
+    float weight=layer*lowAngle(ray)+skylineBlend(ray,layer).x;
     vec3 sky=air(ray,1.-weight);
-    vec3 raw=mix(sky,tint,amount);
+    vec3 raw=mix(sky,tint,amount*(1.-max(0.,skylineSoftness-1.)));
     if(weight<=0.)return raw;
     return mix(raw,scatterAlong(raw,ray,horizonRange.y,sky,layer),weight);
 }
