@@ -8,6 +8,7 @@ import * as T from 'three'
 
 import { aliveness, core, tools, worldgen } from '../core/config.ts'
 import { clearance } from '../core/roads.ts'
+import { frontagePaletteSize } from '../core/frontage.ts'
 import { closingTime } from '../core/shop-hours.ts'
 
 import { rollerShiftEdges } from './architecture.ts'
@@ -203,7 +204,7 @@ c*=ambientScale*(.32+.22*abs(N.x)+.25*step(.46,q.y));
 c+=flashPower*flash*boltLight*.011*max(0.,dot(N,stormDirection));
 vec2 a=max(fwidth(grid),vec2(.004));
 // The integer holds both the frontage district and the larger quarter.
-int area=int(info.z)%3, ward=int(info.z)/3;
+int area=int(info.z)%3, ward=(int(info.z)%${frontagePaletteSize})/3;
 vec3 enamel=quarterTint[ward];
 vec3 localTint=mix(areaTint[area],enamel,.76);
 // Give a few towers a signature light. Their neighbours pick up the sky.
@@ -259,7 +260,8 @@ if(detail.z<0.){
 if(ground>0.&&L.y<shopTop){
     int service=(flags>>2)&7;
     uint branches=uint((flags>>5)&255);
-    c+=shopfront(u,w,L.y,towerSeed,N,service,area,branches)*(apartmentBlock?.74:1.);
+    int anchor=int(info.z)/${frontagePaletteSize}-1;
+    c+=shopfront(u,w,L.y,towerSeed,N,service,area,branches,anchor)*(apartmentBlock?.74:1.);
     // Diffuse spill from the district lamps at the bay divisions.
     int faceId=abs(N.x)>.5?(N.x>0.?1:2):(N.z>0.?3:4);
     if(faceId!=service){

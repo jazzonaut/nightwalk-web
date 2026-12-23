@@ -10,6 +10,7 @@ import { laneWidth, laneHalf } from '../core/street-plan.ts'
 import {
   cord,
   markets,
+  marketLayout,
   supports,
   pierOffset,
   pierBase,
@@ -517,7 +518,11 @@ export class Viaduct {
       color: T.Color,
     ) => box(stalls, x - facing * across, y, z + along, width, height, length, color)
 
-    part(0, 1.74, 0, 3.34, 3.48, 13.6, wood)
+    // Recess the service side behind the counter. Keep the rear hatches,
+    // enclosed ends and roof within the existing solid booth footprint.
+    part(-0.84, 1.74, 0, 1.66, 3.48, 13.6, wood)
+    part(0.82, 0.24, 0, 1.66, 0.48, 13.6, ink)
+    part(0.82, 3.01, 0, 1.66, 0.94, 13.6, wood)
     part(0.68, 3.76, 0, 5.2, 0.64, 14, ink)
 
     // Slatted end walls, folded signs and a weather cap on each booth.
@@ -547,7 +552,7 @@ export class Viaduct {
 
     // Three booths per row, each with its own awning colour.
     for (let j = -1; j <= 1; j++) {
-      const along = j * 4.6
+      const along = j * marketLayout.pitch
       const cloth = [new C(0x9d3929), new C(0x146467), new C(0x543158)][j + 1]
       matrix.makeRotationY(facing > 0 ? 0 : Math.PI).setPosition(x + facing * 1.66, 3.42, z + along)
       this.awnings.putMatrix(matrix, cloth)
@@ -575,17 +580,26 @@ export class Viaduct {
       }
       part(-1.81, 2.93, along, 0.08, 0.047, 2.78, lantern)
       part(-1.73, 1.8, along + 2.12, 0.18, 3.44, 0.18, ink)
-      part(1.7, 2.3, along, 0.1, 1.56, 4.51, ink)
-      box(this.signs, x - facing * 1.77, 2.77, z + along, 0.06, 1.09, 4.27, new C(j + 1, 0, 0))
+      part(1.7, 3, along, 0.1, 0.92, 4.51, ink)
+      part(0.04, 1.73, along, 0.09, 1.06, 4.44, ink)
+      part(0.13, 2.17, along, 0.18, 0.055, 4.32, lantern)
+      for (const end of [-1, 1]) {
+        part(0.84, 1.35, along + end * 2.22, 1.68, 1.82, 0.12, wood)
+        part(0.19, 1.56, along + end * 1.52, 0.38, 0.07, 1.25, brass)
+        for (let i = 0; i < 4; i++)
+          part(0.18, 1.76, along + end * (1.09 + i * 0.28), 0.19, 0.33, 0.2, i % 2 ? chalk : dark)
+      }
+      box(this.signs, x - facing * 1.77, 2.99, z + along, 0.06, 0.85, 4.27, new C(j + 1, 0, 0))
 
       // Customer counter, canopy valance and stools on the courtyard side.
-      part(2.08, 0.76, along, 0.95, 1.52, 4.45, wood)
+      part(marketLayout.counter, 0.76, along, 0.95, 1.52, 4.45, wood)
       part(2.09, 1.51, along, 1.08, 0.13, 4.52, brass)
       part(2.56, 1.41, along, 0.06, 0.04, 4.46, lantern)
       part(2.5, 3.38, along, 0.14, 0.048, 4.05, lantern)
       for (let k = -3; k <= 3; k++) {
         part(3.19, 3.38, along + k * 0.64, 0.1, 0.52, 0.62, cloth)
         part(3.25, 3.24, along + k * 0.64, 0.03, 0.05, 0.56, brass)
+        if (Math.abs(k) < 2) continue // Keep the serving hatch clear between the condiment racks.
         part(1.94, 1.74, along + k * 0.43, 0.13, 0.34, 0.13, k % 2 ? dark : brass)
         part(1.94, 1.94, along + k * 0.43, 0.06, 0.09, 0.06, chalk)
       }

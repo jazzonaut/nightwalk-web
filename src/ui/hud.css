@@ -143,17 +143,14 @@
 #hud.with-optics #notice {
   top: 9vmin;
 }
-#hud.with-optics :is(.aim, .equipment),
-#hud.contract :is(#points, #fuel, #popups) {
+#hud.with-optics :is(.aim, .equipment) {
   display: none;
 }
 #hud.with-optics #fps {
   top: auto;
   bottom: 1vmin;
 }
-#hud.contract aside {
-  top: 10vmin;
-}
+
 #hint {
   display: flex;
   flex-wrap: wrap;
@@ -239,7 +236,7 @@
   filter: drop-shadow(0 0 1px #010711) drop-shadow(0 1px 1px #010711);
 }
 .focus-only .crosshair,
-#range-hud:is(.scoped, .tracking, .observing) .crosshair {
+#range-hud:is(.scoped, .tracking) .crosshair {
   display: none;
 }
 .equipment {

@@ -1,11 +1,30 @@
 {
   "skywalks": {
     "level_height_m": 8,
-    "maximum_roof_m": 116,
+    "maximum_roof_m": 130,
     "treads_per_flight": 20,
     "minimum_street_m": 32
   },
   "seed": 12345,
+  "planner": {
+    "region_m": 960,
+    "centre_spacing_avenues": 2,
+    "centre_reach_m": 144,
+    "main_street_m": 56,
+    "local_speed_fraction": 0.65,
+    "local_density_fraction": 0.55,
+    "minimum_parcel_m": 10,
+    "alley_m": 3,
+    "passage_m": 4,
+    "court_m": 8,
+    "split_jitter_fraction": 0.25
+  },
+  "audit": {
+    "radius_chunks": 25,
+    "max_radius_chunks": 50,
+    "facing_width_m": 6,
+    "facing_height_m": 12
+  },
   "sky_courts": {
     "enabled": true,
     "traffic_speed_mps": 8,
@@ -13,7 +32,6 @@
     "traffic_spacing_m": 28,
     "market_floor": 8,
     "tea_bays": 6,
-    "tea_address": [3, 2],
     "upper_floors": [20, 24, 30],
     "minimum_run_m": 32,
     "comet_bend_m": 1.24,
@@ -73,7 +91,7 @@
     "market_min_m": 32
   },
   "waterways": {
-    "spawn": [0, 0, -0.7853981633974483, 0],
+    "spawn": [0, 0, -2.356194490192345, 0],
     "first_center": -168,
     "spacing": 416,
     "sample_step": 8,
@@ -137,7 +155,6 @@
     "square_min_span": 24,
     "heritage_max_height": 84,
     "renovation_chance": 0.05,
-    "edge_margin": 1.5,
     "massing": {
       "enabled": true,
       "midrise_ratio": 12,

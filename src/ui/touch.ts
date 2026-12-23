@@ -159,7 +159,7 @@ export function createTouchControls(
         else if (button === act) {
           hold(actions.overhead, false)
           hold(actions.interact, false)
-        } else game().release()
+        }
       },
     )
   }
@@ -172,7 +172,7 @@ export function createTouchControls(
     active.clear()
     for (const code of held) game().keys.delete(code)
     held.clear()
-    game().release()
+
     nub.style.transform = ''
     stick.classList.remove('running')
   }
@@ -189,15 +189,8 @@ export function createTouchControls(
     const g = game()
     label(jump, g.street.sky ? 'Up' : g.range?.tracking ? 'Return' : 'Jump')
     label(act, g.street.sky ? 'Down' : g.street.aboard ? 'Brake' : 'Act')
-    label(use, g.tool === 'Rifle' ? 'Fire' : g.tool === 'Binoculars' ? 'Log' : 'Use')
-    label(
-      alt,
-      g.range?.tracking || g.street.aboard || g.viewPrism
-        ? 'Exit'
-        : g.tool === 'Rifle' || g.tool === 'Binoculars'
-          ? 'Scope'
-          : 'Alt',
-    )
+    label(use, g.tool === 'Rifle' ? 'Fire' : 'Use')
+    label(alt, g.range?.tracking || g.street.aboard ? 'Exit' : g.tool === 'Rifle' ? 'Scope' : 'Alt')
   }
   return { show, clear, update }
 }

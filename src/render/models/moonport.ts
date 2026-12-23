@@ -11,6 +11,7 @@ import {
   lantern,
   pendant,
   bronze as brass,
+  opal,
   paving,
   timber,
   lacquer,
@@ -29,7 +30,6 @@ import {
   steel,
   bulb,
   glass as glassPaint,
-  retainingWall,
 } from '../metalwork.ts'
 
 const cfg = worldgen.moonport,
@@ -123,10 +123,127 @@ export function portModel(p: Port, garden = new PortGarden(), m = new PortShell(
   return m.build()
 }
 
+// Recess the service arcade behind the contact plane of the shipping channel.
+function quay(m: PortShell, b: PortModule, port: Port) {
+  const { x, y, z, w, h, d } = b
+  const top = y + h / 2,
+    bottom = y - h / 2,
+    side = Math.sign(x)
+  const inner = x - (side * w) / 2,
+    corner = 0.65
+  const stone = -57,
+    arcade = -58
+  const saved = m.pivot
+  const low = top - 5.3,
+    high = top - 0.74,
+    mid = (low + high) / 2
+
+  // The north tower projects through the back of the plinth. Stop the
+  // arcade at its inner jamb so it cannot crop the last fanlight.
+  const wing = port.modules.find(
+    (part) =>
+      part.kind === 'tower' && Math.sign(part.x) === side && part.z - part.d / 2 < z - d / 2,
+  )
+  const rearWidth = wing ? Math.abs(wing.x - inner) - wing.w / 2 : w
+  // Keep the outside face just inside the tower cladding.
+  const centre = x - side * 0.025
+  const width = w - 0.05
+
+  // The water table and bronze reveal wrap continuously around both corners.
+  m.box([centre, (bottom + low) / 2, z], [width, low - bottom, d], stone)
+  m.box([centre, top - 0.24, z], [width, 0.48, d], limestone)
+  m.box([x, top - 0.59, z], [w - 0.18, 0.22, d - 0.18], enamel)
+  m.box([x, top - 0.71, z], [w - 0.12, 0.06, d - 0.12], brass)
+  m.box([centre + side * 0.4, mid, z], [width - 0.8, high - low, d - 1.6], stone)
+
+  function face(normalX: number, normalZ: number, length: number) {
+    const channel = normalX !== 0
+    const start = channel ? z - d / 2 + corner : inner + side * corner
+    const span = length - 2 * corner
+    const count = Math.max(1, Math.round(span / 6))
+    const pitch = span / count
+    function block(
+      u: number,
+      height: number,
+      inset: number,
+      width: number,
+      rise: number,
+      depth: number,
+      paint: number,
+    ) {
+      const offset = inset + depth / 2
+      m.box(
+        channel
+          ? [inner - normalX * offset, height, u]
+          : [u, height, z + normalZ * (d / 2 - offset)],
+        channel ? [depth, rise, width] : [width, rise, depth],
+        paint,
+      )
+    }
+    // Local distance from the first pier controls the arch and fanlight pattern.
+    m.pivot = [channel ? start : Math.abs(start), pitch]
+    block(channel ? z : inner + (side * length) / 2, mid, 0.52, span, high - low, 0.32, arcade)
+    m.pivot = saved
+    for (let i = 1; i < count; i++) {
+      const u = start + (channel ? 1 : side) * i * pitch
+      block(u, mid, 0.12, 0.94, high - low, 0.72, stone)
+      block(u, high - 0.19, 0.06, 1.32, 0.38, 0.8, limestone)
+      block(u, low + 0.46, 0.04, 1.21, 0.92, 0.82, stone)
+      block(u, mid, 0.045, 0.23, high - low - 1.4, 0.09, brass)
+    }
+  }
+  face(-side, 0, d)
+  for (const sign of sides) {
+    const length = sign < 0 ? rearWidth : w
+    face(0, sign, length)
+    for (const end of sides) {
+      const u = inner + side * (end === side ? length - corner : corner),
+        v = z + sign * (d / 2 - corner)
+      m.box([u, mid, v], [2 * corner - 0.08, high - low, 2 * corner - 0.08], stone)
+      if (end === side) continue
+      // Paired recessed amber guides on both approaches to the ferry passage.
+      m.box([u, high - 1.48, v + sign * 0.56], [0.64, 2.38, 0.12], enamel)
+      for (const rib of sides)
+        m.box([u + rib * 0.135, high - 1.48, v + sign * 0.63], [0.14, 2.06, 0.04], warm)
+    }
+  }
+}
+
+// Coffers sit inside the original one-metre deck. The walking surface,
+// headroom and the full opening beneath the bridge remain unchanged.
+function galleryDeck(m: PortShell, b: PortModule) {
+  const { x, y, z, w, h, d } = b
+  const bottom = y - h / 2
+  m.box([x, y + 0.12, z], [w, h - 0.24, d], paving)
+  for (const s of sides) {
+    const edge = z + s * (d / 2 - 0.16)
+    m.box([x, bottom + 0.12, edge], [w, 0.24, 0.32], lacquer)
+    m.box([x, bottom + 0.03, edge], [w, 0.06, 0.12], brass)
+  }
+  const bays = Math.ceil(w / d),
+    pitch = w / bays
+  for (let j = 0; j <= bays; j++) {
+    const u = x + (j - bays / 2) * pitch
+    const end = j === 0 || j === bays
+    const rib = end ? u - Math.sign(u - x) * 0.075 : u
+    m.box([rib, bottom + 0.14, z], [end ? 0.15 : 0.3, 0.2, d - 0.64], lacquer)
+    m.box([rib, bottom + 0.045, z], [0.09, 0.075, d - 0.64], brass)
+    if (j === bays) continue
+    const centre = u + pitch / 2
+    m.box([centre, bottom + 0.21, z], [pitch * 0.79, 0.09, d * 0.7], enamel)
+    m.box([centre, bottom + 0.14, z], [pitch * 0.62, 0.07, 0.45], brass)
+    m.box([centre, bottom + 0.09, z], [pitch * 0.5, 0.05, 0.16], opal)
+  }
+}
+
 function structure(m: PortShell, p: Port, rng: Rng, garden: PortGarden) {
   for (const b of p.modules) {
     const { x, y, z, w, h, d, kind } = b
     if (kind === 'halo') continue
+    if (kind === 'base') {
+      quay(m, b, p)
+      continue
+    }
     if (kind === 'track') {
       m.box([x, y, z], [w, h, d], enamel)
       for (const sign of sides) {
@@ -187,11 +304,11 @@ function structure(m: PortShell, p: Port, rng: Rng, garden: PortGarden) {
       wall(m, b, b.slope)
       continue
     }
-    m.box(
-      [x, y, z],
-      [w, h, d],
-      kind === 'deck' ? paving : kind === 'base' ? retainingWall : apartments,
-    )
+    if (kind === 'deck' && z === half + cfg.gallery_m / 2 && d === cfg.gallery_m) {
+      galleryDeck(m, b)
+      continue
+    }
+    m.box([x, y, z], [w, h, d], kind === 'deck' ? paving : apartments)
     if (kind === 'tower') {
       const top = y + h / 2
       for (const s of sides) {

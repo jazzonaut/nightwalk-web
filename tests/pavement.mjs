@@ -260,8 +260,8 @@ try {
     canvas.height = height
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const points = []
-    for (let x = -5; x <= -3; x += 0.1)
-      for (let z = -7; z <= -4; z += 0.1)
+    for (let x = 5; x <= 7; x += 0.1)
+      for (let z = 182; z <= 185; z += 0.1)
         points.push(v.camera.position.clone().set(x, v.city.ground.position.y, z))
     const emission = uniforms.windowEmission
     const power = emission.value
@@ -288,7 +288,7 @@ try {
           const pose = [
             1,
             3.4,
-            8 + (motion === 'walk' ? i * 0.015 : 0),
+            200 + (motion === 'walk' ? i * 0.015 : 0),
             -0.25 + (motion === 'turn' ? i * 0.002 : 0),
             -0.21,
           ]
@@ -365,7 +365,7 @@ try {
     radius.value = 0
     const off = sample()
     radius.value = coverage
-    capture([-27, 166, 34, 0, -1.06])
+    capture([-23, 138, -30, 0, -1.45])
     const roofBlue = median([350, 320, 260, 120], true)
     capture([1, 320, 8, 0.9, -0.3])
     const aurora = median([385, 56, 395, 66])
@@ -514,7 +514,7 @@ try {
     const peaks = []
     for (const [x, y, z, pitch] of [
       [-26.5, 2, -6, 0.045],
-      [-27, 2.25, 46, 0.08],
+      [-27, 2.25, 191, 0.08],
     ]) {
       let peak = 0
       for (let i = -15; i <= 15; i++) {
@@ -543,7 +543,7 @@ try {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const results = []
     for (const [name, tag, x, z] of [
-      ['Kissa', 2, -26.75, 41.77],
+      ['Kissa', 2, -26.75, 185.77],
       ['Blue Hour', 1, -26.75, -11.73],
       ['Night Line', 3, 84.25, -85.74],
     ]) {

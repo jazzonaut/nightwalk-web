@@ -17,6 +17,7 @@ const motorway = worldgen.motorway,
 
 const concrete = new T.Color(0x77819a),
   beam = new T.Color(0x37415c),
+  bronze = new T.Color(0xb68956),
   asphalt = new T.Color(0x222937),
   paint = new T.Color(0xe1e4cb),
   amber = new T.Color(2.2, 0.55, 0.09)
@@ -28,6 +29,8 @@ const matrix = new T.Matrix4()
 
 /** Instances reserved per chord when sizing a pooled batch. */
 const instancesPerChord = 32
+// Four extra shaft castings and two pairs of collar bands per foot.
+const pierTrimCount = 8
 
 /** Row height of each route sign in the atlas, in pixels; four rows fill the sheet. */
 const signRow = 192
@@ -97,7 +100,10 @@ export class MotorwayRoads {
 
     for (const [key, chords] of visible) {
       if (this.active.has(key)) continue
-      const size = chords.length * instancesPerChord
+      const size = chords.reduce(
+        (sum, c) => sum + instancesPerChord + (c.pier ? pierTrimCount * (c.portal ? 2 : 1) : 0),
+        0,
+      )
       const free = this.pool.findIndex((batch) => batch.instanceMatrix.count >= size)
       const batch =
         free < 0
@@ -252,7 +258,18 @@ export class MotorwayRoads {
       // `pier` is the support height in metres; portals straddle a street with two feet.
       for (const foot of portal ? [-pierOffset, pierOffset] : [0]) {
         const diameter = motorway.pier_radius_m * 2
-        box(foot, pier / 2, diameter, pier, diameter, concrete)
+        // A cruciform shaft leaves four recessed corners inside the original
+        // square footprint. Two warm metal splines catch the roadway light.
+        box(foot, pier / 2, diameter * 0.84, pier, diameter * 0.84, beam)
+        box(foot, pier / 2, diameter, pier, diameter * 0.56, concrete)
+        box(foot, pier / 2, diameter * 0.56, pier, diameter, concrete)
+        box(foot, pier / 2, diameter * 0.11, pier, diameter + 0.045, bronze)
+        box(foot, pier / 2, diameter + 0.045, pier, diameter * 0.11, bronze)
+        const collar = 2 * pierBase - 0.08
+        for (const y of pier > 6 ? [pier * 0.5, pier - 2] : []) {
+          box(foot, y, collar, 0.48, collar, beam)
+          box(foot, y - 0.16, collar + 0.05, 0.09, collar + 0.05, bronze)
+        }
         box(foot, 1, 2 * pierBase - 0.04, 2, 2 * pierBase - 0.04, beam)
         box(foot, 2, 2 * pierBase, 0.12, 2 * pierBase, this.guide)
       }

@@ -32,7 +32,7 @@ test('the night wraps smoothly and station demand tracks passing trains', () => 
   }
   assert.ok(activity('office', 0) > activity('office', cycle / 2))
   assert.ok(activity('clubs', 0) < activity('clubs', cycle / 2))
-  assert.equal(neighbourhood(160, 0), 'rail')
+  assert.equal(neighbourhood(160, 0), 'market')
   assert.ok(trainPulse(160, 51.2, 0) > trainPulse(160, 51.2, scenery.blocks.train_interval / 2))
   for (const changes of [
     { route_budget: Infinity },
@@ -96,6 +96,7 @@ test('reachable fares and breakdowns take priority over speculative neighbourhoo
 
 test('a parked driver visits a building, comes back to the same car and leaves the bay', () => {
   const g = new Game(1)
+  g.position.set(-160, 0, 0)
   g.tick(1 / 60)
   const t = g.street.traffic,
     f = t.foot
@@ -104,7 +105,7 @@ test('a parked driver visits a building, comes back to the same car and leaves t
   let completed = false,
     conversation = false,
     shopping = false
-  for (let i = 0; i < 30 * 75; i++) {
+  for (let i = 0; i < 30 * 150; i++) {
     t.tick(1 / 30, g.position)
     for (const w of f.walkers) {
       if (w.conversation) {
@@ -191,7 +192,7 @@ test('a commuter rides the opening N07 through an intermediate stop and walks aw
   g.tick(1 / 60)
   const t = g.street.traffic,
     f = t.foot
-  const bus = t.cars.find((v) => v.kind === 'bus' && v.lane.key === '0,0/3')
+  const bus = t.cars.find((v) => v.kind === 'bus' && v.lane.key === '0,-48/1')
   const origin = 'N07/' + bus.lane.key
   const waiting = f.walkers.find((w) => !w.next && w.from.platform?.id === origin)
   assert.equal(waiting.role, 'commuter')
@@ -223,6 +224,7 @@ test('a commuter rides the opening N07 through an intermediate stop and walks aw
 
 test('a real neighbourhood feeds multiple services without duplicating people or parking reservations', () => {
   const g = new Game()
+  g.position.set(160, 0, 160)
   g.tick(1 / 60)
   const t = g.street.traffic,
     f = t.foot

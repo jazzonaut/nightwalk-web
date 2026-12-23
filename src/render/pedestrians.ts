@@ -5,8 +5,7 @@
  */
 import * as T from 'three'
 
-import type { Blacklist } from '../core/blacklist.ts'
-import { detailFraction, blacklist, roadTraffic, scenery } from '../core/config.ts'
+import { detailFraction, roadTraffic, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { pedestrianSize, regulars, walkingModel } from '../core/wardrobe.ts'
 import { Batch, uploadInstances } from './batch.ts'
@@ -73,7 +72,8 @@ void main(){
  vec3 p=position,n=normal;
  state=instanceColor;
 #ifdef WALKER
- distantWeight=attention.w;
+ // Negative values encode the local hip drop for a seated pose.
+ distantWeight=max(0.,attention.w);
 #endif
 #ifdef PLATFORM
  albedo=color.rgb;
@@ -116,7 +116,8 @@ void main(){
  // without changing the horizontal distance travelled by a planted foot.
  vec3 gait=fract(state.b*vec3(83.,103.,131.))-.5;
  float recovery=state.g*abs(state.g);
- float drop=2.*bone-sqrt(4.*bone*bone-reach*reach);
+ bool seated=attention.w<0.;
+ float drop=seated?-attention.w:2.*bone-sqrt(4.*bone*bone-reach*reach);
  p.y-=drop;
  #ifdef PASSENGER
  // The long coat follows the forward knee. Ease the leg deformation
@@ -129,7 +130,7 @@ void main(){
  #endif
    float side=sign(position.x);
    float lift=(.078+.032*gait.x)*pow(max(0.,side*state.g),1.5);
-   vec2 ankle=vec2(lift+drop,side*reach);
+   vec2 ankle=vec2(lift+drop,seated?.46+.035*side:side*reach);
    vec2 axis=ankle-vec2(2.*bone,0.);
    vec2 knee=.5*ankle+normalize(vec2(axis.y,-axis.x))*sqrt(max(0.,bone*bone-.25*dot(axis,axis)));
    vec2 down=vec2(-bone,0.);
@@ -148,9 +149,9 @@ void main(){
    // Counter-swing the free sleeve. Keep the other hand fixed to the handle.
    float swing=-sign(position.x)*(reach*(.92+.45*gait.y)+.034*recovery)*smoothstep(0.,.2,1.47-position.y);
    // Lift one free sleeve towards the counter, independent of the planted feet.
-   if(position.x>0.)swing+=attention.z*smoothstep(0.,.16,1.47-position.y);
+   if(position.x>0.||seated)swing+=attention.z*smoothstep(0.,.16,1.47-position.y);
    mat2 shoulder=mat2(cos(swing),-sin(swing),sin(swing),cos(swing));
-   vec2 pivot=vec2(1.43,0.);
+   vec2 pivot=vec2(1.43-drop,0.);
    p.yz=pivot+shoulder*(p.yz-pivot);
    n.yz=shoulder*n.yz;
  }
@@ -638,28 +639,24 @@ export class Pedestrians {
       this.putWalker(kit, p, rotation, scale, reach, lift, wardrobe, look, time, gesture, weight)
   }
 
-  private targetRotation = new T.Quaternion()
-  private up = new T.Vector3(0, 1, 0)
-
-  /** Keep the commuter rig at human scale along the range's east-west patrol. */
-  rangeTarget(range: Blacklist) {
-    const phase = ((range.elapsed * range.patrolSpeed) / blacklist.stride_m) * 2 * Math.PI
-    this.targetRotation.setFromAxisAngle(this.up, (range.heading * Math.PI) / 2)
-    this.putWalker(
-      this.commuter,
-      range.target,
-      this.targetRotation,
-      unit,
-      (blacklist.stride_m / (2 * Math.PI)) * Math.sin(phase),
-      Math.cos(phase),
-      -1,
-      0,
-      range.elapsed,
-      0,
-    )
+  /** Bare-handed local actor. A positive seat height in metres plants the hips above the slats. */
+  resident(
+    p: T.Vector3,
+    rotation: T.Quaternion,
+    variant: number,
+    look: number,
+    time: number,
+    gesture: number,
+    seatHeight = 0,
+  ) {
+    const scale = pedestrianSize(variant, this.bodyScale)
+    if (!this.isVisible(this.stroller, p, rotation, this.activityEnd.value, scale)) return
+    // Keep soles at floor level. Reserve 10 cm of soft tissue below the hip joint.
+    const drop = seatHeight ? T.MathUtils.clamp(0.8 - seatHeight / scale.y, 0.01, 0.46) : 0
+    this.putWalker(this.stroller, p, rotation, scale, 0, 0, variant, look, time, gesture, -drop)
   }
 
-  /** Append one walking instance, with its attention attribute (look, bob, gesture, distant weight). */
+  /** Append one walking instance, with gaze, bob, gesture and distant weight (negative for seated hip drop). */
   private putWalker(
     model: Batch,
     p: T.Vector3,

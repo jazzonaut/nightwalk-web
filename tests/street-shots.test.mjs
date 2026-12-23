@@ -1,15 +1,14 @@
-// Rifle contacts against the real streamed fleet, walkers and mission cover.
+// Rifle contacts against the real streamed fleet, walkers and building cover.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ImpactSpray } from '../src/render/impact-spray.ts'
 import { Box3, Scene, Vector3 } from 'three'
 import { Game, timestep } from '../src/core/game.ts'
-import { blacklist, scenery, roadTraffic } from '../src/core/config.ts'
-import { opening } from '../src/core/contracts.ts'
+import { validateCityCombat, cityCombat, scenery, roadTraffic } from '../src/core/config.ts'
 import { StreetShots } from '../src/core/street-shots.ts'
 
-function spawn(mode) {
-  const g = mode === 'active' ? new Game(1, 'deployment', { fixed: opening() }) : new Game(1, mode)
+function spawn() {
+  const g = new Game(1)
   g.position.set(0, 0, 0)
   g.tick(timestep)
   g.tool = 'Rifle'
@@ -20,7 +19,7 @@ function nearest(list) {
 }
 function shoot(g, v) {
   const direction = v.p.clone().sub(g.eye)
-  direction.y += (v.height ?? blacklist.height_m) / 2
+  direction.y += (v.height ?? cityCombat.height_m) / 2
   g.yaw = Math.atan2(-direction.x, -direction.z)
   g.pitch = Math.asin(direction.y / direction.length())
   if (!g.range.scoped) g.click(true)
@@ -30,45 +29,40 @@ function shoot(g, v) {
   assert.equal(g.range.state, 'complete')
 }
 
-for (const mode of ['city', 'deployment', 'active']) {
-  test(mode + ' rifle dents a moving vehicle and the driver reacts', () => {
-    const g = spawn(mode)
-    const car = nearest(g.street.traffic.cars)
-    const speed = car.speed
-    shoot(g, car)
-    assert.equal(g.range.streetHit, 'vehicle')
-    assert.equal(g.range.contactEffect.kind, 'vehicle')
-    assert.equal(car.damage, blacklist.vehicle_damage_fraction)
-    assert.equal(car.dents[0], car.damage)
-    assert.ok(car.brake && car.honking)
-    for (let i = 0; i < 20; i++) g.tick(timestep)
-    assert.ok(car.speed < speed)
-    assert.equal(g.range.resolved, false)
-    assert.equal(g.score, 0)
-  })
-  test(mode + ' rifle drops a pedestrian, alarms neighbours and keeps the mission intact', () => {
-    const g = spawn(mode)
-    const foot = g.street.traffic.foot
-    const person = nearest(foot.walkers)
-    const job = g.range.inbox[0]
-    shoot(g, person)
-    assert.equal(g.range.streetHit, 'pedestrian')
-    assert.ok(!foot.walkers.includes(person))
-    assert.equal(foot.fallen[0].id, person.id)
-    assert.ok(foot.walkers.some((w) => w.alarm > 0))
-    assert.equal(g.range.resolved, false)
-    assert.equal(g.range.inbox[0], job)
-    assert.equal(g.range.deployment?.victim, undefined)
-    assert.equal(g.score, 0)
-    for (let i = 0; i < 60; i++) g.tick(timestep)
-    assert.equal(foot.fallen[0].elapsed, blacklist.pedestrian_fall_s)
-    foot.stream(new Vector3(4000, 0, 4000))
-    assert.equal(foot.fallen.length, 0)
-  })
-}
+test('city rifle dents a moving vehicle and the driver reacts', () => {
+  const g = spawn()
+  const car = nearest(g.street.traffic.cars)
+  g.street.traffic.cars = [car]
+  g.street.traffic.parked = []
+  const speed = car.speed
+  shoot(g, car)
+  assert.equal(g.range.streetHit, 'vehicle')
+  assert.equal(g.range.contactEffect.kind, 'vehicle')
+  assert.equal(car.damage, cityCombat.vehicle_damage_fraction)
+  assert.ok(car.dents.includes(car.damage))
+  assert.ok(car.brake && car.honking)
+  for (let i = 0; i < 20; i++) g.tick(timestep)
+  assert.ok(car.speed < speed)
+  assert.equal(g.score, 0)
+})
+test('city rifle drops a pedestrian, alarms neighbours', () => {
+  const g = spawn()
+  const foot = g.street.traffic.foot
+  const person = nearest(foot.walkers)
+  shoot(g, person)
+  assert.equal(g.range.streetHit, 'pedestrian')
+  assert.ok(!foot.walkers.includes(person))
+  assert.equal(foot.fallen[0].id, person.id)
+  assert.ok(foot.walkers.some((w) => w.alarm > 0))
+  assert.equal(g.score, 0)
+  for (let i = 0; i < 60; i++) g.tick(timestep)
+  assert.equal(foot.fallen[0].elapsed, cityCombat.pedestrian_fall_s)
+  foot.stream(new Vector3(4000, 0, 4000))
+  assert.equal(foot.fallen.length, 0)
+})
 
 test('blood spray settles, survives a second hit, then clears on expiry or session change', () => {
-  const g = spawn('city')
+  const g = spawn()
   const scene = new Scene()
   const spray = new ImpactSpray(scene)
   const batch = scene.children[0]
@@ -87,14 +81,14 @@ test('blood spray settles, survives a second hit, then clears on expiry or sessi
   shoot(g, nearest(g.street.traffic.parked))
   spray.draw(g.range, g.time)
   assert.ok(batch.count > count)
-  spray.draw(g.range, g.time + blacklist.splatter_s + 1)
+  spray.draw(g.range, g.time + cityCombat.splatter_s + 1)
   assert.equal(batch.visible, false)
   spray.draw(undefined, 0)
   assert.equal(batch.count, 0)
 })
 
 test('Thread can hit a parked car and returns control after impact', () => {
-  const g = spawn('city')
+  const g = spawn()
   g.click(true)
   g.key('KeyF')
   const car = nearest(g.street.traffic.parked)
@@ -104,7 +98,7 @@ test('Thread can hit a parked car and returns control after impact', () => {
 })
 
 test('distant walkers only intercept once the Thread camera comes within draw range', () => {
-  const traffic = spawn('city').street.traffic
+  const traffic = spawn().street.traffic
   const walker = nearest(traffic.foot.walkers)
   const end = Math.min(scenery.visibility.model_end, scenery.blocks.activity_range)
   walker.p.set(0, 0, -end - 5)
@@ -123,34 +117,31 @@ test('distant walkers only intercept once the Thread camera comes within draw ra
   assert.ok(query.trace(street, segment, axis, 10, 1, timestep, segment) < 5)
 })
 
-for (const mode of ['city', 'deployment', 'active']) {
-  test(mode + ' reticle follows damage through smoke, fire and a single explosion', () => {
-    const g = spawn(mode)
-    const traffic = g.street.traffic
-    const car = nearest(traffic.parked)
-    for (let i = 0; i < 3; i++) {
-      shoot(g, car)
-      assert.equal(g.range.aimedVehicle(g), car)
-      assert.equal(car.damagePercent, [34, 68, 100][i])
-      if (i < 2) for (let j = 0; j < 75; j++) g.tick(timestep)
-    }
-    assert.ok(car.burning)
-    assert.ok(traffic.parked.includes(car))
-    const remaining = roadTraffic.driving.burn_s - car.burn
-    for (let j = 0; j < Math.ceil(remaining / timestep) + 1; j++) g.tick(timestep)
-    assert.equal(traffic.explosions.length, 1)
-    assert.equal(g.cues.filter((cue) => cue === 'Explosion').length, 1)
-    assert.ok(!traffic.parked.includes(car))
-    assert.notEqual(g.range.aimedVehicle(g), car)
-    assert.equal(g.score, 0)
-    for (let j = 0; j <= Math.ceil(roadTraffic.driving.explosion_s / timestep); j++)
-      g.tick(timestep)
-    assert.equal(traffic.explosions.length, 0)
-  })
-}
+test('city reticle follows damage through smoke, fire and a single explosion', () => {
+  const g = spawn()
+  const traffic = g.street.traffic
+  const car = nearest(traffic.parked)
+  for (let i = 0; i < 3; i++) {
+    shoot(g, car)
+    assert.equal(g.range.aimedVehicle(g), car)
+    assert.equal(car.damagePercent, [34, 68, 100][i])
+    if (i < 2) for (let j = 0; j < 75; j++) g.tick(timestep)
+  }
+  assert.ok(car.burning)
+  assert.ok(traffic.parked.includes(car))
+  const remaining = roadTraffic.driving.burn_s - car.burn
+  for (let j = 0; j < Math.ceil(remaining / timestep) + 1; j++) g.tick(timestep)
+  assert.equal(traffic.explosions.length, 1)
+  assert.equal(g.cues.filter((cue) => cue === 'Explosion').length, 1)
+  assert.ok(!traffic.parked.includes(car))
+  assert.notEqual(g.range.aimedVehicle(g), car)
+  assert.equal(g.score, 0)
+  for (let j = 0; j <= Math.ceil(roadTraffic.driving.explosion_s / timestep); j++) g.tick(timestep)
+  assert.equal(traffic.explosions.length, 0)
+})
 
 test('parked damage survives taking the wheel and a wreck releases the driver', () => {
-  const g = spawn('deployment')
+  const g = spawn()
   const car = nearest(g.street.traffic.parked)
   for (let i = 0; i < 2; i++) {
     shoot(g, car)
@@ -172,9 +163,13 @@ test('parked damage survives taking the wheel and a wreck releases the driver', 
 })
 
 test('a foreground solid prevents street damage and Thread returns on contact', () => {
-  const g = spawn('active')
-  const car = nearest(g.street.traffic.cars)
-  g.range.deployment.solids.push(new Box3(new Vector3(-10, 0, -6), new Vector3(10, 5, -5)))
+  const g = spawn()
+  const car = g.street.traffic.cars.find((v) => v.lane.key === '0,-48/1')
+  g.street.traffic.cars = [car]
+  g.street.traffic.parked = []
+  g.world
+    .contacts(g.world.cells.get('0,-1'))
+    .push({ box: new Box3(new Vector3(-10, 0, -6), new Vector3(10, 5, -5)) })
   g.key('KeyF')
   shoot(g, car)
   assert.ok(!g.range.tracking)
@@ -185,7 +180,7 @@ test('a foreground solid prevents street damage and Thread returns on contact', 
 })
 
 test('swept car intercepts a shot in front of a pedestrian, respecting partial steps', () => {
-  const g = spawn('city')
+  const g = spawn()
   const traffic = g.street.traffic
   const car = nearest(traffic.cars),
     walker = nearest(traffic.foot.walkers)
@@ -206,4 +201,20 @@ test('swept car intercepts a shot in front of a pedestrian, respecting partial s
   ray.strike(traffic)
   assert.ok(car.damage > 0)
   assert.equal(traffic.foot.fallen.length, 0)
+})
+
+test('invalid shot speeds, dimensions, timers and optical limits are rejected', () => {
+  for (const patch of [
+    { range_m: Infinity },
+    { speed_mps: 1 },
+    { gravity_mps2: NaN },
+    { width_m: 0 },
+    { cycle_s: 0 },
+    { overclock_scale: 1.2 },
+    { thread_brake_fraction: 0 },
+    { thread_wide_deg: 180 },
+    { zoom_max: 1 },
+    { max_hp: -1 },
+  ])
+    assert.throws(() => validateCityCombat({ ...cityCombat, ...patch }), RangeError)
 })

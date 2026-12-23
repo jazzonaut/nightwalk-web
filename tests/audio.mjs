@@ -61,7 +61,7 @@ try {
   )
   // The time mix ducks the music and adds a heartbeat. Disabling the mix leaves no tail.
   await page.evaluate(() => {
-    g.startRange()
+    g.tool = 'Rifle'
     g.key('KeyQ')
     for (let i = 0; i < 60; i++) g.tick(1 / 60)
     update()
@@ -80,7 +80,7 @@ try {
     { timeout: 2500 },
   )
   await page.evaluate(() => {
-    g.range = undefined
+    g.tool = ''
   })
   for (const kind of ['pickup', 'explosion', 'jet', 'wind']) {
     await page.evaluate((kind) => {

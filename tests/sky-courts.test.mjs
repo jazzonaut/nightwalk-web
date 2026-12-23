@@ -20,7 +20,6 @@ import { scenery, validateAmbience, worldgen } from '../src/core/config.ts'
 import {
   courtCover,
   winterGarden,
-  teaEntrance,
   teaBays,
   courtAt,
   terraceLevels,
@@ -31,13 +30,13 @@ import {
 } from '../src/core/sky-courts.ts'
 import { boxContact } from '../src/core/viaduct.ts'
 import { floorX, carX, carY, carProgress, portRide, portHint } from '../src/core/port-transit.ts'
-const origin = () => courtsNear(0, 80, 2)[0]
+const origin = () => courtsNear(0, 402.5, 2)[0]
 test('garden glazing shelters the orchard and leaves both approaches and the through lane clear', () => {
   const { x, spring, rise } = winterGarden
   for (const [u, v] of [
-    [0, 80],
-    [640, 80],
-    [960, 400],
+    [0, 402.5],
+    [-640, 80],
+    [640, -402.5],
   ]) {
     const c = courtsNear(u, v, 2)[0]
     const cover = courtCover([c], new Vector3(u + x, c.upper + 2, v), 0)
@@ -60,8 +59,6 @@ test('S30 rejects unbuildable streets', () => {
     { tea_bays: 0 },
     { tea_bays: 13 },
     { tea_bays: 2.5 },
-    { tea_address: [NaN, 2] },
-    { tea_address: [3] },
     { comet_bend_m: 1.5 },
     { comet_climb_m: NaN },
     { liner_spans: Infinity },
@@ -112,16 +109,19 @@ test('paired anchor lots, clear swept paths, stable after eviction', () => {
   assert.notEqual(first, origin())
   assert.deepEqual(first, origin())
 })
-test('Tea Crescent launches on the Comet promenade and the shop apron is open on foot', () => {
-  const c = courtAt(...worldgen.sky_courts.tea_address)
+const teaCourt = () => courtAt(2, -3)
+
+test('Tea Crescent has a walkable Comet promenade and shop apron', () => {
+  const c = teaCourt()
   assert.equal(c.lines[0].kind, 'Comet')
   const count = teaBays(c)
   assert.ok(count > 0)
   assert.equal(c.contacts.filter((p) => p.role === 'teaBar').length, count)
   assert.equal(teaBays({ ...c, reach: 19 }), 0)
-  const game = new Game(0, 'city', { tea: true }),
+  const game = new Game(0),
     p = game.position
-  assert.deepEqual({ x: p.x, y: p.y, z: p.z }, teaEntrance())
+  p.set(c.x - courtKit.walk, c.market, c.z + (count * courtKit.teaBay) / 2 - 1)
+  game.world.update(p)
   assert.ok(courtCover([c], p.clone().setY(p.y + game.eyeHeight), 0))
   game.yaw = Math.PI / 2
   game.keys.add('KeyW')
@@ -133,10 +133,9 @@ test('Tea Crescent launches on the Comet promenade and the shop apron is open on
     (part) => part.role === 'teaBar' && part.box.min.z < p.z && part.box.max.z > p.z,
   )
   assert.ok(p.x > counter.box.max.x && p.x < counter.box.max.x + 1)
-  assert.equal(game.session, 'city')
 })
 test('Tea Crescent streams reproducible beds using all eight baked cultivars', () => {
-  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const c = teaCourt()
   const a = teaGarden(c),
     b = teaGarden(c)
   assert.deepEqual(a.attributes.rootTile.array, b.attributes.rootTile.array)
@@ -154,7 +153,7 @@ test('Tea Crescent visitors turn continuously, stop to browse and keep clear of 
       () => validateAmbience({ ...scenery.street, tea_walker_spacing_m: spacing }),
       RangeError,
     )
-  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const c = teaCourt()
   const count = teaVisitorCount(c)
   assert.ok(count > teaBays(c))
   const obstacles = c.contacts.filter(
@@ -188,7 +187,7 @@ test('Tea Crescent visitors turn continuously, stop to browse and keep clear of 
 })
 
 test('Tea Crescent foreground plants reuse both leaf meshes across streams', () => {
-  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const c = teaCourt()
   const first = teaBotany(c),
     second = teaBotany(c)
   assert.equal(first[0].count, c.contacts.filter((p) => p.role === 'teaPot').length)
@@ -202,7 +201,7 @@ test('Tea Crescent foreground plants reuse both leaf meshes across streams', () 
   }
 })
 test('Tea Crescent fixtures share geometry and line up with every column', () => {
-  const c = courtAt(...worldgen.sky_courts.tea_address)
+  const c = teaCourt()
   const first = teaFixtures(c),
     second = teaFixtures(c)
   const posts = c.contacts.filter((part) => part.role === 'teaPost')
@@ -237,7 +236,7 @@ function journey() {
   const g = new Game(0),
     c = origin(),
     p = g.position
-  p.copy(nearestCourt(new Vector3()).p)
+  p.copy(nearestCourt(new Vector3(c.x, 0, c.z - c.reach)).p)
   g.ground = true
   function until(end, axis = 'z', goal = 0) {
     const sign = Math.sign(goal - p[axis])
@@ -301,8 +300,8 @@ test('take the inclined car to Lantern Row, ride the local lift and rest in the 
 
 test('air taxis clear the new vaults, station lifts, piers and parked cars', () => {
   const world = new World()
-  for (const x of [0, 640, 960]) {
-    const eye = new Vector3(x, 0, x === 960 ? 400 : 80),
+  for (const x of [0, -640, 640]) {
+    const eye = new Vector3(x, 0, x === 640 ? -402.5 : x === 0 ? 402.5 : 80),
       fleet = new AirTraffic()
     world.update(eye)
     const c = courtsNear(eye.x, eye.z, 1)[0]
@@ -432,9 +431,9 @@ test('interdistrict services are stable halfway along long runs, clear of towers
 test('static cladding, signs and furnishings clear every moving cabin', () => {
   const triangle = new Triangle()
   for (const [x, z] of [
-    [0, 80],
-    [640, 80],
-    [960, 400],
+    [0, 402.5],
+    [-640, 80],
+    [640, -402.5],
   ]) {
     const c = courtsNear(x, z, 1)[0]
     for (const mesh of [courtShell(c), courtDetail(c, new PortShell(), new PortGarden())]) {

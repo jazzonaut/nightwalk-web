@@ -8,6 +8,11 @@ import { district, lineAt } from './rail.ts'
 import { roadsBetween } from './roads.ts'
 import { fraction, hash } from './seed.ts'
 
+/** Balcony slab depth and centre offset from the wall in metres. */
+export const balconySlab = { depth: 1.62, centre: 0.78 }
+/** Projection of the guard and slab from a residential facade in metres. */
+export const balconyReach = balconySlab.centre + balconySlab.depth / 2
+
 const massingSettings = worldgen.buildings.massing
 const { ground_floor_height: groundFloorHeight, floor_height: floorHeight } = worldgen.facades
 
@@ -215,7 +220,7 @@ export function shapeTower(blocks: Block[], first: number) {
  * a single existing solid. Neither the street frontage nor the roof moves. */
 export const galleryFloors = 4
 
-/** Cut one inhabited recess in a non-beacon tower, after all height limits. */
+/** Cut one inhabited recess in a tower, after all height limits. */
 export function carveGallery(blocks: Block[], first: number) {
   const base = blocks[first],
     { min, max } = base.box

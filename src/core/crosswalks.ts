@@ -33,6 +33,8 @@ export type Walk = {
   half: number
   offset: number
   raised?: boolean
+  /** Fallback for previews without a simulated pavement graph. */
+  shopping?: boolean
 }
 
 /** Pavement surface height, in metres. */

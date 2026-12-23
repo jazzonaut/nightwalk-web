@@ -4,15 +4,14 @@
 
 import { trainProgress } from './rail.ts'
 import { cityLife, scenery, worldgen, roadTraffic } from './config.ts'
-import { frontage } from './frontage.ts'
+import { frontage, type Frontage } from './frontage.ts'
+import { activityArea, junctionActivity, laneRole, streetSpeed } from './neighbourhoods.ts'
 import type { Lane, Network } from './lanes.ts'
 import type { Kind } from './motor.ts'
-import { quarter } from './places.ts'
-import { district, boulevardSpacing, lineAt, linePhase } from './rail.ts'
+import { lineAt, linePhase } from './rail.ts'
 import { booth, refuges, boothFront } from './refuges.ts'
-import { chunkSize } from './roads.ts'
+import { plotCellAt } from './regional-plan.ts'
 import { fraction, hash } from './seed.ts'
-import { touchesChannel } from './waterways.ts'
 import type { World } from './world.ts'
 
 /** Throw a RangeError unless the city life settings are consistent. */
@@ -72,41 +71,9 @@ export type Area = keyof typeof cityLife.activity
 /** Fraction of the day-night cycle at `time` seconds, in [0, 1). */
 export const dayPhase = (time: number) => (time / scenery.blocks.night_cycle_seconds) % 1
 
-// Quarter order matches places.ts. Waterside access and stations still
-// take priority over local destinations on their own streets.
-const quarterDemand: Area[] = [
-  'office',
-  'market',
-  'depot',
-  'court',
-  'clubs',
-  'rail',
-  'office',
-  'quay',
-]
-
-/** The area whose activity curve governs footfall at (x, z). */
-export function pedestrianArea(x: number, z: number): Area {
-  const zone = district(x, z)
-  const demand = quarterDemand[quarter(x, z)]
-  if (touchesChannel(x, z, x, z, roadTraffic.quay_range_m))
-    return demand === 'depot' ? 'depot' : 'quay'
-  if (zone === 1) return 'rail'
-  if (zone === 0 || demand === 'clubs' || demand === 'depot') return demand
-  return 'court'
-}
-
-/** The area that governs vehicle demand at (x, z). Kept independent of changes to footfall. */
-export function neighbourhood(x: number, z: number): Area {
-  const zone = district(x, z)
-  const group =
-    hash(worldgen.seed, Math.floor(x / boulevardSpacing), Math.floor(z / boulevardSpacing), 823) % 3
-  if (touchesChannel(x, z, x, z, roadTraffic.quay_range_m)) return group === 1 ? 'depot' : 'quay'
-  if (zone === 1) return 'rail'
-  if (zone === 0) return group === 0 ? 'clubs' : group === 1 ? 'office' : 'market'
-  return 'court'
-}
-
+/** Demand around a world position in metres. */
+export const pedestrianArea = activityArea
+export const neighbourhood = activityArea
 /**
  * Activity multiplier for `area` at `time` seconds, linearly interpolated
  * around the daily cycle. Evaluated on demand, even beyond the streamed graph.
@@ -175,9 +142,7 @@ export function address(
   const sign = (facesX ? probeX > x : probeZ > z) ? -1 : 1
   // Wall index in frontage() order: east, west, south, north.
   const wall = (facesX ? 0 : 2) + Number(sign < 0)
-  const cell = world?.cells.get(
-    Math.floor(probeX / chunkSize) + ',' + Math.floor(probeZ / chunkSize),
-  )
+  const cell = world && plotCellAt(world.cells, probeX, probeZ)
   if (!cell) return { venue: 'street' }
   for (const block of cell.blocks) {
     const { min, max } = block.box
@@ -204,7 +169,7 @@ export function address(
     const offset = along - (facesX ? min.z : min.x)
     const oriented = sign * (facesX ? -1 : 1) > 0 ? offset : width - offset
     const bayIndex = Math.min(bays - 1, Math.floor((oriented * bays) / width))
-    const { tile, closure } = shopBay(shopCode(block.seed, wall), bayIndex)
+    const { tile, closure } = shopBay(shopCode(block.seed, wall), bayIndex, plan, wall)
     const tenant =
       width >= scenery.shops.min_retail_width && block.seed % 5 !== 0 ? tenants[tile] : undefined
     // Local room X runs opposite to the lettering on the outside glass.
@@ -236,8 +201,11 @@ export const shopCode = (seed: number, face: number) =>
  * Shop sign tile in [0, 8) and closing code for bay `bay` of a frontage.
  * A closure of -1 never closes.
  */
-export function shopBay(code: number, bay: number) {
-  const tile = ((code >>> 8) + bay * (3 + 2 * (code % 2))) % 8
+export function shopBay(code: number, bay: number, plan?: Frontage, face?: number) {
+  const tile =
+    bay === 0 && plan && plan.front === face && plan.anchorTile >= 0
+      ? plan.anchorTile
+      : ((code >>> 8) + bay * (3 + 2 * (code % 2))) % 8
   return { tile, closure: tile === 1 ? -1 : (code % 97) + 97 * bay }
 }
 
@@ -276,13 +244,14 @@ export function drivePlan(
     }
     const requested = onCall && lane !== start && stop(lane)
     if (depth[i] >= 2 || requested) {
-      const area = neighbourhood(lane.a.x, lane.a.z)
+      const area = junctionActivity(lane.a.x, lane.a.z)
       const freight = kind === 'freight' || kind === 'van'
       const affinity = freight
         ? area === 'depot' || area === 'quay' || area === 'market'
         : kind === 'taxi'
           ? area === 'rail' || area === 'clubs'
           : area === 'court'
+      // Keep local streets available for destinations while discouraging through journeys.
       const score =
         (fraction(hash(seed, lane.seed), 374) *
           activity(area, time) *
@@ -310,8 +279,15 @@ export function drivePlan(
         continue
       if (next.key === start.key || parent.has(next.key)) continue
       parent.set(next.key, lane)
+      // Express extra travel time on quiet streets in the same units as queued cars.
+      const localDelay =
+        laneRole(next) === 'local'
+          ? (next.length * (1 / streetSpeed(next) - 1 / roadTraffic.local_mps)) /
+            roadTraffic.headway_seconds
+          : 0
       delays.push(
         delays[i] +
+          localDelay +
           queue(next) +
           (next.direction === lane.direction ? 0 : 1 - roadTraffic.turn_chance),
       )

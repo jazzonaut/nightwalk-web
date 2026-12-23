@@ -7,6 +7,7 @@ import { skycraft, worldgen } from './config.ts'
 import { Destinations, type Destination, type Profile } from './destinations.ts'
 import { landing as landingGear } from './flight-height.ts'
 import { lineAt } from './rail.ts'
+import { firstOwner, lastOwner } from './regional-plan.ts'
 import { nearestRoad, nextRoad } from './roads.ts'
 import { arcade, hall, rise } from './skywalks.ts'
 import { approachClearance } from './street-plan.ts'
@@ -453,7 +454,6 @@ function flightClearance(world: World, craft: Craft) {
   if (craft.phase === 'land' || craft.phase === 'rise' || craft.phase === 'rest') return 0
   const { x, y, z } = craft.p,
     margin = worldgen.waterways.island_clearance
-  const size = worldgen.chunks.size
   const radius = (craft.profile === 'express' ? 5 : 3.6) * craft.scale
   let lift = 0
 
@@ -562,16 +562,8 @@ function flightClearance(world: World, craft: Craft) {
     }
   }
 
-  for (
-    let i = Math.floor((x - radius - margin) / size);
-    i <= Math.floor((x + radius + margin) / size);
-    i++
-  )
-    for (
-      let j = Math.floor((z - radius - margin) / size);
-      j <= Math.floor((z + radius + margin) / size);
-      j++
-    ) {
+  for (let i = firstOwner(x - radius - margin); i <= lastOwner(x + radius + margin); i++)
+    for (let j = firstOwner(z - radius - margin); j <= lastOwner(z + radius + margin); j++) {
       const cell = world.cells.get(i + ',' + j)
       if (!cell) continue
 

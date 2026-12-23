@@ -9,6 +9,7 @@ import { worldgen, skycraft, scenery, roadTraffic } from './config.ts'
 import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './bridges.ts'
 import { railX, lineAt, railSpan } from './rail.ts'
 import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
+import { spaces } from './places.ts'
 import { lampHead } from './street.ts'
 import { laneHalf, approachClearance } from './street-plan.ts'
 import { deckProfile } from './terrain.ts'
@@ -142,6 +143,9 @@ export function supports(i: number) {
   return out
 }
 
+/** Metres from the lantern market centre and between adjacent serving hatches. */
+export const marketLayout = { row: 7.5, stagger: 4.7, pitch: 4.6, counter: 2.08 }
+
 /** A market stall row centre in metres. `side` (-1 or 1) selects which way it faces. */
 export type Market = { x: number; z: number; side: number }
 
@@ -155,11 +159,17 @@ export function markets(cell: Cell) {
   const out: Market[] = []
   for (const plot of cell.empty ?? []) {
     const [x, z, X, Z] = cell.plots[plot]
+    const planned = cell.civicSpaces?.get(cell.plots[plot])
+    if (planned !== undefined && spaces[planned] !== 'Lantern market') continue
     if (!marketLot(x, z, X, Z)) continue
     // Paired rows face inwards. The original pickup aisle and the four
     // sidewalks remain clear, even at the smallest permitted courtyard.
     for (const side of [-1, 1])
-      out.push({ x: (x + X) / 2 + side * 7.5, z: (Z + z) / 2 + side * 4.7, side })
+      out.push({
+        x: (x + X) / 2 + side * marketLayout.row,
+        z: (Z + z) / 2 + side * marketLayout.stagger,
+        side,
+      })
   }
   return out
 }
@@ -205,11 +215,26 @@ function marketSolids(out: Contact[], { x, z, side }: Market) {
         const p = cord(x, z, k, n + 0.5)
         out.push(boxContact(p.x, p.y - 0.12, p.z, 1.24, 0.43, 0.88))
       }
-    out.push(boxContact(x - side * 2.08, 0.78, z + k * 4.6, 0.95, 1.56, 4.45))
+    out.push(
+      boxContact(
+        x - side * marketLayout.counter,
+        0.78,
+        z + k * marketLayout.pitch,
+        0.95,
+        1.56,
+        4.45,
+      ),
+    )
     for (const a of [-1, 1]) {
-      out.push(boxContact(x - side * 2.7, 1.78, z + k * 4.6 + a * 2.17, 0.22, 3.56, 0.22))
-      out.push(boxContact(x - side * 2.74, 2.91, z + k * 4.6 + a * 1.68, 0.46, 0.9, 0.46))
-      out.push(boxContact(x - side * 3.15, 0.46, z + k * 4.6 + a * 0.82, 0.56, 0.92, 0.56))
+      out.push(
+        boxContact(x - side * 2.7, 1.78, z + k * marketLayout.pitch + a * 2.17, 0.22, 3.56, 0.22),
+      )
+      out.push(
+        boxContact(x - side * 2.74, 2.91, z + k * marketLayout.pitch + a * 1.68, 0.46, 0.9, 0.46),
+      )
+      out.push(
+        boxContact(x - side * 3.15, 0.46, z + k * marketLayout.pitch + a * 0.82, 0.56, 0.92, 0.56),
+      )
     }
   }
 }
@@ -231,7 +256,7 @@ function lampSolids(out: Contact[], p: { x: number; z: number }) {
 }
 
 /** Collision boxes for the elevated rail line through a cell: trackbed, portal beams and legs. */
-function railSolids(out: Contact[], cell: Cell) {
+export function railSolids(out: Contact[], cell: Pick<Cell, 'i' | 'j'>) {
   const x0 = cell.i * chunkSize,
     z0 = cell.j * chunkSize,
     rail = lineAt(x0 + chunkSize / 2),
@@ -266,10 +291,56 @@ function railSolids(out: Contact[], cell: Cell) {
   }
 }
 
+/** Planted pocket gardens fit across the narrow end of a vacant lot.
+ * Keep both pavements, the central pickup and its approaches open.
+ */
+export function* pocketGardens(cell: Cell) {
+  for (const index of cell.empty ?? []) {
+    const [x, z, X, Z] = cell.plots[index]
+    const short = Math.min(X - x, Z - z)
+    const long = Math.max(X - x, Z - z)
+    const setback = roads.sidewalk_width
+    const inset = setback + 2
+    // 7.5 m deck across the lot plus a 25 cm margin either side.
+    if (
+      short >= worldgen.buildings.square_min_span ||
+      short < 2 * setback + 8 ||
+      long / 2 < inset + 1.59 + 3 ||
+      marketLot(x, z, X, Z)
+    )
+      continue
+    const across = X - x > Z - z
+    yield { x: across ? x + inset : (x + X) / 2, z: across ? (z + Z) / 2 : z + inset, across }
+  }
+}
+
 /** All street-level collision fixtures of a cell, in a fixed order. */
 export function fixtures(cell: Cell) {
   const out: Contact[] = []
   for (const market of markets(cell)) marketSolids(out, market)
+  for (const { x, z, across } of pocketGardens(cell)) {
+    const ground = roads.road_height + roads.curb_height
+    // Local right and forward axes rotate together with the garden model.
+    const add = (u: number, v: number, y: number, w: number, d: number, h: number) =>
+      out.push(
+        boxContact(
+          x + (across ? v : u),
+          ground + y,
+          z + (across ? -u : v),
+          across ? d : w,
+          h,
+          across ? w : d,
+        ),
+      )
+    for (const s of [-1, 1]) {
+      add(s * 3, 0, 0.53, 1.18, 3, 0.94)
+      add(s * 2.28, -1.31, 1.53, 0.1, 0.1, 2.9)
+      add(s * 2.28, -0.63, 2.89, 0.12, 1.62, 0.12)
+    }
+    add(0, -0.55, 0.62, 3.22, 0.78, 1.12)
+    add(0, -1.47, 0.74, 7.3, 0.05, 0.73)
+    add(0, -1.3, 2.97, 5.15, 0.15, 0.15)
+  }
   for (const lamp of cell.street?.lamps ?? []) lampSolids(out, lamp)
   out.push(...bridgeSolids(cell))
   railSolids(out, cell)

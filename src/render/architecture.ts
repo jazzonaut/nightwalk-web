@@ -11,8 +11,9 @@ import { detailFraction, worldgen, scenery } from '../core/config.ts'
 import { frontage, type Frontage } from '../core/frontage.ts'
 import { boothFront } from '../core/refuges.ts'
 import { chunkSize } from '../core/roads.ts'
-import { fraction } from '../core/seed.ts'
-import { markets } from '../core/viaduct.ts'
+import { ownerPadding } from '../core/regional-plan.ts'
+import { fraction, hash } from '../core/seed.ts'
+import { markets, marketLayout } from '../core/viaduct.ts'
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
 import { residentialGallery } from './models/residential-gallery.ts'
@@ -59,7 +60,7 @@ type Workshop = { p: T.Vector3; phase: number; kind: number }
 type Display = { p: T.Vector3; tile: number; branch: number; closure: number; power: number }
 
 /** A takeaway or market stall position; `yaw` faces the customer side in radians. */
-export type Stall = T.Vector3 & { yaw: number }
+export type Stall = T.Vector3 & { yaw: number; vendor?: number }
 
 /**
  * One axis-aligned detail box: centre and size in metres, colour, and the artwork code read
@@ -130,7 +131,7 @@ function palette() {
   }
 }
 
-/** Keep aerials on the outside corner of a roof block, away from the central prism. */
+/** Keep aerials on the outside corner of a roof block, clear of the pickup. */
 function addAerial(block: Block, size: T.Vector3, colors: Palette, box: AddBox) {
   const { box: bounds, seed } = block
   if (!(Math.min(size.x, size.z) > 7 && seed % 3 !== 0)) return
@@ -229,7 +230,7 @@ function addShopfronts(
       // Roller doors on service walls, non-retail frontages and the shutter tiles 3 and 7.
       if (seed % 25 !== 0 && width / bays > 5)
         for (let k = 0; k < bays; k++) {
-          const { tile } = shopBay(code, k)
+          const { tile } = shopBay(code, k, plan, faceId)
           if (
             faceId !== plan.service &&
             width >= shops.min_retail_width &&
@@ -295,7 +296,7 @@ function addShopfronts(
         trim(facing * (2.55 - width / 2), 5.56, 0.48, 3.88, 0.95, 0.26, steel, -1 - area)
 
       for (let k = 0; k < bays; k++) {
-        const { tile, closure } = shopBay(code, k)
+        const { tile, closure } = shopBay(code, k, plan, faceId)
 
         // Register only openable retail bays, using the same seed and face as shopfront().
         if (tile <= 2 || tile === 4) {
@@ -497,7 +498,16 @@ function generate(block: Block, colors: Palette, plan: Frontage, above?: Block):
     y < bounds.max.y - 1;
     y += floorHeight
   ) {
-    box(centre.x, y, centre.z, size.x + lip, ledgeHeight, size.z + lip, colors.steel)
+    const attached = block.stationFace ?? 0
+    box(
+      centre.x - (attached * ledgeDepth) / 2,
+      y,
+      centre.z,
+      size.x + (attached ? ledgeDepth : lip),
+      ledgeHeight,
+      size.z + lip,
+      colors.steel,
+    )
   }
 
   if (above && above.id === block.id && !above.roof)
@@ -604,7 +614,8 @@ export class Architecture {
     this.displays = []
     this.records = []
     this.workshops = []
-    const radius = Math.max(aerial + AERIAL_REACH, silhouette + COUNTER_REACH) + step
+    const radius =
+      Math.max(aerial + AERIAL_REACH, silhouette + COUNTER_REACH) + step + ownerPadding()
     const minX = Math.floor((eye.x - radius) / chunkSize),
       maxX = Math.floor((eye.x + radius) / chunkSize)
     const minZ = Math.floor((eye.z - radius) / chunkSize),
@@ -619,12 +630,21 @@ export class Architecture {
       // Three stalls per market bay under the viaduct.
       for (const { x, z, side } of markets(cell))
         for (const k of [-1, 0, 1]) {
-          const position = new T.Vector3(x - side * 2.08, 1.6, z + k * 4.6)
+          const position = new T.Vector3(
+            x - side * marketLayout.counter,
+            1.6,
+            z + k * marketLayout.pitch,
+          )
           if (
             position.distanceTo(eye) <
             Math.min(silhouette, scenery.motorway.market_visibility_m) + step
           )
-            this.stalls.push(Object.assign(position, { yaw: (-side * Math.PI) / 2 }))
+            this.stalls.push(
+              Object.assign(position, {
+                yaw: (-side * Math.PI) / 2,
+                vendor: fraction(hash(worldgen.seed, x * 100, z * 100, k), 927),
+              }),
+            )
         }
 
       let ground = cell.blocks[0]

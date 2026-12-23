@@ -20,20 +20,13 @@ const advance = (phase: number, hz: number) =>
   Math.fround(phase + Math.fround((tau * hz) / sampleRate))
 
 const voices = {
-  Collectible: (random: () => number) => pulse('Collectible', random),
-  BeaconActivated: (random: () => number) => pulse('BeaconActivated', random),
-  BeaconSync: (random: () => number) => pulse('BeaconSync', random),
+  Collectible: pulse,
   AnchorPlace,
-  PrismPlace,
   CableCreated,
   FallPenalty,
-  DistantRifle: (random: () => number) =>
-    rangeSound(random, 1.15, 57, true).map((sample) => sample * 0.48),
   Down: (random: () => number) => rangeSound(random, 0.65, 63),
-  Whiz: (random: () => number) => rangeSound(random, 0.31, 1850),
   Rifle: (random: () => number) => rangeSound(random, 1.35, 88, true),
   Confirm: (random: () => number) => rangeSound(random, 0.26, 1260),
-  Clatter: (random: () => number) => rangeSound(random, 0.32, 840),
   Crash: (random: () => number) => {
     // Low chassis thump followed by buckling metal and staggered glass impacts.
     const pcm = new Float32Array(sampleRate)
@@ -110,42 +103,17 @@ export function synthesize(cue: Cue, random = Math.random) {
 }
 
 // Tap rows give start, duration, frequency and amplitude. Phase continues between taps.
-const taps = {
-  Collectible: [
-    [0.14, 0.05, 185, 0.08],
-    [0.28, 0.05, 170, 0.065],
-  ],
-  BeaconActivated: [
-    [0.22, 0.06, 175, 0.075],
-    [0.46, 0.06, 160, 0.06],
-  ],
-  BeaconSync: [
-    [0.22, 0.06, 175, 0.075],
-    [0.34, 0.05, 178, 0.065],
-    [0.46, 0.06, 160, 0.06],
-    [0.58, 0.05, 168, 0.055],
-    [0.86, 0.05, 158, 0.045],
-    [1.14, 0.05, 150, 0.03],
-  ],
-}
-
-/**
- * Pickup and beacon cues: a soft sub-bass pulse with a breath of noise,
- * pitched taps from `taps`, and a short high glow.
- */
-function pulse(kind: keyof typeof taps, random: () => number) {
-  const pickup = kind === 'Collectible',
-    sync = kind === 'BeaconSync'
-  const duration = pickup
-    ? 0.75 + random() * 0.08
-    : sync
-      ? 1.6 + random() * 0.15
-      : 0.95 + random() * 0.1
+const sequence = [
+  [0.14, 0.05, 185, 0.08],
+  [0.28, 0.05, 170, 0.065],
+]
+/** Pickup pulse with pitched taps and a short high glow. */
+function pulse(random: () => number) {
+  const duration = 0.75 + random() * 0.08
   const samples = new Float32Array(Math.floor(sampleRate * duration))
-  const frequency = (pickup ? 52 : 48) + random() * 10
-  const sequence = taps[kind]
-  const glowStart = pickup ? 0.28 : 0.46
-  const glowLength = pickup ? 0.12 : sync ? 0.35 : 0.16
+  const frequency = 52 + random() * 10
+  const glowStart = 0.28
+  const glowLength = 0.12
 
   let subPhase = 0,
     tapPhase = 0,
@@ -157,10 +125,9 @@ function pulse(kind: keyof typeof taps, random: () => number) {
     const t = i / sampleRate
 
     subPhase = advance(subPhase, frequency)
-    const sub =
-      Math.sin(subPhase) * (pickup ? 0.35 : 0.38) * decay(t, pickup ? 0.32 : sync ? 0.75 : 0.45)
+    const sub = Math.sin(subPhase) * 0.35 * decay(t, 0.32)
     noise = noise * 0.9 + (random() * 2 - 1) * 0.1
-    const puff = noise * (pickup ? 0.08 : 0.06) * decay(t, pickup ? 0.18 : sync ? 0.45 : 0.25)
+    const puff = noise * 0.08 * decay(t, 0.18)
 
     // Each tap bends slightly downward in pitch over its first 50-60 ms.
     if (index + 1 < sequence.length && t > sequence[index + 1][0]) index++
@@ -169,24 +136,21 @@ function pulse(kind: keyof typeof taps, random: () => number) {
     let tap = 0,
       glow = 0
     if (age > 0 && t < tapStart + tapDuration) {
-      const bend = pickup ? 0.04 : 0.03
-      const hz = lerp(tapHz * (1 + bend), tapHz * (1 - bend), age / (pickup ? 0.05 : 0.06))
+      const bend = 0.04
+      const hz = lerp(tapHz * (1 + bend), tapHz * (1 - bend), age / 0.05)
       tapPhase = advance(tapPhase, hz)
       tap =
-        Math.sin(tapPhase) * tapAmplitude * decay(age, pickup ? 0.028 : 0.035) +
-        (random() * 2 - 1) * (pickup ? 0.012 : 0.01) * decay(age, pickup ? 0.01 : 0.012)
+        Math.sin(tapPhase) * tapAmplitude * decay(age, 0.028) +
+        (random() * 2 - 1) * 0.012 * decay(age, 0.01)
     }
 
     if (t > glowStart && t < glowStart + glowLength) {
-      glowPhase = advance(glowPhase, pickup ? 420 : 360)
-      glow =
-        Math.sin(glowPhase) *
-        (pickup ? 0.035 : 0.03) *
-        decay(t - glowStart, pickup ? 0.08 : sync ? 0.22 : 0.12)
+      glowPhase = advance(glowPhase, 420)
+      glow = Math.sin(glowPhase) * 0.035 * decay(t - glowStart, 0.08)
     }
 
-    const attack = smoothstep(Math.min(1, t / (pickup ? 0.08 : sync ? 0.25 : 0.1)))
-    const tail = t > glowStart ? decay(t - glowStart, pickup ? 0.38 : sync ? 0.95 : 0.5) : 1
+    const attack = smoothstep(Math.min(1, t / 0.08))
+    const tail = t > glowStart ? decay(t - glowStart, 0.38) : 1
     samples[i] = ((sub + puff) * attack * tail + tap + glow) * 3.5
   }
   return samples
@@ -231,56 +195,6 @@ function AnchorPlace(random: () => number) {
     }
 
     samples[i] = impact + beep + click
-  }
-
-  return samples
-}
-
-/** Prism placed: a soft thump, a gently falling confirm tone and a late shimmer. */
-function PrismPlace(random: () => number) {
-  const duration = 0.68 + random() * 0.08
-  const sampleCount = Math.floor(sampleRate * duration)
-  const samples = new Float32Array(sampleCount)
-
-  const thumpFreq = 54 + random() * 10
-  const toneStart = 280 + random() * 25
-  const toneEnd = 220 + random() * 20
-  let thumpPhase = 0
-  let tonePhase = 0
-  let shimmerPhase = 0
-  let prevNoise = 0
-
-  for (let i = 0; i < sampleCount; i++) {
-    const t = i / sampleRate
-    const progress = i / sampleCount
-
-    // Soft low thump (short, not punchy)
-    thumpPhase = advance(thumpPhase, thumpFreq)
-    const thump = Math.sin(thumpPhase) * 0.2 * decay(t, 0.16)
-
-    // Smooth confirm tone (gentle downward sweep)
-    const toneFreq = lerp(toneStart, toneEnd, Math.sqrt(progress))
-    tonePhase = advance(tonePhase, toneFreq)
-    const tone = Math.sin(tonePhase) * 0.12 * decay(t, 0.28)
-
-    // Light shimmer bed (subtle, late)
-    let shimmer = 0
-    if (t > 0.06) {
-      const shimmerAge = t - 0.06
-      shimmerPhase = advance(shimmerPhase, 420)
-      const toneShimmer = Math.sin(shimmerPhase) * 0.01
-      const noise = random() * 2 - 1
-      const smoothNoise = prevNoise * 0.92 + noise * 0.08
-      prevNoise = smoothNoise
-      const noiseShimmer = smoothNoise * 0.01
-      shimmer = (toneShimmer + noiseShimmer) * decay(shimmerAge, 0.18)
-    }
-
-    // Slow envelope for softer start/end
-    const attack = smoothstep(clamp(progress / 0.2, 0, 1))
-    const tail = smoothstep(clamp((1 - progress) / 0.55, 0, 1))
-
-    samples[i] = (thump + tone + shimmer) * attack * tail * 1.45
   }
 
   return samples

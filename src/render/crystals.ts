@@ -1,10 +1,10 @@
-// Geometry and shader materials for the crystal pickups and beam prisms: platonic solids,
+// Geometry and shader materials for the crystal pickups: platonic solids,
 // their wireframe struts, glowing pickup shells, tinted glass lenses and additive halos.
 
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { beacons, gameplay } from '../core/config.ts'
+import { gameplay } from '../core/config.ts'
 
 const V = T.Vector3,
   up = new V(0, 1, 0)
@@ -93,42 +93,6 @@ export function pickupMaterial() {
       vec3 emission=glow*strength*state.y*(.3+2.*rim);
       // Compress the rim for the browser bloom pass, keeping the dark wires legible.
       gl_FragColor=vec4(base*.15+emission/(1.65+1.18*strength*state.y*rim),state.x);
-    }`,
-  })
-}
-
-/**
- * A two-sided tinted shell, lit from the inside by the source or refracted beam (instance
- * colour). `pyramid` places the light at the solid's centre; otherwise the shader treats it as
- * the beam prism lens, lit from just behind its back face and brighter on the narrow sides.
- */
-export function glassMaterial(tint: string, opacity: number, pyramid: boolean) {
-  return new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    uniforms: { tint: { value: new T.Color(tint) }, opacity: { value: opacity } },
-    vertexShader: `varying vec3 local,N,E,lightColor;
-    void main(){
-      mat4 view=modelViewMatrix*instanceMatrix;
-      vec4 pos=view*vec4(position,1.);
-      local=position;
-      lightColor=instanceColor;
-      N=normalize(mat3(view)*normal);
-      E=-pos.xyz;
-      gl_Position=projectionMatrix*pos;
-    }`,
-    fragmentShader: `uniform vec3 tint;
-    uniform float opacity;
-    varying vec3 local,N,E,lightColor;
-    void main(){
-      float rim=pow(1.-clamp(abs(dot(normalize(N),normalize(E))),0.,1.),3.);
-      vec3 d=local-vec3(0.,0.,${pyramid ? '0.' : (-beacons.prism.length / 2 - 0.2).toFixed(4)});
-      float falloff=1./(.35+dot(d,d));
-      vec3 lit=tint*(.002+.035*rim)+lightColor*falloff*(.72+.28*abs(dot(normalize(N),normalize(E))));
-      // Use stronger reflections on the narrow side faces of the lens.
-      ${pyramid ? '' : 'lit*=1.+2.4*(1.-step(' + (beacons.prism.length * 0.499).toFixed(4) + ',abs(local.z)));'}
-      gl_FragColor=vec4(lit,opacity);
     }`,
   })
 }

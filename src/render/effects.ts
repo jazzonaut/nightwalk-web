@@ -1,8 +1,7 @@
-// Dynamic city effects, Blacklist impacts and interpolated air traffic.
+// Dynamic city effects, CityRifle impacts and interpolated air traffic.
 import * as T from 'three'
 
-import { blacklist, roadTraffic, scenery } from '../core/config.ts'
-import type { RivalRifle } from '../core/rival-rifle.ts'
+import { cityCombat, roadTraffic, scenery } from '../core/config.ts'
 import type { Game } from '../core/game.ts'
 import { AirTraffic, type RenderedFlight } from '../core/traffic.ts'
 import type { Shuttle } from '../core/transit.ts'
@@ -78,12 +77,6 @@ export class Effects {
     scene.add(this.rain)
   }
 
-  private drawStrike(rifle: RivalRifle) {
-    if (!rifle.strikeTime) return
-    const radius = (blacklist.impact_radius_m * rifle.strikeTime) / blacklist.impact_s
-    this.impacts.put(rifle.strike, impactScale.setScalar(radius), red)
-  }
-
   /**
    * Draw one frame. `t` and `dt` are in seconds. `lag` is the fraction of a
    * simulation tick to interpolate back towards the previous poses.
@@ -102,34 +95,19 @@ export class Effects {
     hullView?: CameraVolumes,
   ) {
     this.impacts.count = 0
-    this.objects.draw(
-      game,
-      camera,
-      t,
-      playing && (!game.range || game.range.roaming || game.range.deployment?.phase === 'active'),
-    )
-    const duel = game.range?.duel
-    const snipers = game.range?.deployment?.snipers
-    if (snipers) for (const sniper of snipers) this.drawStrike(sniper)
-    if (duel) this.drawStrike(duel)
-    const guards = game.range?.deployment?.guards
-    if (guards) for (const guard of guards) this.drawStrike(guard)
+    this.objects.draw(game, camera, t, playing)
     this.fire.draw(game.street.traffic, camera.position, lag)
     this.spray.draw(game.range, game.time, game.street.traffic)
     if (game.range?.impactTime) {
-      const radius = (blacklist.impact_radius_m * game.range.impactTime) / blacklist.impact_s
+      const radius = (cityCombat.impact_radius_m * game.range.impactTime) / cityCombat.impact_s
       this.impacts.put(
         game.range.impact,
         impactScale.setScalar(radius),
-        game.range.streetHit || game.range.hit
-          ? game.range.contactEffect?.kind === 'blood'
-            ? blood
-            : amber
-          : red,
+        game.range.streetHit ? (game.range.contactEffect?.kind === 'blood' ? blood : amber) : red,
       )
     }
     this.traffic = tour ? this.tourTraffic : game.aircraft
-    if (tour || game.flyby) this.traffic.update(camera.position, dt, game.world)
+    if (tour) this.traffic.update(camera.position, dt, game.world)
 
     // Keep the cabin, lamps and lift jets in step with the passenger camera
     // between simulation ticks. Leave timetable and boarding positions intact.

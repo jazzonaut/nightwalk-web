@@ -1,6 +1,6 @@
 // Camera-facing turbulent smoke and flame, plus ballistic fragments after a car breaks up.
 import * as T from 'three'
-import { blacklist, roadTraffic, worldgen } from '../core/config.ts'
+import { cityCombat, roadTraffic, worldgen } from '../core/config.ts'
 import type { MotorTraffic } from '../core/motor.ts'
 import { Batch } from './batch.ts'
 import noise from './shaders/noise.glsl?raw'
@@ -130,7 +130,7 @@ export class VehicleFire {
       const fade = this.fade(eye)
       if (!fade) continue
       const t = traffic.time - hit.time
-      const age = t / (blacklist.impact_s * 3)
+      const age = t / (cityCombat.impact_s * 3)
       this.shower(t, age, hit.time, fade, hit.power, hit.normal)
       for (let i = 0; i < puffs / 2; i++) {
         const angle = (hit.time % 317) + 2.4 * i
@@ -172,7 +172,7 @@ export class VehicleFire {
 
   private explode(age: number, width: number, seed: number, floor: number, fade: number) {
     const t = age * driving.explosion_s
-    const waveAge = t / (blacklist.impact_s * 2)
+    const waveAge = t / (cityCombat.impact_s * 2)
     if (waveAge < 1 && centre.y - floor < width) {
       p.copy(centre)
       p.y = floor + worldgen.roads.road_height + 0.012
@@ -181,8 +181,8 @@ export class VehicleFire {
     }
     this.shower(t, age, seed, fade, 1)
     // Lead the fireball with a short overexposed core.
-    if (t < blacklist.impact_s) {
-      const flash = 1 - t / blacklist.impact_s
+    if (t < cityCombat.impact_s) {
+      const flash = 1 - t / cityCombat.impact_s
       const span = width * (3 + 2 * flash)
       this.clouds.put(centre, size.set(span, span, flash ** 2 * fade), packed.setRGB(3, seed, age))
     }
@@ -204,17 +204,17 @@ export class VehicleFire {
     }
     for (let i = 0; i < fragments; i++) {
       const angle = i * 2.4 + seed
-      const speed = blacklist.vehicle_spark_speed_mps * (1 + 1.6 * fract(i * Math.SQRT2))
+      const speed = cityCombat.vehicle_spark_speed_mps * (1 + 1.6 * fract(i * Math.SQRT2))
       axis.set(Math.cos(angle), 0.28 + fract(i * Math.sqrt(3)), Math.sin(angle))
       p.copy(centre).addScaledVector(axis, speed * t)
-      p.y -= (blacklist.gravity_mps2 * t * t) / 2
+      p.y -= (cityCombat.gravity_mps2 * t * t) / 2
       if (p.y < floor) continue
       // A broken column of incandescent gas follows the largest ejecta.
       if (i % 4 === 0 && age < 0.72) {
         for (let j = 0; j < 5; j++) {
-          const time = Math.max(0, t - (j * blacklist.impact_s) / 11)
+          const time = Math.max(0, t - (j * cityCombat.impact_s) / 11)
           tail.copy(centre).addScaledVector(axis, time * speed)
-          tail.y -= (blacklist.gravity_mps2 * time * time) / 2
+          tail.y -= (cityCombat.gravity_mps2 * time * time) / 2
           const span = width * (0.39 + 0.13 * j) * (1 - age)
           size.set(span, span, fade * (1 - age / 0.72) * (1 - j / 6))
           packed.setRGB(Math.max(0, 1.25 - j * 0.27 - age * 1.7), angle + j, age)
@@ -237,12 +237,12 @@ export class VehicleFire {
     power: number,
     normal?: T.Vector3,
   ) {
-    const gravity = blacklist.gravity_mps2
+    const gravity = cityCombat.gravity_mps2
     const count = Math.ceil(sparks * power)
     for (let i = 0; i < count; i++) {
       const angle = seed + i * 2.4
       const speed =
-        blacklist.vehicle_spark_speed_mps * (1 + 3 * fract((i + 1) * Math.SQRT2)) * power
+        cityCombat.vehicle_spark_speed_mps * (1 + 3 * fract((i + 1) * Math.SQRT2)) * power
       const life = 0.28 + 0.72 * fract((i + 1) * Math.sqrt(5))
       if (age >= life) continue
       velocity.set(Math.cos(angle), fract((i + 1) * Math.sqrt(3)) + 0.04, Math.sin(angle))
@@ -257,7 +257,7 @@ export class VehicleFire {
         const span = power * strength * 0.18
         this.debris.put(p, size.set(span, span * 0.45, span * 0.1), i % 8 ? glass : chip, rotation)
       } else {
-        const shutter = Math.min(t, blacklist.impact_s / 7)
+        const shutter = Math.min(t, cityCombat.impact_s / 7)
         tail.copy(p).addScaledVector(velocity, -shutter)
         tail.y += gravity * shutter * (t - shutter / 2)
         tint

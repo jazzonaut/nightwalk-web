@@ -100,14 +100,14 @@ test('escalator carries a stationary player up and a lift opens onto a real roof
   g.key('KeyL')
   assert.ok(g.vertical.riding)
   advance(g, 180)
-  assert.ok(g.position.y > 16 && g.position.y < 65)
-  advance(g, 480)
-  assert.equal(g.position.y, 65)
+  assert.ok(g.position.y > 16 && g.position.y < 128.75)
+  advance(g, 1200)
+  assert.equal(g.position.y, 128.75)
   assert.equal(g.vertical.riding, undefined)
   walk(g, 'z', 20.75)
   walk(g, 'x', -59.7)
-  assert.ok(g.climbed.has('-1/0/0'))
-  assert.equal(g.position.y, 65)
+  assert.ok(g.climbed.has('-2/0/r2/-96/0/2'))
+  assert.equal(g.position.y, 128.75)
 })
 test('bridge shops keep a covered central route with seats at both edges', () => {
   const g = mall()
@@ -154,14 +154,14 @@ test('closed gates and service schedule, return after eviction and invalid setti
   const lift = new Lift()
   lift.request(3)
   let y = 0
-  for (let i = 0; i < 750; i++) {
+  for (let i = 0; i < 1500; i++) {
     lift.tick(timestep, s.levels)
     assert.ok(lift.y >= y && lift.y - y <= gameplay.lifts.speed_mps * timestep + 1e-8)
-    if (lift.y > 0 && lift.y < 65) assert.equal(lift.door, 0)
+    if (lift.y > 0 && lift.y < 128.75) assert.equal(lift.door, 0)
     y = lift.y
   }
   assert.equal(lift.door, 1)
-  assert.equal(lift.y, 65)
+  assert.equal(lift.y, 128.75)
   for (const bad of [
     { level_height_m: 3 },
     { treads_per_flight: 1 },

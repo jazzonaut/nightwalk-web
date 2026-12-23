@@ -5,14 +5,15 @@
 import { MathUtils, Vector3 as V } from 'three'
 
 import { scenery, worldgen } from '../core/config.ts'
+import { pocketGardens } from '../core/viaduct.ts'
+import { civicPlots, civicKind } from '../core/public-spaces.ts'
 import { localLinks } from '../core/street-plan.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
 import { hash, fraction } from '../core/seed.ts'
 import type { World } from '../core/world.ts'
 import type { Block } from '../core/buildings.ts'
-import { ceiling } from '../core/motorways.ts'
-import { crossings, shelterAt as baseShelterAt, type Walk } from '../core/crosswalks.ts'
-import { footways, clear, type Cell } from '../core/reservations.ts'
+import { crossings, sidewalkTop, type Walk } from '../core/crosswalks.ts'
+import { clearShelterAt } from '../core/reservations.ts'
 import { district } from './districts.ts'
 
 export { walkAt, type Walk } from '../core/crosswalks.ts'
@@ -28,9 +29,6 @@ const landingInset = 2.55
 /** Smallest roof footprint side in metres for a rooftop garden. */
 const minGardenSide = 14
 
-/** Minimum clearance in metres between a shelter and any motorway deck overhead. */
-const shelterHeadroom = 4
-
 /**
  * A courier route across a secondary road between two facing frontages. `left` and `right`
  * are the landing x coordinates, `y` the landing height and `z` the route line, all in metres.
@@ -39,27 +37,13 @@ const shelterHeadroom = 4
 export type Route = { left: number; right: number; y: number; z: number; offset: number }
 
 /** Night shift sites near the eye, gathered by `places`. */
-export type Places = { gardens: V[]; shelters: V[]; waiting: V[]; walks: Walk[]; routes: Route[] }
-
-/**
- * Bus shelter position for plot `[x, z, X, Z]` in metres, or undefined when the plot has none.
- * Extends core `shelterAt` (which only checks the plot and seed and is shared with navigation)
- * with render-only checks: the shelter footprint must clear reserved footways and any
- * motorway deck overhead must leave at least 4 m of headroom.
- */
-export function clearShelterAt(x: number, z: number, X: number, Z: number, cell: Cell) {
-  const shelter = baseShelterAt(x, z, X, Z, cell.chunkSeed)
-  return shelter &&
-    clear(
-      footways(cell),
-      shelter.x,
-      shelter.z,
-      0.64 * scenery.model_scale.shelter,
-      0.89 * scenery.model_scale.shelter,
-    ) &&
-    ceiling(cell.corridor, x, z, x + 4, Z) > shelterHeadroom
-    ? shelter
-    : undefined
+export type Places = {
+  squares: { x: number; z: number; size: number; kind: number; seed: number }[]
+  gardens: (V & { across?: boolean })[]
+  shelters: V[]
+  waiting: V[]
+  walks: Walk[]
+  routes: Route[]
 }
 
 /** True when a panel (sign, mural) on `block` blocks a delivery landing at height `y`, line `z`. */
@@ -112,7 +96,7 @@ function deliveryRoutes(blocks: Block[], x: number, half: number) {
  * metres of `eye` from the streamed cells. Order follows cell iteration and is stable.
  */
 export function places(world: World, eye: V, radius: number): Places {
-  const out: Places = { gardens: [], shelters: [], waiting: [], walks: [], routes: [] }
+  const out: Places = { squares: [], gardens: [], shelters: [], waiting: [], walks: [], routes: [] }
   const groundBlocks: Block[] = []
 
   for (const cell of world.cells.values()) {
@@ -121,6 +105,18 @@ export function places(world: World, eye: V, radius: number): Places {
       Math.abs(cell.j * chunkSize - eye.z) > radius + chunkSize
     )
       continue
+    for (const { x, z, across } of pocketGardens(cell))
+      out.gardens.push(Object.assign(new V(x, sidewalkTop, z), { across }))
+    for (const plot of civicPlots(cell)) {
+      const [x, z, X, Z] = plot
+      out.squares.push({
+        x: (x + X) / 2,
+        z: (z + Z) / 2,
+        size: Math.min(X - x, Z - z) - 2 * roads.sidewalk_width,
+        kind: civicKind(cell, plot),
+        seed: hash(worldgen.seed, x * 100, z * 100, 926),
+      })
+    }
     for (const [x, z, X, Z] of cell.plots) {
       const shelter = clearShelterAt(x, z, X, Z, cell)
       if (shelter) {
@@ -163,6 +159,7 @@ export function places(world: World, eye: V, radius: number): Places {
         half,
         alongX: across,
         raised: true,
+        shopping: true,
         offset: fraction(seed, 481),
       })
     }

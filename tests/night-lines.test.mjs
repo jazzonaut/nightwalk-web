@@ -63,14 +63,14 @@ test('a rail passenger can leave the queue before departure', () => {
   g.tick(timestep)
   assert.ok(!g.street.lines.queued)
 })
-for (const [line, z] of [
+for (const [line, z, x = 0] of [
   ['M05', 0],
-  ['X09', 0],
-  ['C01', 1280],
+  ['X09', 320],
+  ['C01', 640, 640],
 ]) {
   test(line + ' boards a real coach, crosses the block and honours a stop request', () => {
     const g = new Game(1)
-    g.position.z = z
+    g.position.set(x, 0, z)
     g.tick(timestep)
     const street = g.street
     const car = street.traffic.cars.find(

@@ -1,3 +1,4 @@
+import { loadPreferences, savePreferences } from '../src/ui/saved-preferences.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
@@ -22,7 +23,7 @@ import { layerVolume } from '../src/audio/soundscape.ts'
 
 test('every player setting has one menu control and a valid default', () => {
   const items = sections.flatMap((group) => group.items)
-  const excluded = ['bindings', 'mode', 'preset']
+  const excluded = ['bindings', 'preset']
   assert.deepEqual(
     items.map((i) => i.key).sort(),
     Object.keys(defaults)
@@ -37,7 +38,7 @@ test('every player setting has one menu control and a valid default', () => {
   }
   const prefs = {
     ...defaults,
-    mode: 3,
+
     chaseGap: Infinity,
     roadDensity: -1,
     shadowStrength: 5,
@@ -150,5 +151,40 @@ test('performance levels round-trip through settings on different GPUs', () => {
       assert.deepEqual(prefs, { ...initial, ...values })
     }
     assert.deepEqual(prefs, initial)
+  }
+})
+
+test('retired options are dropped when existing browser preferences are saved again', () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const saved = {
+    audioVersion: 2,
+    mode: 3,
+    showModes: true,
+    showFps: !defaults.showFps,
+    music: 0.35,
+    preset: 1,
+    bindings: defaults.bindings,
+  }
+  let stored = JSON.stringify(saved)
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => stored,
+      setItem: (key, value) => {
+        assert.equal(key, 'nightwalk')
+        stored = value
+      },
+    },
+  })
+  try {
+    const prefs = loadPreferences()
+    savePreferences(prefs)
+    const restored = JSON.parse(stored)
+    for (const key of ['showFps', 'music', 'preset', 'bindings'])
+      assert.deepEqual(restored[key], saved[key])
+    assert.ok(!('mode' in restored) && !('showModes' in restored))
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
   }
 })

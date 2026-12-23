@@ -273,17 +273,17 @@ try {
     }
 
     for (const [name, pose] of [
-      ['Noodle service', [...sceneryEditor.views['Ramen bar'], 4]],
+      ['Noodle service', [25.5, 2.4, 22.05, 1.57, -0.15, 4]],
       ['bin', [...sceneryEditor.views['Recycling point'], 4]],
       ['parcels', [...sceneryEditor.views.Deliveries, 4]],
       ['sacks', [...sceneryEditor.views['Service entrance'], 4]],
-      ['vending', [10.4, 2.35, 18.1, -1.06, -0.17, 4]],
-      ['cooling', [25.2, 202.4, 33, -0.85, -0.48, 4]],
-      ['shelter', [5.4, 3.52, 30.3, -1.06, -0.19, 4]],
-      ['kiosk', [29, 2.87, 6.7, 0.55 - Math.PI, -0.18, 4]],
-      ['cabinet', [34.6, 2.18, 10.3, -2.54, -0.17, 4]],
-      ['dish', [21.1, 202.3, 33.4, -0.64, -0.44, 4]],
-      ['duct', [32.6, 202, 28.1, 0.75, -0.5, 4]],
+      ['vending', [...sceneryEditor.views['Vending machine'], 4]],
+      ['cooling', [...sceneryEditor.views['Cooling fans'], 4]],
+      ['shelter', [...sceneryEditor.views['Transit shelter'], 4]],
+      ['kiosk', [...sceneryEditor.views['Holographic kiosk'], 4]],
+      ['cabinet', [...sceneryEditor.views['Electrical cabinet'], 4]],
+      ['dish', [...sceneryEditor.views['Service roof'], 4]],
+      ['duct', [-63, 131, 19, -1, -0.5, 4]],
     ]) {
       window.frame(pose)
       const model = view.scene.getObjectByName(name)
@@ -525,12 +525,12 @@ try {
     nativeSky: [0, 300, 0, -0.25, 0.75, 4],
     aurora: [0, 350, 0, -0.25, 0.41, 4],
     cloudflash: [0, 350, 0, 0.2, 0.41, 23.08],
-    glyphs: [48, 27.988, 25, Math.PI / 2, 0, 4],
-    billboard: [21.75, 63.125, 47, 0, 0, 4],
+    glyphs: [36.75, 26.727, -10.686, 0, 0, 4],
+    billboard: [-27.75, 83.75, 4.36, 0, 0, 4],
     corner: [48, 2, 31, 2.58, 0.18, 4],
     crossing: [0, 2, 0, -0.785, 0, 4],
     avenue: [0, 2, 10, -0.14, 0.16, 4],
-    alley: [48, 3, -10, 0.05, 0.04, 4],
+    alley: [47.2, 2.4, -29.934, -0.4, 0, 4],
     skyline: [0, 158, 0, -0.22, -0.16, 4],
     storm: [0, 158, 0, -0.22, -0.16, 23.22],
     district: [0, 260, 0, 0, -0.21, 23.22],

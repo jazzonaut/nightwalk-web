@@ -157,12 +157,3 @@ test('cable attachment blends, accelerates, and releases with tangent momentum',
   g.tick(1 / 60)
   assert.equal(g.riddenCable, undefined)
 })
-test('prism wheel has a smoothed field of view and a bounded pitch', () => {
-  const g = grounded()
-  g.viewPrism = { p: new Vector3(0, 15, 0), dir: g.dir }
-  g.wheel(-1)
-  g.look(0, -3)
-  g.tick(1 / 60)
-  near(g.prismFov, 75 - 5 / 6)
-  near(Math.asin(g.dir.y), Math.PI / 2 - 0.1)
-})

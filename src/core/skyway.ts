@@ -8,6 +8,9 @@ export const wayKit = {
   lane: 1.62,
   turn: 3.25,
   apron: 5.74,
+  portalHalfWidth: 8.54,
+  portalRise: 4.28,
+  slab: 1.14,
   lip: 0.16,
   back: 13.88,
   linkX: 12.46,
@@ -93,10 +96,23 @@ export function galleryBays(w: Skyway) {
   return Math.max(2, Math.round((2 * w.extent) / (3 * 2.58)))
 }
 
-/** Street face in local metres. Keep relief within the 14.5 m facade line. */
+/** Street wall bow and outermost bronze course in metres. */
+export const galleryProfile = {
+  centre: wayKit.back - 0.06,
+  bow: 0.245,
+  courseDepth: 0.54,
+  pierWidth: 0.78,
+  capitalScale: 1.75,
+  lip: 0.082,
+}
+/** Maximum eastward reach from the boulevard centre, including the projecting floor trim. */
+export const galleryReach =
+  galleryProfile.centre + galleryProfile.bow + galleryProfile.courseDepth / 2 + galleryProfile.lip
+
+/** Street face in local metres. The piers occupy the recessed ends of each bow. */
 export function galleryBack(w: Skyway, z: number) {
   const phase = (z / w.extent + 1) * Math.PI * galleryBays(w)
-  return wayKit.back - 0.06 - 0.245 * Math.cos(phase)
+  return galleryProfile.centre - galleryProfile.bow * Math.cos(phase)
 }
 
 /** The station ties have a common bearing at each end. Only a full span can house a glazed link. */

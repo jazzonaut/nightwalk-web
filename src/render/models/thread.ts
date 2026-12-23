@@ -1,17 +1,12 @@
 // Macro tracking shot. The world camera follows the simulated round. A separate lens
 // keeps the spinning jacket and its wake legible as the main lens changes focal length.
 import * as T from 'three'
-import { blacklist as settings } from '../../core/config.ts'
-import type { ShotReplay } from '../../core/shot-replay.ts'
-import type { Blacklist } from '../../core/blacklist.ts'
+import { cityCombat as settings } from '../../core/config.ts'
+import type { CityRifle } from '../../core/city-rifle.ts'
 import fragmentShader from '../shaders/thread.glsl?raw'
 
 /** The launch opens wide, tightens on the sightline, then opens again near the roof. */
-export function followRound(
-  camera: T.PerspectiveCamera,
-  range: Blacklist | ShotReplay,
-  lag: number,
-) {
+export function followRound(camera: T.PerspectiveCamera, range: CityRifle, lag: number) {
   const entry = T.MathUtils.smoothstep(range.rideTime, 0, settings.thread_entry_s)
   const near =
     1 - T.MathUtils.smoothstep(range.remaining, 0, range.distance * settings.thread_brake_fraction)
@@ -124,7 +119,7 @@ export class Thread {
   }
 
   /** Compose the tracking close-up while the main renderer has auto-clear disabled. */
-  draw(renderer: T.WebGLRenderer, aspect: number, range: Blacklist | ShotReplay) {
+  draw(renderer: T.WebGLRenderer, aspect: number, range: CityRifle) {
     const entry = T.MathUtils.smoothstep(range.rideTime, 0, settings.thread_entry_s)
     const x = range.bank.x / settings.thread_turn_rad,
       y = range.bank.y / settings.thread_turn_rad

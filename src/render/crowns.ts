@@ -60,7 +60,7 @@ function parapetHeight(style: number, t: number, side: number) {
 
 /**
  * Adds the crown frame of a tower block to `batch`. Keeps a clear central
- * approach to the beacon, follows the perimeter even on very long, narrow
+ * approach to the pickup, follows the perimeter even on very long, narrow
  * roofs and wraps the frame onto the facade with four corner legs.
  */
 export function addRoofCrown(batch: Batch, block: Block, steel: Color, bronze: Color) {

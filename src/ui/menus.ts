@@ -2,12 +2,9 @@
 // controls inside the menu panel. Settings edit the shared preferences object.
 
 import { appOptions } from './app-options.ts'
-import { standings } from './records.ts'
 import wordmark from './nightwalk.svg'
-import { loadouts, toolSlots } from '../core/tool-registry.ts'
-import { core, difficulties, settingsMenu, tools, presets } from '../core/config.ts'
-import { teaEntrance } from '../core/sky-courts.ts'
-import { gameModes, modeIds, sessions, type SessionId } from '../core/game-modes.ts'
+import { cityTools } from '../core/tool-registry.ts'
+import { core, difficulties, settingsMenu, presets } from '../core/config.ts'
 import { buildControlsPanel } from './controls.ts'
 import {
   type Preferences,
@@ -24,49 +21,18 @@ const difficultyDescriptions = difficulties.map(({ cost, reward, damage, lines }
   return `${cost}× costs, ${Math.round(reward * 100)}% rewards, ${damage}× damage. ${lines} ziplines.`
 })
 
-const contractDescriptions = difficulties.map(({ blacklist, lines, range }) => {
-  const cables = Number.isFinite(lines) ? lines + ' cables' : 'Unlimited cables'
-  const speed =
-    blacklist.detection_time_scale === 1
-      ? 'Most time to hide'
-      : Math.round((1 - blacklist.detection_time_scale) * 100) + '% less time to hide'
-  return (
-    speed +
-    ' · ' +
-    cables +
-    ' at ' +
-    tools.zipline.max_distance * range +
-    ' m · ' +
-    blacklist.score_scale +
-    '× score'
-  )
-})
-const trainingDescriptions = difficulties.map(
-  ({ blacklist }) =>
-    'Patrol speed ' +
-    blacklist.patrol_speed_scale +
-    '× · Sniper aim time ' +
-    blacklist.aim_time_scale +
-    '× · Watch unchanged',
-)
-
 const tabs = ['Audio', 'Graphics', 'Gameplay', 'Controls']
-
-/** MSAA sample counts offered in the graphics menu. */
 const msaaOptions = [0, 2, 4, 8]
-
-function slotHelp(options: typeof loadouts.city | typeof loadouts.deployment) {
-  return toolSlots(options)
+function slotHelp() {
+  return cityTools
     .slice(1)
     .map((tool, i) => i + 1 + ' ' + tool)
     .join(' · ')
 }
 const controlsFooter =
-  '<small>Select a binding and press a key. Escape cancels.</small><p><strong>Number keys</strong><br>City　' +
-  slotHelp(loadouts.city) +
-  '<br>Deployment　' +
-  slotHelp(loadouts.deployment) +
-  '<br>0　 Empty hands when available<br>Training　 1 equips the available tool</p><p>Wheel　 Equip tool or zoom through optics<br>Left click　 Place an anchor, use a prism in Silence or throw a distraction in Blacklist<br>Right click　 Cancel or remove<br>Middle click　 Action wheel<br>Escape　 Pause or resume</p>'
+  '<p>' +
+  slotHelp() +
+  '</p><p>Wheel　 Equip tool or zoom through optics<br>Left click　 Use tool<br>Right click　 Cancel or remove<br>Middle click　 Action wheel<br>Escape　 Pause or resume</p>'
 
 type Screen = 'title' | 'new' | 'pause' | 'settings' | 'tour'
 
@@ -79,9 +45,7 @@ type Actions = {
   selectPreset: (index: number) => void
   shortcuts: () => HTMLElement
   resume: () => void
-  /** Load the terrace once for both observation and deployment. */
-  prepareTerrace: () => Promise<void>
-  start: (level: number, session: SessionId, tea?: boolean) => void
+  start: (level: number) => void
   quit: () => void
   tour: () => void
   editScenery: () => void
@@ -99,7 +63,6 @@ function button(root: HTMLElement, text: string, click: () => void) {
 
 /**
  * Append a labelled group of toggle buttons with a live description.
- * With `compare`, every option's description is shown at once.
  */
 function choices(
   panel: HTMLElement,
@@ -108,7 +71,6 @@ function choices(
   descriptions: string[],
   selected: number,
   choose: (index: number) => void,
-  compare = false,
 ) {
   const group = document.createElement('fieldset')
   const legend = document.createElement('legend')
@@ -123,9 +85,7 @@ function choices(
     Array.from(row.children).forEach((option, i) =>
       option.setAttribute('aria-pressed', String(i === index)),
     )
-    hint.textContent = compare
-      ? names.map((name, i) => name + ' — ' + descriptions[i]).join('\n')
-      : descriptions[index]
+    hint.textContent = descriptions[index]
   }
 
   names.forEach((name, i) =>
@@ -188,94 +148,24 @@ export function createMenus(
     panel.innerHTML = '<h2>New game</h2>'
     let level = core.ui.default_difficulty
     const options = document.createElement('div')
-    choices(
-      panel,
-      'Mode',
-      modeIds.map((id) => gameModes[id].name),
-      modeIds.map((id) => gameModes[id].description),
-      modeIds.indexOf(prefs.mode),
-      (index) => {
-        prefs.mode = modeIds[index]
-        actions.apply()
-        showOptions()
-      },
-      prefs.showModes,
-    )
     panel.append(options)
-    showOptions()
 
-    function showOptions(training = false) {
-      const mode = gameModes[prefs.mode]
-      options.replaceChildren()
-      function scores() {
-        const rows = standings(difficulties[level].name)
-        return rows.length
-          ? 'Local bests  ·  ' + rows.map((row) => row.score + ' (' + row.jobs + ')').join('  /  ')
-          : 'First run  ·  Extract to bank points'
-      }
-      const contract = prefs.mode === 'blacklist'
-      choices(
-        options,
-        'Difficulty',
-        difficulties.map((item) => item.name),
-        training ? trainingDescriptions : contract ? contractDescriptions : difficultyDescriptions,
-        level,
-        (index) => {
-          level = index
-          const board = options.querySelector('.standings')
-          if (board) board.textContent = scores()
-        },
-      )
-      if (training) {
-        options.insertAdjacentHTML(
-          'beforeend',
-          '<article class="briefing"><small>BLACKLIST &nbsp; / &nbsp; TRAINING</small><h2>Training</h2><p>Practise guided shots, duel a rival or study Mercer’s routine from a fixed observation post.</p></article>',
-        )
-      } else if (contract) {
-        options.insertAdjacentHTML(
-          'beforeend',
-          `<article class="briefing">
-          <small>BLACKLIST &nbsp; / &nbsp; NEW RUN</small>
-          <h2>Open contract</h2>
-          <p>Accept a job on the street. Follow the marker and find a firing position. Use the radial menu to find a lift.</p>
-          <p>Break contact and escape on foot. An escaped target costs points. Only death ends your run.</p>
-          <small>${document.body.classList.contains('touch-mode') ? 'Tap + or − for gear · Actions for the wheel · Scope for optics' : 'Scroll for gear · Middle click for actions · Right click for optics'}</small>
-          <p class="standings">${scores()}</p>
-        </article>`,
-        )
-      }
-
-      const row = document.createElement('div')
-      row.className = 'launch'
-      options.append(row)
-      for (const id of training ? mode.training : [mode.primary]) {
-        const session = sessions[id]
-        const start = button(row, session.label, () => actions.start(level, id))
-        if (session.terrace) prepare(start, id, () => showOptions(training))
-      }
-      if (mode.primary === 'city' && teaEntrance())
-        button(row, 'Tea Crescent', () => actions.start(level, 'city', true))
-      if (!training && mode.training.length) button(row, 'Training', () => showOptions(true))
-      button(row, 'Back', training ? () => showOptions() : back)
-      row.firstElementChild?.insertAdjacentHTML('beforeend', '<span aria-hidden="true">→</span>')
-    }
-  }
-
-  function prepare(start: HTMLButtonElement, id: SessionId, retry: () => void) {
-    start.disabled = true
-    const caption = start.firstChild!
-    caption.textContent = 'Preparing…'
-    actions
-      .prepareTerrace()
-      .then(() => {
-        caption.textContent = sessions[id].label
-        start.disabled = false
-      })
-      .catch(() => {
-        caption.textContent = 'Retry loading'
-        start.onclick = retry
-        start.disabled = false
-      })
+    choices(
+      options,
+      'Difficulty',
+      difficulties.map((item) => item.name),
+      difficultyDescriptions,
+      level,
+      (index) => {
+        level = index
+      },
+    )
+    const row = document.createElement('div')
+    row.className = 'launch'
+    options.append(row)
+    button(row, 'Start game', () => actions.start(level))
+    button(row, 'Back', back)
+    row.firstElementChild?.insertAdjacentHTML('beforeend', '<span aria-hidden="true">→</span>')
   }
 
   function showSettings(tab: string) {
@@ -404,7 +294,7 @@ function settings(
         'afterbegin',
         `<section class="touch-help"><strong>Touch controls</strong>
 <p>Drag the left stick to move. Pull past the ring to run or boost. Swipe anywhere else to look. Hold Jump for the jetpack.</p>
-<p>Use activates your tool or a nearby object. Alt cancels, removes or switches optics. Act interacts with beacons and cables. Drag while holding a button to keep aiming.</p>
+<p>Use activates your tool or a nearby object. Alt cancels, removes or switches optics. Act interacts with cables. Drag while holding a button to keep aiming.</p>
 <p>Tap + or − to cycle tools or zoom. Open Actions for nearby choices and flight. Pause for the full list.</p></section>`,
       )
     root.insertAdjacentHTML('beforeend', controlsFooter)

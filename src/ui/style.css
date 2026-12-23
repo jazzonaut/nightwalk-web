@@ -649,7 +649,7 @@ p {
   font-size: 16px;
   line-height: 1.8;
 }
-/* Keep the contract actions in view even with both mode descriptions expanded. */
+/* Keep launch actions visible on small screens. */
 @media (max-height: 860px), (max-width: 480px) {
   main.new:not([hidden]) {
     padding-block: 10px;

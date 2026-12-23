@@ -7,13 +7,14 @@ import type { Block } from '../core/buildings.ts'
 import { worldgen } from '../core/config.ts'
 import type { World } from '../core/world.ts'
 
+import { civicPlots } from '../core/public-spaces.ts'
 import { district } from './districts.ts'
 
 /** Landmark crown styles: clock faces near squares, signal frames in the railway district, terraces elsewhere. */
 export type Crown = 'clock' | 'frame' | 'terraces'
 
 type Cells = World['cells']
-type Cell = NonNullable<ReturnType<Cells['get']>>
+export { civicPlots }
 
 const rules = worldgen.buildings
 
@@ -34,13 +35,6 @@ export function validateHierarchy(limits = rules) {
 }
 
 validateHierarchy()
-
-/** The cell's empty plots whose shorter side is at least `square_min_span` metres. */
-export function civicPlots(cell: Cell) {
-  return cell.empty
-    .map((index) => cell.plots[index])
-    .filter(([x, z, X, Z]) => Math.min(X - x, Z - z) >= rules.square_min_span)
-}
 
 /**
  * Pick at most one landmark per cell: the tallest qualifying tower that is

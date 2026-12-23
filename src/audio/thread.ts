@@ -1,6 +1,6 @@
 // The slow-time mix layers a paired heartbeat and filtered air under the rifle.
-import { audio, blacklist } from '../core/config.ts'
-import type { Blacklist } from '../core/blacklist.ts'
+import { audio, cityCombat } from '../core/config.ts'
+import type { CityRifle } from '../core/city-rifle.ts'
 import { Rng } from '../core/seed.ts'
 
 const settings = audio.sfx.thread
@@ -46,7 +46,7 @@ export class ThreadSound {
   }
 
   /** Fade to silence when paused, released or disabled. All times are AudioContext seconds. */
-  update(range: Blacklist | undefined, now: number) {
+  update(range: CityRifle | undefined, now: number) {
     const following = range?.tracking
     const focus = range?.tension ?? 0
     const active = !!following || focus > 0.001
@@ -54,10 +54,10 @@ export class ThreadSound {
     this.audible = active
 
     const progress = following
-      ? Math.min(1, (range.flight * blacklist.speed_mps) / range.distance)
+      ? Math.min(1, (range.flight * cityCombat.speed_mps) / range.distance)
       : 0
-    const launch = following ? Math.max(0, 1 - range.rideTime / blacklist.thread_entry_s) : 0
-    const turn = following ? range.bank.x / blacklist.thread_turn_rad : 0
+    const launch = following ? Math.max(0, 1 - range.rideTime / cityCombat.thread_entry_s) : 0
+    const turn = following ? range.bank.x / cityCombat.thread_turn_rad : 0
     this.pan.pan.setTargetAtTime(turn, now, 0.045)
     this.filter.frequency.setTargetAtTime(240 + launch * 1700 + progress ** 3 * 2500, now, 0.06)
     this.pulse.gain.setTargetAtTime(settings.pulse_gain * (following ? 0.55 : focus), now, 0.07)

@@ -79,10 +79,13 @@ test('a late climb below Sky Court stops under the elevated roadway', () => {
   const { g, c } = setup()
   ticks(g, 10)
   g.key('KeyG')
+  c.p.z += 361
+  g.position.z += 361
+  g.world.update(g.position)
   ticks(g, 360, 'KeyW', 'Space', 'ShiftLeft')
-  const court = g.world.courts.find((court) => court.x === 0 && court.z === 80)
+  const court = g.world.courts.find((court) => court.x === 0 && court.z === 402.5)
   assert.ok(court)
-  assert.ok(Math.abs(c.p.z - court.z) < court.way.gap)
+  assert.ok(Math.abs(c.p.z - court.z) < court.way.gap, JSON.stringify([c.p, court.way.gap]))
   assert.ok(c.p.y > court.market && c.roof < court.way.floor - 1)
 })
 

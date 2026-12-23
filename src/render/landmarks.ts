@@ -6,9 +6,9 @@ import * as T from 'three'
 
 import type { Block } from '../core/buildings.ts'
 import { scenery, worldgen, core } from '../core/config.ts'
-import { publicSpace } from '../core/places.ts'
+
 import { chunkSize } from '../core/roads.ts'
-import { marketLot } from '../core/viaduct.ts'
+import { civicKind } from '../core/public-spaces.ts'
 import type { World } from '../core/world.ts'
 import { Batch } from './batch.ts'
 import { addRoofCrown } from './crowns.ts'
@@ -171,10 +171,11 @@ export class Landmarks {
       const reach = Math.ceil(scenery.visibility.facade_end / chunkSize) + 1
       if (Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) > reach)
         continue
-      for (const [minX, minZ, maxX, maxZ] of civicPlots(cell)) {
+      for (const plot of civicPlots(cell)) {
+        const [minX, minZ, maxX, maxZ] = plot
         const centerX = (minX + maxX) / 2
         const centerZ = (minZ + maxZ) / 2
-        const kind = publicSpace(centerX, centerZ, marketLot(minX, minZ, maxX, maxZ))
+        const kind = civicKind(cell, plot)
         if (kind !== 1) plots.push({ x: centerX, z: centerZ, kind })
         this.square(
           centerX,

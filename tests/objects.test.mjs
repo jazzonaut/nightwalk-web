@@ -2,9 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 as V, ConeGeometry, CylinderGeometry } from 'three'
 import { Game } from '../src/core/game.ts'
-import { crystal } from '../src/core/routing.ts'
 import { strutFrame, platonicSolids } from '../src/render/crystals.ts'
-import { gameplay, beacons } from '../src/core/config.ts'
+import { gameplay } from '../src/core/config.ts'
 import { ObjectLights } from '../src/render/object-lights.ts'
 import { Color } from 'three'
 
@@ -22,23 +21,13 @@ test('wire cages follow the actual polyhedron edges, excluding coplanar diagonal
 })
 test('starting collectible is the Godot icosahedron and its plasma expires without a score', () => {
   const game = new Game(0)
-  const site = game.world.sites.find((q) => q.id === '0/-1/park1')
+  const site = game.world.sites.find((q) => q.id === '0/0/r2/0/0/park')
   assert.equal(site.shape, 4)
   game.position.copy(site.p)
   game.tick(1 / 60)
   assert.equal(game.bursts[0].site.id, site.id)
   for (let i = 0; i < gameplay.collectibles.particle_duration * 60 + 2; i++) game.tick(1 / 60)
   assert.equal(game.bursts.length, 0)
-})
-test('signal starts at pyramid apex and bends at the first prism', () => {
-  const game = new Game(0)
-  const site = game.world.sites.find((q) => q.id === '0/-1/1')
-  game.position.copy(site.p)
-  game.key('KeyE')
-  game.tick(1 / 60)
-  assert.deepEqual(game.beam[0], crystal(site))
-  assert.equal(game.beam[0].y, site.p.y + beacons.beacon.height)
-  assert.equal(game.beam[1], game.prisms[0].p)
 })
 test('surface lighting keeps the four closest sources and resets between frames', () => {
   const lights = new ObjectLights()

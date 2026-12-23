@@ -4,6 +4,7 @@ import {
   archSpring,
   frontage,
   galleryBack,
+  galleryProfile,
   galleryBays,
   gallerySpan,
   wayKit,
@@ -29,7 +30,8 @@ export function streetElevation(m: Metalwork, w: Skyway) {
   // The section is shared by all floors. Depth grows outward from the cladding.
   const rail = new BoxGeometry(1, 1, 2 * extent, 1, 1, bays * 12)
   const pos = rail.attributes.position
-  for (let i = 0; i < pos.count; i++) pos.setX(i, galleryBack(w, pos.getZ(i)) + 0.54 * pos.getX(i))
+  for (let i = 0; i < pos.count; i++)
+    pos.setX(i, galleryBack(w, pos.getZ(i)) + galleryProfile.courseDepth * pos.getX(i))
   rail.computeVertexNormals()
   const course = (y: number, h: number, finish: number, out = 0) =>
     m.part(rail, [out, y, 0], [1, h, 1], finish)
@@ -66,14 +68,14 @@ export function streetElevation(m: Metalwork, w: Skyway) {
     const z = -extent + i * pitch
     const x = galleryBack(w, z)
     const main = i === 0 || i === bays || i % 3 === 0
-    const width = main ? 0.78 : 0.49
+    const width = main ? galleryProfile.pierWidth : 0.49
     m.box([x + 0.24, mid, z], [0.76, high - low + 0.3, width], masonry)
     m.box([x + 0.62, mid, z], [0.092, high - low + 0.19, width * 0.64], lacquer)
     for (const s of sides)
       m.box([x + 0.68, mid, z + s * width * 0.26], [0.063, high - low + 0.22, 0.046], bronze)
     for (const [h, scale] of [
       [low + 0.51, 1.42],
-      [high - 0.73, 1.75],
+      [high - 0.73, galleryProfile.capitalScale],
     ]) {
       m.box([x + 0.28, h, z], [0.93, 1.14, width * scale], masonry)
       m.box([x + 0.75, h, z], [0.062, 0.74, width * 0.34], bronze)
@@ -87,8 +89,8 @@ export function streetElevation(m: Metalwork, w: Skyway) {
   }
   for (const y of [low + 0.27, high - 0.27]) {
     course(y, 0.59, stone, 0.043)
-    course(y - 0.27, 0.072, bronze, 0.082)
-    course(y + 0.27, 0.072, bronze, 0.082)
+    course(y - 0.27, 0.072, bronze, galleryProfile.lip)
+    course(y + 0.27, 0.072, bronze, galleryProfile.lip)
   }
   // Run low roof lanterns along the broad lobes, clear of the narrow waists.
   for (let i = 0; i < bays; i++) {

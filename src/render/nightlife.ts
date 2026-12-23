@@ -9,14 +9,17 @@ import * as T from 'three'
 
 import { fallAngle } from '../core/pedestrian-motion.ts'
 import { pedestrianSize } from '../core/wardrobe.ts'
-import { blacklist, scenery, worldgen } from '../core/config.ts'
+import { cityCombat, scenery, worldgen } from '../core/config.ts'
 import type { FootTraffic, Walker } from '../core/foot-traffic.ts'
 import { taskPose, type Room } from '../core/interior.ts'
 import { cleanerX, workerX, workerZ } from '../core/obstacles.ts'
 import type { World } from '../core/world.ts'
 import { counterTop, type Stall } from './architecture.ts'
+import { PublicLife } from './public-life.ts'
+import type { Waterways } from './waterways.ts'
 import { Batch } from './batch.ts'
 import {
+  basketball,
   entrance,
   shoppingBag,
   tableware,
@@ -51,8 +54,8 @@ const UMBRELLA_STRIDE = 0.36
 
 type IndoorVisit = ReturnType<Room['visitor']>
 
-/** Paint the night-line timetable shown on transit clocks (256x384 canvas texture). */
-function timetableTexture() {
+/** Neighbourhood shelter clocks carry a citywide guide. Only platform signs indicate boarding. */
+function serviceGuideTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = 256
   canvas.height = 384
@@ -63,20 +66,26 @@ function timetableTexture() {
   context.fillRect(0, 0, 256, 384)
   context.fillStyle = '#efb25f'
   context.font = 'bold 34px Georgia'
-  context.fillText('NIGHT LINE', 14, 45, 227)
+  context.fillText('CITY TRANSIT', 14, 45, 227)
   context.fillRect(16, 61, 224, 3)
   context.font = 'bold 20px monospace'
-  context.fillText('RIVER  •  TRANSFER', 16, 94)
+  context.fillText('NIGHT SERVICES', 16, 94)
 
-  // Route line with one stop marker and minutes-away label per row.
-  context.fillStyle = '#9dcbc0'
-  context.fillRect(16, 124, 3, 179)
-  context.font = 'bold 19px monospace'
-  for (const [i, label] of ['IRIS COURT', 'MARKET', 'SOUTH QUAY', 'FERRY'].entries()) {
-    const y = 137 + i * 51
-    context.fillRect(10, y - 12, 15, 15)
-    context.fillText(label, 40, y)
-    context.fillText('0' + (i + 3), 203, y)
+  const services = [
+    ['N07', 'NORTH / SOUTH'],
+    ['M05', 'MARKET LOCAL'],
+    ['X09', 'EXPRESS'],
+    ['C01', 'LOCAL LOOP'],
+    ['A02', 'AIR SHUTTLE'],
+    ['R03', 'RAIL'],
+  ]
+  context.font = 'bold 20px monospace'
+  for (const [i, [line, label]] of services.entries()) {
+    const y = 132 + i * 34
+    context.fillStyle = '#9dcbc0'
+    context.fillText(line, 16, y)
+    context.fillStyle = '#e6e3d4'
+    context.fillText(label, 82, y, 159)
   }
 
   // Service banner at the foot of the plate.
@@ -84,7 +93,7 @@ function timetableTexture() {
   context.fillRect(16, 323, 224, 44)
   context.fillStyle = '#161a1f'
   context.font = 'bold 24px monospace'
-  context.fillText('N07   ALL NIGHT', 22, 353)
+  context.fillText('USE MARKED STOPS', 22, 353, 212)
 
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
@@ -144,7 +153,7 @@ const fragment = `
  centroid in vec3 N;
  uniform float activityEnd;
  flat in float plate, crewRange;
- uniform sampler2D schedulePlate;
+ uniform sampler2D serviceGuide;
  void main(){
    if(plate==10.&&P.y>${(worldgen.roads.road_height + shutterLip).toFixed(4)}) discard;
    fadeDetail(crewRange>0.?crewRange:activityEnd);
@@ -182,7 +191,7 @@ const fragment = `
    }
    if(plate==7.&&local.z>.184){
     vec2 uv=(local.xy-vec2(0.,1.36))/vec2(.568,.827)+.5;
-    c=texture2D(schedulePlate,uv).rgb*.93;
+    c=texture2D(serviceGuide,uv).rgb*.93;
    }
    gl_FragColor=vec4(fog(c),1.);
  }`
@@ -204,7 +213,7 @@ function isSheltered(walker: Walker, indoor: IndoorVisit | undefined) {
 function walkerGesture(walker: Walker, indoor: IndoorVisit | undefined, walkTime: number) {
   if (walker.delivery && !walker.returning) return 1.45
   if (walker.status === 'performing') return 0.5 + 0.5 * Math.sin(walkTime * 6)
-  if (!walker.next && walker.from.visit === 'kiosk')
+  if (!walker.next && (walker.from.visit === 'kiosk' || walker.from.visit === 'stall'))
     return Math.sin(Math.PI * Math.min(1, walker.rest))
   return indoor?.gesture ?? walker.gesture
 }
@@ -224,12 +233,14 @@ export class Nightlife {
     | 'courier'
     | 'dock'
     | 'parcel'
+    | 'ball'
     | 'tableware',
     Batch
   >
   /** Shared `activityEnd` uniform: prop draw distance in metres. */
   private activityEnd = { value: 0 }
   private sites?: Places
+  private publicLife = new PublicLife()
   private crew: Batch
   /** Crew model reach from its origin in metres, for culling. */
   private crewRadius: number
@@ -263,7 +274,7 @@ export class Nightlife {
       uniforms: {
         ...uniforms,
         activityEnd: this.activityEnd,
-        schedulePlate: { value: timetableTexture() },
+        serviceGuide: { value: serviceGuideTexture() },
       },
       vertexShader: vertex,
       fragmentShader: atmosphereShader + shadowShader + finish + fade + fragment,
@@ -286,6 +297,7 @@ export class Nightlife {
       courier: createBatch(courier(), 'Couriers'),
       dock: createBatch(dock(), 'Delivery pads'),
       parcel: createBatch(parcel(), 'Deliveries'),
+      ball: createBatch(basketball(), 'Street basketballs'),
     }
     castCityShadow(this.batches.garden)
     castCityShadow(this.batches.stop)
@@ -446,6 +458,7 @@ export class Nightlife {
     people?: Pedestrians,
     foot?: FootTraffic,
     room?: Room,
+    seats: Waterways['seats'] = [],
   ) {
     const { model_end } = scenery.visibility
     const end = (this.activityEnd.value = Math.min(model_end, scenery.blocks.activity_range))
@@ -453,8 +466,31 @@ export class Nightlife {
     const batches = this.batches
 
     this.placeEntrances(eye, end, foot, room)
-
     this.shadows.count = batches.umbrella.count = batches.courier.count = batches.parcel.count = 0
+    batches.ball.count = 0
+    if (people)
+      this.publicLife.draw(people, batches.ball, this.shadows, sites, seats, eye, end, walkTime)
+    batches.ball.flush()
+    if (people && this.stalls && scenery.street.pedestrian_chance > 0)
+      for (const stall of this.stalls) {
+        if (stall.vendor === undefined || stall.distanceToSquared(eye) > (end + 2) ** 2) continue
+        const phase = stall.vendor * 2 * Math.PI + walkTime * (1 + stall.vendor)
+        const serve = Math.max(0, Math.sin(phase))
+        this.position.set(stall.x - 1.08 * Math.sin(stall.yaw), 0.48, stall.z)
+        this.rotation.setFromAxisAngle(up, stall.yaw + 0.24 * Math.cos(phase))
+        people.walk(
+          this.position,
+          this.rotation,
+          0,
+          0,
+          stall.vendor,
+          0.31 * Math.sin(phase * 0.6),
+          walkTime,
+          true,
+          0.24 + 0.91 * serve,
+          'tea',
+        )
+      }
     if (people && room && scenery.street.pedestrian_chance > 0)
       this.placeRoomTasks(people, room, walkTime)
     if (eye.y < end + 4) this.placeWaiting(sites, people)
@@ -498,7 +534,7 @@ export class Nightlife {
     batches.garden.count = batches.dock.count = batches.commuter.count = 0
     for (const garden of sites.gardens)
       if (garden.distanceToSquared(eye) < (end + model_step + 6) ** 2)
-        this.put(batches.garden, garden.x, garden.y, garden.z)
+        this.put(batches.garden, garden.x, garden.y, garden.z, garden.across ? Math.PI / 2 : 0)
     if (!people)
       for (const spot of sites.waiting)
         if (spot.distanceToSquared(eye) < (end + model_step + 4) ** 2)
@@ -579,7 +615,8 @@ export class Nightlife {
     foot?: FootTraffic,
   ) {
     for (const walk of sites.walks) {
-      if (foot && ((!walk.raised && foot.covers(walk)) || foot.crossingDown(walk))) continue
+      if (foot && (walk.shopping || (!walk.raised && foot.covers(walk)) || foot.crossingDown(walk)))
+        continue
       const pose = walkAt(walk, walkTime, this.feet)
       if (this.position.set(pose.x, pose.y, pose.z).distanceToSquared(eye) > (end + 3) ** 2)
         continue
@@ -620,11 +657,11 @@ export class Nightlife {
     // Tip about the feet, settle on the torso and leave the pedestrian out of active traffic.
     for (const body of foot.fallen) {
       if (body.p.distanceToSquared(eye) > (end + 3) ** 2) continue
-      const progress = body.elapsed / blacklist.pedestrian_fall_s
+      const progress = body.elapsed / cityCombat.pedestrian_fall_s
       const angle = fallAngle(body)
       const size = pedestrianSize(body.variant, this.scale)
       const pose = this.position.copy(body.p)
-      pose.y += (Math.sin(angle) * blacklist.depth_m * size.z) / 2
+      pose.y += (Math.sin(angle) * cityCombat.depth_m * size.z) / 2
       this.rotation.setFromAxisAngle(up, body.yaw).multiply(tilt.setFromAxisAngle(fallAxis, angle))
       if (people) {
         const brace = Math.sin(Math.PI * progress)

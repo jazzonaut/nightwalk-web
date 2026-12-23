@@ -48,12 +48,16 @@ test('motorway profile leaves clearance and traffic can cross a chunk seam', () 
 
 test('staggered counters keep the walk from spawn to the first pickup open', () => {
   const g = new Game(1)
-  assert.equal(markets(generate(0, -1)).length, 2)
+  assert.equal(markets(generate(0, 0)).length, 2)
+  g.yaw = -Math.PI / 2
   g.keys.add('KeyW')
-  for (let i = 0; i < 360; i++) g.tick(step)
-  assert.ok(g.collected.has('0/-1/park1'))
+  while (g.time < 6 && g.position.x < 25.5) g.tick(step)
+  g.keys.clear()
+  g.keys.add('KeyD')
+  while (g.time < 12 && !g.collected.size) g.tick(step)
+  assert.ok(g.collected.has('0/0/r2/0/0/park'))
   assert.equal(g.score, 150)
-  const { x, z } = markets(generate(0, -1))[0]
+  const { x, z } = markets(generate(0, 0))[0]
   g.keys.clear()
   g.flight = true
   g.position.set(x - 3, 1, z)

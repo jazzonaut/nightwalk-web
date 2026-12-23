@@ -1,6 +1,6 @@
 // Detached pedestrian poses. Blast victims pivot about their centre of mass until they settle.
 import { Vector3 } from 'three'
-import { blacklist, physics, roadTraffic, worldgen } from './config.ts'
+import { cityCombat, physics, roadTraffic, worldgen } from './config.ts'
 import { sidewalkTop, type Walk } from './crosswalks.ts'
 import type { Game } from './game.ts'
 import { clearance } from './roads.ts'
@@ -25,7 +25,7 @@ export type FallenPedestrian = {
 
 /** Forward rotation in radians. A launched body starts tipping while rising. */
 export function fallAngle(body: FallenPedestrian) {
-  const fraction = body.elapsed / blacklist.pedestrian_fall_s
+  const fraction = body.elapsed / cityCombat.pedestrian_fall_s
   return (Math.PI / 2) * (body.motion ? fraction : fraction * fraction)
 }
 
@@ -33,11 +33,11 @@ export function fallAngle(body: FallenPedestrian) {
 function centreOffset(body: FallenPedestrian) {
   const angle = fallAngle(body)
   pedestrianSize(body.variant, size)
-  const half = (blacklist.height_m * size.y) / 2
+  const half = (cityCombat.height_m * size.y) / 2
   const reach = Math.sin(angle) * half
   return offset.set(
     Math.sin(body.yaw) * reach,
-    Math.cos(angle) * half + (Math.sin(angle) * size.z * blacklist.depth_m) / 2,
+    Math.cos(angle) * half + (Math.sin(angle) * size.z * cityCombat.depth_m) / 2,
     Math.cos(body.yaw) * reach,
   )
 }
@@ -72,19 +72,12 @@ function inRoad(value: number) {
 // Keep the projected torso clear of walls and let it land on horizontal surfaces.
 function support(game: Game, body: FallenPedestrian) {
   const { centre: p, velocity: v } = body.motion!
-  const radius = (size.x * blacklist.width_m) / 2
+  const radius = (size.x * cityCombat.width_m) / 2
   const x = Math.max(radius, Math.abs(offset.x))
   const z = Math.max(radius, Math.abs(offset.z))
   let floor = groundHeight(p.x, p.z) + worldgen.roads.road_height
   if (floor >= 0 && !inRoad(p.x) && !inRoad(p.z)) floor = Math.max(floor, sidewalkTop)
-  for (let group = 0; group < 3; group++) {
-    const list =
-      group === 0
-        ? game.world.near
-        : group === 1
-          ? game.world.obstacles
-          : game.range?.deployment?.panels
-    if (!list) continue
+  for (const list of [game.world.near, game.world.obstacles]) {
     for (const {
       box: { min, max },
     } of list) {
@@ -135,7 +128,7 @@ export function advanceThrown(game: Game, step: number) {
       if (normalSpeed * driving.restitution > gravity * dt)
         velocity.y = normalSpeed * driving.restitution
       if (
-        body.elapsed >= blacklist.pedestrian_fall_s &&
+        body.elapsed >= cityCombat.pedestrian_fall_s &&
         velocity.length() < roadTraffic.stopped_mps
       )
         body.motion = undefined

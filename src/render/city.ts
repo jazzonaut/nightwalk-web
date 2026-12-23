@@ -8,7 +8,7 @@ import * as T from 'three'
 
 import { core, scenery, worldgen } from '../core/config.ts'
 import type { Block } from '../core/buildings.ts'
-import { frontage } from '../core/frontage.ts'
+import { frontage, frontagePaletteSize } from '../core/frontage.ts'
 import type { Game } from '../core/game.ts'
 import { chunkSize } from '../core/roads.ts'
 import { hash } from '../core/seed.ts'
@@ -143,7 +143,7 @@ export class City {
   craftLights = new CraftLights()
   objectLights = new ObjectLights()
 
-  // Light pools kept apart from the puzzle lights: shop display spill here,
+  // Separate light pools for shop displays here and for
   // street counters and workshops in `counters`.
   private displays = new ObjectLights()
 
@@ -254,7 +254,7 @@ export class City {
   life: CityLife
   private port: Moonport
   private landmarks: Landmarks
-  private waterways: Waterways
+  readonly waterways: Waterways
   ground: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
   sky: T.Mesh
 
@@ -574,12 +574,18 @@ export class City {
             .makeScale(wallSize.x, wallSize.y, wallSize.z)
             .setPosition(bounds.getCenter(wallCenter)),
         )
+        // Store the anchor face and atlas tile above the district palette. Zero keeps legacy bays.
+        const anchor =
+          bounds.min.y === 0 && plan.anchorTile >= 0 ? 1 + plan.front + 4 * plan.anchorTile : 0
         this.walls.setColorAt(
           count++,
           wallColor.setRGB(
             tint,
             climbed.has(id) ? 1 : 0,
-            plan.quarter * 3 + plan.area + Math.min(0.999, (tint * 3.1) % 1),
+            anchor * frontagePaletteSize +
+              plan.quarter * 3 +
+              plan.area +
+              Math.min(0.999, (tint * 3.1) % 1),
           ),
         )
       }

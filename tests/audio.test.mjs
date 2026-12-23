@@ -18,7 +18,7 @@ test('44.1 kHz synth matches reference PCM lengths and 100 ms RMS envelopes', ()
 })
 
 test('range cues are finite, audible and decay', () => {
-  for (const cue of ['Rifle', 'Confirm', 'Clatter', 'Deflect']) {
+  for (const cue of ['Rifle', 'Confirm', 'Deflect']) {
     assert.ok(cues.includes(cue))
     const pcm = synthesize(cue, () => 0.375)
     assert.ok(pcm.every(Number.isFinite))
@@ -29,7 +29,7 @@ test('range cues are finite, audible and decay', () => {
 
 test('Observer pickup sounds once without score and a refund makes no pickup sound', () => {
   const g = new Game(0)
-  g.position.set(26.75, 0, -26.75)
+  g.position.set(26.75, 0, 26.75)
   for (let i = 0; i < 10; i++) g.tick(1 / 60)
   assert.equal(g.score, 0)
   assert.deepEqual(g.cues, ['Collectible'])

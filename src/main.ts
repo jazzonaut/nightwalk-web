@@ -15,14 +15,13 @@ import { rangeHud, updateRange } from './ui/range.ts'
 import { updateHud } from './ui/hud.ts'
 import type { createSceneryPanel } from './ui/scenery.ts'
 import { createActionWheel } from './ui/action-wheel.ts'
-import { lastOpening } from './ui/records.ts'
 import { sessionActions } from './ui/session-actions.ts'
 import { createMenus } from './ui/menus.ts'
 import { action } from './ui/controls.ts'
 import { Game } from './core/game.ts'
 import { defaults, applySettings, performanceLevels } from './ui/preferences.ts'
 import { loadPreferences, savePreferences } from './ui/saved-preferences.ts'
-import { presets, beacons } from './core/config.ts'
+import { presets } from './core/config.ts'
 import { View } from './render/view.ts'
 import { Sound } from './audio/sound.ts'
 
@@ -173,13 +172,9 @@ const menu = createMenus(panel, prefs, initial, {
   apply,
   selectPreset,
   shortcuts: () => sessionActions(game, resume),
-  prepareTerrace: () => view.prepareTerrace(),
   resume,
-  start(level, activity, tea) {
-    game = new Game(level, activity, {
-      tea,
-      lastSite: activity === 'deployment' ? lastOpening() : undefined,
-    })
+  start(level) {
+    game = new Game(level)
     session = true
     resume()
   },
@@ -254,20 +249,15 @@ function selectPreset(index: number) {
   ).onfinish = () => label.classList.remove('showing')
 }
 
-/** Escape releases prism view, pauses, resumes or returns to the previous menu. */
+/** Escape pauses, resumes or returns to the previous menu. */
 function handleEscape() {
-  if (playing && game.viewPrism) game.key('Escape')
-  else if (playing) pause()
+  if (playing) pause()
   else if (main.classList.contains('pause')) resume()
   else menu(session ? 'pause' : 'title')
 }
 
 /** Route a bound action during play. The tour key hands the camera to the tour. */
 function handleGameKey(code: string) {
-  if (game.range && game.session !== 'city') {
-    if (game.range.duel || game.session === 'deployment') game.keys.add(code)
-    return game.key(code)
-  }
   if (code === actions.city_tour) {
     tour = true
     if (touchMode) touch.show(true, true)
@@ -341,10 +331,7 @@ canvas.onmousemove = (event) => {
 }
 
 function look(dx: number, dy: number) {
-  // Prism view and prism rotation use their own unscaled sensitivity.
-  const aiming = game.viewPrism || game.rotating
-  const scale = aiming ? beacons.prism.rotation_sensitivity * 0.01 : prefs.sensitivity
-  game.look(dx * scale, dy * scale * (prefs.invertY && !aiming ? -1 : 1))
+  game.look(dx * prefs.sensitivity, dy * prefs.sensitivity * (prefs.invertY ? -1 : 1))
 }
 
 canvas.onmousedown = (event) => {
@@ -374,7 +361,6 @@ function openWheel() {
   wheel.open(game)
 }
 
-window.onmouseup = () => game.release()
 canvas.oncontextmenu = (event) => event.preventDefault()
 canvas.onwheel = (event) => {
   if (!recovery.open && !editor?.open && playing && !tour) game.wheel(Math.sign(event.deltaY))
@@ -456,19 +442,9 @@ function drawFrame(now: number, dt: number) {
     // Consume the same simulated seconds across cuts, including a flight ending mid-frame.
     if (game.range) worldSeconds = game.time - before
     const overlay =
-      !!game.range &&
-      (game.session !== 'city' || game.tool === 'Rifle' || game.range.health.dead) &&
-      !game.viewPrism &&
-      !game.overheadView &&
-      !game.resting &&
-      !game.flyby
+      !!game.range && (game.tool === 'Rifle' || game.range.health.dead) && !game.overheadView
     rangeHud.hidden = !overlay || game.immersive
-    if (
-      game.fieldPlay &&
-      !game.range?.tracking &&
-      !game.range?.resolved &&
-      !game.range?.health.dead
-    )
+    if (!game.range?.tracking && !game.range?.health.dead)
       updateHud(game, prefs.showFps, now, overlay)
     else hud.hidden = true
   }
@@ -476,7 +452,7 @@ function drawFrame(now: number, dt: number) {
   if (playing || !session || tour) time += worldSeconds
   if (session || tour)
     view.draw(game, session && !playing ? 0 : worldSeconds, time, tour ? 'tour' : 'game', prefs.wet)
-  if (!rangeHud.hidden && game.range) updateRange(game.range, game, view.camera)
+  if (!rangeHud.hidden && game.range) updateRange(game.range, game)
   sound.update(game, playing && !tour, prefs, playing || tour ? view : undefined)
 }
 

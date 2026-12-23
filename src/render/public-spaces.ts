@@ -1,6 +1,8 @@
 // Merged Metalwork models for the civic public spaces listed in core/places.ts `spaces`.
 // Each design is built once per side of the court's centre line (x = 0); most halves mirror.
 
+import { furnitureAxis } from '../core/public-spaces.ts'
+import { basket } from '../core/streetball.ts'
 import {
   Metalwork,
   type Point,
@@ -23,7 +25,7 @@ const water = -8,
   court = -9
 
 /** Distance in metres from the court centre line to each half's furniture axis. */
-const halfOffset = 5.94
+const halfOffset = furnitureAxis
 
 /** Indices into core/places.ts `spaces`. Kind 1 (Compass plaza) uses the instanced arcade. */
 const Space = {
@@ -98,16 +100,16 @@ function streetballHoop(m: Metalwork, x: number, side: number) {
     m.box([x - side * 0.078, 3.53, s * 0.91], [0.035, 1.16, 0.047], porcelain)
     m.box([x - side * 0.078, 3.53 + s * 0.54, 0], [0.035, 0.045, 1.84], porcelain)
   }
-  const rimX = x - side * 0.36
-  m.ring([rimX, 3.05, 0], 0.27, 0.025, 0xff5920, true)
-  m.rod([x, 3.05, 0], [rimX, 3.05, 0], 0.03, brass)
+  const rimX = x - side * basket.rimInset
+  m.ring([rimX, basket.height, 0], 0.27, 0.025, 0xff5920, true)
+  m.rod([x, basket.height, 0], [rimX, basket.height, 0], 0.03, brass)
   // Net: twelve pairs of crossed cords from the rim to a narrower base.
   for (let j = 0; j < 12; j++)
     for (const s of sides) {
       const top = (j * tau) / 12,
         bottom = top + s * 0.84
       m.rod(
-        [rimX + 0.27 * cos(top), 3.05, 0.27 * sin(top)],
+        [rimX + 0.27 * cos(top), basket.height, 0.27 * sin(top)],
         [rimX + 0.18 * cos(bottom), 2.63, 0.18 * sin(bottom)],
         0.008,
         porcelain,
@@ -219,7 +221,7 @@ function quayPromenade(m: Metalwork, x: number, side: number) {
  */
 export function courtModel(kind: number) {
   const m = new Metalwork()
-  if (kind === Space.StreetballCourt) m.box([0, 0.034, 0], [14, 0.018, 12], court)
+  if (kind === Space.StreetballCourt) m.box([0, basket.surface - 0.009, 0], [14, 0.018, 12], court)
   for (const side of sides) {
     const x = side * halfOffset
     if (kind === Space.WinterGarden) winterGarden(m, x)

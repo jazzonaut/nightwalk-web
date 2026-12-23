@@ -4,18 +4,23 @@
 
 import { MathUtils, Vector3 } from 'three'
 
-import { scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
+import { core, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { address, pedestrianArea, type Area, type Entrance, type Venue } from './city-life.ts'
 import { crossings, kerbSetback, kioskAt, shelterAt, type Walk } from './crosswalks.ts'
 import { passages } from './passages.ts'
 import { Node } from './lanes.ts'
 import type { Obstacles } from './obstacles.ts'
-import { chunkSize, nearestRoad, roadsBetween, spans } from './roads.ts'
+import { chunkSize, nearestRoad, roadsBetween } from './roads.ts'
+import { ownerPadding, plotPlans } from './regional-plan.ts'
+import { clearKioskAt, clearShelterAt } from './reservations.ts'
 import { fraction, hash } from './seed.ts'
-import { laneHalf } from './street-plan.ts'
+import { quayInterval } from './bridges.ts'
+import { civicPlots, civicKind, planter, type ShoppingLink } from './public-spaces.ts'
+import { spaces } from './places.ts'
+import { laneHalf, localLinks, onStreet } from './street-plan.ts'
 import type { StreetStop } from './transit.ts'
-import { pierOffset, supports } from './viaduct.ts'
-import { dryLot, touchesChannel } from './waterways.ts'
+import { pierOffset, supports, marketLayout } from './viaduct.ts'
+import { bankGap, bankSample, pairAt, touchesChannel } from './waterways.ts'
 import type { World } from './world.ts'
 
 const { roads } = worldgen
@@ -40,13 +45,19 @@ const busDoorAlong = 3.55
 const taxiDoorAlong = -0.6
 
 /** Why a pedestrian stops at a waypoint. */
-export type Visit = 'shelter' | 'kiosk' | 'frontage' | 'platform'
+export type Visit = 'shelter' | 'kiosk' | 'frontage' | 'platform' | 'riverwalk' | 'square' | 'stall'
 
 /** A marked crossing and the junction whose signals govern it. */
 export type KerbCrossing = { walk: Walk; signal: Node }
 
 /** Undirected link between waypoints. `cross` marks a road crossing. */
-export type WalkEdge = { to: Waypoint; length: number; covered?: boolean; cross?: KerbCrossing }
+export type WalkEdge = {
+  to: Waypoint
+  length: number
+  covered?: boolean
+  quay?: boolean
+  cross?: KerbCrossing
+}
 
 /**
  * A node in the pavement graph. Positions are in world metres. `id` is a
@@ -161,7 +172,7 @@ class FootwayBuilder {
     const { eye, reach, radius } = this
     const xs = roadsBetween(eye.x - reach, eye.x + reach),
       zs = roadsBetween(eye.z - reach, eye.z + reach)
-    this.fixtures = collectFixtures(eye, reach)
+    this.fixtures = collectFixtures(eye, reach, this.world)
     this.addCrossings()
     for (let i = 1; i < xs.length; i++)
       for (let j = 1; j < zs.length; j++) {
@@ -182,6 +193,210 @@ class FootwayBuilder {
         const east = this.addSide(false, maxX, minZ, maxZ, -Math.PI / 2)
         this.linkPassages(minX, minZ, maxX, maxZ, north, south, west, east)
       }
+    for (const link of localLinks(eye.x, eye.z, radius + chunkSize))
+      if (!link.span) this.shoppingStreet(link)
+    this.civicWalks()
+    this.addRiverwalks()
+  }
+
+  // Keep the original pavement line as the lookup key even around a shelter.
+  private pavements = [new Map<number, Waypoint[]>(), new Map<number, Waypoint[]>()]
+
+  /** Attach an aisle to the adjoining pavement without taking a shortcut across a road. */
+  private mouth(entry: Waypoint, alongX: boolean, line: number) {
+    const path = this.pavements[Number(alongX)].get(line)
+    if (!path) return
+    let best: Waypoint | undefined
+    let limit = street.pavement_spacing_m
+    for (const p of path) {
+      if (!p.edges.length) continue
+      const length = distance(entry, p)
+      if (length >= limit || this.field?.hit(entry, p, spurClearance)) continue
+      if (onStreet(p.x, p.z) || !clearOfTraffic(entry, p, length)) continue
+      best = p
+      limit = length
+    }
+    if (best) connect(entry, best)
+  }
+
+  private path(a: Waypoint, b: Waypoint) {
+    if (!this.field?.hit(a, b, spurClearance)) connect(a, b)
+  }
+
+  private startWalk(p: Waypoint, id: number) {
+    if (
+      p.edges.length >= 2 &&
+      distance(p, this.eye) <= this.radius &&
+      fraction(id, 77) < street.pedestrian_chance
+    )
+      this.homes.set(id, p)
+  }
+
+  /** Two walking lines around the central delivery track, linked at both ends past the seats. */
+  private shoppingStreet(link: ShoppingLink) {
+    const { across, start, end, axis } = link
+    const inset = roads.sidewalk_width
+    if (end - start <= 2 * inset) return
+    const point = (u: number, v: number) =>
+      across ? this.node(u, axis + v, true) : this.node(axis + v, u, true)
+    const ends: Waypoint[] = []
+    for (const sign of [-1, 1]) {
+      const offset = (sign * roads.minor_width) / 6
+      const a = point(start + inset, offset),
+        b = point(end - inset, offset)
+      const seat = planter(link, sign)
+      const middle = point(seat?.u ?? (start + end) / 2, offset)
+      this.path(a, middle)
+      this.path(middle, b)
+      const line = axis + sign * (roads.minor_width / 2 + kerbSetback)
+      for (const [i, p] of [a, b].entries()) {
+        if (ends[i]) this.path(ends[i], p)
+        else ends[i] = p
+        const u = i ? end - inset : start + inset
+        const edge = point(u, (sign * roads.minor_width) / 2)
+        this.path(p, edge)
+        this.mouth(edge, across, line)
+      }
+      this.startWalk(middle, hash(worldgen.seed, 903, axis, start * 2, +across, sign))
+    }
+  }
+
+  /** Public squares share a clear north-south aisle between their two banks of furniture. */
+  private civicWalks() {
+    if (!this.world || !this.field) return
+    for (const cell of this.world.cells.values()) {
+      for (const plot of civicPlots(cell)) {
+        const [left, top, right, bottom] = plot
+        const x = (left + right) / 2,
+          z = (top + bottom) / 2
+        if (distance({ x, z }, this.eye) > this.radius + chunkSize + roads.minor_spacing) continue
+        const kind = spaces[civicKind(cell, plot)]
+        if (kind === 'Crane yard') continue
+        const market = kind === 'Lantern market'
+        const middle = this.node(x, z, true)
+        for (const side of [-1, 1]) {
+          let last = middle
+          // The two inner stalls face one another across the centre. Outer
+          // counters are staggered along Z, with stools projecting into the aisle.
+          const { stagger, pitch } = marketLayout
+          const stops = market ? [0, stagger, stagger + pitch] : [3.6]
+          let home = middle
+          for (const along of stops) {
+            const entry = along ? this.node(x, z + side * along, true) : middle
+            if (entry !== last) this.path(last, entry)
+            if (!market || along === stagger) home = entry
+            if (kind !== 'Streetball court') {
+              this.addDestination(
+                entry,
+                x + side * 3.1,
+                entry.z,
+                market ? 'stall' : 'square',
+                (side * Math.PI) / 2,
+              )
+            }
+            last = entry
+          }
+          const limit = side < 0 ? top : bottom
+          const line = limit - side * kerbSetback
+          const gate = this.node(x, limit - side * roads.sidewalk_width, true)
+          this.path(last, gate)
+          this.mouth(gate, true, line)
+
+          this.startWalk(home, hash(worldgen.seed, 904, x * 100, z * 100, side))
+        }
+      }
+    }
+  }
+
+  /** Follow each full-width strip between bridges. The inner banks end at the canal mouth. */
+  private addRiverwalks() {
+    const { eye, reach, radius, field } = this
+    const { sample_step: step, quay_width: width } = worldgen.waterways
+    // Keep room for bollards at the lip and seats along the landward divider.
+    if (width < roads.sidewalk_width) return
+    const streetPoints = [...this.points.values()].filter((p) => !p.visit && p.edges.length)
+    const first = Math.floor((eye.x - reach) / step)
+    const last = Math.ceil((eye.x + reach) / step)
+    for (let id = pairAt(eye.z - reach); id <= pairAt(eye.z + reach) + 1; id++) {
+      for (const side of [-1, 1]) {
+        const inner = id % 2 === 0 ? 1 : -1
+        const bank = (k: number) => {
+          const { low, high } = bankSample(id, k)
+          return side < 0 ? low : high
+        }
+        for (let k = first; k < last; k++) {
+          const z = bank(k) + (side * width) / 2
+          if (Math.abs(z - eye.z) > reach) continue
+          const span = quayInterval(k)
+          if (!span) continue
+          const end = bank(k + 1) + (side * width) / 2
+          if (
+            side === inner &&
+            Math.min(bankGap(id, inner, k), bankGap(id, inner, k + 1)) < 2 * width
+          )
+            continue
+          const slope = (end - z) / step
+          const at = (x: number) => this.node(x, z + slope * (x - k * step), true)
+          const a = at(span.left),
+            b = at(span.right)
+          if (field?.hit(a, b, projectionRadius)) continue
+          const entry = at((span.left + span.right) / 2)
+          linkQuay(a, entry)
+          linkQuay(entry, b)
+          if (k % core.graphics.waterways.quay_open_interval === 0)
+            this.linkQuayStreet(entry, side, streetPoints)
+          // Stop short of the bollards and turn to watch the water.
+          const stop = this.node(entry.x, entry.z - (side * width) / 5, true)
+          if (!field?.hit(entry, stop, spotClearance)) {
+            linkQuay(entry, stop)
+            stop.visit = 'riverwalk'
+            stop.face = side > 0 ? Math.PI : 0
+            stop.area = 'quay'
+          }
+          const seed = hash(worldgen.seed, 902, id, side, k)
+          const spacing = street.pavement_spacing_m
+          if (
+            Math.floor(span.left / spacing) !== Math.floor(span.right / spacing) &&
+            distance(entry, eye) <= radius &&
+            fraction(seed, 77) < street.pedestrian_chance
+          )
+            this.homes.set(seed, entry)
+        }
+      }
+    }
+  }
+
+  /** Go straight through a divider opening before turning onto a clear inland pavement. */
+  private linkQuayStreet(entry: Waypoint, side: number, streets: Waypoint[]) {
+    const exit = {
+      x: entry.x,
+      z: entry.z + side * (worldgen.waterways.quay_width / 2 + projectionRadius),
+    }
+    if (onStreet(exit.x, exit.z) || this.field?.hit(entry, exit, spurClearance)) return
+    let best: Waypoint | undefined
+    let limit = roads.sidewalk_width * 2
+    for (const p of streets) {
+      if ((p.z - exit.z) * side < 0 || Math.abs(p.x - exit.x) > limit) continue
+      const length = distance(p, exit)
+      if (length >= limit || onStreet(p.x, p.z) || this.field?.hit(exit, p, spurClearance)) continue
+      if (
+        touchesChannel(
+          Math.min(exit.x, p.x),
+          Math.min(exit.z, p.z),
+          Math.max(exit.x, p.x),
+          Math.max(exit.z, p.z),
+        )
+      )
+        continue
+      if (clearOfTraffic(exit, p, length)) {
+        best = p
+        limit = length
+      }
+    }
+    if (!best) return
+    const gate = this.node(exit.x, exit.z, true)
+    linkQuay(entry, gate)
+    connect(gate, best)
   }
 
   /** Connect opposite pavements only where the entire run has room for two people. */
@@ -222,23 +437,54 @@ class FootwayBuilder {
         )
       )
         continue
-      const a = across ? { x: lo + 2, z: line } : { x: line, z: lo + 2 }
-      const b = across ? { x: hi - 2, z: line } : { x: line, z: hi - 2 }
+      // Stop at the mouth of a regional lane. The last few metres to the kerb
+      // can require an angled approach around a bus shelter or cycle path.
+      const approach = (edge: number, sign: number) => {
+        const road = nearestRoad(edge)
+        return road.position + sign * (road.half + roads.sidewalk_width - projectionRadius)
+      }
+      const low = approach(lo, 1),
+        high = approach(hi, -1)
+      const a = across ? { x: low, z: line } : { x: line, z: low }
+      const b = across ? { x: high, z: line } : { x: line, z: high }
       if (this.field.hit(a, b, projectionRadius) || touchesChannel(a.x, a.z, b.x, b.z)) continue
-      const access = (path: Waypoint[], p: typeof a) =>
-        path.find((q) => Math.abs(q[cross] - line) < 2 && !this.field!.hit(q, p, spurClearance))
+      const access = (path: Waypoint[], p: typeof a) => {
+        // A planned alley can fall midway between pavement samples. Prefer the
+        // closest visible gate on this same side, without crossing a fixture.
+        let nearest: { gate: Waypoint; turns: { x: number; z: number }[] } | undefined
+        let reach = street.pavement_spacing_m
+        for (const q of path) {
+          const offset = Math.abs(q[cross] - line)
+          if (offset >= reach) continue
+          const turns = this.field!.detour(q, p)
+          if (turns) {
+            nearest = { gate: q, turns }
+            reach = offset
+          }
+        }
+        return nearest
+      }
       const from = access(across ? west : north, a),
         to = access(across ? east : south, b)
       if (!from || !to) continue
       const entry = this.node(a.x, a.z, true),
         exit = this.node(b.x, b.z, true)
-      connect(from, entry)
+      const join = (route: typeof from, end: Waypoint) => {
+        let last = route.gate
+        for (const turn of route.turns) {
+          const corner = this.node(turn.x, turn.z, true)
+          connect(last, corner)
+          last = corner
+        }
+        connect(last, end)
+      }
+      join(from, entry)
       connect(entry, exit)
       if (lane.covered && end - start >= (hi - lo) * 0.5) {
         for (const edge of entry.edges) if (edge.to === exit) edge.covered = true
         for (const edge of exit.edges) if (edge.to === entry) edge.covered = true
       }
-      connect(exit, to)
+      join(to, exit)
     }
   }
 
@@ -298,7 +544,7 @@ class FootwayBuilder {
     if (!stop.edges.length) return
     stop.face = yaw
     stop.visit = visit
-    stop.area = pedestrianArea(x, z)
+    stop.area = visit === 'stall' ? 'market' : pedestrianArea(x, z)
     if (visit !== 'frontage') return
     Object.assign(stop, place)
     if (!stop.door) return
@@ -414,6 +660,10 @@ class FootwayBuilder {
       }
       if (!a.edges.some((e) => e.to === b)) connect(a, b)
     }
+    const lines = this.pavements[Number(runsAlongX)]
+    const existing = lines.get(line)
+    if (existing) existing.push(...path)
+    else lines.set(line, path)
     return path
   }
 
@@ -482,6 +732,22 @@ class FootwayBuilder {
   }
 }
 
+/** Only for segments verified against the paved bank instead of the dry-lot exclusion. */
+function linkQuay(a: Waypoint, b: Waypoint) {
+  const length = distance(a, b)
+  if (length < 0.001 || a.edges.some((e) => e.to === b)) return
+  a.edges.push({ to: b, length, quay: true })
+  b.edges.push({ to: a, length, quay: true })
+}
+
+/** Reject any unmarked pavement approach straying onto an open traffic lane. */
+function clearOfTraffic(a: { x: number; z: number }, b: Waypoint, length: number) {
+  for (let d = 0; d < length; d += spurClearance) {
+    if (onStreet(a.x + ((b.x - a.x) * d) / length, a.z + ((b.z - a.z) * d) / length)) return false
+  }
+  return true
+}
+
 /** Link two waypoints both ways unless they coincide, already link, or the link crosses water. */
 function connect(a: Waypoint, b: Waypoint, cross?: KerbCrossing) {
   const length = distance(a, b)
@@ -499,7 +765,8 @@ function connect(a: Waypoint, b: Waypoint, cross?: KerbCrossing) {
  * Viaduct piers, shelters and kiosks in every chunk within `reach` metres.
  * Footway detours use the same plots as the rendered shelters and kiosks.
  */
-function collectFixtures(eye: Vector3, reach: number) {
+function collectFixtures(eye: Vector3, reach: number, world?: World) {
+  reach += ownerPadding()
   const fixtures: Fixture[] = []
   const firstI = Math.floor((eye.x - reach) / chunkSize),
     lastI = Math.floor((eye.x + reach) / chunkSize)
@@ -517,35 +784,38 @@ function collectFixtures(eye: Vector3, reach: number) {
         })
     for (let j = firstJ; j <= lastJ; j++) {
       const seed = hash(worldgen.seed, i, j)
-      for (const col of spans(i))
-        for (const row of spans(j)) {
-          const lot = dryLot(col.min, row.min, col.max, row.max)
-          if (!lot) continue
-          const minX = col.min,
-            minZ = lot.min,
-            maxX = col.max,
-            maxZ = lot.max
-          const shelter = shelterAt(minX, minZ, maxX, maxZ, seed)
-          if (shelter)
-            fixtures.push({
-              runsAlongX: false,
-              visit: 'shelter',
-              line: shelter.x,
-              at: shelter.z,
-              half: 2.25,
-              detourLine: minX + 0.4,
-            })
-          const kiosk = kioskAt(minX, minZ, maxX, maxZ, seed)
-          if (kiosk)
-            fixtures.push({
-              runsAlongX: true,
-              visit: 'kiosk',
-              line: kiosk.z,
-              at: kiosk.x,
-              half: 0.85,
-              detourLine: minZ + 2.22,
-            })
-        }
+      const cell = world?.cells.get(i + ',' + j)
+      for (const { x: col, land: lot } of plotPlans(i, j)) {
+        if (!lot) continue
+        const minX = col.min,
+          minZ = lot.min,
+          maxX = col.max,
+          maxZ = lot.max
+        const shelter = cell
+          ? clearShelterAt(minX, minZ, maxX, maxZ, cell)
+          : shelterAt(minX, minZ, maxX, maxZ, seed)
+        if (shelter)
+          fixtures.push({
+            runsAlongX: false,
+            visit: 'shelter',
+            line: shelter.x,
+            at: shelter.z,
+            half: 2.25,
+            detourLine: minX + 0.4,
+          })
+        const kiosk = cell
+          ? clearKioskAt(minX, minZ, maxX, maxZ, cell)
+          : kioskAt(minX, minZ, maxX, maxZ, seed)
+        if (kiosk)
+          fixtures.push({
+            runsAlongX: true,
+            visit: 'kiosk',
+            line: kiosk.z,
+            at: kiosk.x,
+            half: 0.85,
+            detourLine: minZ + 2.22,
+          })
+      }
     }
   }
   return fixtures

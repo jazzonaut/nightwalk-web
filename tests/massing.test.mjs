@@ -6,7 +6,7 @@ import { worldgen } from '../src/core/config.ts'
 import { validateMassing } from '../src/core/massing.ts'
 import { World } from '../src/core/world.ts'
 
-test('new footprints preserve site order, beacon positions and all existing clear beam paths', () => {
+test('new footprints preserve site order, park positions and clear paths', () => {
   let courts = 0,
     steps = 0,
     slim = 0,
@@ -24,9 +24,8 @@ test('new footprints preserve site order, beacon positions and all existing clea
       )
       for (const [index, site] of city.sites.entries()) {
         const previous = original.sites[index]
-        assert.equal(site.frequency, previous.frequency)
         assert.equal(site.shape, previous.shape)
-        if (site.frequency >= 0 || !site.p.y) assert.deepEqual(site, previous)
+        if (!site.p.y) assert.deepEqual(site, previous)
         if (!site.p.y) continue
         const old = original.blocks.filter((b) => b.id === site.id)
         const current = city.blocks.filter((b) => b.id === site.id)
@@ -69,8 +68,13 @@ test('new footprints preserve site order, beacon positions and all existing clea
 test('an offset terrace is solid locally and after cell eviction', () => {
   const world = new World()
   world.update(new Vector3())
-  const cell = world.cells.get('1,1')
-  const [base, upper] = cell.blocks
+  const blocks = [...world.cells.values()].flatMap((c) => c.blocks)
+  const base = blocks.find((b) =>
+    blocks.some(
+      (u) => u.id === b.id && !u.roof && u.box.min.y === b.box.max.y && u.box.max.x < b.box.max.x,
+    ),
+  )
+  const upper = blocks.find((u) => u.id === base.id && u.box.min.y === base.box.max.y)
   assert.equal(base.id, upper.id)
   const x = (base.box.max.x + upper.box.max.x) / 2
   assert.ok(x > upper.box.max.x)
@@ -102,7 +106,7 @@ test('reject invalid podium and setback dimensions', () => {
   }
 })
 
-test('inhabited setbacks return to their parent footprint without moving roofs or beacons', () => {
+test('inhabited setbacks return to their parent footprint without moving roofs', () => {
   let count = 0
   for (let i = -3; i <= 3; i++)
     for (let j = -3; j <= 3; j++) {
@@ -118,7 +122,6 @@ test('inhabited setbacks return to their parent footprint without moving roofs o
         assert.equal(b.id, above.id)
         assert.equal(b.box.min.y, below.box.max.y)
         assert.equal(b.box.max.y, above.box.min.y)
-        assert.ok(cell.sites.find((s) => s.id === b.id).frequency < 0)
         for (const axis of ['x', 'z']) {
           assert.equal(above.box.min[axis], below.box.min[axis])
           assert.equal(above.box.max[axis], below.box.max[axis])

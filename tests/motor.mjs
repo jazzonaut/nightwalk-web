@@ -374,7 +374,7 @@ try {
     assert.equal(error, 0)
     assert.equal(driver, true)
     console.log(name, { distance, x, z })
-    if (name === 'drive') assert.ok(x > -4 && x < 0 && z > 30)
+    if (name === 'drive') assert.ok(x > 0 && x < 4 && z < -30)
     if (name === 'district') assert.ok(distance > 64)
     await writeFile('artifacts/road-' + name + '.jpg', Buffer.from(image, 'base64'))
   }

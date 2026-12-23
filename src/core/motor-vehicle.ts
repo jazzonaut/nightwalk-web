@@ -3,12 +3,12 @@
 
 import { Vector3 as V, MathUtils } from 'three'
 
-import { roadTraffic, cityLife, blacklist, worldgen } from './config.ts'
+import { roadTraffic, cityLife, cityCombat, worldgen } from './config.ts'
 import type { FreeDrive } from './driving.ts'
 import type { Journey } from './express-traffic.ts'
 import { Lane, Network, Turn, roadHeight } from './lanes.ts'
 import { hash, Rng, fraction } from './seed.ts'
-import { westLine, type Coach } from './crosstown.ts'
+import { type Coach } from './crosstown.ts'
 import { busStop } from './transit.ts'
 import { touchesChannel } from './waterways.ts'
 
@@ -50,6 +50,7 @@ export function serviceLane(lane: Lane) {
     lane.major &&
     lane.length >= roadTraffic.minimum_bay_length &&
     lane.direction === 2 &&
+    !lane.coach &&
     new Rng(hash(lane.seed, 141)).double() < roadTraffic.service_chance &&
     !touchesChannel(
       lane.a.x - lane.width,
@@ -127,11 +128,8 @@ export class Motor {
   width: number
   height: number
 
-  /** Dispatch destination is a reported point in metres. A holding car blocks its own lane. */
-  response?: { goal: V; holding: boolean }
-
   get emergency() {
-    return this.kind === 'rescue' || !!this.response
+    return this.kind === 'rescue'
   }
 
   lane!: Lane
@@ -255,9 +253,9 @@ export class Motor {
   }
 
   /** Rifle and blast impacts dent the facing panel by a fraction of total durability. */
-  strike(zone: number, damage = blacklist.vehicle_damage_fraction) {
+  strike(zone: number, damage = cityCombat.vehicle_damage_fraction) {
     this.dent(damage, zone)
-    this.alarm = blacklist.vehicle_alarm_s
+    this.alarm = cityCombat.vehicle_alarm_s
     this.brake = true
   }
 
@@ -287,8 +285,9 @@ export class Motor {
       return
     }
     this.lane = lane
-    if (kind === 'bus' && lane.direction === 2) {
-      this.coach = westLine(lane.a.z)
+    if (kind === 'bus' && lane.corridor) this.coach = lane.corridor
+    else if (kind === 'bus' && lane.coach === 'C01') {
+      this.coach = lane.coach
       const block = worldgen.roads.major_spacing
       this.loopWest = Math.floor(lane.b.x / block) * block
       this.loopNorth = lane.a.z - block
@@ -392,6 +391,12 @@ export class Motor {
 
   /** Seeded choice of the next lane at the junction ahead. Buses go straight whenever they can. */
   route(network: Network) {
+    if (this.kind === 'bus' && (this.coach === 'M05' || this.coach === 'X09')) {
+      const straight = network.lane(this.lane.b, this.lane.direction)
+      if (straight?.corridor === this.coach) return straight
+      // Only a major junction can end a surveyed corridor.
+      return network.lane(this.lane.b, (this.lane.direction + 2) % 4)!
+    }
     const choices = network.exits(this.lane, this.heavy)
     const rng = new Rng(hash(this.id, this.lane.seed, this.trips))
     if (this.coach === 'C01' && this.lane.b.signal) {

@@ -2,59 +2,92 @@
 
 Use Node.js 24 and locally installed Google Chrome. The Playwright scripts launch headless Chrome, use a 960 × 540 viewport and write JPEGs into the ignored artifacts directory. The scripts close their own browsers on success or failure.
 
+## City planning audit
+
+Run `pnpm audit:city` to compare the current city with the [original city fabric sample](city-fabric.md). Open the reported
+`index.html` directly or through Vite. Its sibling `report.json` contains the same data in metres.
+Both files stay in `artifacts/city-audit/<seed>_<i>_<j>_<radius>_regional/`. Repeating a scan replaces that
+sample. Copy the directory before comparing two generator revisions.
+
+```sh
+pnpm audit:city --seed 91 --i=-8 --j=-2 --radius 5
+pnpm audit:city --i=-2 --j=-1 --radius 2 --strict
+pnpm test:city-map
+```
+
+Each process loads one unsigned 32-bit seed before importing generation modules. The centre is
+the intersection of chunk boundaries at (i × chunk size, j × chunk size). The radius counts
+whole chunks on either side. The default 25 covers 50 × 50 chunks. In `worldgen.json`,
+`audit.radius_chunks` must be a positive integer up to `max_radius_chunks` (50 by default).
+Cost and map size grow with area. Use overlapping samples to inspect pairs across the outer edge.
+
+- A positive-volume overlap between distinct building IDs or disagreement between street
+  approach masks returns exit code 1 after writing the report. Contact is allowed. Only generated
+  building sections participate in the ordinary wall sweep. The map draws their combined envelopes.
+- **Structure clearance** checks parcel sections against S30, P04, the skyway, R03 and motorway contacts.
+  A failure marks the worst conflict per structure and parcel on the map and returns exit code 1.
+  The measurement is the separating distance on the wider horizontal axis where heights overlap.
+  Free motorway piers and occupied S30 frontages reserve the alley width plus the balcony projection.
+  Low station attachments and motorway crossheads allow contact. Paired motorway feet leave the
+  2 m pedestrian strip. The audit uses structural boxes and projection allowances. Individual
+  plants, moving vehicles and decorative meshes are outside this check.
+- Missing R03 landings fail in `--strict` mode. Boundary gaps are informational in both modes.
+  Each gap must straddle a chunk seam, measure the configured alley width and have at least `facing_width_m` shared frontage and `facing_height_m`
+  vertical overlap (both positive). The report keeps one witness per rule and pair. Its XYZ
+  extent is negative on the separated axis. A service alley can be intentional.
+- Eastbound spans start at major junctions inside the sample and end one avenue interval east.
+  A02 counts potential allocations without live kerb reservations. R03 counts dwell centres
+  in the sample. Bounds include the left and top edges and exclude the right and bottom.
+  These counts alone do not measure passenger journeys or pedestrian access.
+
+Run `node --test tests/city-audit.test.mjs` for synthetic contacts, signed samples and the
+regional baseline. Run `pnpm test:city-map` with Vite listening on port 5181 to exercise Chrome
+over HTTP and offline. Review any baseline change against the map before updating expected counts.
+
+### Regional layout
+
+The regional audit appends `_regional` to the sample directory. Toggle the region, chunk,
+parcel and alley layers separately. The alley layer counts individual facing ground-wall
+segments at the configured alley width, so a lane crossing a court can contribute twice.
+It does not certify complete walking routes. Use `node --test tests/regional-plan.test.mjs`
+for signed ownership, section containment, eviction, remote rays and the pedestrian connection
+around a shelter west of spawn.
+
+In the regional map, switch between Land use and Street hierarchy. Click a gold
+square to highlight its buildings. The square near (−125, −27) should show Compass
+plaza and an R03 entrance. Click buildings for their planned use and walking distance
+from the nearest connected block corner to the square. Click a street for its role.
+Run `node --test tests/neighbourhoods.test.mjs` to check civic reservations, market
+collisions, workplace frontages and street roles in both directions.
+
+Run `pnpm audit:city --strict` and enable Coach stops in the map.
+Click a stop for its service and heading, or a square to trace its shortest bus walk
+in white. Orange links carry M05 and gold links carry X09. Stop totals count both
+kerbs by the midpoint of the underlying segment. The walking search includes an
+extra avenue outside the map, so a square at the edge can reach an off-map stop.
+It counts walking along dry links from a square corner to the position along the
+street, excluding kerb crossing time, door access, live ramp reservations and waits.
+
+Run `node --test tests/regional-transit.test.mjs` for two-way M05 journeys,
+paired stops, terminal turns, walking coverage and R03 travel across the river.
+At track X = −480 and train centre Z = −141.6, check that the lift reaches the
+bank and the platform remains beside the train. Compare seeds 91 and 701 with
+the same audit bounds. Use `pnpm test:motor` for the default driving checks.
+
+In Chrome, look east along the
+3 m lane from (−146, 1.95, −72.8) at yaw −π/2 and pitch 0.12. Cross x = −128 on foot and in
+flight. Check the two sides of the shared court, then move beyond the streaming radius and
+return. Run `pnpm test:performance` on the same poses.
+
 ## Mobile and offline play
 
 Run `node tests/mobile.mjs` against `pnpm dev` for touch input, rotation and pause. Run `pnpm build`, start `pnpm preview` and use `node tests/mobile.mjs http://localhost:4181/` for Chrome installability, offline reload, gameplay and music byte ranges. The script uses a temporary Chrome profile.
 
 On a phone, open the HTTPS release, install it and launch it once online. Wait for **Ready offline**, close it, switch on airplane mode and relaunch. Try dragging both thumbs, rotating the screen with a held stick, backgrounding the app and resuming. Check notch clearance on both sides in landscape.
 
-## Game modes
+## Equipment and action wheel
 
-Run `node --test tests/game-modes.test.mjs` for defaults, old numeric preferences, session ownership, starting equipment, decoy expiry and difficulty. Compare guard reports, sniper commitment, drone exposure, patrol speed, cable budgets and awards across all four levels. Run `pnpm test:menus` to verify the mode selector, persistence, training menu, return to Silence difficulty choices and the selected level shown after launching Blacklist.
-
-## Tool registry and action wheel
-
-Run `node --test tests/tool-registry.test.mjs tests/controls.test.mjs tests/field-kit.test.mjs` for Silence-only prism access, equipment availability, cycle order, shared actions and rebinding. In the deployment check, verify that scrolling switches lowered tools and that the wheel switches raised optics without disturbing aim. Inspect `artifacts/blue-optics.jpg` for the night view, a logged sighting and the Binoculars label. Compare `blue-compact.jpg` for the retained rifle tag. Inspect `blue-second-anchor.jpg` and `blue-ride.jpg` for manual placement and travel.
-
-Run `node tests/action-wheel.mjs` in Chrome on port 5181. Check the frozen clock, single-page beacon and equipment choices, Escape to pause, right and middle click to resume, and entering and leaving the driver’s seat. Inspect `artifacts/wheel-street.jpg`, `wheel-beacon.jpg` and `wheel-car.jpg` for key hints and label spacing.
-
-## Blacklist range
-
-Run `node tests/escape-loop.mjs` to play two Night Market contracts from street spawn in Chrome. Seed 10 takes a 197 m shot and escapes unseen behind cover. Seed 2 stays exposed until lockdown before clearing the cordon. Check `artifacts/escape-shadow-*.jpg` and `artifacts/escape-cordon-*.jpg` for the hit, countdown and score. The first route waits for the report to expire and the second accepts during replay. Both verify that points, health and position carry over without a police response.
-
-Run `node --test tests/police.test.mjs` for delayed dispatch, prediction, decoys, cover, officer and air contacts, cooling and cleanup. The police suite also measures backup timing and staggered hits from three officers at each difficulty. Check that the air beam pauses a valid countdown, cover resumes it and identification resets it. Run `node tests/police.mjs` for an exposed rooftop shot, three response levels, disembarkation and retry in Chrome. Inspect `artifacts/police-air.jpg` and `artifacts/police-street.jpg` for the rotating aircraft, beam, markings, light bar, officers and pursuit display. Check the helicopter lock, cancelled approach, timed insertion, doorway search and furniture cover in the police unit tests. The Chrome test follows the helicopter drop and stages an officer outside a shop. Check the descent, landing and indoor aim in `artifacts/police-rappel.jpg`, `artifacts/police-roof.jpg` and `artifacts/police-interior.jpg`. Compare the quiet extraction in the ordinary deployment checks.
-
-Run `node --test tests/impostor.test.mjs` for anonymous aliases, both clue orders, guard counts, wrong hits, the identity award and extraction at every venue. Run `node tests/impostor.mjs` in Chrome and compare `artifacts/impostor-talk.jpg` with `artifacts/impostor-call.jpg`. Expect three matching outfits and anonymous labels until the same person has both clues.
-
-Run `node tests/contracts.mjs` in Chrome for simultaneous signals, rotation, fading, the market and island backdrops, the drone close-up, debrief at compact size and saved scores after reload. Run `node --test tests/contracts.test.mjs` for reproducible offers, rejected routes, fresh opening districts, seeded retries, real scoped shots, local cover, orbit clearance, replay endpoints and ranked local scores. In Chrome inspect blue-overwatch.jpg for the amber edge arc and blue-summary.jpg for the shot replay, streak and next offer. Wheel to the other assignment and press Interact before playback ends. Check the new site and bank in blue-next.jpg. In the New game menu switch difficulty to check the separate local standings.
-
-Start on the street, walk before accepting and verify that Interact preserves your position. Let the report fade and change the pending offer. After a target escapes check the penalty, retained HP and cleared streak. Accept the next offer without a camera jump. Check that death prevents acceptance. The street approach test walks to Night Market and through the escape before testing two more contracts.
-
-Reload between two new Blacklist runs and compare their first districts. Check that restart during a live job retains the site and route. A vertical drop must leave the search active. Check both the short escape behind solid cover and the longer cordon escape on foot. Verify each optional award in the replay and the running bank on the following job.
-
-Run `pnpm test:blacklist` against `pnpm dev` on port 5181 to run the range, duel, watch, deployment and action wheel checks sequentially in Chrome. The live session tests append a getter to the development entry module in Playwright.
-
-Run `node --test tests/world-events.test.mjs tests/deployment.test.mjs tests/blue-hour.test.mjs tests/duel.test.mjs` for event ordering, clipped near passes, jump and fall movement, rail occlusion, delayed perception, mission resolution and retry isolation.
-
-Run `node --test tests/search-drone.test.mjs` for aircraft clearance, gimbal limits, penumbra, cover, cable evidence, radio delay and configuration. The deployment check waits on Exchange for an ordinary sweep. Check `blue-exchange.jpg` for the first searchlight sweep, `blue-searchlight.jpg` for the temporary exposure bar and `blue-drone-contact.jpg` for the delayed report. The mission should remain active. Check `blue-drone-down.jpg` for a dark, falling drone and the shutdown confirmation. Verify the lamp returns after restart.
-
-Run `node --test tests/health.test.mjs` for difficulty damage, loss of aim, airborne rounds, jump safety, fall damage and recovery between attempts. In Chrome check `blue-fall-damage.jpg`, `blue-wounded.jpg` and `duel-wounded.jpg` for the HP readout and damage source.
-
-Run `node --test tests/overwatch.test.mjs tests/duel.test.mjs` for occupied-roof clearance, delayed reports, blind angles, repeated peeks, incoming shots, evasion and restart. The deployment browser check lowers the rifle during Mercer's withdrawal, then restarts and stays exposed. Inspect `blue-overwatch.jpg` for the aim bar and rim bearing, `blue-sniper.jpg` for the glint over the parapet and `blue-down.jpg` for the failed contract.
-
-Run `node --test tests/terrace-security.test.mjs` for independent guard observations, sound delay, radio snapshots, distractions, recovery and evacuation. Inspect `blue-reflection.jpg`, `blue-withdrawal.jpg` and `blue-sheltered.jpg` for a sustained reflection, intercepted retreat order and temporary cover. Check the return and second-alarm escape in the simulation tests. Inspect `blue-throw.jpg` for the throw trajectory and audibility hint. Restart should restore the roof counter.
-
-Run `node --test tests/deployment.test.mjs` for free movement, rifle zero, guard interception and retry. Check pursuit, loss of contact, shot-origin resets, lethal fire and the multi-contract bank. Run `node tests/deployment.mjs` in Chrome on port 5181 to jump, walk off a roof, build and ride a cable and detach. Check `blue-fall.jpg`, `blue-ride.jpg`, `blue-west.jpg`, `blue-compact.jpg`, `blue-pursuit.jpg`, `blue-evading.jpg`, `blue-summary.jpg` and `blue-next.jpg` for movement, optics, escape and the score carried into the next job.
-
-Run `node --test tests/blue-hour.test.mjs` for the reserved roof, optical occlusion, completed log, invalid settings and five simulated minutes of overlapping routines. Run `node tests/blue-hour.mjs` in Chrome on port 5181 for the briefing, all four observations, zoom and restart. Inspect `artifacts/blue-wide.jpg` for clear decking and the guard on the right. Compare `blue-near.jpg`, `blue-patrol.jpg` and `blue-call.jpg` for foot contact with the deck, distinct silhouettes and the phone held to the ear. Check the pause menu offers Restart watch and leaves the log intact on Resume.
-
-Run `node --test tests/blacklist.test.mjs` for the three seeded sightlines, scoped vertical error below one centimetre at each roof, flight times, collision, control and invalid configuration checks. Run `node tests/blacklist.mjs` against Chrome on port 5181 for the [range controls](blacklist.md#playing-stage-1), scope, roof changes, middle-click actions and pause. Inspect the captures in `artifacts/` for a moving red coat against the skyline, clear unscoped crosshair, lower-right Rifle label and unobstructed skyline.
-
-The [Stage 2](blacklist.md#playing-stage-2) checks in the same suites exercise the two clocks, unsteered flight, a guided 491 m hit, reversing at the steering limit and returning early. Compare `range-overclock.jpg`, `range-launch.jpg`, `range-thread.jpg` and `range-thread-far.jpg` under `artifacts/`. Check that the centre stays clear and the equipment label and sights return after landing. Run `pnpm test:audio` to check every cue buffer, the slow-motion heartbeat and return to the normal mix.
-
-## Counter-sniper
-
-Run `node --test tests/duel.test.mjs` for the three roof pairs, delayed hearing, memory expiry, learned timing, cover, reaction and evasive movement. Run `node tests/duel.mjs` against Chrome on port 5181. Inspect `artifacts/duel-watch.jpg`, `duel-cover.jpg`, `duel-scope.jpg`, `duel-lock.jpg` and `duel-lost.jpg`. Check that the aim bar fills amber, turns red when committed and clears after contact breaks. The remembered marker should stay where contact was lost as the player moves behind cover. For a manual check, [try the repeat-peek experiment](blacklist.md#playing-stage-3) with H enabled.
+Run `pnpm test:actions` in Chrome on port 5181. Check equipment, pointer lock, pause and boarding. Run the street shot, vehicle blast and tool registry unit tests for projectile cover, health, respawn and control priority.
 
 ## Automated checks
 
@@ -67,9 +100,9 @@ pnpm test:browser
 
 Without GAME_URL the browser test uses the development server on port 5181.
 
-- **game.test.mjs** checks signed cell coordinates, regeneration, pickup idempotence, four difficulty curves, thrust, falling, collision, cable targeting, prism costs, wall offsets, beam snapping and obstruction, a seeded multi-cell sync, a second link driven by clicking and dragging, throw preview and impact timing, and skycraft landing cycles.
-- **world.test.mjs** compares eight exported Godot chunks with the browser generator, including distant and negative coordinates. The JSON fixture records road directions (0 east-west, 1 north-south), centerlines and half widths, plot bounds, vacant plot indices, seeds and building dimensions. Each section contains width, depth, bottom, top, X offset and Z offset in metres. The geometry tolerance is 1 mm. Along water, the comparison clips the exported bounds to dry land before checking the surviving sections. The fixture comes from running Nightwalk.Core's RoadGenerator and BuildingGenerator with the original worldgen.toml values, seed 12345, ClusterInfluenceProvider and StableHash.Combine(seed, x, z). Godot adds rooftop features later, so a separate test checks the first roof and offscreen collision.
-- **details.test.mjs** checks two chunks from the original NeonPlacementGenerator and the position collectors in StreetLampRenderer and ManholeRenderer. The fixture covers all nine neon shapes, layer parameters, colors and placement. The tests also check two known beacon rooftops and replay frequency conflicts in a crowded district. The larger development comparison covered 364 chunks around (0, 0), (−51, 28), (100, −105) and (226, 211). It matched 6,950 neon elements, 1,293 lamps, 291 covers and 160 beacon candidates. Candidate channels are compared before neighbor conflicts.
+- **game.test.mjs** checks movement, scoring, cable placement and traffic.
+- **world.test.mjs** checks signed regional snapshots and remote ray intersections.
+- **details.test.mjs** compares seeded neon, lamps and covers within 1 mm.
 - **harbour.test.mjs** checks both signs of the world grid, clearance for hulls at each berth, repeatable crossing times, valid weather layers and positive cycle durations. In F2, use Night Line pier and Room lights to inspect the movement. At seed 12345 check the transfer at the opposite bank from (84, 2.4, −258), yaw 0.52 and pitch −0.5 at 70.4 seconds. Check the return from (84.3, 2.15, −94), yaw 2.74 and pitch −0.38 at 169.6 seconds. Watch the feet cross the gap beside the door, then follow the graded boards. The catalog captures the shutter halfway down at 130.5 seconds and the apartment handover at 277.91 seconds.
 - **waterways.test.mjs** covers signed junctions, dry lots, seeded terrain after cache eviction, tool hits, wading, walking over a deck and crossing beneath it. The graphics suite checks the waterfront views for invalid HDR values and missing surfaces. It also sweeps across raised bridges at deck height and checks for bright outliers before bloom.
 
@@ -77,13 +110,13 @@ Without GAME_URL the browser test uses the development server on port 5181.
 - **audio.test.mjs** checks the length and RMS level of successive 100 ms windows for each generated cue against `fixtures/audio.json`. The reference runs the original C# SfxSynth sample equations with NextDouble fixed at 0.375 and converts to signed 16-bit PCM. Each row begins with the total sample count. The test allows 0.0001 absolute RMS error for floating-point differences.
 - **audio.mjs** runs with `pnpm test:audio` against the development server. Chrome samples the effects bus to check pickup, thrust, falling wind, silence after release, optional ambience and mute. The test seeks near the end of the MP3 to exercise crossfade and handoff.
 - **pavement.mjs** runs with `pnpm test:pavement` on the development server. It compares the first street corner with and without lamp energy, keeping the fixtures visible and disabling bloom and planar reflections. It checks that the wall, sidewalk and road brighten while the upper floor stays unchanged. At 150% scale it measures the light gradient across a wall and sidewalk to catch straight cutoffs from intersecting glow geometry. It also checks road and plot heights with raycasts, compares warm highlights over an 80-frame walk through a streaming boundary and checks display alpha, brightness and WebGL errors for supported MSAA levels with and without temporal accumulation.
-- **objects.mjs** runs with `pnpm test:objects` against the Vite development server on localhost port 5181. It saves six 960 × 540 Chrome captures in `artifacts/web-*.jpg` and checks color coverage, plasma segment count and expiry, prism entry and re-entry, marker visibility and browser errors.
+- **objects.mjs** checks the opening market pickup and its plasma burst.
 
 - **loading.mjs** runs with `pnpm test:loading` on the development server or GAME_URL. Chrome blocks the entry script, retries it, holds a required texture and delays optional models. It checks reduced motion, menu access during loading and entry before optional props arrive. The Loading comparison in the catalog holds the entry script at 1280 × 720 before the first game frame.
 - **scenery.mjs** runs with `pnpm test:scenery` against port 5181 or GAME_URL. It checks the pause button on short screens, F2, preview cameras, Full view, the 11 categories, resets, JSON export and editor layout at four viewport sizes.
-- **menus.mjs** runs with `pnpm test:menus` against the development server or GAME_URL. It captures the title, mode and difficulty choices, settings and expanded mode descriptions, tests saving, resetting, dependent controls and section jumps, and checks the four settings tabs at 375 × 667, 960 × 540 and 1280 × 720.
+- **menus.mjs** runs with `pnpm test:menus` against the development server or GAME_URL. It captures the title, difficulty choices and settings, tests saving, resetting, dependent controls and section jumps, and checks the four settings tabs at 375 × 667, 960 × 540 and 1280 × 720.
   The three menu backgrounds use seed 12345, Observer, Default, wet reflections, one simulation tick, 1920 × 1080 at 100% scale and render time 4 seconds. Wait for the furnishings, pedestrians and courier models. Capture the game canvas with WebP quality 0.94. Use the Night Line pier and Market cables views in **data/scenery-editor.json** for New game and Settings. For the title, use Night express with yaw −1.93 radians to keep the train clear of the logo.
-- **browser.mjs** uses menu and keyboard input, checks music looping, verifies both motion processors and a pickup buffer during play, switches cameras, exercises pause and session replacement, selects Observer in Silence, changes tools and verifies saved controls on reload. It reports a 30-frame street sample. This sample includes browser scheduling and does not predict performance on other hardware.
+- **browser.mjs** uses menu and keyboard input, checks music looping, verifies both motion processors and a pickup buffer during play, switches cameras, exercises pause and session replacement, selects Observer, changes tools and verifies saved controls on reload. It reports a 30-frame street sample. This sample includes browser scheduling and does not predict performance on other hardware.
 - **transit.test.mjs** checks approach exclusions, A02 continuity through streaming, boarding after a missed departure, transfers, bus stop requests, roof exits and repeat dispatch. The Chrome motor route checks prompts when aiming at a vehicle, looking away, boarding and driving. It also captures the A02 chase camera during cruise.
 - **preferences.test.mjs** checks menu coverage, invalid saved preferences, independent sound levels, camera settings and changes to traffic density.
 - **controls.test.mjs** checks keyboard defaults, live prompt rebinding, template placeholders, reserved keys and fleet editor ranges.
@@ -94,7 +127,7 @@ Without GAME_URL the browser test uses the development server on port 5181.
 - **traffic.mjs** runs with `pnpm test:traffic` against the development server. It captures a natural low flyby at 1.2 seconds, advances traffic to one minute and checks six controlled before-and-after views for visual changes, shader failures and browser errors. It also measures how much a taxi darkens the same patch of street haze at 40 and 256 metres.
 - **weather.test.mjs** checks the four lightning curves and verifies that pausing, seeking and changing frame rate preserve the multi-stroke sequence.
 - **graphics.mjs** runs with `pnpm test:graphics` against the development server. It captures seventeen fixed camera and time combinations without the HUD, checks for browser errors, tests broad color bounds and checks that lightning actually brightens the skyline. Two street views compare the vanishing point against the facades on either side to catch a dark gap at the streaming edge. The haze check shades the same dark wall from 10 to 470 m downtown and over the river and fails if its brightness drops behind a bright band. The graphics checks also cover bloom, optional vignette edge detail, neutral grading, rain counts across all presets, drying pavement and noodle counter lighting with and without reflections. A separate pixel comparison toggles reflections at street level and at 90 m. Only the low view should change. It also checks that rain changes the image at a fixed time and that the sky moves with rain disabled. Set `CAPTURE` to change the output filename prefix. The [layout comparison](media/layout.jpg) uses crossing, storm and above.
-- **scenes.mjs** imports the application modules through Vite into a temporary page. It renders a beacon, a Blacklist decoy and an active prism. Bright and dark pixel counts catch blank or entirely overexposed frames. The scripts fail on console errors and uncaught page exceptions.
+- **scenes.mjs** checks zipline previews, placement and highlighting.
 
 ## Visual and interaction checks
 
@@ -161,7 +194,7 @@ The **Shuttle stop** and **Room to walk** pairs isolate the pavement clearance c
 
 The **Night motorway** pairs use level 0, Default, 1280 × 720 at 100% scale and 4 seconds. The left images use the previous street layout. Use F2 views Motorway soffit, Elevated traffic and Market court. The remaining two views use (26.75, 3, −20) with yaw 0 and pitch −0.04 and (38, 10, −9) with yaw −0.96 and pitch 0.1 radians.
 
-Compare the captures to [the gallery](screenshots.md) after shader edits. Check warm and cool windows, wet street reflections, bloom around the pickup, rooftop silhouettes and the beam emerging beneath the reticle. Exact pixel equality is unsuitable because rain, timing and installed fonts vary.
+Compare the captures to [the gallery](screenshots.md) after shader edits. Check warm and cool windows, wet street reflections, bloom around the pickup, rooftop silhouettes and zipline anchors beneath the reticle. Exact pixel equality is unsuitable because rain, timing and installed fonts vary.
 
 For a longer session, fly across multiple districts and return to a collected item. Confirm the item stays gone. Turn off Loop current song and listen across the end of a track for the overlap. Toggle reflections and bloom at street level to assess frame cost. Test at native resolution separately from the headless sample. Settings persist by origin, so the preview and development ports have independent preferences.
 
@@ -288,7 +321,7 @@ On the Radeon RX 9060 XT, the largest range during the turn fell from 11.8 to 3.
 
 ### Views from above
 
-The [paired captures](screenshots.md#views-from-above) use the same world seed and camera angles. The pavement test measures the corresponding central regions at 960 × 540. It checks that disabling the ground layer changes the downward view but leaves the upward view alone. It also checks the unlit roof below the green beacon and the brightness of the aurora.
+The [paired captures](screenshots.md#views-from-above) use the same world seed and camera angles. The pavement test measures the corresponding central regions at 960 × 540. It checks that disabling the ground layer changes the downward view but leaves the upward view alone. It also checks the unlit roof near the starting junction and the brightness of the aurora.
 
 | Eye position in metres | Yaw and pitch in radians | Measurement              | Godot | Chrome |
 | ---------------------- | ------------------------ | ------------------------ | ----: | -----: |

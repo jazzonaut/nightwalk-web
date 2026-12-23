@@ -26,9 +26,11 @@ try {
       v = new View()
     v.resize(1)
     await Promise.all([v.pedestriansReady, v.city.furnishings.ready])
-    const c = courtsNear(0, 80, 2)[0]
+    const c = courtsNear(0, 402.5, 2)[0]
     const p = g.position
+    p.set(c.x, 0, c.z - c.reach)
     p.copy(nearestCourt(p).p)
+    g.world.update(p)
     g.ground = true
     const north = c.z - c.reach,
       south = c.z + c.reach

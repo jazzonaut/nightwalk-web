@@ -22,7 +22,13 @@ import { cycleLinks, seedRiders } from '../src/core/cycles.ts'
 import { sidewalkTop } from '../src/core/crosswalks.ts'
 import { scenery, roadTraffic, worldgen } from '../src/core/config.ts'
 import { signalAspect, Node } from '../src/core/lanes.ts'
-import { touchesChannel } from '../src/core/waterways.ts'
+import {
+  banksAt,
+  bridgeDistance,
+  junctionOffset,
+  shoreDistance,
+  touchesChannel,
+} from '../src/core/waterways.ts'
 import { Obstacles } from '../src/core/obstacles.ts'
 import { passingSide } from '../src/core/foot-traffic-walker.ts'
 
@@ -101,14 +107,73 @@ test('cyclist slots are repeatable, separated, face along their travel and honou
   }
 })
 
+test('riverwalks hug the paved banks, turn off at openings and stop at bridges and canal mouths', () => {
+  const junction = junctionOffset(0)
+  const { quay_width: width } = worldgen.waterways
+  for (const eye of [
+    new Vector3(45, 0, -70),
+    new Vector3(junction, 0, banksAt(0, junction).high),
+  ]) {
+    const { points } = footways(eye, 150)
+    let stops = 0,
+      access = 0
+    for (const p of points.values()) {
+      if (p.visit === 'riverwalk') {
+        stops++
+        assert.ok(shoreDistance(p.x, p.z + Math.cos(p.face)) < shoreDistance(p.x, p.z))
+      }
+      if (p.edges.some((e) => e.quay) && p.edges.some((e) => !e.quay)) access++
+      for (const { to, quay } of p.edges) {
+        if (!quay) continue
+        for (let i = 0; i <= 8; i++) {
+          const x = p.x + ((to.x - p.x) * i) / 8,
+            z = p.z + ((to.z - p.z) * i) / 8
+          assert.ok(bridgeDistance(x) >= -1e-6)
+          const dry = shoreDistance(x, z)
+          assert.ok(dry > 1 && dry <= width + 1)
+        }
+      }
+    }
+    assert.ok(stops > 0 && access > 0)
+  }
+})
+
+test('riverwalk pedestrians move and retain their identity as the camera crosses a chunk', () => {
+  const g = new Game()
+  const traffic = g.street.traffic
+  g.position.set(45, 1, -70)
+  g.world.update(g.position)
+  traffic.tick(1 / 60, g.position)
+  const walkers = traffic.foot.walkers.filter(
+    (w) => w.edge?.quay && w.p.distanceTo(g.position) < 40,
+  )
+  assert.ok(walkers.length > 0)
+  const start = walkers.map((w) => w.p.clone())
+  for (let i = 0; i < 120; i++) traffic.tick(1 / 60, g.position)
+  assert.ok(walkers.some((w, i) => w.p.distanceTo(start[i]) > 1))
+  g.position.x += 35
+  g.world.update(g.position)
+  traffic.tick(1 / 60, g.position)
+  for (const w of walkers) {
+    assert.ok(traffic.foot.walkers.includes(w))
+    assert.ok(shoreDistance(w.p.x, w.p.z) > 1)
+    assert.equal(w.p.y, sidewalkTop)
+  }
+})
+
 test('frontage routes turn corners, cross on stripes and retain their state across a chunk step', () => {
   const origin = new Vector3()
   const { points } = footways(origin, 150)
   let crossings = 0
   for (const p of points.values())
-    for (const { to, cross, length } of p.edges) {
+    for (const { to, cross, length, quay } of p.edges) {
       assert.ok(length > 0)
       assert.ok(to.edges.some((e) => e.to === p))
+      if (quay) {
+        assert.ok(!cross)
+        assert.ok(to.edges.some((e) => e.to === p && e.quay))
+        continue
+      }
       assert.equal(
         touchesChannel(
           Math.min(p.x, to.x),
@@ -177,8 +242,8 @@ test('walkers visit actual fixtures, settle at their destinations and keep walki
   const previous = foot.walkers.map((w) => w.p.clone())
   let continuous = false,
     looking = false
-  // The first shelter visit on the motorway layout occurs about 24 seconds in.
-  for (let i = 0; i < 30 * 30; i++) {
+  // Allow a full neighbourhood circuit.
+  for (let i = 0; i < 30 * 90; i++) {
     const prior = foot.walkers.map((w) => w.from)
     foot.tick(1 / 30, i / 30, [], undefined, cycles.riders)
     cycles.tick(1 / 30, foot.walkers)

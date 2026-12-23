@@ -2,8 +2,9 @@
 // decorative props and booths never block a footway.
 
 import type { generate } from './buildings.ts'
-import { roadTraffic, worldgen } from './config.ts'
-import { foundingDeckEnd } from './motorways.ts'
+import { shelterAt, kioskAt } from './crosswalks.ts'
+import { roadTraffic, scenery, worldgen } from './config.ts'
+import { ceiling, foundingDeckEnd } from './motorways.ts'
 import { lineAt, railSpan } from './rail.ts'
 import { chunkSize, roadsBetween } from './roads.ts'
 import { laneHalf } from './street-plan.ts'
@@ -121,4 +122,27 @@ export function clear(areas: Rect[], x: number, z: number, w: number, d: number)
       Math.abs(x - area.x) < w + area.w + roads.curb_width &&
       Math.abs(z - area.z) < d + area.d + roads.curb_width,
   )
+}
+
+/** A west-side shelter only where the roof clears street fixtures and the deck above. */
+export function clearShelterAt(x: number, z: number, X: number, Z: number, cell: Cell) {
+  const p = shelterAt(x, z, X, Z, cell.chunkSeed)
+  const scale = scenery.model_scale.shelter
+  // Rotated GLB half-extents, including roof trim. Allow 4 m overhead.
+  return p &&
+    clear(footways(cell), p.x, p.z, 0.64 * scale, 0.89 * scale) &&
+    ceiling(cell.corridor, x, z, x + 4, Z) > 4
+    ? p
+    : undefined
+}
+
+/** A north-side kiosk needs clear space for both the case and the hologram. */
+export function clearKioskAt(x: number, z: number, X: number, Z: number, cell: Cell) {
+  const p = kioskAt(x, z, X, Z, cell.chunkSeed)
+  if (!p || ceiling(cell.corridor, x, z, X, z + 3) <= 5) return
+  const scale = scenery.model_scale.kiosk
+  const orb = scenery.hologram.radius
+  // Rounded outward from the unscaled kiosk mesh.
+  if (clear(footways(cell), p.x, p.z, Math.max(orb, 0.28 * scale), Math.max(orb, 0.31 * scale)))
+    return p
 }

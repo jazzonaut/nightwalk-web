@@ -4,16 +4,15 @@
 
 import * as T from 'three'
 
-import { ceiling } from '../core/motorways.ts'
 import { modelEffects, scenery } from '../core/config.ts'
 import { kerbProps } from '../core/obstacles.ts'
 import { refuges } from '../core/refuges.ts'
 import { chunkSize } from '../core/roads.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
-import { footways, clear } from '../core/reservations.ts'
+import { footways, clear, clearShelterAt, clearKioskAt } from '../core/reservations.ts'
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
-import { clearShelterAt } from './places.ts'
+
 import { refineProp } from './refine-prop.ts'
 import { type CityShadows, shadowShader } from './shadows.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
@@ -472,18 +471,10 @@ export class Furnishings {
       occupied = footways(cell).slice()
       // Only true roadside plot edges have a pavement. Chunk seams do not.
       for (const [x, z, X, Z] of cell.plots) {
-        const width = X - x,
-          depth = Z - z
         const shelter = clearShelterAt(x, z, X, Z, cell)
         if (shelter) put('shelter', shelter.x, shelter.y, shelter.z, -Math.PI / 2)
-        if (
-          z % chunkSize !== 0 &&
-          depth >= 10 &&
-          width >= 16 &&
-          cell.chunkSeed % 4 < 2 &&
-          ceiling(cell.corridor, x, z, X, z + 3) > 5
-        )
-          put('kiosk', x + width * 0.71, sidewalkTop, z + 1.15, Math.PI)
+        const kiosk = clearKioskAt(x, z, X, Z, cell)
+        if (kiosk) put('kiosk', kiosk.x, kiosk.y, kiosk.z, Math.PI)
       }
       for (const [i, { seed, box, id }] of cell.blocks.entries()) {
         const { min, max } = box

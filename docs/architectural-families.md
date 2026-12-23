@@ -2,7 +2,7 @@
 
 Use Tea Crescent as a worked example of taking a concept through a reproducible Blender study, a playable Nightwalk site and a set of variations. **Keep the relationships that make the place recognizable.** At Tea Crescent a column opens into a fan vault. Its ribs recur in the roof lights and floor inlay. The same bay sets the rhythm of the counters, planting, pendants and shoppers. A shorter arcade can lose a bay and still read as Tea Crescent.
 
-Start with [architecture](architecture.md), [verification](verification.md) and the [S30 site notes](sky-courts.md#tea-crescent). On the default seed choose **New game → Silence → Tea Crescent**. Walk from the west promenade to a counter, turn back toward the station, then fly under and around the east gallery. These views expose different construction problems.
+Start with [architecture](architecture.md), [verification](verification.md) and the [S30 site notes](sky-courts.md#tea-crescent). On the default seed, take the lift at Crescent Junction (X 640, Z −402.5) to the market. Walk from the west promenade to a counter, turn back toward the station, then fly under and around the east gallery. These views expose different construction problems.
 
 ## 1. Define the family before building the landmark
 
@@ -58,7 +58,7 @@ Tea Crescent uses a procedural Three.js reconstruction. Blender supplies the vis
 1. **Survey the host site.** Draw a plan and section through the neighbouring lots, pavement, entrances, rail sweeps, overhead routes and roof destinations. Reserve the full moving envelope of vehicles, bends, door approaches and both landings. Decide which spaces the player can enter and which rooms are scenery.
 2. **Fit complete modules.** In [the court planner](../src/core/sky-courts.ts), `teaBays` reserves 18 m at each end for station approaches. For eligible courts the count is `max(0, min(tea_bays, floor(2 × (reach − 18) / 6)))`. With zero-based index `i`, the local centre is `(i + 0.5 − count / 2) × 6` metres. Use the family's own dimensions. Finish leftover space with returns or landings. Omit the feature and any associated spawn if no module fits.
 3. **Share the section.** Derive contacts, shelter, visual surfaces, lights and visitor anchors from the same centres and profiles. Keep contacts simple and test the largest visible projection. Tea Crescent's bowed bar stays within 13 cm of its box. That tolerance belongs to this bar. Test the next shape against its actual walking clearance.
-4. **Preserve the city.** Keep site IDs, seeded draw order, routes, puzzle access and existing addresses stable. Use a separate deterministic seed for decoration. Stream out, return and compare. Test negative coordinates and missing sites.
+4. **Preserve the city.** Keep site IDs, seeded draw order, routes, rooftop access and existing addresses stable. Use a separate deterministic seed for decoration. Stream out, return and compare. Test negative coordinates and missing sites.
 5. **Give settings one home.** Put seeded layout and shared dimensions in [worldgen.json](../data/worldgen.json), visual controls in [scenery.json](../data/scenery.json), graphics and weather in [core.json](../data/core.json) and looks in [presets.json](../data/presets.json). Expose through [config.ts](../src/core/config.ts). Document units and bounds, validate bad combinations and derive shader constants from the same inputs. Keep fixed mesh topology in code.
 
 ### Resolve the back, underside and junctions

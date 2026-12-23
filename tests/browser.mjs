@@ -1,3 +1,4 @@
+import { openLiveGame } from './live-game.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
@@ -37,7 +38,7 @@ try {
       console.log(m.text())
     }
   })
-  await page.goto(process.env.GAME_URL ?? 'http://localhost:5181')
+  await openLiveGame(page)
   async function capture(name) {
     await page.waitForTimeout(900)
     await page.screenshot({ path: 'artifacts/' + name + '.jpg', quality: 92 })
@@ -134,6 +135,13 @@ try {
   await page.keyboard.press('ArrowDown')
   for (let n = 2; n <= 9; n++) await selectPreset(n)
   await selectPreset(1)
+  // Start at the market entrance so moving cars cannot block the audio and pickup check.
+  // The viaduct walking test covers the full turn from spawn.
+  await page.evaluate(() => {
+    const g = window.liveGame
+    g.position.set(26.75, 0, 14.5)
+    g.yaw = Math.PI
+  })
   await page.keyboard.down('w')
   await page.waitForFunction(() => document.querySelector('#score').textContent === '150', null, {
     timeout: 12000,
@@ -224,7 +232,6 @@ try {
     await page.getByRole('button', { name: 'Observer' }).getAttribute('aria-pressed'),
     'true',
   )
-  await click('Silence')
   await click('Start game')
   await page.waitForSelector('#hud')
   assert.ok(await page.locator('#points').isHidden())
@@ -243,13 +250,12 @@ try {
   )
   await page.keyboard.press('j')
   await page.keyboard.press('j')
-  await capture('silence')
+  await capture('observer')
   assert.equal(await page.locator('#score').textContent(), '')
   for (const [key, name] of [
     ['1', 'Spotlight'],
-    ['2', 'Prism'],
-    ['3', 'Rifle'],
-    ['4', 'Zipline'],
+    ['2', 'Rifle'],
+    ['3', 'Zipline'],
     ['0', ''],
   ]) {
     await page.keyboard.press(key)
@@ -260,7 +266,7 @@ try {
   }
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 0)
   let toolHintStyle
-  for (const tool of ['Spotlight', 'Prism', 'Rifle', 'Zipline', '']) {
+  for (const tool of ['Spotlight', 'Rifle', 'Zipline', '']) {
     await page.mouse.wheel(0, 50)
     await page.waitForFunction(
       (name) => document.querySelector('#hud .equipment').textContent === name,

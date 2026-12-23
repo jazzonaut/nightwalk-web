@@ -43,12 +43,6 @@ try {
   await click('Stow tool')
   await locked()
   await badge.waitFor({ state: 'hidden' })
-  // A nearby beacon must fit on the same dial as the tools.
-  await page.evaluate(() => {
-    const game = window.liveGame
-    game.position.copy(game.world.sites.find((site) => site.id === '0/-1/1').p)
-    game.tick(1 / 60)
-  })
   await open()
   const paused = await page.evaluate(() => window.liveGame.time)
   const buttons = wheel.locator('.choices button')
@@ -57,9 +51,7 @@ try {
     await buttons.filter({ hasText: /More|Back|Show HUD|Hide HUD|Walking only/ }).count(),
     0,
   )
-  await wheel.getByText('Activate beacon').waitFor()
   await wheel.getByText('Equip Zipline').waitFor()
-  await capture('beacon')
   assert.equal(await page.evaluate(() => window.liveGame.time), paused)
   await middle()
   await open()

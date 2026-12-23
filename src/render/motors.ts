@@ -164,8 +164,8 @@ function atlas() {
           : line === 'C01'
             ? ['LOCAL', 'WEST', 'NORTH', 'EAST', 'SOUTH']
             : line === 'M05'
-              ? ['MARKET', 'LOCAL', 'WEST', 'ALL STOPS', 'MARKET']
-              : ['EAST', 'EXPRESS', 'WEST', 'EXPRESS', 'WEST']
+              ? ['MARKET', 'LOCAL', 'EAST / WEST', 'ALL STOPS', 'MARKET']
+              : ['RAIL', 'EXPRESS', 'EAST / WEST', 'EXPRESS', 'RAIL']
       for (const [j, text] of stops.entries()) {
         const y = 130 + j * 62
         // The middle stop is the current one.
@@ -819,13 +819,11 @@ export class Motors {
             Math.min(car.dwell, car.stopDuration - car.dwell) / scenery.fleet.door_seconds,
           )
     this.put(
-      car.response ? 'coupe' : vehicleBody(car.kind, car.id),
+      vehicleBody(car.kind, car.id),
       position,
       paint.set(
-        car.response
-          ? 0x10203a
-          : (servicePaint(car.kind) ??
-              scenery.fleet.paint[Math.abs(car.id) % scenery.fleet.paint.length]),
+        servicePaint(car.kind) ??
+          scenery.fleet.paint[Math.abs(car.id) % scenery.fleet.paint.length],
       ),
       car.parked ? -1 : car.step < 0 ? 2 : +car.brake,
       car.alarm > 0 || car.damage >= 1

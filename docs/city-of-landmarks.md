@@ -19,7 +19,7 @@ From spawn, head toward negative Z until you reach the broad river, then follow 
 
 Each region keeps its last bridge span free and uses the broadest existing island among the remaining spans. Regions with no island stay empty. Each six-region cycle includes four designs and two natural regions. The island must fit the deck across its central section. A recessed retaining wall follows the deck, and trees stay outside its perimeter. The original island terrain, roads, plots, pickup sites and building collisions remain in place.
 
-The new landmark structures and civic props are scenery. They have no new collision, rides, enterable rooms or landing surfaces. Players and aircraft can pass through them. Existing market interactions and rooftop puzzle routes still use the original simulation geometry.
+The new landmark structures and civic props are scenery. They have no new collision, rides, enterable rooms or landing surfaces. Players and aircraft can pass through them. Existing market interactions and rooftop pickups still use the original simulation geometry.
 
 ## Neighbourhoods
 

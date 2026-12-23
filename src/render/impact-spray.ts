@@ -1,11 +1,11 @@
 // Ballistic droplets, metal fragments and fading surface stains from rounds and vehicle hits.
 import { Color, IcosahedronGeometry, MathUtils, Scene, Vector3 } from 'three'
 import type { MotorTraffic } from '../core/motor.ts'
-import type { Blacklist } from '../core/blacklist.ts'
-import { blacklist as cfg } from '../core/config.ts'
+import type { CityRifle } from '../core/city-rifle.ts'
+import { cityCombat as cfg } from '../core/config.ts'
 import { Batch } from './batch.ts'
 
-type Contact = NonNullable<Blacklist['contactEffect']>
+type Contact = NonNullable<CityRifle['contactEffect']>
 // A fixed instance budget per contact. Each droplet becomes one ground spot on landing.
 const drops = 48
 const blood = new Color('#bb071b'),
@@ -26,7 +26,7 @@ export class ImpactSpray {
   private readonly batch: Batch
   private readonly contacts: Contact[] = []
   private last?: Contact
-  private owner?: Blacklist
+  private owner?: CityRifle
   private readonly capacity = Math.min(32, Math.ceil(cfg.splatter_s / cfg.cycle_s) + 1)
 
   constructor(scene: Scene) {
@@ -34,7 +34,7 @@ export class ImpactSpray {
   }
 
   /** Sample the latest impact once, including when several frames share a paused clock. */
-  draw(range: Blacklist | undefined, time: number, traffic?: MotorTraffic) {
+  draw(range: CityRifle | undefined, time: number, traffic?: MotorTraffic) {
     const hit = range?.contactEffect
     if (this.owner !== range || !hit || time < (this.last?.time ?? 0)) {
       this.contacts.length = 0

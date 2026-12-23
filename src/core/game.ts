@@ -1,18 +1,14 @@
-// The player's game state: fixed-step simulation, input handling, tools (spotlight, prisms,
-// ziplines, decoys), scoring and the per-tick update of every subsystem the player drives.
-
-import { offers, opening, type Contract } from './contracts.ts'
+// City simulation, player movement, equipment and scoring.
 import { clickAction } from './interactions.ts'
 import { actions } from './actions.ts'
-import { courtSeat, teaEntrance } from './sky-courts.ts'
+import { courtSeat } from './sky-courts.ts'
 import { Euler, Line3, MathUtils, Ray, Vector3 } from 'three'
 
 import type { Cue } from '../audio/synth.ts'
-import { Blacklist } from './blacklist.ts'
+import { CityRifle } from './city-rifle.ts'
 import {
   timestep,
   audio,
-  beacons,
   core,
   difficulties,
   gameplay,
@@ -24,24 +20,14 @@ import { updateRoom, type Room } from './interior.ts'
 import { move } from './movement.ts'
 import { PlayerCamera, eyeHeight } from './player-camera.ts'
 import { nearestRefuge, seatAt } from './refuges.ts'
-import { gameModes, modeForSession, sessions, type SessionId } from './game-modes.ts'
 
-import {
-  blocked,
-  cable,
-  pickPrism,
-  prismPlacement,
-  route,
-  sightDistance,
-  type Prism,
-} from './routing.ts'
+import { blocked, cable, sightDistance } from './routing.ts'
 import { VerticalTravel } from './skywalks.ts'
 import { StreetPlay } from './street-play.ts'
-import { loadouts, toolRegistry, toolSlots, type Tool } from './tool-registry.ts'
+import { cityTools, toolRegistry, type Tool } from './tool-registry.ts'
 import { AirTraffic } from './traffic.ts'
 import { World, pickup, type Site } from './world.ts'
 
-const { flight: flightSettings } = physics
 const { zipline } = tools
 const { scoring } = gameplay
 const { clamp } = MathUtils
@@ -69,9 +55,6 @@ const COLLECT_RADIUS_M = 2
 
 const CABLE_PICK_RADIUS_M = 0.4
 
-/** Minimum spacing in metres between placed prisms. */
-const PRISM_MIN_SPACING_M = 2
-
 /**
  * Seated look-down pitch in radians, and yaw on a refuge seat (not a skywalk bench) as a
  * fraction of pi.
@@ -86,9 +69,6 @@ const RUN_SPEED_MPS = 8
 const LANDING_MIN_FALL_MPS = 1
 const LANDING_FULL_FALL_MPS = 10
 
-/** Rate at which the prism view field of view eases towards the zoom target, per second. */
-const PRISM_ZOOM_RATE = 10
-
 /** Scratch centre of the collectible pickup sphere, reused every tick. */
 const collectorCentre = new Vector3()
 
@@ -97,83 +77,18 @@ const collectorCentre = new Vector3()
  * `advance` runs the fixed-step simulation; the UI calls `key`, `click`, `look` and `wheel`.
  */
 export class Game {
-  range?: Blacklist
-  private activeSession: SessionId = 'city'
+  range?: CityRifle
 
-  /** Current session, including training exercises within a mode. */
-  get session() {
-    return this.activeSession
-  }
-
-  /** Parent mode for the live session, independent of menu preferences. */
-  get mode() {
-    return modeForSession(this.session)
-  }
-
-  private startSession(id: SessionId) {
-    if (id !== 'city') {
-      this.endSync()
-      this.prisms.length = 0
-      this.completed.length = 0
-    }
-    this.activeSession = id
-    if (!gameModes[this.mode].playerFlight) {
-      this.flight = false
-      this.thrustTime = 0
-      this.velocity.setScalar(0)
-    }
-    this.range?.deployment?.police.release()
-    this.range = undefined
-    this.range = sessions[id].start(this)
-    this.tool = this.availableTools[0]
-  }
-
-  /** One-based job number within this Blacklist run. */
-  contract = 1
-  /** Run seed changes only on a fresh run. */
-  runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
-  assignment: Contract = opening()
-  /** Last accepted job number by district for this run only. */
-  readonly visits = new Map<string, number>()
-
-  /** Escalate security and awards through the existing profiles, preserving the chosen cable rules. */
-  get contractLevel() {
-    const start = difficulties.indexOf(this.difficulty)
-    return difficulties[Math.min(difficulties.length - 1, start + this.contract - 1)]
-  }
-
-  /** Successful assignments and consecutive clears are independent of the job number. */
-  cleared = 0
-  streak = 0
-  private scenario?: Contract
-
-  /** Start on the street with an unaccepted offer. Only death resets the night. */
-  private beginNight(lastSite: string) {
-    this.contract = 1
-    this.cleared = this.streak = this.score = 0
-    this.visits.clear()
-    this.scenario = undefined
-    const [x, z, yaw, pitch] = worldgen.waterways.spawn
-    this.position.set(x, 0, z)
-    this.yaw = yaw
-    this.pitch = pitch
-    this.resetInsertion()
-    this.startSession('deployment')
-    this.assignment = offers(this, undefined, 1, this.runSeed, lastSite)[0]
-    this.range!.inbox = [this.assignment]
-  }
-
-  /** Apply a single exposed blast, even when Silence has never equipped a rifle. */
+  /** Apply a single exposed blast, even when the player has never equipped a rifle. */
   takeBlast(exposure: number) {
-    if (!this.fieldPlay || this.range?.resolved || this.range?.health.dead || exposure <= 0) return
-    const range = (this.range ??= new Blacklist(undefined, true))
+    if (this.range?.health.dead || exposure <= 0) return
+    const range = (this.range ??= new CityRifle())
     range.health.blast(this, exposure)
     if (!range.health.dead) return
     range.armed = range.tracking = range.overclock = range.scoped = false
     this.street.leaveVehicle()
     this.immersive = false
     this.resting = undefined
-    this.endSync()
     this.camera = new PlayerCamera()
     this.vertical = new VerticalTravel()
     this.flight = false
@@ -181,26 +96,22 @@ export class Game {
 
   /** Return to the city start after a lethal hit, preserving score and placed equipment. */
   respawnCity() {
-    if (this.session !== 'city' || !this.range?.health.dead) return
+    if (!this.range?.health.dead) return
     const [x, z, yaw, pitch] = worldgen.waterways.spawn
     this.position.set(x, 0, z)
     this.yaw = yaw
     this.pitch = pitch
-    this.resetInsertion(true)
-    this.range = this.tool === 'Rifle' ? new Blacklist(undefined, true) : undefined
+    this.resetInsertion()
+    this.range = this.tool === 'Rifle' ? new CityRifle() : undefined
   }
 
-  private resetInsertion(keepCables = false) {
+  private resetInsertion() {
     this.clearInput()
     this.street.leaveVehicle()
     this.cues.length = 0
     this.cooldown = this.landing = this.bob = this.footEase = 0
     this.anchor = undefined
     this.messageUntil = 0
-    if (!keepCables) {
-      this.cables.length = 0
-      this.lastCable = undefined
-    }
     this.riddenCable = undefined
     this.jumpPressed = this.detaching = false
     this.energy = gameplay.energy.max_energy
@@ -210,72 +121,18 @@ export class Game {
     this.world.update(this.position)
   }
 
-  /** Accept the selected job in place, or explicitly launch a surveyed scenario. */
-  startDeployment(fixed?: Contract, lastSite = '') {
-    const range = this.range
-    const previous = range?.deployment
-    previous?.police.release()
-    if (fixed) {
-      this.contract = 1
-      this.cleared = this.streak = this.score = 0
-      this.visits.clear()
-      this.scenario = fixed
-    } else if (!range || (!previous && !range.inbox.length) || range.health.dead) {
-      if (range?.health.dead) this.runSeed = crypto.getRandomValues(new Uint32Array(1))[0]
-      return this.beginNight(this.visits.keys().next().value ?? lastSite)
-    }
-    const next = previous?.next ?? range?.inbox[0]
-    if (!fixed && next) {
-      this.scenario = undefined
-      this.assignment = next
-      if (this.visits.size) this.contract++
-    }
-    if (this.scenario) {
-      this.assignment = this.scenario
-      this.position.fromArray(this.assignment.site.start_m)
-      this.resetInsertion()
-      this.startSession('deployment')
-    } else {
-      if (!range) return
-      this.range = new Blacklist(range.health)
-    }
-    this.visits.set(this.assignment.site.name, this.contract)
-    this.range!.deploy(this, !!this.scenario)
-    this.range!.equipOptics(this.tool === 'Binoculars')
-  }
-
-  /** Return control to street play without changing position, motion or equipment. */
-  awaitContract() {
-    const current = this.range
-    const run = current?.deployment
-    if (!current || !run?.next || current.health.dead) return
-    this.range = new Blacklist(current.health)
-    this.range.inbox = [run.next, ...run.choices.filter((job) => job !== run.next)]
-    this.range.equipOptics(this.tool === 'Binoculars')
-  }
-
-  /** Begin Blue Hour with optics only, no live ammunition or movement. */
-  startSurveillance() {
-    this.startSession('surveillance')
-  }
-
-  /** Enter a training session from a fresh game. */
-  startRange(opposed = false) {
-    this.startSession(opposed ? 'duel' : 'practice')
-  }
-
   vertical = new VerticalTravel()
 
   private walkingPreference = false
 
-  /** Free flight requires both mode permission and the player opting into powered travel. */
+  /** Walking mode disables powered travel. */
   get canFly() {
-    return gameModes[this.mode].playerFlight && !this.walkingPreference
+    return !this.walkingPreference
   }
 
-  /** Live deployments allow fuel-limited thrust even with free flight locked. */
+  /** Walking mode also disables jet thrust. */
   get walkingOnly() {
-    return this.session !== 'deployment' && !this.canFly
+    return !this.canFly
   }
 
   street = new StreetPlay()
@@ -363,11 +220,11 @@ export class Game {
 
   difficulty = difficulties[1]
 
-  private selectedTool: Tool = loadouts.city[0]
+  private selectedTool: Tool = cityTools[0]
 
   /** The current session's allowed equipment, in selection order. */
   get availableTools(): readonly Tool[] {
-    return sessions[this.session].tools
+    return cityTools
   }
 
   /** Shared switch guard for menu choices, wheel cycling and direct selection. */
@@ -379,16 +236,15 @@ export class Game {
     )
   }
 
-  /** Shared slot for city tools and Blacklist equipment. Ignore unavailable switches. */
+  /** Selected city equipment. Switching cancels an incomplete cable. */
   get tool() {
     return this.selectedTool
   }
 
   set tool(next: Tool) {
     if (!this.canEquip(next)) return
-    this.release()
     this.anchor = undefined
-    if (this.session === 'city' && next === 'Rifle') this.range ??= new Blacklist(undefined, true)
+    if (next === 'Rifle') this.range ??= new CityRifle()
     if (this.range && toolRegistry[next].wheel !== 'optics') {
       this.range.overclock = false
       this.range.scoped = false
@@ -398,12 +254,9 @@ export class Game {
     toolRegistry[next].equip?.(this)
   }
 
-  /** Prism being turned with the mouse. */
-  rotating?: Prism
-
   /** Whether the spotlight is shining. */
   get light() {
-    return this.tool === 'Spotlight' && !this.viewPrism && !this.overheadView
+    return this.tool === 'Spotlight' && !this.overheadView
   }
 
   /** First zipline anchor, awaiting its partner. */
@@ -434,39 +287,12 @@ export class Game {
 
   attachTime = 0
 
-  /** Finished beacon links and the prisms they consumed. */
-  completed: { path: Vector3[]; frequency: number; lenses: Prism[] }[] = []
-
-  /** Beacon the active link starts from. */
-  source?: Site
-
-  prisms: Prism[] = []
-
-  /** Prism the player is looking through. */
-  viewPrism?: Prism
-
-  /** Target and current field of view in degrees while looking through a prism. */
-  zoom = flightSettings.base_fov
-  prismFov = flightSettings.base_fov
-
-  /** Current beam path from `source` through the prisms. */
-  beam: Vector3[] = []
-
-  /** Completed beam the camera is flying along, which pauses play. */
-  flyby?: Vector3[]
-
-  /** Fraction of `flyby` travelled. */
-  progress = 0
-
   /** Notice text and the game time until which it shows. */
   message = ''
   messageUntil = 0
 
   /** Collectible pickup bursts still animating. */
   bursts: { site: Site; start: number }[] = []
-
-  /** IDs of beacons already linked. */
-  synced = new Set<string>()
 
   /** Seat position while sitting, otherwise undefined. */
   resting?: Vector3
@@ -492,30 +318,16 @@ export class Game {
 
   /**
    * @param level index into `difficulties`
-   * @param session registered game or training session
-   * @param launch fixed scenario or previous opening district to avoid for a new run
    */
-  constructor(
-    level = 1,
-    session: SessionId = 'city',
-    launch: { tea?: boolean; fixed?: Contract; lastSite?: string } = {},
-  ) {
+  constructor(level = 1) {
     this.world = new World()
     this.street.traffic.world = this.world
     const [x, z, yaw, pitch] = worldgen.waterways.spawn
     this.position.set(x, this.position.y, z)
     this.yaw = yaw
     this.pitch = pitch
-    const entrance = session === 'city' && launch.tea && teaEntrance()
-    if (entrance) {
-      this.position.set(entrance.x, entrance.y, entrance.z)
-      this.yaw = 0.24
-      this.pitch = 0.1
-    }
     this.difficulty = difficulties[level]
     this.world.update(this.position)
-    if (session === 'deployment') this.startDeployment(launch.fixed, launch.lastSite)
-    else this.startSession(session)
   }
 
   /** The bench or refuge seat within reach, or undefined when the player cannot sit. */
@@ -524,11 +336,9 @@ export class Game {
       !this.ground ||
       this.flight ||
       this.overheadView ||
-      this.viewPrism ||
       this.riddenCable ||
       this.street.aboard ||
-      this.street.waiting ||
-      this.flyby
+      this.street.waiting
     )
       return
     return (
@@ -565,7 +375,6 @@ export class Game {
     this.thrustTime =
       !this.walkingOnly &&
       !this.overheadView &&
-      !this.viewPrism &&
       !this.flight &&
       !this.ground &&
       !this.riddenCable &&
@@ -625,67 +434,22 @@ export class Game {
   get eye() {
     if (this.resting)
       return this.resting.clone().add(new Vector3(0, gameplay.on_foot.seated_eye_m, 0))
-    return (
-      this.viewPrism?.p.clone() ??
-      this.position.clone().add(new Vector3(0, this.eyeHeight - (this.range?.duel?.drop ?? 0), 0))
-    )
+    return this.position.clone().add(new Vector3(0, this.eyeHeight, 0))
   }
 
   /** Unit view direction. Allocates; prefer caching in hot loops. */
   get dir() {
-    return (
-      this.viewPrism?.dir.clone() ??
-      new Vector3(0, 0, -1).applyEuler(new Euler(this.pitch, this.yaw, 0, 'YXZ'))
-    )
-  }
-
-  /** Closest unsynced beacon within activation distance. */
-  get nearby() {
-    let nearest: Site | undefined,
-      range = beacons.interaction.activation_distance
-    for (const site of this.world.sites) {
-      if (site.frequency < 0 || this.synced.has(site.id)) continue
-      const distance = site.p.distanceTo(this.position)
-      if (distance < range) {
-        range = distance
-        nearest = site
-      }
-    }
-    return nearest
-  }
-
-  /** Active decoys in the current contract. */
-  get decoys() {
-    return this.range?.deployment?.decoys
-  }
-
-  /** Visible prism under the crosshair. */
-  get hovered() {
-    if (this.viewPrism || !this.prisms.length) return
-    const eye = this.eye,
-      direction = this.dir
-    return pickPrism(
-      this.prisms,
-      eye,
-      direction,
-      this.world.hit(eye, direction, beacons.prism.max_placement_distance).distanceTo(eye),
-    )
+    return new Vector3(0, 0, -1).applyEuler(new Euler(this.pitch, this.yaw, 0, 'YXZ'))
   }
 
   /** Visible cable nearest the eye under the crosshair while holding the zipline tool. */
   get hoveredCable() {
-    if (this.tool !== 'Zipline' || this.viewPrism || !this.cables.length) return
+    if (this.tool !== 'Zipline' || !this.cables.length) return
     const ray = new Ray(this.eye, this.dir),
       point = new Vector3(),
       segment = new Line3()
     const range = this.world
-      .hit(
-        ray.origin,
-        ray.direction,
-        zipline.highlight_distance,
-        undefined,
-        this.range?.deployment?.solids,
-      )
+      .hit(ray.origin, ray.direction, zipline.highlight_distance, undefined)
       .distanceTo(ray.origin)
     let nearestSq = Infinity,
       selected: Vector3[] | undefined
@@ -702,11 +466,6 @@ export class Game {
     return selected
   }
 
-  /** Prisms are unlimited on free difficulties, otherwise capped. */
-  private get prismAvailable() {
-    return !this.difficulty.cost || this.prisms.length < beacons.prism.max_prisms
-  }
-
   /** Shows a short notice. */
   say(text: string) {
     this.message = text
@@ -715,7 +474,7 @@ export class Game {
 
   /** Adds or removes points. Gains are multiplied by the combo and grow it. */
   award(points: number) {
-    if (this.session === 'deployment' || !this.difficulty.reward) return
+    if (!this.difficulty.reward) return
     if (points > 0) {
       points = Math.round(points * this.combo * this.difficulty.reward)
       this.combo = Math.min(
@@ -732,7 +491,7 @@ export class Game {
 
   /** A base price scaled by difficulty. */
   private cost(base: number) {
-    return this.mode === 'blacklist' ? 0 : Math.trunc(base * this.difficulty.cost)
+    return Math.trunc(base * this.difficulty.cost)
   }
 
   /** Spends the scaled price of `cost`, or says why not. Returns whether it was paid. */
@@ -746,7 +505,7 @@ export class Game {
     return true
   }
 
-  /** Applies a mouse look delta in radians to the active prism, overhead camera or player. */
+  /** Applies a mouse look delta in radians to the overhead camera or player. */
   look(dx: number, dy: number) {
     if (this.range) {
       if (this.range.tracking) return this.range.steer(dx, dy)
@@ -755,14 +514,6 @@ export class Game {
     }
     if (this.street.seat) return this.street.driverCamera.look(this, this.street.seat, dx, dy)
     if (this.street.aboard && !this.street.lines.ride) return
-    const lens = this.viewPrism ?? this.rotating
-    if (lens) {
-      const direction = lens.dir
-      const yaw = Math.atan2(-direction.x, -direction.z) - dx,
-        pitch = clamp(Math.asin(direction.y) - dy, -pitchLimit, pitchLimit)
-      direction.set(0, 0, -1).applyEuler(new Euler(pitch, yaw, 0, 'YXZ'))
-      return
-    }
     if (this.overheadView) return this.camera.look(dx, dy)
     this.yaw -= dx
     this.pitch = clamp(this.pitch - dy, -pitchLimit, pitchLimit)
@@ -770,45 +521,23 @@ export class Game {
 
   /** Select a numbered tool without changing camera zoom or vehicle controls. */
   selectToolSlot(slot: number) {
-    if (
-      this.street.aboard ||
-      this.vertical.riding ||
-      this.range?.tracking ||
-      this.viewPrism ||
-      this.overheadView
-    )
+    if (this.street.aboard || this.vertical.riding || this.range?.tracking || this.overheadView)
       return
-    const tool = toolSlots(this.availableTools)[slot]
+    const tool = this.availableTools[slot]
     if (tool !== undefined) this.tool = tool
   }
 
-  /** Raised optics and single-tool sessions zoom. Lowered equipment cycles in registry order. */
+  /** Raised optics zoom. Lowered equipment cycles in registry order. */
   wheel(step: number) {
-    if (this.range?.deployment?.next) return this.range.deployment.select(step)
     if (this.street.aboard || this.vertical.riding || this.range?.tracking) return
     if (!this.range?.scoped && step && this.vertical.select(this, Math.sign(step))) return
     const options = this.availableTools
-    if (
-      this.range &&
-      toolRegistry[this.tool].wheel === 'optics' &&
-      (this.range.scoped || options.length === 1)
-    )
+    if (this.range && toolRegistry[this.tool].wheel === 'optics' && this.range.scoped)
       return this.range.wheel(step)
-    if (this.viewPrism)
-      this.zoom = clamp(
-        this.zoom + step * beacons.prism.pov_zoom_step,
-        beacons.prism.pov_min_fov,
-        beacons.prism.pov_max_fov,
-      )
-    else if (this.overheadView) this.camera.zoom(step)
+    if (this.overheadView) this.camera.zoom(step)
     else {
       this.tool = options[(options.indexOf(this.tool) + step + options.length) % options.length]
     }
-  }
-
-  /** City sessions share travel and tools. Training stations own their inputs. */
-  get fieldPlay() {
-    return this.session === 'city' || this.session === 'deployment'
   }
 
   /** A lowered rifle yields the shared Thread key to nearby transport. */
@@ -818,11 +547,11 @@ export class Game {
 
   /** Handles a key press by `KeyboardEvent.code`. An empty code only stands up a seated player. */
   key(key: string) {
-    if (this.fieldPlay && key === actions.immersive) {
+    if (key === actions.immersive) {
       this.immersive = !this.immersive
       return
     }
-    if (this.range && (!this.fieldPlay || !this.range.canUseTool)) return this.range.key(this, key)
+    if (this.range && !this.range.canUseTool) return this.range.key(this, key)
     if (this.street.aboard) {
       this.street.key(this, key)
       return
@@ -833,7 +562,7 @@ export class Game {
       return
     }
     if (key === actions.lift) return this.vertical.use(this)
-    if (!this.viewPrism && !this.overheadView && !this.flyby && !this.resting) {
+    if (!this.overheadView && !this.resting) {
       if (key === actions.board && (this.tool !== 'Rifle' || this.boardingPriority)) {
         if (this.range?.state !== 'flight') this.street.key(this, key)
         return
@@ -844,22 +573,7 @@ export class Game {
       )
         return this.range?.key(this, key)
     }
-    if (this.session === 'deployment' && this.range) {
-      if (key === actions.transit && this.street.key(this, key)) return
-      if (key === actions.jump) return this.jumpOrSwitchCable()
-      if (key === actions.interact && this.hoveredCable) {
-        this.transferCable()
-        return
-      }
-      return this.range.key(this, key)
-    }
-    if (
-      key === actions.grounded &&
-      !this.street.aboard &&
-      !this.overheadView &&
-      !this.viewPrism &&
-      !this.flyby
-    ) {
+    if (key === actions.grounded && !this.street.aboard && !this.overheadView) {
       if (this.flight || !this.ground) {
         this.say('Land to change walking mode')
         return
@@ -881,15 +595,6 @@ export class Game {
       return
     }
 
-    // Modal views swallow the key.
-    if (this.flyby) {
-      this.flyby = undefined
-      return
-    }
-    if (this.viewPrism) {
-      if (key === actions.interact || key === 'Escape') this.viewPrism = undefined
-      return
-    }
     if (!this.overheadView && this.street.key(this, key)) return
 
     // Camera and movement modes.
@@ -898,7 +603,6 @@ export class Game {
       this.flight = false
       this.riddenCable = undefined
       this.velocity.setScalar(0)
-      this.release()
       this.camera.toggle(this.yaw, this.pitch)
       return
     }
@@ -912,14 +616,13 @@ export class Game {
       this.riddenCable = undefined
     }
     if (key === actions.jump && !this.flight) this.jumpOrSwitchCable()
-    if (key === actions.interact) this.interact()
+    if (key === actions.interact && this.tool === 'Zipline') this.transferCable()
   }
 
   /** Sits on the nearest bench or refuge seat, facing out. */
   private sitDown() {
     const place = this.seat
     if (!place) return
-    this.release()
     this.velocity.setScalar(0)
     this.resting = place.seat
     this.renderOffset.setScalar(0)
@@ -957,56 +660,13 @@ export class Game {
     this.detaching = true
   }
 
-  /** Transfer to a prism or cable, or start or end a beacon link. */
-  private interact() {
-    const site = this.nearby
-    const lens = this.hovered
-    if (lens) {
-      this.release()
-      this.viewPrism = lens
-      this.prismFov = this.zoom = this.camera.fov
-      return
-    }
-    if (this.tool === 'Zipline' && this.transferCable()) return
-    if (!site) return
-    if (this.source?.id === site.id) return this.endSync()
-    if (!this.prismAvailable) return this.say('Prism limit')
-    if (!this.pay(beacons.prism.placement_cost)) return
-
-    // Start a link: spawn a prism above the beacon facing away from the player and look
-    // through it.
-    this.release()
-    this.cues.push('BeaconActivated')
-    this.source = site
-    this.tool = 'Prism'
-    this.anchor = undefined
-    const direction = site.p.clone().sub(this.position).setY(0)
-    if (direction.lengthSq() <= 0.01) direction.set(0, 0, -1)
-    else direction.normalize()
-    this.viewPrism = {
-      p: site.p.clone().add(new Vector3(0, beacons.prism.spawn_height, 0)),
-      dir: direction,
-    }
-    this.prisms.push(this.viewPrism)
-    this.prismFov = this.zoom = this.camera.fov
-    this.beam = route(this.world, site, this.prisms, this.synced).points
-  }
-
-  /** Abandons or finishes the active beacon link. */
-  endSync() {
-    this.source = undefined
-    this.beam = []
-    this.viewPrism = undefined
-    this.release()
-  }
-
   /** Raycasts the current tool's reach. `range` is in metres; `d` is the view direction. */
   toolTarget(tool: Tool = this.tool) {
     const range = toolRegistry[tool].reach?.(this) ?? 0
     const eye = this.eye,
       direction = this.dir,
       normal = new Vector3()
-    const point = this.world.hit(eye, direction, range, normal, this.range?.deployment?.solids)
+    const point = this.world.hit(eye, direction, range, normal)
     return { point, normal, range, eye, d: direction }
   }
 
@@ -1015,36 +675,7 @@ export class Game {
    * empty when valid. Zipline previews include the cable `path` from the pending anchor.
    */
   preview() {
-    const { point, normal, range, eye, d } = this.toolTarget()
-
-    if (this.tool === 'Prism') {
-      const placement = prismPlacement(eye, d, point, normal, this.beam)
-      const cost = this.cost(beacons.prism.placement_cost)
-      const reason = !this.prismAvailable
-        ? 'Prism limit'
-        : this.score < cost
-          ? 'Need ' + cost + ' points'
-          : !placement.valid
-            ? 'Aim at a surface or beam within ' + range + ' m'
-            : this.prisms.some((prism) => prism.p.distanceTo(placement.point) < PRISM_MIN_SPACING_M)
-              ? 'Too close to another prism'
-              : ''
-      return { ...placement, path: [], normal, obstructed: false, valid: !reason, reason, range }
-    }
-
-    if (this.tool === 'Decoy' && this.range?.deployment) {
-      const arc = this.range.deployment.arc.trace(this)
-      return {
-        point: arc.landing,
-        normal,
-        path: [],
-        valid: !!arc.last,
-        reason: arc.last ? '' : 'Aim lower',
-        range,
-        obstructed: false,
-        direction: d,
-      }
-    }
+    const { point, normal, range, d } = this.toolTarget()
 
     const surface = normal.lengthSq() > 0
     const aim = 'Aim at a solid surface within ' + range + ' m'
@@ -1078,10 +709,7 @@ export class Game {
                 ? 'Cable too long · Maximum ' + range + ' m'
                 : ''
     const path = !reason && anchor ? cable(anchor.point, point) : []
-    const obstructed =
-      !!anchor &&
-      !reason &&
-      blocked(this.world, path, anchor.normal, normal, this.range?.deployment?.solids)
+    const obstructed = !!anchor && !reason && blocked(this.world, path, anchor.normal, normal)
     if (obstructed) reason = 'Cable obstructed'
     return { point, normal, path, valid: !reason, reason, range, obstructed, direction: d }
   }
@@ -1094,12 +722,6 @@ export class Game {
     this.thrustTime = 0
     this.jumpPressed = false
     this.detaching = false
-    this.release()
-  }
-
-  /** End a held prism rotation. */
-  release() {
-    this.rotating = undefined
   }
 
   /** Uses the current tool. `right` removes or cancels instead of placing. */
@@ -1129,25 +751,6 @@ export class Game {
       this.cables.push(path)
       this.cues.push('AnchorPlace', 'CableCreated')
       this.anchor = undefined
-    }
-  }
-
-  /** Place, rotate or remove the prism under the pointer. */
-  clickPrism(right: boolean) {
-    const lens = this.hovered
-    if (lens) {
-      if (right) {
-        this.release()
-        this.prisms.splice(this.prisms.indexOf(lens), 1)
-      } else this.rotating = lens
-      return
-    }
-    if (right) return
-    const { point, direction, reason } = this.preview()
-    if (reason) return this.say(reason)
-    if (this.pay(beacons.prism.placement_cost)) {
-      this.cues.push('PrismPlace')
-      this.prisms.push({ p: point, dir: direction })
     }
   }
 
@@ -1224,7 +827,6 @@ export class Game {
     )
       this.bursts.shift()
     if (this.comboDelay < 0) this.combo = Math.max(1, this.combo - scoring.combo_decay_rate * dt)
-    if (this.flyby) return
 
     // Vehicles, lifts and cameras.
     this.street.advance(this, dt)
@@ -1232,18 +834,13 @@ export class Game {
     this.aircraft.update(this.position, dt, this.world, this.street.sky?.craft)
     this.street.sky?.advance(this, dt)
     this.camera.update(dt)
-    if (
-      this.range &&
-      (!this.fieldPlay || this.range.health.dead || this.range.tracking || this.range.replay)
-    ) {
+    if (this.range && (this.range.health.dead || this.range.tracking)) {
       this.thrustTime = 0
       return this.range.tick(this, dt, realSeconds)
     }
-    if (this.viewPrism)
-      this.prismFov = MathUtils.lerp(this.prismFov, this.zoom, Math.min(1, PRISM_ZOOM_RATE * dt))
 
     // The player body.
-    if (!this.overheadView && !this.viewPrism) {
+    if (!this.overheadView) {
       this.world.update(this.position)
       updateRoom(this, dt)
       if (!this.street.aboard && !this.vertical.riding) this.walk(dt)
@@ -1254,14 +851,11 @@ export class Game {
     this.jumpPressed = false
     this.detaching = false
 
-    this.range?.deployment?.onFoot(this)
     this.range?.tick(this, dt, realSeconds)
-    if (this.session !== 'city') return
 
     // Gameplay.
-    this.world.update(this.viewPrism?.p ?? this.position)
+    this.world.update(this.position)
     this.collectNearby()
-    if (this.source) this.advanceLink(this.source)
   }
 
   /** Picks up collectibles touching the player. Higher plots score more. */
@@ -1270,7 +864,6 @@ export class Game {
       if (
         Math.abs(site.p.x - this.position.x) > COLLECT_WINDOW_X_M ||
         Math.abs(site.p.z - this.position.z) > COLLECT_WINDOW_Z_M ||
-        site.frequency >= 0 ||
         this.collected.has(site.id)
       )
         continue
@@ -1292,34 +885,5 @@ export class Game {
         )
       }
     }
-  }
-
-  /** Re-traces the active beam and, when it reaches another beacon, scores and completes it. */
-  private advanceLink(source: Site) {
-    const result = route(this.world, source, this.prisms, this.synced)
-    this.beam = result.points
-    if (!result.target) return
-
-    const length = this.beam.reduce(
-      (sum, point, i) => sum + (i ? point.distanceTo(this.beam[i - 1]) : 0),
-      0,
-    )
-    this.award(
-      beacons.rewards.base_points +
-        Math.floor(length * beacons.rewards.distance_bonus) +
-        (beacons.prism.max_prisms - result.used.size) * beacons.rewards.prism_bonus,
-    )
-    this.cues.push('BeaconSync')
-    this.synced.add(source.id)
-    this.synced.add(result.target.id)
-    this.completed.push({
-      path: this.beam,
-      frequency: source.frequency,
-      lenses: [...result.used],
-    })
-    this.prisms = this.prisms.filter((prism) => !result.used.has(prism))
-    this.flyby = this.beam
-    this.progress = 0
-    this.endSync()
   }
 }

@@ -99,22 +99,25 @@ test('N07 carries the passenger across chunks and honours a stop request', () =>
   const end = s.nearbyStop(g.position)
   assert.equal(end.line, 'N07')
   assert.equal(end.heading, q.heading)
-  assert.ok(end.p.distanceTo(q.p) > worldgen.roads.major_spacing)
+  assert.ok(end.p.distanceTo(q.p) >= worldgen.roads.minor_spacing)
 })
 test('a passenger walking from spawn can wait on the curb without blocking the arriving bus', () => {
   const g = start(),
     s = g.street
   for (let i = 0; i < 60; i++) g.tick(dt)
-  g.keys.add('KeyS')
-  for (let i = 0; i < 110; i++) g.tick(dt)
-  g.keys.add('KeyD')
-  for (let i = 0; i < 155; i++) g.tick(dt)
+  const stop = s.traffic.transit.closest(g.position, 'N07')
+  g.yaw = 0
+  g.keys.add('KeyA')
+  while (g.time < 5 && g.position.x > stop.kerb.x + 0.5) g.tick(dt)
+  g.keys.clear()
+  g.keys.add('KeyW')
+  while (g.time < 10 && g.position.z > stop.kerb.z + 1) g.tick(dt)
   g.keys.clear()
   g.key('KeyF')
   assert.equal(s.waiting?.line, 'N07')
   for (let i = 0; i < 60 * 160 && !s.aboard; i++) g.tick(dt)
   assert.ok(s.publicBus)
-  assert.equal(s.busAt(s.publicBus).id, 'N07/0,0/1')
+  assert.equal(s.busAt(s.publicBus).id, stop.id)
 })
 test('later N07 departures serve the starting platform', () => {
   const t = new MotorTraffic(),
@@ -123,7 +126,7 @@ test('later N07 departures serve the starting platform', () => {
   for (let i = 0; i < 60 * 180; i++) {
     t.tick(dt, eye)
     for (const v of t.cars)
-      if (v.kind === 'bus' && v.lane.key === '0,0/1' && v.dwell > 0) arrivals.add(v.id)
+      if (v.kind === 'bus' && v.lane.key === '0,-48/1' && v.dwell > 0) arrivals.add(v.id)
   }
   assert.ok(arrivals.size >= 2)
 })

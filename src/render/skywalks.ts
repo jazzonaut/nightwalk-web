@@ -614,16 +614,25 @@ export class SkywalkView {
       rise,
       station.z + hall.front + (back ? walk - distance : distance),
     )
-    this.rotation.setFromAxisAngle(up, back ? Math.PI : 0)
+    // Turn towards the overlook during the stop and ease into the return walk.
+    const pause = T.MathUtils.clamp(
+      ((clock % period) - walk / speed) / scenery.street.browsing_seconds,
+      0,
+      1,
+    )
+    const turn =
+      T.MathUtils.smoothstep(pause, 0, 0.28) * 0.43 + T.MathUtils.smoothstep(pause, 0.76, 1) * 0.57
+    this.rotation.setFromAxisAngle(up, (back ? Math.PI : 0) + turn * Math.PI)
     people.walk(
       this.point,
       this.rotation,
       0.28 * Math.sin(stride),
       distance < walk ? Math.cos(stride) : 0,
       0.58,
-      0,
+      0.46 * Math.sin(pause * Math.PI * 2),
       time,
       true,
+      0.71 * Math.sin(pause * Math.PI),
     )
     const length = next.z - station.z - 4
     for (const side of [-1, 1]) {

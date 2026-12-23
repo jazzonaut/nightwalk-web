@@ -11,12 +11,11 @@ import {
   settingsMenu,
   supportedSamples,
 } from '../core/config.ts'
-import { defaultMode, gameModes, type ModeId } from '../core/game-modes.ts'
 import { bindings } from './controls.ts'
 
 /**
  * Default preferences, taken from the JSON config at startup. Volumes and
- * fractions are 0 to 1; `mode` is a stable mode ID and `preset`
+ * fractions are 0 to 1; `preset`
  * indexes the expanded list of visual presets.
  */
 export const defaults = {
@@ -25,7 +24,6 @@ export const defaults = {
   cameraBob: core.ui.camera_bob,
   bulletRain: core.graphics.bullet_rain_effects,
   bulletAudio: audio.sfx.thread.enabled,
-  showModes: core.ui.show_mode_cards,
   musicEnabled: audio.music.enabled,
   sfxEnabled: audio.sfx.enabled,
   density: skycraft.density,
@@ -71,7 +69,6 @@ export const defaults = {
   ambience: audio.sfx.extra_ambience,
   spatial: audio.sfx.spatial_ambience,
   loop: audio.music.loop_enabled,
-  mode: defaultMode as ModeId,
   preset: defaultPreset,
 }
 
@@ -99,7 +96,7 @@ export function performanceLevels(samples: number[]) {
 }
 
 /** A preference with a control in the settings menu. */
-type SettingKey = Exclude<keyof Preferences, 'bindings' | 'mode' | 'preset'>
+type SettingKey = Exclude<keyof Preferences, 'bindings' | 'preset'>
 
 /**
  * One settings menu item from data/settings.json. `range` is [min, max, step]
@@ -132,8 +129,6 @@ export function dependencies(item: Setting) {
  * Throws a RangeError when the menu configuration itself is invalid.
  */
 export function normalizeSettings(prefs: Preferences) {
-  if (typeof prefs.mode !== 'string' || !Object.hasOwn(gameModes, prefs.mode))
-    prefs.mode = defaults.mode
   for (const section of sections)
     for (const item of section.items) {
       const { key } = item

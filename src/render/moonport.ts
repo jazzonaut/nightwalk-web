@@ -118,6 +118,9 @@ void main(){
         '\nconst float portHalfDepth=' +
         (worldgen.moonport.depth_m / 2).toFixed(3) +
         ';\n' +
+        'const float quayTide=' +
+        (-worldgen.waterways.water_drop_m).toFixed(4) +
+        ';\n' +
         'const float teaPotX=' +
         teaPotX.toFixed(3) +
         ';const float teaPotOffset=' +

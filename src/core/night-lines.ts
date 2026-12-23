@@ -20,7 +20,7 @@ import { pairAt, touchesChannel } from './waterways.ts'
 
 /** A street entrance, with position in metres and train centre or mooring information. */
 export type Landing =
-  | { p: V; line: 'R03'; track: number; center: number }
+  | { p: V; line: 'R03'; track: number; center: number; platformZ: number }
   | { p: V; line: 'F01'; route: Route; low: boolean }
 
 /** Train centre at rest on track x in metres for signed station index i. */
@@ -28,11 +28,25 @@ export function stationCenter(x: number, i: number) {
   return x * linePhase + stationOffset + i * trainSpacing()
 }
 
-/** Find an unobstructed pavement beside one of the five carriages. */
-export function railLanding(track: number, center: number): Landing | undefined {
+/** Find dry pavement beside a carriage, extending to a bank within the same interval in regional cities. */
+export function railLanding(
+  track: number,
+  center: number,
+  spacing = trainSpacing(),
+): Extract<Landing, { line: 'R03' }> | undefined {
   const x = track + (worldgen.roads.major_width + worldgen.roads.sidewalk_width) / 2
-  for (let i = 0; i < carriageCount; i++) {
-    const z = center + Math.ceil(i / 2) * (i % 2 ? -1 : 1) * carriageLength
+  // An extended concourse must stay inside its own station interval.
+  const end = (carriageCount - 1) / 2
+  const step = worldgen.roads.sidewalk_width / 2
+  const reach = Math.min(worldgen.roads.major_spacing, (spacing - carriageLength) / 2)
+  // Sample at half a pavement width beyond the end carriage. Bound work
+  // even when editing scenery with unusually short train intervals.
+  const extra = step > 0 ? Math.max(0, Math.floor((reach - end * carriageLength) / step)) : 0
+  const limit = end + extra
+  for (let i = 0; i <= 2 * limit; i++) {
+    const index = Math.ceil(i / 2)
+    const offset = Math.min(index, end) * carriageLength + Math.max(0, index - end) * step
+    const z = center + (i % 2 ? -offset : offset)
     const road = nearestRoad(z)
     if (
       Math.abs(road.position - z) < road.half + 3 ||
@@ -40,7 +54,8 @@ export function railLanding(track: number, center: number): Landing | undefined 
       touchesChannel(x - 2, z - 2, x + 2, z + 2)
     )
       continue
-    return { p: new V(x, sidewalkTop, z), line: 'R03', track, center }
+    const platformZ = i < carriageCount ? z : center + Math.sign(z - center) * end * carriageLength
+    return { p: new V(x, sidewalkTop, z), line: 'R03', track, center, platformZ }
   }
 }
 

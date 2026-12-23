@@ -186,7 +186,7 @@ function publicTransport(game: Game, lookedAt?: Platform) {
   const { air, publicBus: bus, waiting } = street
   const lines = street.lines
   const port = street.portGuide
-  if (port && !street.aboard && !game.overheadView && !game.viewPrism) {
+  if (port && !street.aboard && !game.overheadView) {
     board.hidden = false
     board.style.setProperty('--route', '#ffc58a')
     text(boardHeading, port.line + '  ·  ' + port.name)
@@ -202,7 +202,6 @@ function publicTransport(game: Game, lookedAt?: Platform) {
     !street.aboard &&
     !game.flight &&
     !game.overheadView &&
-    !game.viewPrism &&
     !lines.guide &&
     !lines.queued &&
     courtBoard(game)
@@ -211,9 +210,7 @@ function publicTransport(game: Game, lookedAt?: Platform) {
   const nearest = lines.nearby(game.position)
   const landing =
     lines.ride?.from ??
-    (!street.aboard && !guide && !game.overheadView && !game.viewPrism
-      ? (lines.guide ?? nearest)
-      : undefined)
+    (!street.aboard && !guide && !game.overheadView ? (lines.guide ?? nearest) : undefined)
   if (landing) {
     board.hidden = false
     board.style.setProperty('--route', landing.line === 'F01' ? '#ffc58a' : '#88faff')
@@ -241,11 +238,7 @@ function publicTransport(game: Game, lookedAt?: Platform) {
   const local = street.nearbyStop(game.position)
   const stop = guide ?? local ?? lookedAt
   const near = local && stop?.id === local.id
-  board.hidden = !!(
-    game.overheadView ||
-    game.viewPrism ||
-    (!air && !bus && (!stop || street.seat || street.sky))
-  )
+  board.hidden = !!(game.overheadView || (!air && !bus && (!stop || street.seat || street.sky)))
   if (board.hidden) return ''
 
   const line = air ? 'A02' : bus ? bus.coach : stop!.line
@@ -273,9 +266,13 @@ function publicTransport(game: Game, lookedAt?: Platform) {
         (bus.coach === 'C01'
           ? 'Local loop'
           : bus.coach === 'X09'
-            ? 'West express'
+            ? bus.lane.X > 0
+              ? 'East express'
+              : 'West express'
             : bus.coach === 'M05'
-              ? 'Market west'
+              ? bus.lane.X > 0
+                ? 'Market east'
+                : 'Market west'
               : bus.lane.Z > 0
                 ? 'Southbound'
                 : 'Northbound'),
@@ -384,7 +381,7 @@ let frames = 0,
 
 /** Hint for the equipped tool, or `fallback` when no tool hint applies. */
 function toolHint(game: Game, fallback: string) {
-  if (game.flyby || game.rotating || game.vertical.riding) return fallback
+  if (game.vertical.riding) return fallback
   return utilityHint(game) || fallback
 }
 
@@ -414,7 +411,7 @@ function updateFps(now: number) {
   }
 }
 
-/** Score counter, combo and popups. Hidden in modes without rewards. */
+/** Score counter, combo and popups. Hidden in difficulties without rewards. */
 function updateScore(game: Game) {
   const scored = !!game.difficulty.reward
   points.hidden = !scored
@@ -460,7 +457,6 @@ function modeName(game: Game) {
   if (air) return 'Air shuttle'
   if (seat) return seat.drive ? 'Driving' : 'Passenger'
   if (game.overheadView) return "Bird's Eye"
-  if (game.viewPrism) return 'Prism POV'
   if (game.riddenCable) return 'Riding'
   if (game.flight) return 'Flight'
   return 'Walk'
@@ -638,7 +634,6 @@ function movementHint(
     game.ground &&
     !game.flight &&
     !game.riddenCable &&
-    !game.flyby &&
     onFoot &&
     game.time < core.ui.walking_hint_seconds
   )
@@ -648,25 +643,13 @@ function movementHint(
 
 /**
  * Pick the hint for the most specific context, from lifts and seats down
- * to beacons, tools and finally the movement hint.
+ * to tools and finally the movement hint.
  */
 function contextHint(game: Game, transit: string, overrides: boolean) {
   if (overrides) return transit
   if (game.overheadView) return ''
   if (game.street.aboard || game.street.waiting) return transit
 
-  if (game.viewPrism) return '{interact}   Exit view     •     Wheel   Zoom'
-  if (game.session === 'city' && game.hovered)
-    return (
-      '{interact}   Aim prism' +
-      (game.tool === 'Prism' ? '     •     Drag   Rotate     •     Right click   Remove' : '')
-    )
-  if (game.session === 'city' && game.nearby) {
-    if (game.tool === 'Zipline' && (game.riddenCable || game.hoveredCable)) return utilityHint(game)
-    return (
-      '{interact}   ' + (game.source?.id === game.nearby.id ? 'Cancel sync' : 'Activate beacon')
-    )
-  }
   return toolHint(game, transit)
 }
 
@@ -684,18 +667,10 @@ function fieldHint(
     prompt = range.scoped
       ? 'Click Fire • Right click Lower • Wheel Zoom'
       : 'Click Fire • Right click Aim • Wheel Equipment'
-  if (game.tool === 'Binoculars')
-    prompt =
-      (range.scoped ? 'Right click Lower • Wheel Zoom' : 'Right click Aim • Wheel Equipment') +
-      (range.watch ? ' • Click Log sighting' : '')
-  if (game.tool === 'Decoy' && range.roaming) prompt = 'Available on contract • Wheel Equipment'
   if (!game.tool) prompt = 'Wheel Equipment • Middle click Actions'
   if (board) prompt = (game.tool ? '' : 'Click / ') + '{board} Board • ' + prompt
   else if (nearLift && !range.scoped) prompt = movement
-  if (range.inbox.length && !range.scoped && !game.hoveredCable)
-    prompt +=
-      ' • {interact} Accept contract' + (range.inbox.length > 1 ? ' • {restart} Other offer' : '')
-  if (game.tool === 'Rifle' && !range.scoped && !board && !nearLift && !range.inbox.length)
+  if (game.tool === 'Rifle' && !range.scoped && !board && !nearLift)
     prompt += ' • Middle click Actions'
   return prompt
 }
@@ -703,18 +678,14 @@ function fieldHint(
 /** Refresh the HUD for one frame of active play. `now` is the frame time in milliseconds. */
 export function updateHud(game: Game, showFps: boolean, now: number, overlay = false) {
   if (game !== lastGame) resetForGame(game, now)
-  hud.hidden = game.immersive || !!game.flyby
+  hud.hidden = game.immersive
   hud.classList.toggle('with-optics', overlay)
-  hud.classList.toggle('contract', game.session === 'deployment')
   fps.hidden = !showFps
   updateFps(now)
   updateScore(game)
   lastTime = game.time
   updateMeters(game)
-  updateCityHealth(
-    game.session === 'city' && game.range?.health.source ? game.range : undefined,
-    game.time,
-  )
+  updateCityHealth(game.range?.health.source ? game.range : undefined, game.time)
   updateModeBanner(game)
   updateObjective(game)
   updateGear(game)
@@ -723,10 +694,10 @@ export function updateHud(game: Game, showFps: boolean, now: number, overlay = f
   const routeHint = publicTransport(game, focus && 'stop' in focus ? focus.stop : undefined)
   const transit = core.ui.vehicle_hints ? vehicleHint(game, focus, routeHint) : ''
   const lift = game.vertical.nearby(game)
-  const canSit = game.session === 'city' && !!game.seat
+  const canSit = !!game.seat
   const movement = movementHint(game, transit, lift, canSit)
 
-  updateEquipment(game, !!(game.viewPrism || focus))
+  updateEquipment(game, !!focus)
   text(notice, game.time < game.messageUntil && !/^[+-]\d/.test(game.message) ? game.message : '')
   let prompt = contextHint(game, movement, !!(lift || game.resting || canSit))
   if (!game.tool && !game.street.aboard && prompt.startsWith('{')) {

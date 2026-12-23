@@ -2,18 +2,17 @@
 
 **[Play in your browser](https://jazzonaut.github.io/nightwalk-web/)** · [Run locally](#run-locally) · [Controls](#controls) · [Scenery comparisons](https://jazzonaut.github.io/nightwalk-web/catalog/)
 
-**Nightwalk** is a first-person game about routing light between rooftops in a rain-soaked city. Fly up to a beacon, find its match across the skyline and bend the beam around towers with prisms.
+**Nightwalk** is a first-person exploration game set in a rain-soaked procedural city. Walk through night markets, ride transit, drive or fly above the streets.
 
 ![A view over the night market and a city bus beneath neon-lit towers](docs/media/nightwalk-avenue.jpg)
 
 ## Start playing
 
-Use a browser with WebGL 2 and either a touchscreen or a keyboard and mouse. Silence is the default mode. Choose **New game → Silence → Observer → Start game** to learn the routes without spending points. On desktop, click the game to capture the mouse and press **Esc** to pause. For a hands-free flight through the streets, choose **City tour** on the title screen.
+Use a browser with WebGL 2 and a touchscreen or keyboard and mouse. Select **New game**, choose a difficulty and press **Start game**. Observer lets you explore without scoring.
 
 - **Explore on foot.** Head towards the first pink pickup to reach the night market. Watch commuters queue for the bus, walk into an open shop or follow the river past piers and bridges. The city seed determines each neighbourhood’s colours, public spaces and rooftop landmarks.
 - **Ride or pilot.** Press **T** to find the N07 bus or A02 air shuttle. For a flight of your own, use **Tab** to reach a low drifter, aim at it and press **F** to board, then **G** to pilot.
 - **Take a street challenge.** Press **C** for a courier job or **R** to race through six checkpoints. You can switch between walking, flying and riding along the way.
-- **Play Blacklist.** Select **New game → Blacklist → Deploy** to start a [continuous run](docs/blacklist.md#playing-stage-4b--deployment). Accept a job on the street with Interact. Scout with binoculars, distract the patrol and choose a rooftop. Training includes the shooting range, counter-sniper duel and surveillance watch.
 
 ## Mobile and offline play
 
@@ -23,31 +22,26 @@ Open the release over HTTPS and wait for **Ready offline** before disconnecting.
 
 ## Your first rooftop
 
-1. Walk to the pink pickup. Press **Tab**, look almost straight up and hold **W** to clear the towers across the street.
-2. Look slightly left of your starting direction for a gold pyramid beside a taller building, about 149 m above the street. Fly just above its roof and press **Tab** to land.
-3. Approach the crystal and press **E**. Find a matching column of light in the distance. Aim above the skyline and press **E** again to leave prism view.
-4. Fly alongside the beam. From within 50 m, look across it and click when the preview snaps into place. Drag the prism to redirect the beam, or point at it and press **E** for precise aiming. Leave prism view before placing the next one.
-5. Each segment can reach 150 m. Keep extending the beam towards the matching column, then aim down at its pyramid. A successful link triggers a flyby.
-
-**Explorer** charges 10 points per prism, including the first. Removing a prism gives no refund. **Wanderer** and **Architect** increase costs and reduce rewards.
+1. Walk east along the avenue and turn south into the market aisle for the first pickup.
+2. Press **Tab**, look up and hold **W** to fly. Land on a roof and collect its floating solid.
+3. Equip **Zipline** and click two clear surfaces to connect them. The preview shows the span and any obstruction.
 
 ## Controls
 
-Silence and Blacklist share street travel, driving and rifle controls. Middle click to open the action wheel. Change bindings in **Settings → Controls**.
+Middle click to open the action wheel. Change bindings in **Settings → Controls**.
 
-Equip the **Rifle** to shoot in either city, including between contracts. **Q** toggles Overclock. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. In flight, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians in both modes. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel. Free shots leave pending jobs untouched.
+Equip the **Rifle** to shoot. **Q** toggles Overclock. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. In flight, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel.
 
 | Default input       | Action                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------- |
 | Mouse, WASD, Shift  | Look, move and sprint                                                                       |
 | Space               | Jump, hold for thrust, detach from a cable or transfer to another                           |
-| Tab, mouse, W       | Toggle flight in Silence, aim up or down and fly forward                                    |
-| Q, wheel            | Toggle overhead view and zoom in Silence with the rifle stowed                              |
+| Tab, mouse, W       | Toggle flight, aim up or down and fly forward                                               |
+| Q, wheel            | Toggle overhead view and zoom with the rifle stowed                                         |
 | Wheel               | Cycle equipment or zoom raised optics                                                       |
-| Left click          | Fire, place a prism or cable anchor, drag a prism to rotate, or throw a Blacklist decoy     |
-| Right click         | Toggle optics, remove a cable or editable prism, or cancel a pending anchor                 |
-| E                   | Interact with a beacon, prism or cable, or accept a Blacklist offer on foot                 |
-| Wheel in prism view | Zoom                                                                                        |
+| Left click          | Use the equipped tool or interact with the current target                                   |
+| Right click         | Toggle optics, remove a cable or cancel a pending anchor                                    |
+| E                   | Attach to a cable or use a vehicle interaction                                              |
 | F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof                         |
 | T                   | Find the N07 bus or A02 shuttle with the rifle stowed                                       |
 | G                   | Take the wheel or return to passenger mode in an open lane                                  |
@@ -89,9 +83,9 @@ For a front flip, hold **Q**, tap **Space** and hold **W**. As the roof turns to
 
 Aim a rifle or binoculars at a car to see its damage percentage. Drivers see damage beside their speed. Hard impacts and gunfire dent panels and reduce power. Recovery leaves damage in place. At 65% damage the engine starts smoking. At 100% the vehicle catches fire and explodes after 2.4 seconds.
 
-When driving, you can knock pedestrians down in either mode. A crawl nudges walkers, a direct hit throws them forward and a glancing hit can send them sideways. Driving over someone on the ground can push them along the road. AI traffic still yields.
+When driving, you can knock pedestrians down. A crawl nudges walkers, a direct hit throws them forward and a glancing hit can send them sideways. Driving over someone on the ground can push them along the road. AI traffic still yields.
 
-Blasts can flip nearby cars and set off chain reactions. Heavier vehicles move less. Exposed pedestrians within 5 metres are thrown clear, and a blast can also knock you back on foot. Damage to you and other vehicles is strongest within 2.5 metres and falls to zero at 10 metres. Solid cover shields you. In Silence, press **R** after a fatal blast to respawn with your score and placed equipment. In Blacklist, a fatal blast ends the run.
+Blasts can flip nearby cars and set off chain reactions. Heavier vehicles move less. Exposed pedestrians within 5 metres are thrown clear, and a blast can also knock you back on foot. Damage to you and other vehicles is strongest within 2.5 metres and falls to zero at 10 metres. Solid cover shields you. Press **R** after a fatal blast to respawn with your score and placed equipment.
 
 To hand control back, line up with an open lane and press **G**. Press **F** to climb onto the roof and let the car brake to a stop. As a passenger, **Shift+G** starts guided driving. Use **A/D** to choose turns and **Shift+A/D** to change lanes on avenues. **M** requests a ramp from an open lane and switches to guided driving. You can also steer directly onto a ramp to stay in free driving. Once back on a city street, switch to passenger mode and press **G** again to steer freely.
 
@@ -99,7 +93,7 @@ Step onto a roof and jump to a different vehicle within four seconds for a chain
 
 ## Interface
 
-The upper left shows your score and combo on scored difficulties. The fuel gauge appears during flight or while jetpack fuel is below full. **Settings → Gameplay** lets you show FPS, adjust mouse sensitivity or compare both mode descriptions. **Reset all** restores browser defaults including key bindings.
+The upper left shows your score and combo on scored difficulties. The fuel gauge appears during flight or while jetpack fuel is below full. **Settings → Gameplay** lets you show FPS and adjust mouse sensitivity. **Reset all** restores browser defaults including key bindings.
 
 Use **Jump to section** on wider screens to find a group in Settings. On smaller screens, scroll within the selected tab. Preferences are saved in this browser.
 
@@ -160,7 +154,7 @@ Pushes to `main` run the tests and production build, then publish `dist/` throug
 - [Systems and configuration](docs/systems.md) covers the gameplay rules, JSON files and tuning units.
 - [Architecture and port decisions](docs/architecture.md) describes the simulation, rendering pipeline, browser adaptations and known differences.
 - [Verification](docs/verification.md) includes test commands, capture locations and manual checks.
-- [Browser screenshots](docs/screenshots.md) shows the city, traversal, prism camera and mode selection.
+- [Browser screenshots](docs/screenshots.md) shows the city, traversal and equipment.
 
 Run `pnpm test` for the simulation tests, `pnpm build` for strict type checking and the release bundle, and `pnpm format` to format source and docs. Browser checks use Playwright with locally installed Chrome.
 

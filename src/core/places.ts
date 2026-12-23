@@ -121,25 +121,30 @@ function centre(i: number, j: number) {
 }
 
 /**
- * Index into `quarters` of the quarter containing world point (x, z). Jittered sites stay
+ * Nearest quarter seed in world metres. Jittered sites stay
  * inside the middle half of each tile, so the nearest site can only be in this tile or one of
  * its eight neighbours.
  */
-export function quarter(x: number, z: number) {
+export function quarterSite(x: number, z: number) {
   const size = placeSettings.quarter_m,
     i = Math.floor(x / size),
     j = Math.floor(z / size)
   let distanceSq = Infinity,
-    kind = 0
+    nearest = centre(i, j)
   for (let u = i - 1; u <= i + 1; u++)
     for (let v = j - 1; v <= j + 1; v++) {
       const site = centre(u, v)
       const candidateSq = (x - site.x) ** 2 + (z - site.z) ** 2
       if (candidateSq >= distanceSq) continue
       distanceSq = candidateSq
-      kind = site.kind
+      nearest = site
     }
-  return kind
+  return nearest
+}
+
+/** Quarter kind at a world point in metres, indexed into quarters. */
+export function quarter(x: number, z: number) {
+  return quarterSite(x, z).kind
 }
 
 /** Index into `spaces` of the public space at (x, z), favouring kinds suited to its quarter. */

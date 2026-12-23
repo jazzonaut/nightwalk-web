@@ -10,11 +10,8 @@ import { courtResidents } from './court-residents.ts'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 
 import {
-  beacons,
-  blacklist,
-  blueHour,
+  cityCombat,
   core,
-  gameplay,
   physics,
   presets,
   roadTraffic,
@@ -39,8 +36,6 @@ import { Mist } from './mist.ts'
 import { platformRoof } from './motor-models.ts'
 import { Motors } from './motors.ts'
 import { Thread, followRound } from './models/thread.ts'
-import { DuelView } from './models/counter-sniper.ts'
-import type { Terrace } from './models/terrace.ts'
 import { Pedestrians } from './pedestrians.ts'
 import { gradingPass, setPreset } from './presets.ts'
 import { SkywalkView } from './skywalks.ts'
@@ -58,15 +53,6 @@ const halationProfile = [0, 0.62, 1, 0.57, 0.14]
 
 /** Half-depth in metres of the doorway cut, measured across the facade plane. */
 const doorwayCutHalfDepth = 0.018
-
-/** Camera height in metres above the flyby path. */
-const flybyCameraLift = 2
-
-/** Look-ahead along the flyby curve, as a fraction of its length. */
-const flybyLookAhead = 0.04
-
-/** Distance in metres to the prism camera's look target along the beam. */
-const prismLookDistance = 50
 
 // Scratch vectors for per-frame camera work.
 const backward = new V()
@@ -131,38 +117,11 @@ export class View {
 
   readonly pedestriansReady: Promise<void>
   private pedestrians?: Pedestrians
-  private readonly rivals: DuelView[] = []
-  private terrace?: Terrace
-  private preparingTerrace?: Promise<void>
-
-  /** Defer the three skinned characters until the player opens the briefing. */
-  prepareTerrace() {
-    return (this.preparingTerrace ??= import('./models/terrace.ts')
-      .then(async ({ Terrace }) => {
-        this.terrace = await Terrace.load()
-        this.terrace.visible = false
-        this.scene.add(this.terrace)
-      })
-      .catch((error) => {
-        this.preparingTerrace = undefined
-        throw error
-      }))
-  }
   private thread?: Thread
   private following = false
   readonly courierReady: Promise<void>
 
-  /** The flyby spline built from `flybyPath`. */
-  flybyCurve?: T.CatmullRomCurve3
-
-  flybyPath?: T.Vector3[]
   private playerView?: Game
-
-  // Blend from the previous camera pose when the prism point of view changes.
-  private prism?: Game['viewPrism']
-  private blendStart = -Infinity
-  private blendPosition = new V()
-  private blendRotation = new T.Quaternion()
 
   /** True when the camera is under a roof, canopy or refuge this frame. */
   sheltered = false
@@ -270,16 +229,9 @@ export class View {
    */
   draw(game: Game, dt: number, t: number, screen: Screen, wet: boolean) {
     const camera = this.camera
-    const player = screen === 'game' && !game.flyby
-    if (!player || this.playerView !== game) this.blendStart = -Infinity
-    else if (this.prism !== game.viewPrism) {
-      this.blendStart = game.time
-      this.blendPosition.copy(camera.position)
-      this.blendRotation.copy(camera.quaternion)
-    }
+    const player = screen === 'game'
     if (this.playerView !== (player ? game : undefined)) this.antiAlias.reset()
     this.playerView = player ? game : undefined
-    this.prism = game.viewPrism
     camera.fov = physics.flight.base_fov
     const { showRain, reflect } = this.populate(game, dt, t, screen, wet)
     this.render(game, t, dt, player, showRain, reflect)
@@ -288,18 +240,17 @@ export class View {
   /** Update the camera, uniforms and every batch for this frame, in dependency order. */
   private populate(game: Game, dt: number, t: number, screen: Screen, wet: boolean) {
     const camera = this.camera
-    const player = screen === 'game' && !game.flyby
-    const tracking = !!(player && (game.range?.tracking || game.range?.replay))
+    const player = screen === 'game'
+    const tracking = !!(player && game.range?.tracking)
     if (tracking !== this.following) {
       this.antiAlias.reset()
       this.following = tracking
       if (!tracking) game.world.update(game.position)
     }
     this.placeCamera(game, dt, screen)
-    this.blendFromPreviousView(game)
     this.updateProjection()
 
-    if (screen !== 'game' || game.flyby || tracking) game.world.update(camera.position)
+    if (screen !== 'game' || tracking) game.world.update(camera.position)
     this.traffic = screen === 'tour' ? this.tourTraffic : game.street.traffic
     this.traffic.world = game.world
     if (screen === 'tour') this.traffic.tick(dt, camera.position)
@@ -311,11 +262,7 @@ export class View {
     this.viaduct.update(game.world)
     if (screen === 'game') game.railTime = t
     this.city.corridor.update(camera.position, t)
-    this.city.furnishings.update(
-      game.world,
-      camera.position,
-      game.range?.deployment?.reservedRoofs ?? (game.range?.surveillance ? watchRoofs : undefined),
-    )
+    this.city.furnishings.update(game.world, camera.position)
     this.mist.update(
       camera.position,
       t,
@@ -332,32 +279,18 @@ export class View {
     const { showRain, reflect } = this.updateWeather(
       t,
       wet,
-      tracking ? blacklist.zoom_min : player ? game.range?.zoom : undefined,
+      tracking ? cityCombat.zoom_min : player ? game.range?.zoom : undefined,
     )
     this.updateTimeLens(game, player, showRain)
     this.updateMovingScenery(game, t, dt, screen, reflect, room)
     return { showRain, reflect }
   }
 
-  /** Position and orient the camera for the tour, flyby, bird, prism or first-person view. */
+  /** Position and orient the camera for the tour, overhead or first-person view. */
   private placeCamera(game: Game, dt: number, screen: Screen) {
     const camera = this.camera
     if (screen === 'tour') {
       this.tour.move(camera, dt)
-    } else if (game.flyby) {
-      if (this.flybyPath !== game.flyby) {
-        this.flybyPath = game.flyby
-        this.flybyCurve = new T.CatmullRomCurve3(this.flybyPath)
-      }
-      const curve = this.flybyCurve!
-      game.progress = Math.min(
-        1,
-        game.progress + (dt * gameplay.flyby_camera.base_speed) / curve.getLength(),
-      )
-      camera.position.copy(curve.getPointAt(game.progress))
-      camera.position.y += flybyCameraLift
-      camera.lookAt(curve.getPointAt(Math.min(1, game.progress + flybyLookAhead)))
-      if (game.progress >= 1) game.flyby = undefined
     } else if (game.overheadView) {
       camera.position.copy(game.position)
       camera.position.y += T.MathUtils.lerp(
@@ -371,12 +304,8 @@ export class View {
         game.interpolationLag,
       )
       camera.fov = game.camera.fov
-    } else if (game.range?.replay) {
-      followRound(camera, game.range.replay, game.interpolationLag)
     } else if (game.range?.tracking) {
       followRound(camera, game.range, game.interpolationLag)
-    } else if (game.viewPrism) {
-      this.placePrismCamera(game, game.viewPrism)
     } else {
       camera.position.copy(game.eye).addScaledVector(game.renderOffset, game.interpolationLag)
       if (!game.range?.aiming) camera.position.y += game.walkOffset
@@ -388,7 +317,7 @@ export class View {
         )
       // A short lens pull settles the view after the cut back to the rooftop.
       if (game.range?.returnTime) {
-        const recoil = game.range.returnTime / blacklist.thread_return_s
+        const recoil = game.range.returnTime / cityCombat.thread_return_s
         camera.fov *= 1 - 0.32 * recoil * recoil
       }
       if (game.street.aboard) this.placeDriverCamera(game, game.street.aboard)
@@ -403,7 +332,7 @@ export class View {
       roll = 0
     for (const events of [traffic.crashes, traffic.explosions]) {
       for (const event of events) {
-        const age = (traffic.time - event.time) / blacklist.impact_s
+        const age = (traffic.time - event.time) / cityCombat.impact_s
         if (age >= 1) continue
         const distance = event.p.distanceTo(game.position)
         const power = 'power' in event ? event.power : 1
@@ -416,28 +345,28 @@ export class View {
       }
     }
     if (kick || roll) {
-      this.camera.rotateX(blacklist.recoil_rad * 4 * Math.tanh(kick))
-      this.camera.rotateZ(blacklist.recoil_rad * 2 * Math.tanh(roll))
+      this.camera.rotateX(cityCombat.recoil_rad * 4 * Math.tanh(kick))
+      this.camera.rotateZ(cityCombat.recoil_rad * 2 * Math.tanh(roll))
     }
   }
 
   /** Update both physical rain and display-space refraction from the same active shot. */
   private updateTimeLens(game: Game, player: boolean, showRain: boolean) {
     const range = player ? game.range : undefined
-    const ride = range?.tracking || !!range?.replay
-    const shot = range?.replay ?? range
+    const ride = range?.tracking
+    const shot = range
     const pulse =
       range && shot
         ? ride
-          ? 1 - T.MathUtils.smoothstep(shot.rideTime, 0, blacklist.thread_entry_s)
-          : range.returnTime / blacklist.thread_return_s
+          ? 1 - T.MathUtils.smoothstep(shot.rideTime, 0, cityCombat.thread_entry_s)
+          : range.returnTime / cityCombat.thread_return_s
         : 0
     const grade = this.grade.uniforms
     const focus = range?.focus ?? 0
     const surge = range?.overclock && !ride ? focus * (1 - focus) * 2 : 0
-    grade.nightVision.value = !!range?.aiming && game.tool === 'Binoculars'
+    grade.nightVision.value = false
     // The flash decays twice as fast as recoil on the real clock.
-    grade.muzzleFlash.value = range && !ride ? (range.recoil / blacklist.recoil_rad) ** 2 : 0
+    grade.muzzleFlash.value = range && !ride ? (range.recoil / cityCombat.recoil_rad) ** 2 : 0
     grade.dilation.value.set(
       focus,
       ride ? 1 : 0,
@@ -453,42 +382,9 @@ export class View {
         shot.projectile.x,
         shot.projectile.y,
         shot.projectile.z,
-        blacklist.thread_wake_m,
+        cityCombat.thread_wake_m,
       )
     else rain.wake.value.w = 0
-  }
-
-  /** Look along the beam from behind a prism, stopping short of walls. */
-  private placePrismCamera(game: Game, pov: NonNullable<Game['viewPrism']>) {
-    const camera = this.camera
-    if (game.range?.deployment) {
-      camera.position.copy(pov.p)
-      camera.lookAt(game.eye.add(pov.dir))
-      camera.fov = game.prismFov
-      return
-    }
-    const index = game.beam.indexOf(pov.p)
-    const next = index >= 0 ? game.beam[index + 1] : undefined
-    const direction =
-      next && game.prisms.some((prism) => prism.p === next)
-        ? next.clone().sub(pov.p).normalize()
-        : game.dir
-    const offset = direction.clone().multiplyScalar(-beacons.prism.pov_camera_offset)
-    offset.y += beacons.prism.pov_camera_vertical_offset
-    const origin = game.eye,
-      back = game.world.hit(origin, offset.clone().normalize(), offset.length())
-    camera.position.lerpVectors(
-      origin,
-      back,
-      back.distanceTo(origin) < offset.length() - 0.001 ? 0.96 : 1,
-    )
-    const target = origin.addScaledVector(direction, prismLookDistance)
-    // Avoid a degenerate lookAt when the beam is nearly vertical.
-    if (Math.abs(target.y - camera.position.y) > 0.99 * target.distanceTo(camera.position))
-      camera.up.set(0, 0, -1)
-    camera.lookAt(target)
-    camera.up.set(0, 1, 0)
-    camera.fov = game.prismFov
   }
 
   /** Raise the eye to the driver's view and pull back behind the car, short of walls. */
@@ -512,15 +408,6 @@ export class View {
       backward,
       Math.max(0, camera.position.distanceTo(hit) - physics.body.radius),
     )
-  }
-
-  /** Ease from the pose captured when the prism view changed. */
-  private blendFromPreviousView(game: Game) {
-    const elapsed = game.time - this.blendStart
-    if (!(elapsed < beacons.prism.pov_transition_duration)) return
-    const remaining = 1 - T.MathUtils.smoothstep(elapsed, 0, beacons.prism.pov_transition_duration)
-    this.camera.position.lerp(this.blendPosition, remaining)
-    this.camera.quaternion.slerp(this.blendRotation, remaining)
   }
 
   /** Widen the projection over the overscan border and apply the TAA jitter. */
@@ -665,7 +552,11 @@ export class View {
       T.MathUtils.smoothstep(bankDistance(camera.position.x, camera.position.z), 0, water.bank_fade)
     const air =
       T.MathUtils.lerp(1, water.open_air_density, open) *
-      T.MathUtils.lerp(1, blacklist.fog_scale, T.MathUtils.smoothstep(zoom, 1, blacklist.zoom_min))
+      T.MathUtils.lerp(
+        1,
+        cityCombat.fog_scale,
+        T.MathUtils.smoothstep(zoom, 1, cityCombat.zoom_min),
+      )
     uniforms.streetHaze.value = core.graphics.street_haze_enabled
       ? scenery.street.street_haze * air
       : 0
@@ -783,30 +674,12 @@ export class View {
       this.pedestrians,
       this.traffic.foot,
       room,
+      this.city.waterways.seats,
     )
     this.city.nightlife.updateCrew(this.city.life.stops, eye, t, this.pedestrians)
     this.motors.update(this.traffic, eye, game, lag, this.streetVolumes, this.pedestrians)
     this.skywalks.update(game, eye, volumes, this.pedestrians)
     if (this.pedestrians) courtResidents(this.pedestrians, game.world.courts, eye, game.time)
-    for (const view of this.rivals) view.visible = false
-    const watch = game.range?.surveillance ?? game.range?.deployment?.watch
-    if (this.terrace) this.terrace.visible = !!watch
-    if (watch) this.terrace?.update(watch, game.range?.deployment, eye, lag)
-    const range = game.range
-    if (range) {
-      const count = range.duel ? 1 : (range.deployment?.snipers.length ?? 0)
-      for (let i = 0; i < count; i++) {
-        const rival = range.duel ?? range.deployment!.snipers[i]
-        if (!this.rivals[i]) {
-          // Training uses two rails and can follow a single-rail deployment.
-          this.rivals[i] = new DuelView(rival.cover.length * (range.deployment ? 2 : 1))
-          this.scene.add(this.rivals[i])
-        }
-        this.rivals[i].visible = true
-        this.rivals[i].update(range, rival, this.camera)
-      }
-      if (!range.roaming && !count && !watch && !range.hit) this.pedestrians?.rangeTarget(range)
-    }
     this.pedestrians?.flush()
     this.city.craftLights.update(this.effects.flights, eye, this.traffic.cars)
   }
@@ -878,16 +751,6 @@ export class View {
     uniforms.wet.value = 0
     if (reflect && uniforms.baseWetness.value > 0) this.renderMirror()
     rain.visible = showRain
-    this.antiAlias.illuminate(
-      this.renderer,
-      this.scene,
-      camera,
-      this.city.shadows,
-      this.traffic.rain,
-      game.range?.deployment?.drone && !game.range.deployment.drone.down
-        ? game.range.deployment
-        : undefined,
-    )
     this.antiAlias.render(this.renderer, this.scene, camera)
     rain.visible = rainVisible
 
@@ -896,9 +759,9 @@ export class View {
     this.renderer.autoClear = false
     try {
       this.composer.render(dt)
-      if (player && game.range && (game.range.tracking || game.range.replay)) {
+      if (player && game.range && game.range.tracking) {
         this.thread ??= new Thread()
-        this.thread.draw(this.renderer, camera.aspect, game.range.replay ?? game.range)
+        this.thread.draw(this.renderer, camera.aspect, game.range)
       }
     } finally {
       this.renderer.autoClear = autoClear
@@ -911,7 +774,6 @@ export class View {
   private speedEffect(game: Game, player: boolean) {
     if (!core.graphics.speed_effects) return 0
     const max = physics.flight.speed * physics.flight.sprint_multiplier
-    if (game.flyby) return gameplay.flyby_camera.base_speed / max
     if (player && game.flight) return Math.min(1, game.velocity.length() / max)
     if (player && game.street.nitro)
       return (
@@ -923,4 +785,3 @@ export class View {
 }
 
 // Share the same cached prop placements across frames of each session.
-const watchRoofs = new Set([blueHour.roof_id])

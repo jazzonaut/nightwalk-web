@@ -2,6 +2,8 @@
 
 [Open the local visual review](../artifacts/moonport-review.html) on the authoring machine. The gallery and raw captures are ignored by Git.
 
+At water level, the two foundations frame the ferry passage. Each has recessed stone bays and bronze grilles with fanlights. Amber strips mark both entrances. The bays are sealed, and the original solid foundations still define collision. Check the waterline and passage captures after changing the port shell.
+
 ## Take the route
 
 Start Explorer and cycle **Shift + T** until **P04** appears. Follow the guide to the quay. The guide clears on arrival. If the car is out, wait on the quay until the boarding prompt appears. Walk down the centre of the car and stop. No board key is required. Each ride takes 14 seconds and each stop lasts six seconds.
@@ -17,7 +19,7 @@ For seed 12345 the first entrance is near **X 60, Z −76.6**, about 98 m from s
 - **Blender pass IV** is the art reference. The asymmetric terraces step around the opening. Trailing plants, lanterns, tea rooms and patrons give the planted wings a different scale from the main wall. Seed 72 has a hero camera and a separate tea terrace view. The script, scene and images live beside the prior passes under `C:/Stuff/MoonPort/MoonGate/` on the authoring machine. The separate Upper Crossing composition stages a suspended three-car train, a quayside passenger, distant vessels and a lower viaduct around the same generator. Both Blender studies are independent of the Vite build.
 - **Nightwalk** reconstructs the design with a lightweight local mesh and material. Three opening families (Moon Gate, Lantern Court and Twin Moons) combine with different side towers, planted terraces, keyhole cuts, roof rings, stepped crowns and spires. Hanging Gardens replaces the masonry arch with staggered glasshouses and suspended planted decks. A tall court with the spire variant becomes an open High Viaduct. Different sites can repeat a family. Seeded variation continues as the player explores new river reaches.
 - **Transport** uses a suspended gondola to the gallery and a separate roof lift. Paint, window divisions, handrails and ceiling lamps distinguish the cars. Where clearance allows, a three-car suspended express and north bank lift complete a crossing. The express uses a straight beam, continuous walkable floor and one moving mesh. The curved approach, posed passengers and foreground balcony belong to the Blender study. All P04 services run locally on each building, independently of the shuttles, ferry and rail schedules. They do not carry simulated commuters or connect different port sites.
-- **Limits** include decorative rooms behind windows, static tea staff and planting, and approximate contacts around curved openings. The upper crowns are landmarks for flight. The main roof is the highest regular pedestrian stop. Ordinary building IDs and generation draws stay unchanged. New masonry can block a line of sight or a prism link that previously crossed open water. Moving cars support players but do not participate in static world ray queries.
+- **Limits** include decorative rooms behind windows, static tea staff and planting, and approximate contacts around curved openings. The upper crowns are landmarks for flight. The main roof is the highest regular pedestrian stop. Ordinary building IDs and generation draws stay unchanged. New masonry can block a line of sight or a cable that previously crossed open water. Moving cars support players but do not participate in static world ray queries.
 
 ## How to extend a building
 
@@ -29,7 +31,7 @@ For seed 12345 the first entrance is near **X 60, Z −76.6**, about 98 m from s
 
 ## Layout audit
 
-For seed 12345, a square query extending 8.5 km in each direction from the origin returned 176 sites and 17 distinct site names. Of those, 164 had the north extension and 12 used the shorter route. The automated test checks the swept cabin bounds against each site's own static contacts. It excludes a 1 mm surface margin at boarding thresholds. This test catches blocked platforms and guideways. It does not check every decorative mesh, NPC trip or player-created puzzle link.
+For seed 12345, a square query extending 8.5 km in each direction from the origin returned 176 sites and 17 distinct site names. Of those, 164 had the north extension and 12 used the shorter route. The automated test checks the swept cabin bounds against each site's own static contacts. It excludes a 1 mm surface margin at boarding thresholds. This test catches blocked platforms and guideways. It does not check every decorative mesh, NPC trip or player-created cable.
 
 ## Settings
 

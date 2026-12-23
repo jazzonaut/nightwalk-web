@@ -1,15 +1,13 @@
 // Public transport: kerbside platforms for the N07 bus and taxi ranks, and the
 // A02 Northline air shuttles that hop between two dry bays on each block.
 
-import { reserveWest, type Coach } from './crosstown.ts'
+import { reserveAvenue, reserveRegional, type Coach } from './crosstown.ts'
 import { MathUtils, Vector3 as V } from 'three'
 
 import { roadTraffic, skycraft, worldgen } from './config.ts'
 import { sidewalkTop } from './crosswalks.ts'
 import { Lane, Network } from './lanes.ts'
-import { nextRoad } from './roads.ts'
 import { hash } from './seed.ts'
-import { approachClearance } from './street-plan.ts'
 import type { RenderedFlight } from './traffic.ts'
 import { touchesChannel } from './waterways.ts'
 
@@ -82,27 +80,14 @@ function dryBay(lane: Lane) {
   return !touchesChannel(p.x - lane.width, p.z - lane.width, p.x + lane.width, p.z + lane.width)
 }
 
-/**
- * Whether the N07 bus stops on this north-south avenue link. When a minor
- * road is very close to the junction the first block cannot take a whole
- * bus, so the pole moves to the following link instead.
- */
+/** A scheduled stop requires a surveyed kerb. */
 export function busStop(lane: Lane) {
-  if (lane.coach) return true
-  if (!lane.major || !lane.Z || !dryBay(lane)) return false
-  const z = lane.a.z
-  if (z % block === 0) return true
-  const previous = nextRoad(z, -lane.Z)
-  return (
-    previous % block === 0 &&
-    Math.abs(previous - z) - roads.major_width / 2 - lane.a.row.half - 2 * approachClearance <
-      roadTraffic.minimum_bay_length
-  )
+  return !!lane.coach
 }
-
-/** The N07 platform on a lane accepted by {@link busStop}. */
+/** The coach platform on a lane accepted by {@link busStop}. */
 export function busPlatform(lane: Lane) {
-  if (lane.coach) return platform(lane, lane.coach, 'West')
+  if (lane.coach && lane.coach !== 'N07')
+    return platform(lane, lane.coach, lane.X > 0 ? 'East' : 'West')
   return platform(lane, 'N07', lane.Z > 0 ? 'South' : 'North')
 }
 
@@ -242,16 +227,32 @@ export class Transit {
     this.platforms = []
     this.pads.clear()
     const reach = roadTraffic.radius
+    // Include a full span beyond the dispatch rim so an incoming coach
+    // sees its onward route before committing to a turn.
+
+    for (let x = Math.ceil((eye.x - reach) / block) * block; x <= eye.x + reach; x += block)
+      for (
+        let z = Math.floor((eye.z - reach) / block) * block - block;
+        z <= eye.z + reach + block;
+        z += block
+      )
+        reserveAvenue(network, x, z, reserved)
+    for (
+      let x = Math.floor((eye.x - reach) / block) * block - block;
+      x <= eye.x + reach + block;
+      x += block
+    )
+      for (let z = Math.ceil((eye.z - reach) / block) * block; z <= eye.z + reach; z += block)
+        reserveRegional(network, x, z, reserved)
     for (let x = Math.floor((eye.x - reach) / block) * block; x <= eye.x + reach; x += block)
       for (let z = Math.ceil((eye.z - reach) / block) * block; z <= eye.z + reach; z += block) {
-        reserveWest(network, x, z, reserved)
         // Walk the eastbound links of this block and collect the dry bays.
         const bays: Lane[] = []
         let node = network.node(x, z)
         while (node.x < x + block) {
           const link = network.lane(node, 0)
           if (!link) break
-          if (dryBay(link) && !reserved?.(link)) bays.push(link)
+          if (!link.coach && dryBay(link) && !reserved?.(link)) bays.push(link)
           node = link.b
         }
         if (node.x !== x + block || bays.length < 2) continue

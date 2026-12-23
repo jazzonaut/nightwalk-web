@@ -15,7 +15,7 @@ Follow the avenue west for about 43 metres, then turn south into the pedestrian 
 1. **Street to Market, 8 m.** Enter the stairs at x −54.6, z 22.75. Turn back at the half landing. At the top, walk toward the lanterns and press **X** near a booth to sit or stand.
 2. **Market to Skywalk, 16 m.** Catch the up escalator alongside the stairs. Stand still and watch the street fall away. At the top turn onto the covered walkway. The next pair of stairs also reaches this level and works in both directions.
 3. **Across the junction.** Follow the cyan lights south to the second landing at x −48, z 66. Look down through the sides as you cross the road. Call the second lift with **L**, step inside, choose Street with **K** or the wheel and press **L** to depart.
-4. **Up to the roof, 65 m.** Return north along the street to the original lift. Choose Roof. Look left toward the stairs as the car rises. Walk out, turn left and cross the short bridge to the neighbouring building. Stepping onto the roof counts as reaching its existing site.
+4. **Up to the roof, 128.75 m.** Return north along the street to the original lift. Choose Roof. Look left toward the stairs as the car rises. Walk out, turn left and cross the short bridge to the neighbouring building. Stepping onto the roof counts as reaching its existing site.
 
 Press **V** again on the ground to restore flight and jetpack controls. All three new keys can be rebound in Settings → Controls.
 

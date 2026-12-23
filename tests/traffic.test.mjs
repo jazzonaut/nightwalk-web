@@ -7,17 +7,17 @@ import { AirTraffic } from '../src/core/traffic.ts'
 import { AliveRoads } from '../src/core/aliveness.ts'
 import { skycraft } from '../src/core/config.ts'
 
-test('seeded destinations match the C# registry sequence in the starting chunk', () => {
-  const d = destinations(generate(0, 0, false, false))
+test('seeded destinations match the regional registry in a signed chunk', () => {
+  const d = destinations(generate(0, -1))
   const points = [...d.rooftops, ...d.roads, ...d.express, ...d.commuter]
   const expected = [
-    [26.75, 195.08592, 26.75],
-    [59.75, 49.142452, 26.75],
-    [48, 0, 43.334003],
-    [37.612537, 245.92563, 21.19319],
-    [36.635654, 276.86954, 2.104941],
-    [43.9475, 110.68795, 63.64465],
-    [23.371555, 160.30836, 11.144895],
+    [26.75, 121.96, -19.95042],
+    [30.098, 0, 0],
+    [27.4227, 0, -48],
+    [56.8995, 289.06084, -40.68036],
+    [33.4235, 289.98152, -26.5888],
+    [38.11051, 123.578, -43.19232],
+    [27.3618, 139.09786, -24.23955],
   ]
   assert.equal(points.length, expected.length)
   expected.forEach((coordinates, i) => {
@@ -89,14 +89,20 @@ test('a climb activates adjacent streets in both directions across the chunk bou
   w.update(new V())
   roads.update(w, climbed)
   assert.equal([...roads.values].length, 0)
-  climbed.add('0/0/0')
+  climbed.add('0/-1/r2/0/-48/0')
   roads.update(w, climbed)
   const first = [...roads.values]
-  assert.equal(first.length, 8)
+  assert.equal(first.length, 4)
   for (const axis of [0, 1]) {
     const segments = first.filter((s) => s.axis === axis)
-    assert.deepEqual([...new Set(segments.map((s) => (axis ? s.x : s.z)))].sort(), [0, 48])
-    assert.deepEqual([...new Set(segments.map((s) => (axis ? s.z : s.x)))].sort(), [-32, 32])
+    assert.deepEqual(
+      [...new Set(segments.map((s) => (axis ? s.x : s.z)))].sort(),
+      axis ? [0, 48] : [-48],
+    )
+    assert.deepEqual(
+      [...new Set(segments.map((s) => (axis ? s.z : s.x)))].sort(),
+      axis ? [-32] : [-32, 32],
+    )
   }
   w.update(new V(2000, 0, 3000))
   w.update(new V())

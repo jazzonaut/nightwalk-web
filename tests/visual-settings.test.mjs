@@ -3,8 +3,6 @@ import assert from 'node:assert/strict'
 import { cafeIndex, recordBranch } from '../src/render/lettering.ts'
 import { Rain } from '../src/render/rain.ts'
 import {
-  validateDecoy,
-  tools,
   validateAmbience,
   validateCityShadows,
   core,
@@ -194,10 +192,7 @@ test('halation stays within the finite unit range', () => {
     )
 })
 
-test('decoy projection and branch spacing reject invalid dimensions', () => {
-  for (const dot_max_screen_fraction of [0, -1, 1.1, NaN])
-    assert.throws(() => validateDecoy({ ...tools.decoy, dot_max_screen_fraction }), RangeError)
-  assert.throws(() => validateDecoy({ ...tools.decoy, dot_radius: tools.decoy.range }), RangeError)
+test('branch spacing rejects invalid dimensions', () => {
   const saved = scenery.shops.branch_spacing_m
   try {
     scenery.shops.branch_spacing_m = 0

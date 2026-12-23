@@ -11,7 +11,6 @@ Both engines use the same camera positions, a 75° vertical field of view and 15
 | View                 | Godot                                               | Three.js                                            |
 | -------------------- | --------------------------------------------------- | --------------------------------------------------- |
 | Intersection at 45 m | ![ref Intersection at 45 m](media/ref-overhead.png) | ![web Intersection at 45 m](media/web-overhead.png) |
-| Beacon roof at 166 m | ![ref Beacon roof at 166 m](media/ref-rooftop.png)  | ![web Beacon roof at 166 m](media/web-rooftop.png)  |
 | Skyline at 320 m     | ![ref Skyline at 320 m](media/ref-high-city.png)    | ![web Skyline at 320 m](media/web-high-city.png)    |
 
 ## Pavement and lighting
@@ -45,17 +44,11 @@ Matched cameras at the starting intersection. The Godot captures include the HUD
 | ![Wet asphalt in Godot](media/ref-curb0.jpg)      | ![Wet asphalt in Three.js](media/web-curb0.jpg)      |
 | ![Lamp reflections in Godot](media/ref-curb1.jpg) | ![Lamp reflections in Three.js](media/web-curb1.jpg) |
 
-## Collectibles, beacons and prisms
-
-![Godot above and Three.js below, showing the pickup, beacon, prism view and link](media/crystals.jpg)
-
-Godot is on top and Three.js is below. From left to right, the crops show the starting icosahedron, an idle gold beacon, the view through its first prism and the active link from the side. Both games ran at 960 × 540. Weather, pulse timing and plasma directions vary. The browser fixture hides the HUD.
+## Collectibles
 
 | Godot                                       | Three.js                                      |
 | ------------------------------------------- | --------------------------------------------- |
 | ![Godot pickup burst](media/ref-plasma.jpg) | ![Browser pickup burst](media/web-plasma.jpg) |
-
-[Looking up through the prism in Three.js](media/web-sky.jpg)
 
 ## Menus and HUD
 
@@ -66,8 +59,6 @@ Captured at 1280 × 720 in Godot and Chrome. The animated background is at a dif
 | ![Godot title](media/godot-title.jpg)       | ![Browser title](media/title.jpg)       |
 | ![Godot new](media/godot-new.jpg)           | ![Browser new](media/new.jpg)           |
 | ![Godot settings](media/godot-settings.jpg) | ![Browser settings](media/settings.jpg) |
-
-[Expanded mode cards](media/modes.jpg) · [Paused](media/pause.jpg)
 
 [Compare the earlier city layouts with Godot](media/layout.jpg). The two browser columns use identical locations and camera angles. The reference views come from the supplied Godot gallery and use different camera positions.
 
@@ -116,5 +107,3 @@ These are frames from the Three.js build in Chrome. The close-ups use seeded tes
 ![Flight](media/flight.jpg)
 ![Overhead](media/overhead.jpg)
 ![City tour](media/tour.jpg)
-![Beacon](media/beacon.jpg)
-![Prism view](media/pov.jpg)

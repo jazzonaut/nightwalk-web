@@ -55,30 +55,3 @@ export function nextRoad(value: number, sign: number) {
       : candidates.findLast((q) => q.position < value)
   return road!.position
 }
-
-/**
- * The open intervals between roads across chunk `index` along one axis.
- * `min`/`max` are the kerbs and `from`/`to` the buildable range inside
- * the pavements, or inside the edge margin where a chunk boundary cuts a block.
- */
-export function spans(index: number) {
-  const start = index * chunkSize,
-    end = start + chunkSize
-  const edges = roadsBetween(start, end)
-  if (!edges.length || edges[0].position > start) edges.unshift({ position: start, half: 0 })
-  if (edges.at(-1)!.position < end) edges.push({ position: end, half: 0 })
-  return edges
-    .slice(1)
-    .map((b, i) => {
-      const a = edges[i],
-        min = a.position + a.half,
-        max = b.position - b.half
-      return {
-        min,
-        max,
-        from: min + (a.half ? roads.sidewalk_width : worldgen.buildings.edge_margin),
-        to: max - (b.half ? roads.sidewalk_width : worldgen.buildings.edge_margin),
-      }
-    })
-    .filter((s) => s.min < s.max)
-}

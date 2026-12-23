@@ -12,7 +12,7 @@ import {
 } from './skyway.ts'
 import { approachGrade } from './skyway-grade.ts'
 import { Vector3 } from 'three'
-import { generate, type Block } from './buildings.ts'
+import { planBuildings, type Block } from './building-plan.ts'
 import { gameplay, worldgen } from './config.ts'
 import { shelterAt, sidewalkTop } from './crosswalks.ts'
 import { ceiling } from './motorways.ts'
@@ -26,6 +26,7 @@ import {
   type PortLine,
 } from './port-transit.ts'
 import { chunkSize } from './roads.ts'
+import { ownerPadding } from './regional-plan.ts'
 import { hash } from './seed.ts'
 import { boxContact, fixtures, type Contact } from './viaduct.ts'
 import { touchesChannel } from './waterways.ts'
@@ -81,8 +82,6 @@ export function validateCourts(c = cfg) {
     !Number.isInteger(c.tea_bays) ||
     c.tea_bays < 1 ||
     c.tea_bays > 12 ||
-    c.tea_address.length !== 2 ||
-    !c.tea_address.every(Number.isSafeInteger) ||
     typeof c.enabled !== 'boolean' ||
     !Number.isInteger(c.market_floor) ||
     c.market_floor * storey < 30 ||
@@ -545,19 +544,20 @@ function residential(c: Court, put: Put, s: number) {
 // of each hall contiguous with the carriageway and guard the shoulders.
 function elevated(c: Court, put: Put) {
   const w = c.way
+  const { apron, portalHalfWidth, portalRise, slab } = wayKit
   const sections = Math.ceil(w.gap / 1.5)
   const size = (2 * w.gap) / sections
   for (let j = 0; j < sections; j++) {
     const z = (j + 0.5) * size - w.gap
     const x = axis(w, z),
       r = verge(w, z)
-    put('way', x, w.floor - 0.57, z, 2 * r, 1.14, size)
+    put('way', x, w.floor - slab / 2, z, 2 * r, slab, size)
     for (const s of signs) put('kerb', x + s * (r - 0.08), w.floor + 0.46, z, 0.16, 0.92, size)
   }
   for (const s of signs) {
     const z = s * w.hall
     const bottom = c.market + 16.58 * c.way.archScale,
-      top = w.floor - 1.14
+      top = w.floor - slab
     put('bearing', 0, (bottom + top) / 2, z, 16.9, top - bottom, 11.46)
     put(
       'galleryRail',
@@ -611,24 +611,41 @@ function elevated(c: Court, put: Put) {
         )
       }
     }
-    put('garage', 0, w.floor - 0.57, z, 2 * wayKit.apron, 1.14, 2 * half)
-    for (const a of signs) put('garage', a * 7.14, w.floor + 2.14, z, 2.8, 4.28, 2 * half - 0.06)
+    put('garage', 0, w.floor - slab / 2, z, 2 * apron, slab, 2 * half)
+    for (const a of signs)
+      put(
+        'garage',
+        (a * (apron + portalHalfWidth)) / 2,
+        w.floor + portalRise / 2,
+        z,
+        portalHalfWidth - apron,
+        portalRise,
+        2 * half - 0.06,
+      )
     // Close only the shoulders of the outer mouth, leaving both through lanes open.
     for (const a of signs)
       put(
         'garage',
-        (a * (wayKit.apron + wayKit.edge)) / 2,
-        w.floor + 2.14,
+        (a * (apron + wayKit.edge)) / 2,
+        w.floor + portalRise / 2,
         z + s * 5.82,
-        wayKit.apron - wayKit.edge,
-        4.28,
+        apron - wayKit.edge,
+        portalRise,
         0.35,
       )
     const crown = Math.min(
       (c.middle ?? c.upper) - 1.48,
       w.floor + 7.86 + (hash(c.seed, 211, s) % 3) * 3.18,
     )
-    put('headhouse', 0, (crown + w.floor + 4.28) / 2, z, 17.1, crown - w.floor - 4.28, 11.86)
+    put(
+      'headhouse',
+      0,
+      (crown + w.floor + portalRise) / 2,
+      z,
+      17.1,
+      crown - w.floor - portalRise,
+      11.86,
+    )
   }
   const bays = Math.ceil(w.extent / 0.55)
   for (let j = 0; j < bays; j++) {
@@ -646,14 +663,6 @@ function elevated(c: Court, put: Put) {
 export function teaBays(c: Court) {
   if (c.name !== 'Crescent Junction') return 0
   return Math.max(0, Math.min(cfg.tea_bays, Math.floor((2 * (c.reach - 18)) / courtKit.teaBay)))
-}
-
-/** Optional Silence entrance. A changed city seed may have no crescent at this address. */
-export function teaEntrance() {
-  const [i, j] = cfg.tea_address
-  const c = cfg.enabled ? courtAt(i, j) : undefined
-  if (!c || !teaBays(c)) return
-  return { x: c.x - walk, y: c.market, z: c.z + (teaBays(c) * courtKit.teaBay) / 2 - 1 }
 }
 
 function teaArcade(c: Court, put: Put) {
@@ -936,7 +945,7 @@ function design(
   services(c, put)
   return c
 }
-type Cell = ReturnType<typeof generate>
+type Cell = ReturnType<typeof planBuildings>
 // The two adjacent lots may belong to different chunks. Evaluate them by address,
 // independent of which came into the streaming window first.
 function terminal(x: number, centre: number, side: number, cells: Cell[]) {
@@ -984,13 +993,19 @@ function plan(i: number, j: number) {
   const extent = span / 2 - 14
   if (touchesChannel(x - 15, centre - extent, x + 15, centre + extent)) return
   const cells: Cell[] = []
-  for (let a = Math.floor((x - 15) / chunkSize); a <= Math.floor((x + 15) / chunkSize); a++)
+  const pad = ownerPadding()
+  for (
+    let a = Math.floor((x - 15 - pad) / chunkSize);
+    a <= Math.floor((x + 15 + pad) / chunkSize);
+    a++
+  )
     for (
-      let b = Math.floor((centre - extent) / chunkSize);
-      b <= Math.floor((centre + extent) / chunkSize);
+      let b = Math.floor((centre - extent - pad) / chunkSize);
+      b <= Math.floor((centre + extent + pad) / chunkSize);
       b++
     ) {
-      const cell = generate(a, b, true)
+      // Site the court before reserving its gallery in the final upper floors.
+      const cell = planBuildings(a, b, true)
       if (Number.isFinite(ceiling(cell.corridor, x - 15, centre - extent, x + 15, centre + extent)))
         return
       cells.push(cell)

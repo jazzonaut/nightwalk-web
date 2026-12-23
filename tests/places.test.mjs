@@ -117,7 +117,7 @@ test('default preview catalog represents all designs at actual seeded sites', ()
           const [a, b, c, d] = plot,
             u = (a + c) / 2,
             v = (b + d) / 2
-          if (spaces[publicSpace(u, v, marketLot(...plot))] === name)
+          if (spaces[cell.civicSpaces.get(plot) ?? publicSpace(u, v, marketLot(...plot))] === name)
             candidates.push(new Vector3(u, 2, v))
         }
       }

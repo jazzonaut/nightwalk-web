@@ -5,14 +5,20 @@ import { MathUtils } from 'three'
 
 import type { Block } from './buildings.ts'
 import { scenery, worldgen } from './config.ts'
-import { kioskAt, shelterAt, sidewalkTop } from './crosswalks.ts'
+import { clearKioskAt, clearShelterAt } from './reservations.ts'
+import { sidewalkTop } from './crosswalks.ts'
+import { planter } from './public-spaces.ts'
+import { localLinks } from './street-plan.ts'
+import { hall } from './skywalks.ts'
 import { chunkSize } from './roads.ts'
+import { frontage } from './frontage.ts'
 import { fraction, hash } from './seed.ts'
 import { pierOffset, supports } from './viaduct.ts'
 import type { World } from './world.ts'
 
 /** Whether a tall ground-level building is wrapped in renovation scaffolding. */
-export function renovating({ seed, box, roof }: Block) {
+export function renovating(block: Block) {
+  const { seed, box, roof } = block
   const { min, max } = box
   return (
     !roof &&
@@ -20,7 +26,8 @@ export function renovating({ seed, box, roof }: Block) {
     max.x - min.x >= 14 &&
     max.z - min.z >= 14 &&
     max.y > 35 &&
-    fraction(seed, 818) < worldgen.buildings.renovation_chance
+    fraction(seed, 818) < worldgen.buildings.renovation_chance &&
+    !!(frontage(block).streetMask & (1 << 3))
   )
 }
 
@@ -62,27 +69,36 @@ type Prop = 'vending' | 'cabinet' | 'bin' | 'sacks' | 'parcels'
  * preserve the layout as the density changes.
  */
 export function kerbProps(
-  { seed, box: { min, max } }: Block,
+  block: Block,
   put: (kind: Prop, x: number, y: number, z: number, angle: number) => void,
 ) {
+  const {
+    seed,
+    box: { min, max },
+  } = block
+  // Leave inner passage walls clear. Rendering and pedestrian obstacles share these placements.
+  const mask = min.y === 0 ? frontage(block).streetMask : 15
+  const westFace = mask & (1 << 1),
+    northFace = mask & (1 << 3),
+    eastFace = mask & 1
   const width = max.x - min.x,
     depth = max.z - min.z
   if (min.y === 0) {
     const present = (purpose: number) =>
       hash(seed, purpose) % 100 < scenery.street.clutter_chance * 100
-    if (depth >= 14 && present(2718))
+    if (westFace && depth >= 14 && present(2718))
       put('bin', min.x - 0.62, sidewalkTop, min.z + depth * 0.31, -Math.PI / 2)
-    if (width >= 14 && present(1102))
+    if (northFace && width >= 14 && present(1102))
       put('parcels', max.x - 4.25, sidewalkTop, min.z - 0.59, Math.PI - 0.12)
-    if (depth >= 12 && present(178))
+    if (eastFace && depth >= 12 && present(178))
       put('sacks', max.x + 0.57, sidewalkTop, max.z - 3.6, Math.PI / 2)
   }
-  if (min.y === 0 && width >= 10 && seed % 2 === 1)
+  if (northFace && min.y === 0 && width >= 10 && seed % 2 === 1)
     put('cabinet', max.x - 1.65, sidewalkTop, min.z - 0.79, Math.PI)
   if (min.y === 0 && seed % 3 !== 0) {
     // Place against a wall near its end, clear of the central doors.
     const west = !!(seed & 1)
-    if (west ? depth >= 9 : width >= 9) {
+    if (west ? westFace && depth >= 9 : northFace && width >= 9) {
       const x = west ? min.x - 0.77 : min.x + 1.65
       const z = west ? min.z + 1.65 : min.z - 0.77
       put('vending', x, sidewalkTop, z, west ? -Math.PI / 2 : Math.PI)
@@ -153,6 +169,31 @@ export class Obstacles {
       Math.ceil(worldgen.roads.major_spacing / chunkSize) +
       Math.ceil(scenery.visibility.model_end / chunkSize) +
       1
+    // Lift shafts and stairs occupy the side pavements of Night Arcade streets.
+    for (const { x, z } of world.skywalks) {
+      this.add(x + hall.lift, z + hall.front + hall.car, hall.car + 0.06, hall.car + 0.06)
+      this.add(x + hall.stair, z + hall.front + hall.flight / 2, hall.lane, hall.flight / 2)
+    }
+    for (const link of localLinks(
+      world.center.x * chunkSize,
+      world.center.z * chunkSize,
+      reach * chunkSize,
+    )) {
+      if (link.span) continue
+      const { axis, across } = link
+      for (const side of [-1, 1]) {
+        const seat = planter(link, side)
+        if (!seat) continue
+        // Include the projecting slats on the path side of the planted tub.
+        const lateral = axis + seat.v - side * 0.26
+        this.add(
+          across ? seat.u : lateral,
+          across ? lateral : seat.u,
+          across ? 1.87 : 0.83,
+          across ? 0.83 : 1.87,
+        )
+      }
+    }
     for (const cell of world.cells.values()) {
       if (Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) > reach)
         continue
@@ -171,8 +212,8 @@ export class Obstacles {
 
       // Bus shelters (roof post, bin and bench) and kiosks on plots.
       for (const [x, z, plotX, plotZ] of cell.plots) {
-        const shelter = shelterAt(x, z, plotX, plotZ, cell.chunkSeed),
-          kiosk = kioskAt(x, z, plotX, plotZ, cell.chunkSeed)
+        const shelter = clearShelterAt(x, z, plotX, plotZ, cell),
+          kiosk = clearKioskAt(x, z, plotX, plotZ, cell)
         if (shelter) {
           this.add(shelter.x, shelter.z, 0.54, 1.45)
           this.add(shelter.x - 0.69, shelter.z + 1.81, 0.24, 0.24)

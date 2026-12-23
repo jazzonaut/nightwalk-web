@@ -6,6 +6,48 @@ varying vec2 galleryGrid;
 uniform float riverEnd,districtStrength;
 uniform vec3 quarterTint[8];
 uniform sampler2D masonryMap,roomAtlas,courtMap;
+// Coursed granite with a dark splash zone and runoff under the coping.
+vec3 quayStone(vec2 uv){
+  float grit=texture2D(masonryMap,uv*.14).g;
+  float drip=texture2D(aggregate,uv*vec2(.22,.025)).r;
+  vec2 blocks=uv/vec2(1.48,.61);
+  blocks.x+=.5*mod(floor(blocks.y),2.);
+  vec2 joint=abs(fract(blocks)-.5);
+  float edge=max(joint.x,joint.y);
+  float mortar=smoothstep(.454,.49+fwidth(edge),edge);
+  float dry=smoothstep(.38,1.45,metres.y-quayTide+.58*(drip-.5));
+  vec3 colour=mix(vec3(.019,.032,.049),vec3(.113,.143,.198),dry);
+  return colour*(.32+.41*grit+.29*hash(floor(blocks))+.31*drip)*(1.-.7*mortar);
+}
+
+// The recessed grille has a bronze fanlight above straight vertical bars.
+// layoutData holds the first pier coordinate and centre spacing in metres.
+vec3 quayBay(vec3 stone,vec3 n){
+  float u=abs(n.x)>.5?metres.z:abs(metres.x);
+  float bay=(u-layoutData.x)/layoutData.y;
+  vec2 p=vec2((fract(bay)-.5)*layoutData.y,metres.y-1.82);
+  float radius=min(1.72,.5*layoutData.y-.91);
+  vec2 arch=vec2(p.x,max(p.y,0.));
+  float dist=length(arch)-radius;
+  float aa=clamp(fwidth(u)+fwidth(p.y),.015,.26)*.5;
+  float angle=atan(arch.x,max(.001,arch.y));
+  float joint=abs(fract(angle*4.14+.5)-.5);
+  float courses=mix(.5,1.,smoothstep(.015,.048+aa,joint));
+  vec3 ring=vec3(.16,.18,.23)*(.57+stone.g*3.)*mix(1.,courses,step(0.,p.y));
+  stone*=.35+.65*smoothstep(.32,1.15,.5*layoutData.y-abs(p.x));
+  stone=mix(stone,ring,1.-smoothstep(.28-aa,.28+aa,dist));
+  float bars=abs(fract((p.y>0.?angle*3.82:p.x*2.35)+.5)-.5);
+  float grille=smoothstep(.075,.13+aa,bars)*smoothstep(.04,.08+aa,abs(p.y));
+  float lamp=hash(vec2(floor(bay),sign(metres.x)+sign(n.z)));
+  vec3 amber=vec3(1.,.393,.105);
+  float light=(.13+.83*step(.43,lamp))*smoothstep(-1.6,.5,p.y);
+  vec3 panes=vec3(.012,.024,.048)+amber*light*(.28+.72*smoothstep(.03,.24,p.y));
+  vec3 inset=mix(vec3(.026,.023,.029),panes,grille);
+  inset*=smoothstep(.04,.43,-dist);
+  inset=mix(vec3(.016,.023,.039),inset,smoothstep(.04,.36,metres.y));
+  inset+=vec3(.23,.116,.048)*(1.-smoothstep(.025,.055+aa,abs(dist+.18)));
+  return mix(stone,inset,1.-smoothstep(-aa,aa,dist));
+}
 void main(){
  fadeDetail(riverEnd);
  vec3 n=normalize(N),eye=normalize(cameraPosition-P);
@@ -186,11 +228,25 @@ void main(){
       float shade=min(dot(bed,bed),pow(max(0.,abs(metres.z+1.)-.55),2.)+max(0.,abs(metres.x)-radius*.305));
       c*=.36+.64*smoothstep(.0,.68,shade);
     }
+ }else if(kind==57||kind==58){
+    c=quayStone(uv);
+    if(kind==58)c=quayBay(c,n);
  }else if(kind==11 || kind==12){
     vec3 grain=texture2D(masonryMap,uv/vec2(4.,6.)).rgb;
     float rib=abs(fract(metres.z/3.2)-.5);
     float groove=smoothstep(.018,.04+fwidth(rib),rib);
     vec3 stone=vec3(.16,.19,.32)*(.34+.68*grain.g);
+    if(kind==11){
+      // Stagger the ashlar joints on structural stone. Suppress unresolved
+      // seams at distance and darken the returns beneath slabs.
+      vec2 block=uv/vec2(1.46,.68);
+      block.x+=.5*mod(floor(block.y),2.);
+      vec2 joint=abs(fract(block)-.5);
+      float edge=max(joint.x,joint.y);
+      float seam=smoothstep(.454,.494+fwidth(edge),edge);
+      stone*=vec3(.72,.79,.78)*(.76+.33*hash(floor(block)))*(1.-.73*seam);
+      stone*=1.+.42*min(0.,n.y);
+    }
     if(kind==12){
       stone*=.34+.66*groove;
       float lamp=pow(max(0.,n.y),3.)*smoothstep(.0,1.,abs(metres.z)/portHalfDepth);

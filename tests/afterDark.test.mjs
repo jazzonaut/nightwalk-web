@@ -1,16 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { opening } from '../src/core/contracts.ts'
 import { Game, timestep } from '../src/core/game.ts'
 import { core, scenery, gameplay, validateAfterDark } from '../src/core/config.ts'
-import { nearestRefuge, covered, seatAt, booth } from '../src/core/refuges.ts'
+import { refuges, nearestRefuge, covered, seatAt, booth } from '../src/core/refuges.ts'
 import { celebrationAge } from '../src/render/celebrations.ts'
 import { Vector3 as V } from 'three'
 
 test('street and roof booths support a seated view without moving the collision body', () => {
-  for (const p of [new V(-26.75, 0, -13.08), new V(-73.24, 39.283729553222656, 37)]) {
+  const booths = [...new Game().world.cells.values()].flatMap(refuges)
+  for (const roof of [false, true]) {
+    const p = booths.find((s) => s.roof === roof).center.clone()
     const g = new Game(1)
     g.position.copy(p)
+    g.ground = true
     g.tick(timestep)
     const site = nearestRefuge(g.world, p)
     assert.ok(covered(site, g.eye))
@@ -50,8 +52,10 @@ test('walking motion follows footfalls and can be disabled without stopping move
 })
 test('releasing movement settles the camera without another oscillation, even while coasting', () => {
   for (const sprint of [false, true]) {
-    // Use the same unobstructed roof for both runs.
-    const game = new Game(0, 'deployment', { fixed: opening() })
+    // Settle at street level before starting the walk.
+    const game = new Game(0)
+    game.position.y = 0
+    game.ground = true
     game.keys.add('KeyW')
     if (sprint) game.keys.add('ShiftLeft')
     for (let i = 0; i < 18; i++) game.tick(timestep)

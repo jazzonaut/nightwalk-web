@@ -35,8 +35,13 @@
         "full_detail": false,
         "road_density": 0.75
       },
-      { "name": "High", "scale": 1.25 },
-      { "name": "Ultra (default)" }
+      {
+        "name": "High",
+        "scale": 1.25
+      },
+      {
+        "name": "Ultra (default)"
+      }
     ]
   },
   "sections": [
@@ -336,7 +341,7 @@
     },
     {
       "tab": "Gameplay",
-      "heading": "Blacklist",
+      "heading": "Rifle",
       "items": [
         {
           "key": "bulletRain",
@@ -358,11 +363,6 @@
           "key": "showFps",
           "title": "Show FPS",
           "hint": "Display the frame rate in the upper right"
-        },
-        {
-          "key": "showModes",
-          "title": "Compare game modes",
-          "hint": "Show descriptions of both modes together on the New game screen"
         }
       ]
     }

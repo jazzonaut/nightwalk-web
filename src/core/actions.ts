@@ -35,26 +35,20 @@ export const actions = {
 } as const satisfies Record<Action, string>
 
 /** Contextual names reuse existing binding slots so saved key swaps apply in every mode. */
-export const missionBindings = {
+export const rifleBindings = {
   restart: 'race',
-  nextRoof: 'grounded',
-  inspectRival: 'immersive',
   overclock: 'overhead',
   thread: 'board',
   steering: 'transit',
   returnToRoof: 'jump',
-  interact: 'interact',
 } as const satisfies Record<string, Action>
 
-type MissionAction = keyof typeof missionBindings
-const missionInputs = new Map<string, MissionAction>(
-  (Object.keys(missionBindings) as MissionAction[]).map((name) => [
-    actions[missionBindings[name]],
-    name,
-  ]),
+type RifleAction = keyof typeof rifleBindings
+const rifleInputs = new Map<string, RifleAction>(
+  (Object.keys(rifleBindings) as RifleAction[]).map((name) => [actions[rifleBindings[name]], name]),
 )
 
 /** Resolve a stable input ID after physical key remapping. */
-export function missionAction(key: string) {
-  return missionInputs.get(key)
+export function rifleAction(key: string) {
+  return rifleInputs.get(key)
 }

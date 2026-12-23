@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nightwalk · City audit</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0b1520;
+        color: #e4edf3;
+        font: 14px/1.5 system-ui;
+        display: grid;
+        grid-template-columns: 310px 1fr;
+        height: 100dvh;
+        color-scheme: dark;
+      }
+      aside {
+        padding: 24px;
+        overflow: auto;
+        background: #111f2b;
+        border-right: 1px solid #334455;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 2px 0;
+      }
+      h2,
+      header {
+        font: bold 11px monospace;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: #76e4cf;
+      }
+      h2 {
+        border-top: 1px solid #324455;
+        margin: 20px 0 12px;
+        padding-top: 16px;
+        color: #a6bbc9;
+      }
+      p {
+        color: #a6bbc9;
+        margin: 6px 0 12px;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 8px 0;
+        cursor: pointer;
+      }
+      input {
+        accent-color: #76e4cf;
+      }
+      b {
+        margin-left: auto;
+        font-variant-numeric: tabular-nums;
+      }
+      #legend {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        font-size: 12px;
+        margin: 12px 0;
+      }
+      #legend span {
+        border-left: 4px solid;
+        padding-left: 7px;
+        text-transform: capitalize;
+      }
+      #detail {
+        overflow-wrap: anywhere;
+      }
+      button,
+      select {
+        background: #203545;
+        color: inherit;
+        border: 1px solid #425969;
+        padding: 8px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #305063;
+      }
+      select {
+        width: 100%;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 10px 0;
+      }
+      main {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      output,
+      footer {
+        position: absolute;
+        background: #0b1520ed;
+        padding: 8px 12px;
+        border: 1px solid #354958;
+        border-radius: 6px;
+        font: 12px monospace;
+      }
+      footer {
+        top: 16px;
+        right: 16px;
+        display: flex;
+        gap: 5px;
+        padding: 5px;
+      }
+      output {
+        bottom: 16px;
+        left: 16px;
+        pointer-events: none;
+      }
+      #detail {
+        white-space: pre-line;
+        font: 13px/1.65 monospace;
+        color: #f8cc94;
+      }
+      @media (max-width: 720px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: 52dvh 48dvh;
+        }
+        main {
+          grid-row: 1;
+        }
+        aside {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <header>Nightwalk / planning</header>
+      <h1>City audit</h1>
+      <p id="scope"></p>
+      <div id="planning">
+        <select id="theme" aria-label="Planning view">
+          <option value="land">Land use</option>
+          <option value="streets">Street hierarchy</option>
+          <option value="base">Building envelopes</option>
+        </select>
+        <div id="legend"></div>
+        <p>
+          Click a gold square to highlight the buildings it serves. Click a road or building to
+          inspect it.
+        </p>
+      </div>
+      <div id="detail">Select a building or step through the findings.</div>
+      <h2>Map layers</h2>
+      <div id="layers"></div>
+      <h2>Inspect findings</h2>
+      <select id="rule" aria-label="Finding type"></select>
+      <nav>
+        <button id="prev">Previous</button><span id="counter"></span><button id="next">Next</button>
+      </nav>
+      <h2>Network</h2>
+      <p id="network"></p>
+      <p>
+        Pink dots on R03 mark missing landings. Orange counts buildings, while each gap finding
+        identifies a pair. Negative dimensions show separation.
+      </p>
+      <p>
+        Drag to pan and scroll to zoom. Click a building envelope for its ID and height. Roads and
+        tracks show connections schematically.
+      </p>
+    </aside>
+    <main>
+      <canvas aria-label="City plan, north up"></canvas>
+      <footer>
+        <button id="out" aria-label="Zoom out">−</button><button id="fit">Fit city</button
+        ><button id="in" aria-label="Zoom in">+</button>
+      </footer>
+      <output></output>
+    </main>
+    <script type="application/json" id="data">
+      /*REPORT*/
+    </script>
+    <script>
+      const el = (id) => document.getElementById(id)
+      const data = JSON.parse(el('data').textContent)
+      const { summary: s, bounds, chunkSize: size, findings } = data
+      const width = bounds.right - bounds.left
+      const land = {
+        housing: '#94d9b8',
+        mixed: '#efa981',
+        employment: '#9baaf4',
+        workshops: '#cd90b6',
+        waterfront: '#69c5df',
+      }
+      const streets = {
+        arterial: '#afc8ff',
+        main: '#ffb56f',
+        collector: '#62d2c2',
+        local: '#8195a3',
+        pedestrian: '#c69bff',
+      }
+      const theme = el('theme')
+      function legend() {
+        const palette = theme.value === 'land' ? land : theme.value === 'streets' ? streets : {}
+        el('legend').replaceChildren()
+        for (const [name, color] of Object.entries(palette)) {
+          const item = document.createElement('span')
+          item.textContent = name
+          item.style.borderColor = color
+          el('legend').append(item)
+        }
+      }
+      legend()
+      theme.onchange = () => {
+        legend()
+        draw()
+      }
+      el('scope').textContent =
+        'Regional' + ' · Seed ' + data.seed + ' · ' + width + ' × ' + width + ' m'
+      el('network').textContent =
+        s.connectedEastbound +
+        ' of ' +
+        s.avenueSpans +
+        ' eastbound spans connect. ' +
+        (s.scheduled - s.missingLandings) +
+        ' of ' +
+        s.scheduled +
+        ' R03 dwell positions have a street landing. A02 shows potential bays before live reservations.'
+      const colors = {
+        buildings: '#abc4cf',
+        gaps: '#f6aa65',
+        roads: '#92abc0',
+        rail: '#59ead2',
+        air: '#bf99ff',
+        errors: '#ff5472',
+        grid: '#829db2',
+        parcels: '#f5df94',
+        regions: '#ff9ed6',
+        alleys: '#fee29c',
+        centres: '#ffda66',
+        bus: '#ff9275',
+      }
+      const layers = [
+        ['buildings', 'Buildings', s.buildings],
+        ['gaps', data.gap + ' m boundary gaps', s.gapBuildings],
+        ['roads', 'Street links', data.roads.length],
+        ['rail', 'R03 dwell positions', s.scheduled],
+        ['air', 'A02 shuttles', s.potentialShuttles],
+        [
+          'errors',
+          'Overlaps / clearance / links',
+          s.overlaps + s.brokenLinks + s.clearanceFailures,
+        ],
+        ['grid', 'Chunk grid', size + ' m'],
+      ]
+      layers.unshift(['centres', 'Civic centres', data.centres.length])
+
+      layers.push(
+        ['bus', 'Coach stops', data.stops.length],
+        ['alleys', data.alleyWidth + ' m alley segments', data.alleys.length],
+        ['parcels', 'Planned parcels', data.parcels.length],
+        ['regions', 'Regions', data.regionSize + ' m'],
+      )
+      const enabled = new Set()
+      for (const [key, name, count] of layers) {
+        const label = document.createElement('label')
+        label.style.color = colors[key]
+        label.innerHTML = '<input type="checkbox">' + name + '<b>' + count + '</b>'
+        const input = label.firstChild
+        input.checked = !['bus', 'grid', 'air', 'parcels', 'alleys', 'regions'].includes(key)
+        if (input.checked) enabled.add(key)
+        input.onchange = () => {
+          if (input.checked) enabled.add(key)
+          else enabled.delete(key)
+          draw()
+        }
+        el('layers').append(label)
+      }
+      const rules = {
+        overlap: 'Building overlap',
+        'structure-clearance': 'Structure clearance',
+        'broken-link': 'Broken street link',
+        'missing-landing': 'Missing R03 landing',
+        'chunk-gap': 'Boundary gap',
+      }
+      const groups = {}
+      for (const [key, name] of Object.entries(rules)) {
+        const list = (groups[key] = findings.filter((f) => f.rule === key))
+        el('rule').add(new Option(name + ' (' + list.length + ')', key))
+      }
+      el('rule').value = Object.keys(groups).find((key) => groups[key].length) ?? 'overlap'
+      const gaps = new Set(groups['chunk-gap'].flatMap((f) => f.ids))
+      const canvas = document.querySelector('canvas'),
+        ctx = canvas.getContext('2d')
+      let x,
+        z,
+        scale,
+        base,
+        W,
+        H,
+        selection,
+        index = -1
+      function fit() {
+        x = (bounds.left + bounds.right) / 2
+        z = (bounds.top + bounds.bottom) / 2
+        scale = base
+        draw()
+      }
+      function line(a, b, c, d, color, weight) {
+        ctx.strokeStyle = color
+        ctx.lineWidth = weight
+        ctx.beginPath()
+        ctx.moveTo(a, b)
+        ctx.lineTo(c, d)
+        ctx.stroke()
+      }
+      function marker(a, b, color, r) {
+        ctx.beginPath()
+        ctx.arc(a, b, r / scale, 0, Math.PI * 2)
+        ctx.fillStyle = color
+        ctx.fill()
+        ctx.strokeStyle = '#09131d'
+        ctx.lineWidth = 1 / scale
+        ctx.stroke()
+      }
+      function draw() {
+        const on = (key) => enabled.has(key)
+        ctx.resetTransform()
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.scale(devicePixelRatio, devicePixelRatio)
+        ctx.translate(W / 2, H / 2)
+        ctx.scale(scale, scale)
+        ctx.translate(-x, -z)
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(bounds.left, bounds.top, width, width)
+        ctx.clip()
+        ctx.fillStyle = '#132838'
+        ctx.fillRect(bounds.left, bounds.top, width, width)
+        ctx.fillStyle = '#18547d'
+        for (const polygon of data.water) {
+          ctx.beginPath()
+          for (const [a, b] of polygon) ctx.lineTo(a, b)
+          ctx.fill()
+        }
+        const hierarchy = theme.value === 'streets'
+        if (on('roads'))
+          for (const [a, b, c, d, major, role] of data.roads) {
+            if (role === 'pedestrian' && !hierarchy) continue
+            const color = hierarchy ? streets[role] : major ? '#637f96' : '#385266'
+            line(a, b, c, d, color, Math.max(1 / scale, major ? 6 : role === 'main' ? 5 : 3))
+          }
+        if (on('grid'))
+          for (let i = 0; i <= width; i += size) {
+            line(
+              bounds.left + i,
+              bounds.top,
+              bounds.left + i,
+              bounds.bottom,
+              colors.grid,
+              1 / scale,
+            )
+            line(bounds.left, bounds.top + i, bounds.right, bounds.top + i, colors.grid, 1 / scale)
+          }
+        for (const b of data.buildings) {
+          const gap = on('gaps') && gaps.has(b.id)
+          if (!gap && !on('buildings')) continue
+          ctx.fillStyle =
+            selection?.ids.includes(b.id) || (selection?.centre && selection.centre === b.centre)
+              ? '#ffffff'
+              : gap
+                ? colors.gaps
+                : hierarchy
+                  ? '#294152'
+                  : theme.value === 'land'
+                    ? land[b.use]
+                    : colors.buildings
+          ctx.fillRect(b.x, b.z, b.right - b.x, b.bottom - b.z)
+        }
+        if (on('alleys'))
+          for (const [a, b, c, d] of data.alleys)
+            line(a, b, c, d, colors.alleys, Math.max(2 / scale, data.alleyWidth))
+        if (on('parcels')) {
+          ctx.strokeStyle = colors.parcels
+          ctx.lineWidth = 1 / scale
+          for (const p of data.parcels)
+            ctx.strokeRect(p.left, p.front, p.right - p.left, p.back - p.front)
+        }
+        if (on('regions')) {
+          const span = data.regionSize
+          for (let a = Math.ceil(bounds.left / span) * span; a < bounds.right; a += span)
+            line(a, bounds.top, a, bounds.bottom, colors.regions, 1 / scale)
+          for (let b = Math.ceil(bounds.top / span) * span; b < bounds.bottom; b += span)
+            line(bounds.left, b, bounds.right, b, colors.regions, 1 / scale)
+        }
+        if (on('air'))
+          for (const [a, b, c, d] of data.shuttles) {
+            line(a, b, c, d, colors.air, 2 / scale)
+            marker(a, b, colors.air, 3)
+            marker(c, d, colors.air, 3)
+          }
+        if (on('bus')) {
+          for (const [a, b, c, d, route] of data.routes)
+            line(a, b, c, d, route === 'X09' ? '#ffcd79' : colors.bus, 2 / scale)
+          for (const s of data.stops) marker(s.x, s.z, colors.bus, 2.4)
+        }
+        if (on('rail')) {
+          for (const a of data.tracks)
+            line(a, bounds.top, a, bounds.bottom, colors.rail, 1.5 / scale)
+          for (const { x: a, z: b, landing, platformZ } of data.stations) {
+            if (landing) {
+              line(a, platformZ, landing[0], platformZ, colors.rail, 1 / scale)
+              line(landing[0], platformZ, ...landing, colors.rail, 2 / scale)
+            }
+            marker(a, b, landing ? colors.rail : colors.errors, landing ? 4 : 6)
+            if (landing && scale > 1) marker(...landing, colors.rail, 3)
+          }
+        }
+        if (selection?.walk) {
+          const path = selection.walk.path
+          for (let i = 1; i < path.length; i++) line(...path[i - 1], ...path[i], '#fff', 3 / scale)
+          marker(...path[0], colors.bus, 5)
+        }
+        if (on('errors'))
+          for (const f of [
+            ...groups.overlap,
+            ...groups['structure-clearance'],
+            ...groups['broken-link'],
+          ])
+            marker(f.x, f.z, colors.errors, 6)
+        if (on('centres'))
+          for (const c of data.centres) {
+            const r = Math.max(4 / scale, 8)
+            ctx.fillStyle = colors.centres
+            ctx.fillRect(c.x - r, c.z - r, 2 * r, 2 * r)
+            ctx.strokeStyle = '#081b23'
+            ctx.lineWidth = 1 / scale
+            ctx.strokeRect(c.x - r, c.z - r, 2 * r, 2 * r)
+            if (scale > 1) {
+              ctx.font = 12 / scale + 'px system-ui'
+              ctx.textAlign = 'center'
+              ctx.lineWidth = 3 / scale
+              ctx.strokeText(c.space, c.x, c.z - r - 5 / scale)
+              ctx.fillText(c.space, c.x, c.z - r - 5 / scale)
+            }
+          }
+        ctx.restore()
+        if (selection) {
+          ctx.beginPath()
+          ctx.arc(selection.x, selection.z, 16 / scale, 0, Math.PI * 2)
+          ctx.strokeStyle = 'white'
+          ctx.lineWidth = 2 / scale
+          ctx.stroke()
+        }
+        document.querySelector('output').textContent =
+          'N ↑   Centre ' +
+          Math.round(x) +
+          ', ' +
+          Math.round(z) +
+          ' m   ·   View ' +
+          Math.round(W / scale) +
+          ' m'
+      }
+      new ResizeObserver(() => {
+        W = canvas.clientWidth
+        H = canvas.clientHeight
+        canvas.width = W * devicePixelRatio
+        canvas.height = H * devicePixelRatio
+        base = (Math.min(W, H) / width) * 0.96
+        fit()
+      }).observe(canvas)
+      function zoom(factor, u = W / 2, v = H / 2) {
+        const next = Math.max(base, Math.min(Math.max(base, 32), scale * factor))
+        x += (u - W / 2) * (1 / scale - 1 / next)
+        z += (v - H / 2) * (1 / scale - 1 / next)
+        scale = next
+        draw()
+      }
+      el('fit').onclick = fit
+      el('in').onclick = () => zoom(2)
+      el('out').onclick = () => zoom(0.5)
+      canvas.onwheel = (e) => {
+        e.preventDefault()
+        zoom(Math.exp(-e.deltaY * 0.002), e.offsetX, e.offsetY)
+      }
+      let drag
+      canvas.onpointerdown = (e) => {
+        canvas.setPointerCapture(e.pointerId)
+        drag = { u: e.offsetX, v: e.offsetY, x, z }
+      }
+      canvas.onpointermove = (e) => {
+        if (!drag) return
+        x = drag.x + (drag.u - e.offsetX) / scale
+        z = drag.z + (drag.v - e.offsetY) / scale
+        draw()
+      }
+      canvas.onpointercancel = () => (drag = null)
+      canvas.onpointerup = (e) => {
+        if (!drag) return
+        const click = Math.hypot(drag.u - e.offsetX, drag.v - e.offsetY) < 4
+        drag = null
+        if (!click) return
+        const a = x + (e.offsetX - W / 2) / scale,
+          b = z + (e.offsetY - H / 2) / scale
+        const centre =
+          enabled.has('centres') &&
+          data.centres.find(
+            (c) => Math.max(Math.abs(c.x - a), Math.abs(c.z - b)) <= Math.max(6 / scale, 8),
+          )
+        if (centre) {
+          selection = { ids: [], x: centre.x, z: centre.z, centre: centre.id, walk: centre.walk }
+          const count = data.buildings.filter((t) => t.centre === centre.id).length
+          el('detail').textContent =
+            centre.quarter +
+            ' · ' +
+            centre.space +
+            '\n' +
+            (centre.station ? 'R03 entrance · ' : '') +
+            count +
+            ' buildings in sample' +
+            (centre.walk
+              ? '\n' +
+                centre.walk.stop +
+                ' · ' +
+                Math.round(centre.walk.distance) +
+                ' m from corner'
+              : '\nNo bus within sample') +
+            '\nX ' +
+            centre.x +
+            '   Z ' +
+            centre.z +
+            ' m'
+          draw()
+          return
+        }
+        if (enabled.has('bus')) {
+          const stop = data.stops.find((s) => Math.hypot(s.x - a, s.z - b) < Math.max(4 / scale, 2))
+          if (stop) {
+            selection = { ids: [], x: stop.x, z: stop.z }
+            el('detail').textContent = stop.id + ' · ' + stop.heading + 'bound'
+            draw()
+            return
+          }
+        }
+        const hit = data.buildings.find(
+          (t) => t.x <= a && t.right >= a && t.z <= b && t.bottom >= b,
+        )
+        selection = hit ? { ids: [hit.id], x: a, z: b } : null
+        const link =
+          !hit &&
+          enabled.has('roads') &&
+          data.roads.find(
+            ([u, v, U, V, , role]) =>
+              role &&
+              (role !== 'pedestrian' || theme.value === 'streets') &&
+              Math.hypot(a - Math.min(U, Math.max(u, a)), b - Math.min(V, Math.max(v, b))) <
+                Math.max(3, 3 / scale),
+          )
+        el('detail').textContent =
+          (hit?.use
+            ? hit.use +
+              ' · ' +
+              (hit.apartments ? 'apartments' : 'workplaces') +
+              '\n' +
+              (hit.centre ? 'Centre ' + hit.centre + ' · ' + hit.distance + ' m from corner\n' : '')
+            : link
+              ? link[5] + ' street\n'
+              : '') +
+          (hit ? hit.quarter + ' · ' + hit.id + '\nHeight ' + hit.height.toFixed(1) + ' m\n' : '') +
+          'X ' +
+          a.toFixed(1) +
+          '   Z ' +
+          b.toFixed(1) +
+          ' m'
+        draw()
+      }
+      function step(delta) {
+        const list = groups[el('rule').value]
+        index = list.length
+          ? index < 0
+            ? delta < 0
+              ? list.length - 1
+              : 0
+            : (index + delta + list.length) % list.length
+          : -1
+        selection = list[index]
+        el('counter').textContent = index + 1 + ' / ' + list.length
+        const f = selection
+        if (f) {
+          x = f.x
+          z = f.z
+          scale = Math.max(base, Math.min(W, H) / (size * 2))
+          el('detail').textContent =
+            f.ids.join(' ↔ ') +
+            (f.required !== undefined
+              ? '\nClearance ' +
+                f.clearance.toFixed(2) +
+                ' m, required ' +
+                f.required.toFixed(2) +
+                ' m'
+              : '') +
+            '\nX ' +
+            x.toFixed(1) +
+            '   Z ' +
+            z.toFixed(1) +
+            ' m' +
+            (f.extent
+              ? '\nY ' +
+                f.y.toFixed(1) +
+                ' m\nXYZ ' +
+                f.extent.map((n) => n.toFixed(1)).join(' × ') +
+                ' m'
+              : '')
+        } else el('detail').textContent = 'No findings of this type.'
+        draw()
+      }
+      el('rule').onchange = () => {
+        index = -1
+        step(1)
+      }
+      el('next').onclick = () => step(1)
+      el('prev').onclick = () => step(-1)
+    </script>
+  </body>
+</html>

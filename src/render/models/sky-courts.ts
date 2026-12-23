@@ -227,7 +227,9 @@ function shafts(m: Metalwork, c: Court, s: number) {
       for (const b of sides)
         m.box([u, (low + top) / 2, v + b * 0.425], [0.09, top - low, 0.064], warm)
     }
-    m.box([x, top, v], [4.28, 0.68, depth + 0.72], stone)
+    m.box([x, top, v], [4.28, 0.68, depth + 0.72], -35)
+    m.box([x, top + 0.23, v], [4.36, 0.065, depth + 0.81], bronze)
+    m.box([x, top - 0.25, v], [4.34, 0.12, depth + 0.79], lacquer)
     for (const y of [low, line.y + line.rise]) {
       const row =
         y === low
@@ -387,6 +389,30 @@ function portal(m: Metalwork, c: Court, s: number) {
             0,
             angle + Math.PI / 2,
           )
+    }
+    // Sunburst ribs terminate at the soffit of the motor hall or the outer
+    // jamb. Keep their feet outside the enamel ring on both elevations.
+    if (!under) {
+      for (const side of sides)
+        for (const face of sides) {
+          for (let i = 0; i < 12; i++) {
+            const angle = ((i + 1) * Math.PI) / 30
+            const dx = Math.cos(angle),
+              dy = Math.sin(angle)
+            const radius = 9.54
+            const outer = Math.min(8.27 / dx, 9.52 / dy)
+            if (outer <= radius + 0.1) continue
+            const mid = (radius + outer) / 2
+            m.box(
+              [side * dx * mid, base + dy * mid, v + face * 5.82],
+              [outer - radius, 0.092, 0.15],
+              bronze,
+              0,
+              0,
+              side * angle,
+            )
+          }
+        }
     }
     // A solid inhabited lintel carries the upper street on the keyhole frontage.
     if (under) {
@@ -556,24 +582,35 @@ export function courtShell(c: Court) {
       case 'vault':
         break
       case 'bearing':
-        m.box(at, size, stone)
+        m.box(at, size, lacquer)
+        for (const face of sides)
+          m.box([x, min.y + 0.07, z + (face * d) / 2], [w, 0.105, 0.15], bronze)
         break
       case 'garage':
-        m.box(at, size, max.y <= c.way.floor + 0.001 ? -38 : stone)
+        m.box(at, size, max.y <= c.way.floor + 0.001 ? -38 : -35)
         break
       case 'headhouse':
         m.box(at, size, facade)
         break
       case 'spandrel':
-        m.box(at, size, c.name === 'The Underpass' ? facade : stone)
+        m.box(at, size, c.name === 'The Underpass' ? facade : -35)
         break
       case 'pier':
-        m.box(at, size, stone)
+        m.box(at, size, -35)
+        // Bond the narrow return to the host podium and carry the fluting
+        // through a stepped capital below the inhabited wing.
+        m.box([x + (Math.sign(x) * w) / 2, y, z], [0.18, h, d - 0.16], lacquer)
+        for (const t of sides) {
+          m.box([x, y, z + (t * d) / 2], [0.54, h - 0.2, 0.09], lacquer)
+          m.box([x, y, z + t * (d / 2 + 0.065)], [0.085, h - 0.64, 0.06], bronze)
+        }
+        m.box([x - Math.sign(x) * 0.16, max.y - 0.42, z], [w + 0.39, 0.84, d + 0.21], lacquer)
+        m.box([x - Math.sign(x) * 0.16, max.y - 0.79, z], [w + 0.42, 0.09, d + 0.27], bronze)
         for (const a of sides)
           m.box([x - Math.sign(x) * 0.56, y, z + a * 0.38], [0.11, h, 0.12], bronze)
         // Return each corbel to its host wall above the shop awnings.
         for (const v of [min.y + 0.36, min.y + 1.32])
-          m.box([Math.sign(x) * 13.89, v, z], [1.22, 0.47, 1.66], stone)
+          m.box([Math.sign(x) * 13.89, v, z], [1.22, 0.47, 1.66], bronze)
         m.rod([x, y + h * 0.14, z], [x - Math.sign(x) * 4.3, y + h * 0.51, z], 0.41, stone)
         break
       case 'penthouse': {

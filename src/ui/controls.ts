@@ -3,7 +3,7 @@
 
 import { controlSettings as settings, canBind } from '../core/config.ts'
 
-import { actions, missionBindings, type Action } from '../core/actions.ts'
+import { actions, rifleBindings, type Action } from '../core/actions.ts'
 export { actions }
 
 const entries = Object.entries(settings.bindings) as [Action, { key: string; label: string }][]
@@ -52,8 +52,8 @@ export function hintTemplate(id: keyof typeof settings.hints, values: Record<str
 
 /** Key label for a hint placeholder such as `board`. `pause` is always Esc. */
 export function hintKey(token: string) {
-  const binding = Object.hasOwn(missionBindings, token)
-    ? missionBindings[token as keyof typeof missionBindings]
+  const binding = Object.hasOwn(rifleBindings, token)
+    ? rifleBindings[token as keyof typeof rifleBindings]
     : (token as Action)
   return token === 'pause' ? 'Esc' : keyName(actions[binding])
 }

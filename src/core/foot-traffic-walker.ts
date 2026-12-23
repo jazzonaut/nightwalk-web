@@ -5,7 +5,7 @@
 import { MathUtils, Vector3 } from 'three'
 
 import { activity, dayPhase, trainPulse } from './city-life.ts'
-import { blacklist, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
+import { cityCombat, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { kerbSetback, sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
 import {
@@ -82,7 +82,7 @@ function preferenceWeight(p: Waypoint, w: Walker, time: number, rain: number) {
     return transit ? 8 : 1 + rain
   }
   if (p.visit === 'shelter') return 1 + rain * 5
-  if (p.visit === 'kiosk') return shopping ? 3 : 1
+  if (p.visit === 'kiosk' || p.visit === 'stall') return shopping ? 3 : 1
   const working =
     w.role === 'shift worker'
       ? phase > cityLife.shift_start && phase < cityLife.shift_end
@@ -408,7 +408,7 @@ export class Walker {
         0
     )
       this.redirect(edge, time, rain)
-    this.alarm = blacklist.crowd_alarm_s
+    this.alarm = cityCombat.crowd_alarm_s
     this.rest = this.conversation = 0
     this.companion = undefined
   }
@@ -479,7 +479,7 @@ export class Walker {
     const peer = this.findCompanion(others)
     if (edge?.cross && this.progress) this.stalled = 0
     if (this.conversation > 0 && this.converse(dt, peer)) return
-    if (this.alarm > 0) pace *= blacklist.crowd_run_multiplier
+    if (this.alarm > 0) pace *= cityCombat.crowd_run_multiplier
     else if (!edge?.cross) pace = this.groupPace(pace, peer, traffic)
 
     const check = edge?.cross && !this.progress
@@ -887,6 +887,8 @@ export class Walker {
       : street.curb_wait_seconds *
         (here.visit === 'shelter' ? 1.35 : here.visit === 'kiosk' ? 0.78 : 0.38) *
         (0.6 + 0.8 * fraction(hash(this.id, this.trips), 712))
+    if (here.visit === 'stall' || here.visit === 'square')
+      this.rest = street.browsing_seconds * (0.75 + 0.5 * this.variant)
     if (here.visit === 'shelter') this.rest *= 1 + rain
     if (here.venue === 'home' || this.role === 'busker') this.rest *= 3
     if (!here.platform) this.rest /= activity(here.area ?? 'court', cityTime)

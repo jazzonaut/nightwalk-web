@@ -98,8 +98,8 @@
       "text": "Middle click for the action wheel. Click a wedge to act, or the centre to resume. Escape opens the pause menu. With empty hands, click a vehicle to board. Click again to drive or pilot. Right click to exit. On a bus, click to request a stop or get off."
     },
     {
-      "title": "Blacklist",
-      "text": "Right click to scope, scroll to zoom and click to fire. Choose Guide shots to steer with the mouse. Right click during flight to return. Hold {back} to duck in a duel."
+      "title": "Rifle",
+      "text": "Right click to scope, scroll to zoom and click to fire. Choose Guide shots to steer with the mouse. Right click during flight to return."
     },
     {
       "title": "Skywalks",
@@ -164,7 +164,6 @@
   },
   "hints": {
     "range": "Right click Scope  ·  Wheel Zoom  ·  Click Fire  ·  Middle click Actions",
-    "duel": "{left}/{right} Move  ·  Hold {back} Duck  ·  Click Fire  ·  Middle click Actions",
     "range_focus": "{overclock} Overclock",
     "range_thread": "{thread} Thread",
     "range_ride": "Mouse Steer  ·  Right click Return  ·  Middle click Actions",
@@ -207,7 +206,6 @@
     "lowrider": "{interact} Hop + direction  •  {overhead}+{left}/{right} Lift one wheel  •  Add {back} for rear",
     "rocket": "Hold {run} in the air for thrust  •  {jump} Launch",
     "monster": "{jump} High jump  •  {interact} Slam down onto traffic",
-    "monowheel": "{jump} Jump  •  Tap again in midair to bounce",
-    "range_end": "{restart} Restart  ·  Middle click Actions"
+    "monowheel": "{jump} Jump  •  Tap again in midair to bounce"
   }
 }

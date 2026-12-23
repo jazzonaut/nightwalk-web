@@ -47,6 +47,9 @@ try {
   await prepare(true)
   for (const [name, pose] of Object.entries({
     flight,
+    soffit: [80, 8, -130, 0, 0.53, 4],
+    waterline: [55, -0.65, -130, -0.42, 0.21, 4],
+    passage: [80, 1, -163, -1.05, 0.11, 4],
     rooms: [98, 77, -157, -0.13, 0.025, 33],
     orchard: [98, 89.8, -163, -0.13, 0.18, 33],
     lanterns: [57, 1.68, -76, -0.22, 0.24, 2],

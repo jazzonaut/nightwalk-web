@@ -1,8 +1,8 @@
 // Shared snapshot of available actions for the pause panel and in-game wheel.
 import { toolIcon } from './tool-icons.ts'
-import { toolRegistry, type Tool } from '../core/tool-registry.ts'
+import { type Tool } from '../core/tool-registry.ts'
 import { interactions } from '../core/interactions.ts'
-import { missionBindings, type Action as Command } from '../core/actions.ts'
+import { rifleBindings, type Action as Command } from '../core/actions.ts'
 import type { Game } from '../core/game.ts'
 import { controlSettings } from '../core/config.ts'
 import { actions, hintKey, expandHint } from './controls.ts'
@@ -51,7 +51,7 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
     run: () => void
   }[] = []
   function context(name: string, help: string) {
-    title = game.session === 'deployment' ? name + ' · ' + game.contractLevel.name : name
+    title = quick ? name : name + ' · ' + game.difficulty.name
     hint = expandHint(help)
   }
 
@@ -88,122 +88,24 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
 
   const { range, street } = game
   const { sky, seat, air } = street
-  if (game.session === 'city' && range?.health.dead) {
-    context('Silence', 'Vehicle explosion')
-    add(missionBindings.restart, 'Respawn')
-  } else if (street.aboard && !range?.resolved && !range?.health.dead) vehicleActions()
-  else if (range && (game.session !== 'city' || range.tracking)) rifleActions(range)
-  else cityActions()
+  if (range?.health.dead) {
+    context('On foot', 'Vehicle explosion')
+    add(rifleBindings.restart, 'Respawn')
+  } else if (street.aboard && !range?.health.dead) vehicleActions()
+  else if (range?.tracking) {
+    context('Thread', 'Guide the shot')
+    add(rifleBindings.returnToRoof, 'Return')
+    rifleShortcuts()
+  } else cityActions()
   return { title, hint, items }
-
-  function liftActions() {
-    if (game.vertical.riding) return
-    const here = game.vertical.nearby(game)
-    if (here?.inside) add('floor', 'Choose floor')
-    add('lift', here ? (here.inside ? 'Travel' : 'Call lift') : 'Find lift')
-  }
 
   function rifleShortcuts() {
     if (game.tool !== 'Rifle' || !range) return
-    add(missionBindings.overclock, range.overclock ? 'End Overclock' : 'Overclock')
+    add(rifleBindings.overclock, range.overclock ? 'End Overclock' : 'Overclock')
     if (!game.boardingPriority)
-      add(missionBindings.thread, range.armed ? 'Disable Thread' : 'Enable Thread')
+      add(rifleBindings.thread, range.armed ? 'Disable Thread' : 'Enable Thread')
     if (!quick || !range.guidance)
-      add(missionBindings.steering, range.guidance ? 'Watch only' : 'Enable steering')
-  }
-
-  function rifleActions(range: NonNullable<Game['range']>) {
-    if (range.surveillance) {
-      context(
-        'Blue Hour',
-        'Click to log a sighting  ·  Wheel to zoom  ·  Right click for a wide view',
-      )
-      if (range.surveillance.focused) add(missionBindings.interact, 'Log sighting')
-      add(missionBindings.restart, 'Restart watch')
-      return
-    }
-    const deployment = range.deployment
-    if (range.roaming && !range.tracking) {
-      context(range.inbox[0].site.name, 'Run score · ' + game.score)
-      if (range.health.dead) add(missionBindings.restart, 'New run')
-      else {
-        if (!game.hoveredCable) add(missionBindings.interact, 'Accept contract')
-        addInteractions()
-        addEquipment()
-        rifleShortcuts()
-        if (range.inbox.length > 1) add(missionBindings.restart, 'Other offer')
-        liftActions()
-      }
-      return
-    }
-    if (deployment && range.resolved) {
-      context(deployment.watch.contract.site.name, 'Run score · ' + game.score)
-      if (!range.health.dead) add(missionBindings.interact, 'Accept contract')
-      else add(missionBindings.restart, 'New run')
-      return
-    }
-    if (deployment) {
-      if (!range.tracking) {
-        addInteractions()
-        liftActions()
-      }
-      addEquipment()
-      if (game.tool !== 'Rifle' && game.tool !== 'Binoculars') {
-        context(deployment.watch.contract.site.name, toolRegistry[game.tool].hint?.(game) ?? '')
-        if (!quick) add(missionBindings.restart, 'Restart deployment')
-        return
-      }
-      if (game.tool === 'Binoculars') {
-        context(
-          deployment.watch.contract.site.name,
-          range.scoped
-            ? 'Click to log a sighting  ·  Wheel to zoom'
-            : 'Right click to raise binoculars  ·  Wheel to switch tools',
-        )
-        if (deployment.watch.focused) add(missionBindings.interact, 'Log sighting')
-        if (!quick) add(missionBindings.restart, 'Restart deployment')
-        return
-      }
-    }
-    const duel = range.duel
-    if (range.tracking) {
-      context('Bullet flight', 'Move the mouse to steer. Right click to return.')
-      addInteractions()
-      add(missionBindings.steering, range.guidance ? 'Watch only' : 'Enable steering')
-      if (range.roaming) return
-    } else {
-      context(
-        deployment
-          ? deployment.watch.contract.site.name
-          : duel
-            ? 'Counter-sniper'
-            : 'Practice range',
-        deployment && !range.scoped
-          ? 'Wheel to switch tools  ·  Right click to scope  ·  Click to fire'
-          : duel
-            ? '{left}/{right} Move  ·  Hold {back} for cover  ·  Wheel to zoom'
-            : 'Right click to scope  ·  Wheel to zoom  ·  Click to fire',
-      )
-      if (deployment) rifleShortcuts()
-      else if (!range.resolved) {
-        add(
-          missionBindings.thread,
-          range.armed ? 'Disable bullet cam' : range.guidance ? 'Guide shots' : 'Watch shots',
-        )
-        if (!range.guidance) add(missionBindings.steering, 'Enable steering')
-        if (!duel || duel.charge > 0)
-          add(missionBindings.overclock, range.overclock ? 'End slow motion' : 'Slow time')
-        if (!deployment) add(missionBindings.interact, 'Measure distance')
-      }
-      if (duel)
-        add(missionBindings.inspectRival, duel.inspecting ? 'Hide rival notes' : 'Inspect rival')
-    }
-    if (quick && deployment) return
-    add(
-      missionBindings.restart,
-      deployment ? 'Restart deployment' : duel ? 'Rematch' : 'Reset shot',
-    )
-    if (!deployment) add(missionBindings.nextRoof, 'Next roof')
+      add(rifleBindings.steering, range.guidance ? 'Watch only' : 'Enable steering')
   }
 
   function vehicleActions() {
@@ -229,11 +131,8 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
   }
 
   function cityActions() {
-    if (game.vertical.riding || game.flyby) {
+    if (game.vertical.riding) {
       context('In transit', 'Resume to continue')
-    } else if (game.viewPrism) {
-      context('Prism', 'Wheel to zoom')
-      addInteractions()
     } else if (game.overheadView) {
       context('Overhead', 'Wheel to zoom')
       addInteractions()

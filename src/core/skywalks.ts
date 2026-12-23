@@ -8,6 +8,7 @@ import { gameplay, worldgen } from './config.ts'
 import type { Game } from './game.ts'
 import { lineAt } from './rail.ts'
 import { chunkSize } from './roads.ts'
+import { plotCellAt } from './regional-plan.ts'
 import { hash } from './seed.ts'
 import { localLinks } from './street-plan.ts'
 import { boxContact, type Contact } from './viaduct.ts'
@@ -366,8 +367,7 @@ export function planSkywalks(
   previous: Station[] = [],
 ) {
   const out: Station[] = []
-  const cellAt = (x: number, z: number): Cell =>
-    cells.get(Math.floor(x / chunkSize) + ',' + Math.floor(z / chunkSize))
+  const cellAt = (x: number, z: number): Cell => plotCellAt(cells, x, z)
   const radius = chunkSize * (worldgen.chunks.load_radius - 2)
   const face = worldgen.roads.minor_width / 2 + worldgen.roads.sidewalk_width
   for (const { across, span, start, end, axis: x } of localLinks(cx, cz, radius)) {
@@ -524,15 +524,7 @@ export class VerticalTravel {
    * the floor index the player is on and whether they are inside the car.
    */
   nearby(game: Game) {
-    if (
-      game.overheadView ||
-      game.flight ||
-      game.viewPrism ||
-      game.street.aboard ||
-      game.riddenCable ||
-      game.resting ||
-      game.flyby
-    )
+    if (game.overheadView || game.flight || game.street.aboard || game.riddenCable || game.resting)
       return
     for (const station of game.world.skywalks) {
       const x = game.position.x - station.x - lift,
@@ -574,7 +566,6 @@ export class VerticalTravel {
       return
     }
     if (this.selected === floor) this.selected = (floor + 1) % station.levels.length
-    game.release()
     game.velocity.setScalar(0)
     this.riding = station
     liftCar.request(this.selected)
@@ -706,8 +697,7 @@ export class VerticalTravel {
   /**
    * Push nearby station parts, the car floor and closed doors into `near`,
    * and carry the player up the escalator. Only test the nearby installation.
-   * Do not force the collision solver to scan whole districts or add
-   * skywalks to optical puzzle occlusion.
+   * Keep these dynamic contacts local to the player.
    */
   contacts(game: Game, near: Contact[], dt: number) {
     for (const station of game.world.skywalks) {

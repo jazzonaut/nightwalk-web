@@ -1,6 +1,6 @@
 // Swept rifle contacts with the streamed street population. Apply damage only after checking cover.
 import { Box3, Euler, Quaternion, Ray, Vector3 } from 'three'
-import { blacklist, scenery, roadTraffic } from './config.ts'
+import { cityCombat, scenery, roadTraffic } from './config.ts'
 import { walkAt, type Walk } from './crosswalks.ts'
 import type { Walker } from './foot-traffic.ts'
 import type { Motor, MotorTraffic } from './motor.ts'
@@ -129,9 +129,9 @@ export class StreetShots {
 
   private person(metres: number, variant: number) {
     const scale = pedestrianSize(variant, this.size)
-    const height = blacklist.height_m * scale.y
+    const height = cityCombat.height_m * scale.y
     this.ray.origin.y -= height / 2
-    return this.test(metres, blacklist.width_m * scale.x, height, blacklist.depth_m * scale.z)
+    return this.test(metres, cityCombat.width_m * scale.x, height, cityCombat.depth_m * scale.z)
   }
 
   private test(metres: number, width: number, height: number, depth: number) {

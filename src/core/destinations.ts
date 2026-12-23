@@ -7,6 +7,7 @@ import type { generate } from './buildings.ts'
 import { skycraft } from './config.ts'
 import { ceiling } from './motorways.ts'
 import { chunkSize } from './roads.ts'
+import { firstOwner, lastOwner } from './regional-plan.ts'
 import { hash, systemRandom } from './seed.ts'
 import { chunkRoads } from './street.ts'
 import { onStreet, onTable, streetOffset } from './street-plan.ts'
@@ -126,12 +127,8 @@ export function destinations(cell: Cell) {
 function openPad({ x, y, z }: Vector3, world: World) {
   const radius =
     skycraft.commuter.base_scale * COMMUTER_ENVELOPE_LENGTHS * (1 + skycraft.render.scale_jitter)
-  for (let i = Math.floor((x - radius) / chunkSize); i <= Math.floor((x + radius) / chunkSize); i++)
-    for (
-      let j = Math.floor((z - radius) / chunkSize);
-      j <= Math.floor((z + radius) / chunkSize);
-      j++
-    ) {
+  for (let i = firstOwner(x - radius); i <= lastOwner(x + radius); i++)
+    for (let j = firstOwner(z - radius); j <= lastOwner(z + radius); j++) {
       const cell = world.cells.get(i + ',' + j)
       if (
         !cell ||

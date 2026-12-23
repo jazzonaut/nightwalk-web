@@ -95,14 +95,7 @@ export class Ziplines {
     }
 
     if (game.anchor) this.anchor(game.anchor.point, false, lights)
-    if (
-      playing &&
-      !game.overheadView &&
-      !game.flyby &&
-      !game.viewPrism &&
-      game.tool === 'Zipline' &&
-      !selected
-    ) {
+    if (playing && !game.overheadView && game.tool === 'Zipline' && !selected) {
       const { point, valid, obstructed } = game.preview()
       const color = valid
         ? zipline.valid_placement_color

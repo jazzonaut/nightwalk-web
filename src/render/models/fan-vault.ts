@@ -365,6 +365,8 @@ function arch(m: Metalwork, c: Court, z: number) {
   for (const a of sides) {
     const x = a * pier
     m.box([x, (spring + 5) / 2, z], [1.32, spring - 5, 1.41], stone)
+    // Continue the fan bearing into the host wall behind the banded foot.
+    m.box([x + a * 0.82, (spring + 5) / 2, z], [0.36, spring - 5, 1.18], lacquer)
     for (const dx of [-0.42, 0, 0.42])
       m.box([x + dx, (spring + 5) / 2, z + s * 0.72], [0.087, spring - 5, 0.081], bronze)
     m.box([x, 7.44, z + s * 0.76], [0.26, 3.81, 0.06], opal)

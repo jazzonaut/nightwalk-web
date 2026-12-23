@@ -4,6 +4,7 @@
  */
 import { MathUtils, Color, Quaternion, Vector3 as V } from 'three'
 
+import { fraction } from '../core/seed.ts'
 import { scenery } from '../core/config.ts'
 import { arcade, hall, rise, type Station } from '../core/skywalks.ts'
 import type { Pedestrians } from './pedestrians.ts'
@@ -228,6 +229,20 @@ export function animateMarketCrowd(
   for (const side of [-1, 1]) {
     const theta = phase + side * 4
     const z = mid + side * arcade.stall
+
+    // A companion on the upper balcony follows the passing crowd, then turns back to the stall.
+    const glance = Math.sin(theta * 0.47)
+    point.set(station.x + side * arcade.bench, floorY, mid - side * arcade.seat)
+    rotation.setFromAxisAngle(up, (-side * Math.PI) / 2)
+    people.resident(
+      point,
+      rotation,
+      fraction(station.seed, side * 103),
+      0.46 * glance,
+      time,
+      0.74 + 0.21 * Math.max(0, glance),
+      0.5875,
+    )
 
     // Stallholder turning between stock and customer.
     const serving = Math.sin(theta)

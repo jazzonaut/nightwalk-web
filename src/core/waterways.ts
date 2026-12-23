@@ -102,6 +102,16 @@ function widthRange(id: number) {
       : waterways.canal_width
 }
 
+/**
+ * Land width (metres along z) between the shore of channel `id` on the `inner`
+ * side (+1 or -1) and the facing shore of its paired channel.
+ */
+export function bankGap(id: number, inner: number, knot: number, bank = bankSample(id, knot)) {
+  return inner > 0
+    ? bankSample(id + 1, knot).low - bank.high
+    : bank.low - bankSample(id - 1, knot).high
+}
+
 /** Bank Z bounds at sample `knot` before shaping the junction with the channel to the north. */
 function naturalBanks(id: number, knot: number) {
   const x = knot * waterways.sample_step

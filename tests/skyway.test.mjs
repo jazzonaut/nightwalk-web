@@ -3,6 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Triangle, Vector3 } from 'three'
 import { courtShell } from '../src/render/models/sky-courts.ts'
+import { generate } from '../src/core/buildings.ts'
+import { planBuildings } from '../src/core/building-plan.ts'
+import { balconyReach } from '../src/core/massing.ts'
+import { galleryReach } from '../src/core/skyway.ts'
 import { Game } from '../src/core/game.ts'
 import { roadTraffic, worldgen } from '../src/core/config.ts'
 import { fanElevation } from '../src/render/models/fan-vault.ts'
@@ -26,6 +30,50 @@ import { Metalwork } from '../src/render/metalwork.ts'
 import { streetElevation, galleryBridges } from '../src/render/models/gallery-exterior.ts'
 import { axis, frontage, verge, wayKit, gallerySpan } from '../src/core/skyway.ts'
 
+test('gallery trim and neighbouring balconies leave a clear alley across signed chunk seams', () => {
+  const size = worldgen.chunks.size
+  const gap = worldgen.planner.alley_m
+  const faces = new Set()
+  let shortened = 0
+  for (const c of courtsNear(0, 0, 700)) {
+    const m = new Metalwork()
+    streetElevation(m, c.way)
+    const shell = m.build()
+    shell.computeBoundingBox()
+    const { min, max } = shell.boundingBox
+    assert.ok(Math.abs(max.x - galleryReach) < 1e-5)
+    const i = Math.floor((c.x + galleryReach) / size)
+    const start = Math.floor((c.z + min.z) / size) - 1
+    const end = Math.floor((c.z + max.z) / size) + 1
+    for (let j = start; j <= end; j++) {
+      const before = planBuildings(i, j)
+      const cell = generate(i, j, true)
+      assert.deepEqual(
+        cell.sites.map((s) => s.id),
+        before.sites.map((s) => s.id),
+      )
+      const lots = (blocks) =>
+        blocks
+          .filter((b) => b.box.min.y === 0)
+          .map(({ box: b }) => [b.min.x, b.min.z, b.max.x, b.max.z])
+      assert.deepEqual(lots(cell.blocks), lots(before.blocks))
+      for (const [index, site] of cell.sites.entries())
+        if (site.p.y < before.sites[index].p.y) shortened++
+      for (const { box, id } of cell.blocks) {
+        if (box.min.x < c.x || box.max.y <= min.y || box.min.y >= max.y) continue
+        const dx = box.min.x - c.x - max.x
+        const dz = Math.max(c.z + min.z - box.max.z, box.min.z - c.z - max.z)
+        const clear = Math.max(dx, dz) - balconyReach
+        assert.ok(clear >= gap - 1e-5, id + ' leaves ' + clear + ' metres')
+        if (Math.abs(clear - gap) < 1e-5 && dx > dz) faces.add(Math.sign(c.x))
+      }
+    }
+    shell.dispose()
+  }
+  assert.ok(faces.has(-1) && faces.has(1))
+  assert.ok(shortened > 0)
+})
+
 test('Fan Vault returns fit beneath graded approaches and leave the boulevard open', () => {
   const floors = new Set()
   for (const c of courtsNear(0, 0, 3200)) {
@@ -40,9 +88,9 @@ test('Fan Vault returns fit beneath graded approaches and leave the boulevard op
   }
   assert.equal(floors.size, 2)
   for (const [x, z] of [
-    [0, 80],
-    [640, 80],
-    [960, 400],
+    [0, 402.5],
+    [-640, 80],
+    [640, -402.5],
   ]) {
     const c = courtsNear(x, z, 1)[0]
     const m = new Metalwork()
@@ -66,8 +114,11 @@ test('Fan Vault returns fit beneath graded approaches and leave the boulevard op
 })
 
 test('Fan Vault windows stay on vertical walls below the station vault and above the soffit', () => {
-  for (const x of [0, 640]) {
-    const c = courtsNear(x, 80, 1)[0]
+  for (const [x, z] of [
+    [0, 402.5],
+    [-640, 80],
+  ]) {
+    const c = courtsNear(x, z, 1)[0]
     for (const end of [-1, 1]) {
       const m = new Metalwork()
       fanElevation(m, c, end)
@@ -93,7 +144,7 @@ test('Fan Vault windows stay on vertical walls below the station vault and above
 })
 
 test('Fan Vault glazing and enamel turn behind each drum without crossing the adjoining window jamb', () => {
-  const c = courtsNear(0, 80, 1)[0]
+  const c = courtsNear(0, 402.5, 1)[0]
   const face = c.reach + fanKit.face
   for (const end of [-1, 1]) {
     const m = new Metalwork()
@@ -170,7 +221,7 @@ test('gallery masonry stays inside the lot and the station arches stay open to f
 })
 
 test('both market bridge approaches at The Underpass are open', () => {
-  const c = courtsNear(640, 80, 2)[0]
+  const c = courtsNear(-640, 80, 2)[0]
   assert.equal(c.name, 'The Underpass')
   for (const sign of [-1, 1]) {
     const g = new Game(0)
@@ -187,12 +238,49 @@ test('both market bridge approaches at The Underpass are open', () => {
     assert.ok(sign * (g.position.z - c.z) >= c.reach, g.position.toArray().join(','))
   }
 })
+test('both motor hall entrances cover the slab ends and clear the through lanes', () => {
+  const c = courtsNear(0, 402.5, 1)[0]
+  const mesh = courtShell(c)
+  const pos = mesh.attributes.position
+  const indices = mesh.index.array
+  const triangle = new Triangle()
+  const { floor, hall } = c.way
+  for (const s of [-1, 1]) {
+    const face = s * (hall + courtKit.half)
+    // Keep the kerbs and overhead fixtures outside the four-metre vehicle envelope.
+    const lane = new Box3().setFromCenterAndSize(
+      new Vector3(0, floor + 2.02, s * hall),
+      new Vector3(2 * (wayKit.edge - wayKit.lip - 0.01), 4, 2 * courtKit.half),
+    )
+    const panels = [-1, 1].map((a) =>
+      new Box3().setFromCenterAndSize(
+        new Vector3(
+          (a * (wayKit.apron + wayKit.portalHalfWidth)) / 2,
+          floor - wayKit.slab / 2,
+          face,
+        ),
+        new Vector3(0.1, 0.1, 0.3),
+      ),
+    )
+    for (let i = 0; i < indices.length; i += 3) {
+      triangle.a.fromBufferAttribute(pos, indices[i])
+      triangle.b.fromBufferAttribute(pos, indices[i + 1])
+      triangle.c.fromBufferAttribute(pos, indices[i + 2])
+      if (lane.intersectsTriangle(triangle)) assert.fail(JSON.stringify({ s, triangle }))
+      for (let j = panels.length - 1; j >= 0; j--)
+        if (panels[j].intersectsTriangle(triangle)) panels.splice(j, 1)
+    }
+    assert.equal(panels.length, 0)
+  }
+  mesh.dispose()
+})
+
 test('the rendered arch clears the market path right through each portal', () => {
   const triangle = new Triangle()
   for (const [x, z] of [
-    [0, 80],
-    [640, 80],
-    [960, 400],
+    [0, 402.5],
+    [-640, 80],
+    [640, -402.5],
   ]) {
     const c = courtsNear(x, z, 2)[0]
     const mesh = courtShell(c)

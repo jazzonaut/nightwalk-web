@@ -12,6 +12,7 @@ import { scenery, core, worldgen } from '../core/config.ts'
 import { collectionStop } from '../core/obstacles.ts'
 import { refuges, type Refuge } from '../core/refuges.ts'
 import { chunkSize } from '../core/roads.ts'
+import { ownerPadding } from '../core/regional-plan.ts'
 import { fraction, hash } from '../core/seed.ts'
 import type { Craft } from '../core/traffic.ts'
 import { pairAt } from '../core/waterways.ts'
@@ -188,8 +189,8 @@ export class CityLife {
     for (const cell of world.cells.values()) {
       const distance =
         Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) * chunkSize
-      const facade = distance <= scenery.visibility.facade_end + chunkSize
-      const aerial = distance <= scenery.visibility.aerial_end + chunkSize
+      const facade = distance <= scenery.visibility.facade_end + chunkSize + ownerPadding()
+      const aerial = distance <= scenery.visibility.aerial_end + chunkSize + ownerPadding()
       if (!facade && !aerial) continue
       const saved = this.cellDetails.get(cell)
       if (saved && saved.facade === facade && saved.aerial === aerial) {

@@ -97,7 +97,7 @@ test('invalid spacing cannot stall the facade generator', () => {
   }
 })
 
-test('street blocks keep one quarter across streaming cells and reserve marquees for public roads', () => {
+test('street blocks have one quarter and one owning cell and reserve marquees for public roads', () => {
   const districts = new Map()
   const cells = new Map()
   let avenues = 0
@@ -116,6 +116,6 @@ test('street blocks keep one quarter across streaming cells and reserve marquees
       }
     }
   assert.ok(avenues > 0)
-  assert.ok([...cells.values()].some((set) => set.size > 1))
+  assert.ok([...cells.values()].every((set) => set.size === 1))
   assert.ok(new Set(districts.values()).size > 1)
 })

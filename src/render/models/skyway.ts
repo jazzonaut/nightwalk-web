@@ -10,7 +10,7 @@ import {
   wayKit,
   type Skyway,
 } from '../../core/skyway.ts'
-import type { Court } from '../../core/sky-courts.ts'
+import { courtKit, type Court } from '../../core/sky-courts.ts'
 import { Metalwork, sides, warm } from '../metalwork.ts'
 import { bronze, lacquer, opal } from './moonport-fixtures.ts'
 import type { PortGarden } from './port-garden.ts'
@@ -63,7 +63,7 @@ function avenue(m: Metalwork, w: Skyway) {
   // Taper the underside into the kerbs. Keep the deck and road surface
   // at their full width and the central spine at its original depth.
   const shoulder = 1.16
-  strip(edge(1, shoulder), edge(-1, shoulder), -1.14, -1.14, masonry)
+  strip(edge(1, shoulder), edge(-1, shoulder), -wayKit.slab, -wayKit.slab, masonry)
   for (const s of sides) {
     const rim = edge(s),
       inner = edge(s, wayKit.lip)
@@ -74,8 +74,8 @@ function avenue(m: Metalwork, w: Skyway) {
     horizontal(centre(s), edge(s, 0.53), 0, asphalt)
     horizontal(edge(s, 0.53), edge(s, 0.435), 0, 0xeac385)
     horizontal(edge(s, 0.435), inner, 0, asphalt)
-    if (s > 0) strip(rim, edge(s, shoulder), -0.39, -1.14, lacquer)
-    else strip(edge(s, shoulder), rim, -1.14, -0.39, lacquer)
+    if (s > 0) strip(rim, edge(s, shoulder), -0.39, -wayKit.slab, lacquer)
+    else strip(edge(s, shoulder), rim, -wayKit.slab, -0.39, lacquer)
     wall(rim, -0.39, -0.33, bronze)
     wall(rim, -0.33, 0.26, masonry)
     wall(inner, 0, 0.26, masonry, -s)
@@ -101,7 +101,78 @@ function avenue(m: Metalwork, w: Skyway) {
   }
 }
 
+// The road slab stops at the inner wall. A folded skirt covers its ends
+// down to the bearing, with a bronze drip edge above the market arch.
+function motorPortal(m: Metalwork, w: Skyway, s: number) {
+  const { edge, apron, portalHalfWidth, portalRise, slab } = wayKit
+  const face = s * (w.hall + courtKit.half)
+  const span = portalHalfWidth - edge
+  const centre = (portalHalfWidth + edge) / 2
+  const teal = 0x256065
+  function panel(
+    x: number,
+    y: number,
+    offset: number,
+    width: number,
+    height: number,
+    depth: number,
+    finish: number,
+  ) {
+    m.box([x, w.floor + y, face + s * offset], [width, height, depth], finish)
+  }
+
+  // A stepped lintel masks the seam between the headhouse and its soffit.
+  panel(0, portalRise + 0.2, 0.04, 2 * portalHalfWidth, 0.4, 0.32, lacquer)
+  panel(0, portalRise + 0.39, 0.1, 2 * portalHalfWidth, 0.07, 0.36, bronze)
+  panel(0, portalRise + 0.06, 0.21, 2 * edge, 0.1, 0.12, bronze)
+  for (const a of sides) {
+    const u = a * centre
+    panel(u, -slab / 2, 0.01, span, slab, 0.18, masonry)
+    // Return the skirt on the court side beneath the wider turn apron.
+    panel(
+      (a * (apron + portalHalfWidth)) / 2,
+      -slab / 2,
+      -2 * courtKit.half + 0.06,
+      portalHalfWidth - apron,
+      slab,
+      0.16,
+      masonry,
+    )
+    panel(u, 0.11 - slab, 0.08, span, 0.09, 0.16, bronze)
+    panel(u, 0.16, 0.09, span, 0.37, 0.22, lacquer)
+    panel(u, 0.38, 0.11, span, 0.075, 0.24, bronze)
+    // Deep green glazed returns frame a recessed brass ventilation screen.
+    for (const end of sides) {
+      const x = u + end * (span / 2 - 0.37)
+      panel(x, 2.29, 0.1, 0.74, 3.8, 0.26, teal)
+      panel(x, 2.29, 0.24, 0.43, 3.64, 0.12, lacquer)
+      panel(x, 2.29, 0.31, 0.22, 3.25, 0.075, bronze)
+      panel(x, 2.29, 0.36, 0.115, 2.74, 0.06, opal)
+    }
+    const opening = span - 1.48
+    panel(u, 2.29, 0.02, opening, 3.78, 0.13, lacquer)
+    panel(u, 2.28, 0.095, opening - 0.26, 3.27, 0.065, teal)
+    for (let i = -5; i <= 5; i++) {
+      const height = 2.98 - 0.17 * Math.abs(i)
+      panel(u + (i * (opening - 0.64)) / 10, 2.28, 0.14, 0.08, height, 0.13, bronze)
+    }
+    for (const level of [0.64, 3.92]) panel(u, level, 0.15, opening - 0.18, 0.09, 0.11, bronze)
+
+    // Continue the dado and ribs down the inside of the hall.
+    const z = s * w.hall
+    for (const height of [0.41, 3.87]) {
+      m.box([a * apron, w.floor + height, z], [0.16, 0.13, 2 * courtKit.half - 0.16], bronze)
+    }
+    for (let i = -2; i <= 2; i++) {
+      const v = z + 2 * i
+      m.box([a * apron, w.floor + portalRise / 2, v], [0.22, 3.4, 0.28], lacquer)
+      m.box([a * (apron - 0.115), w.floor + portalRise / 2, v], [0.06, 2.47, 0.085], opal)
+    }
+  }
+}
+
 function terminal(m: Metalwork, w: Skyway, s: number) {
+  motorPortal(m, w, s)
   const y = w.floor,
     z = s * w.hall
   // Light the two through lanes below the old station lintel.

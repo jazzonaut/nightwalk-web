@@ -63,7 +63,7 @@ test('door frame, furnishing, ceiling and rear wall block the player', () => {
   const g = start()
   approach(
     g,
-    g.street.traffic.foot.entrances.find((p) => p.venue === 'shop' && Math.hypot(p.x, p.z) < 28),
+    g.street.traffic.foot.entrances.find((p) => p.venue === 'shop' && p.door.tenant === 'pharmacy'),
   )
   tick(g, 40)
   const r = g.room
@@ -136,18 +136,18 @@ test('ground-floor shops take precedence over apartments and match their display
   const doors = g.street.traffic.foot.entrances
   // Fixed examples from the default seed, including the clinic below apartments.
   for (const [x, z, tenant] of [
-    [-14.5, 16.328, 'pharmacy'],
-    [14.5, 17.593, 'records'],
-    [39, 16.665, 'ramen'],
-    [-16.09, 39, 'repair'],
-    [27.95, 14.5, 'hotel'],
+    [-34.6499, 14.5, 'pharmacy'],
+    [57, 17.60646, 'records'],
+    [-39, 37.09659, 'ramen'],
+    [14.5, 83.65965, 'repair'],
+    [-69.22939, 14.5, 'hotel'],
   ]) {
     const entry = doors.find((p) => Math.hypot(p.door.x - x, p.door.z - z) < 0.001)
     assert.equal(entry?.door.tenant, tenant)
     assert.equal(entry.venue, 'shop')
     assert.equal(entry.closure === -1, tenant === 'repair' || tenant === 'hotel')
   }
-  const pharmacy = doors.find((p) => p.door.x === -14.5 && p.door.tenant === 'pharmacy')
+  const pharmacy = doors.find((p) => p.door.tenant === 'pharmacy')
   approach(g, pharmacy)
   tick(g, 40)
   assert.equal(g.room.door.tenant, 'pharmacy')
@@ -158,9 +158,7 @@ test('ground-floor shops take precedence over apartments and match their display
 test('window previews reuse the same layout without opening a door or exposing a closed shop', () => {
   const g = start()
   const traffic = g.street.traffic
-  const p = traffic.foot.entrances.find(
-    (p) => p.door.tenant === 'pharmacy' && Math.hypot(p.x, p.z) < 32,
-  )
+  const p = traffic.foot.entrances.find((p) => p.door.x === -14.5 && p.door.tenant === 'pharmacy')
   approach(g, p)
   const direction = g.position.clone().set(Math.sin(p.face), 0, Math.cos(p.face))
   g.position.addScaledVector(direction, -4)

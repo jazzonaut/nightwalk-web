@@ -6,7 +6,7 @@ import type { FallenPedestrian } from './pedestrian-motion.ts'
 import { Vector3 } from 'three'
 
 import { dayPhase } from './city-life.ts'
-import { blacklist, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
+import { cityCombat, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
 import { sidewalkTop, walkAt, type Walk } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
 import { distance, footways, type WalkEdge, type Waypoint } from './foot-traffic-graph.ts'
@@ -42,6 +42,8 @@ const spotClearance = 0.36
 export function validateCrowd(s = street) {
   if (!(
     s.walking_speed > 0 &&
+    Number.isFinite(s.browsing_seconds) &&
+    s.browsing_seconds > 0 &&
     s.pace_variation >= 0 &&
     s.pace_variation < 1 &&
     s.umbrella_fraction >= 0 &&
@@ -162,7 +164,7 @@ export class FootTraffic {
   /** Nearby pedestrians break off conversations and run along walkable routes. */
   startle(point: Vector3, time: number, rain: number) {
     for (const w of this.walkers)
-      if (!w.indoors && w.p.distanceToSquared(point) < blacklist.crowd_alarm_radius_m ** 2)
+      if (!w.indoors && w.p.distanceToSquared(point) < cityCombat.crowd_alarm_radius_m ** 2)
         w.flee(point, time, rain)
   }
 
@@ -330,7 +332,7 @@ export class FootTraffic {
     cityTime = time,
   ) {
     for (const body of this.fallen)
-      body.elapsed = Math.min(blacklist.pedestrian_fall_s, body.elapsed + dt)
+      body.elapsed = Math.min(cityCombat.pedestrian_fall_s, body.elapsed + dt)
     this.releaseDrivers(traffic)
     this.dispatchDrivers(traffic, cityTime, rain, player)
     this.serviceStops(dt, cityTime, rain, traffic, shuttles)

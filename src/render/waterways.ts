@@ -8,7 +8,14 @@ import { core, worldgen } from '../core/config.ts'
 import { railRuns } from '../core/bridges.ts'
 import { chunkSize } from '../core/roads.ts'
 import { landform, retainingWalls, type Deck } from '../core/terrain.ts'
-import { bankSample, banksAt, bridgeDistance, crossingHalf, pairAt } from '../core/waterways.ts'
+import {
+  bankGap,
+  bankSample,
+  banksAt,
+  bridgeDistance,
+  crossingHalf,
+  pairAt,
+} from '../core/waterways.ts'
 import { Batch, uploadInstances } from './batch.ts'
 import { paintBridgeSide, bridgeStyle, paintPortals, quayInterval } from './bridges.ts'
 import { pavementVertex, sidewalkTop } from './pavement.ts'
@@ -182,21 +189,13 @@ function furnitureMaterial(atmosphereShader: string, uniforms: Record<string, T.
 }
 
 /**
- * Land width (metres along z) between the shore of channel `id` on the `inner`
- * side (+1 or -1) and the facing shore of its paired channel.
- */
-function bankGap(id: number, inner: number, knot: number, bank: { low: number; high: number }) {
-  return inner > 0
-    ? bankSample(id + 1, knot).low - bank.high
-    : bank.low - bankSample(id - 1, knot).high
-}
-
-/**
  * Rivers around the eye. The signed global knot indices are also used by
  * the generator and movement. A spare chunk around the moving pavement plane
  * keeps interpolation in bounds.
  */
 export class Waterways {
+  /** River-facing bench centres on the actual full-width quay strips, in metres. */
+  readonly seats: { x: number; z: number; side: number; slope: number; height: number }[] = []
   /** Bank z extents: each texel packs (low, high) for an even id, then its odd neighbour. */
   private data = new Float32Array(cols * rows * 2)
   private table = new T.DataTexture(this.data, cols, rows / 2, T.RGBAFormat, T.FloatType)
@@ -346,6 +345,7 @@ export class Waterways {
     this.origin.set(start, first)
     this.terrain.update(x, z)
 
+    this.seats.length = 0
     this.placeWalls(first, start)
     for (let row = 0; row < rows; row++) {
       const id = first + row
@@ -506,6 +506,13 @@ export class Waterways {
       width >= 3
     ) {
       const seatLength = Math.min(3, dividerLength)
+      this.seats.push({
+        x: (left + right) / 2,
+        z: (leftZ + rightZ) / 2 + side * (width - 0.91),
+        side,
+        slope,
+        height: height + 0.035,
+      })
       // Let the slats overhang the support at both ends.
       part(seatLength - 0.12, 0.12, 0.52, height - 0.095, 0.86, rail)
       for (let slat = 0; slat < 3; slat++)

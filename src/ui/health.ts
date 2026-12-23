@@ -1,20 +1,14 @@
-// Compact Blacklist health meter, recent damage notice and end-of-job causes.
-import { blacklist, gameplay } from '../core/config.ts'
-import type { Blacklist } from '../core/blacklist.ts'
+// Player health meter and recent blast damage.
+import { cityCombat, gameplay } from '../core/config.ts'
+import type { CityRifle } from '../core/city-rifle.ts'
 import type { DamageSource } from '../core/health.ts'
 
 const labels: Record<DamageSource, string> = {
-  rival: 'Overwatch',
-  escort: 'Escort',
-  patrol: 'Patrol',
-  sentry: 'Sentry',
-  police: 'Police',
-  fall: 'Fall',
   explosion: 'Vehicle explosion',
 }
 
-/** Name the last actual source of damage in the contract report. */
-export function damageLabel(range: Blacklist) {
+/** Label the most recent damage source. */
+export function damageLabel(range: CityRifle) {
   return range.health.source ? labels[range.health.source] : ''
 }
 
@@ -30,7 +24,7 @@ export function createHealthDisplay(root: HTMLElement) {
   const bar = panel.querySelector('i')!
   const notice = panel.querySelector('div')!
 
-  return (range: Blacklist | undefined, time: number, energy?: number) => {
+  return (range: CityRifle | undefined, time: number, energy?: number) => {
     if (!range) {
       if (panel.hidden) return
       panel.hidden = true
@@ -38,20 +32,18 @@ export function createHealthDisplay(root: HTMLElement) {
       return
     }
     const health = range.health
-    const recent = time < health.noticeUntil && !range.resolved
+    const recent = time < health.noticeUntil
     root.classList.toggle('wounded', recent)
     root.classList.toggle('down', health.dead)
-    panel.hidden = !(range.duel || range.deployment || range.roaming)
+    panel.hidden = false
     if (panel.hidden) return
     const value = health.hp + ' HP'
     if (hp.textContent !== value) {
       hp.textContent = value
-      bar.style.transform = 'scaleX(' + health.hp / blacklist.max_hp + ')'
+      bar.style.transform = 'scaleX(' + health.hp / cityCombat.max_hp + ')'
     }
     const power =
-      (range.deployment || range.roaming) &&
-      energy !== undefined &&
-      energy < gameplay.energy.max_energy
+      energy !== undefined && energy < gameplay.energy.max_energy
         ? '  Fuel ' + Math.floor((100 * energy) / gameplay.energy.max_energy) + '%'
         : ''
     if (fuel.textContent !== power) fuel.textContent = power

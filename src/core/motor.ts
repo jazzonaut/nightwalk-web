@@ -6,7 +6,8 @@ import { actions } from './actions.ts'
 import { Vector3 as V, MathUtils } from 'three'
 
 import { activity, drivePlan, neighbourhood } from './city-life.ts'
-import { police, blacklist, worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
+import { laneRole, streetSpeed } from './neighbourhoods.ts'
+import { cityCombat, worldgen, scenery, roadTraffic, physics, cityLife } from './config.ts'
 import { crossings, walkAt, type Walk } from './crosswalks.ts'
 import { CycleTraffic } from './cycles.ts'
 import { FreeDrive, clearanceAhead, nearestLane } from './driving.ts'
@@ -22,7 +23,6 @@ import {
   serviceLane,
   type Controls,
 } from './motor-vehicle.ts'
-import { westLine } from './crosstown.ts'
 import { Obstacles } from './obstacles.ts'
 import { roadsBetween, chunkSize } from './roads.ts'
 import { hash, Rng, fraction } from './seed.ts'
@@ -272,33 +272,6 @@ export class MotorTraffic {
   private nextLane(v: Motor, bypass = false) {
     if (v.kind === 'bus') return v.route(this.network)
     const choices = this.network.exits(v.lane, v.heavy)
-    if (v.response) {
-      const { goal } = v.response
-      // Re-evaluate legal streets at each junction. Account for queues and bypass blocked turns.
-      // Look one turn beyond the immediate choice so a short dead-end approach or
-      // a queue on the far side of the junction doesn't trap the backup car.
-      const distance = (lane: Lane) => Math.hypot(lane.b.x - goal.x, lane.b.z - goal.z)
-      const queue = (lane: Lane) =>
-        (this.queues.get(lane.key)?.length ?? 0) * (v.length + roadTraffic.gap)
-      let best = choices[0],
-        bestCost = Infinity
-      for (const lane of choices) {
-        if (bypass && lane.key === v.next.key) continue
-        const approach = distance(lane)
-        let beyond = approach
-        if (approach > police.deploy_m) {
-          beyond = Infinity
-          for (const exit of this.network.exits(lane))
-            beyond = Math.min(beyond, distance(exit) + queue(exit))
-        }
-        const cost = (approach + beyond) / 2 + queue(lane)
-        if (cost < bestCost) {
-          best = lane
-          bestCost = cost
-        }
-      }
-      return best
-    }
     let step = bypass ? undefined : choices.find((l) => l.key === v.itinerary.at(-1))
     if (!step) {
       const service = v.kind === 'van' || v.kind === 'taxi'
@@ -338,76 +311,6 @@ export class MotorTraffic {
     return step
   }
 
-  /** Reserve an inbound free lane for a marked unit. Never evict traffic or spawn beside a rider. */
-  dispatch(goal: V, eye: V) {
-    const [length] = roadTraffic.fleet.coupe
-    if (this.cars.length >= roadTraffic.capacity) {
-      // At the hard fleet cap assign a distant, unoccupied lane car instead of exceeding the batch.
-      const car = this.cars.find(
-        (v) =>
-          v.kind === 'coupe' &&
-          !v.free &&
-          !v.turn &&
-          !v.response &&
-          !v.dwell &&
-          !v.bay &&
-          !v.burning &&
-          !v.alarm &&
-          !this.committed(v) &&
-          v.p.distanceToSquared(eye) > roadTraffic.fade_start ** 2 &&
-          (goal.x - v.p.x) * v.lane.X + (goal.z - v.p.z) * v.lane.Z > 0,
-      )
-      if (car) {
-        car.response = { goal, holding: false }
-        car.itinerary.length = 0
-        car.destination = undefined
-        car.next = this.nextLane(car)
-      }
-      return car
-    }
-    let best: Lane | undefined
-    let score = Infinity
-    const p = new V()
-    for (const lane of this.network.lanes.values()) {
-      if (lane.length < length + 2 * roadTraffic.gap || this.junctionOwners.has(lane.a.key))
-        continue
-      lane.point(lane.length / 2, p)
-      const dx = goal.x - p.x,
-        dz = goal.z - p.z
-      const range = Math.hypot(dx, dz)
-      const approach = dx * lane.X + dz * lane.Z
-      const distance = Math.hypot(eye.x - p.x, eye.z - p.z)
-      if (
-        approach <= 0 ||
-        range < police.spawn_m ||
-        distance < police.spawn_m ||
-        distance >= roadTraffic.radius
-      )
-        continue
-      const cost = range + (range - approach)
-      if (
-        cost >= score ||
-        this.cars.some(
-          (other) =>
-            other.lane.key === lane.key ||
-            other.turn?.to.key === lane.key ||
-            Math.hypot(p.x - other.p.x, p.z - other.p.z) <
-              (length + other.length) / 2 + roadTraffic.gap,
-        )
-      )
-        continue
-      score = cost
-      best = lane
-    }
-    if (!best) return
-    const car = new Motor(++this.serial, 'coupe', best, best.length / 2, this.network)
-    car.response = { goal, holding: false }
-    car.next = this.nextLane(car)
-    car.speed = roadTraffic.turn_mps
-    this.cars.push(car)
-    return car
-  }
-
   /**
    * Try to spawn a seeded car on `lane`. Initial spawns fill the visible
    * area; later ones arrive at the rim. `alongside` places a second car in
@@ -424,6 +327,7 @@ export class MotorTraffic {
     // halfway through, on the same city clock as the visible night and neighbourhood activity.
     const density =
       roadTraffic.density_scale *
+      (laneRole(lane) === 'local' ? worldgen.planner.local_density_fraction : 1) *
       (lane.major ? roadTraffic.major_density : roadTraffic.minor_density) *
       (1 -
         (roadTraffic.night_density_reduction *
@@ -583,6 +487,7 @@ export class MotorTraffic {
 
     // Populate nearest lanes first.
     lanes.sort((a, b) => Math.hypot(a.a.x - x, a.a.z - z) - Math.hypot(b.a.x - x, b.a.z - z))
+    for (const lane of lanes) if (lane.coach) this.spawn(lane, true, true)
     for (const lane of lanes) {
       if (!reset && this.cars.length >= this.population) break
       this.spawn(lane, true)
@@ -594,8 +499,6 @@ export class MotorTraffic {
       this.initialBuses = this.cars.filter((v) => v.kind === 'bus').length
       this.ordinaryBudget = (this.cars.length - this.initialBuses) / roadTraffic.density_scale
     }
-    // Insert the extra departures after assigning the original fleet IDs.
-    for (const lane of lanes) if (lane.coach) this.spawn(lane, true, true)
   }
 
   private streamPeople(eye: V) {
@@ -642,30 +545,34 @@ export class MotorTraffic {
         }
       }
     }
-    // Westbound through services enter from the east. Local circuits remain in their own blocks.
+    // Regional feeders enter from either end. Local circuits stay inside their block.
     for (
       let row = Math.ceil((z - roadTraffic.radius) / block) * block;
       row <= z + roadTraffic.radius;
       row += block
     ) {
-      if (westLine(row) === 'C01') continue
-      const edge = x + Math.sqrt(roadTraffic.radius ** 2 - (row - z) ** 2)
-      for (const col of roadsBetween(edge - block, edge + block)) {
-        const lane = this.network.lane(this.network.node(col.position, row), 2)
-        if (!lane || lane.length < roadTraffic.fleet.bus[0] + 2 * roadTraffic.gap) continue
-        const p = lane.point(lane.length / 2)
-        const distance = Math.hypot(p.x - x, p.z - z)
-        if (
-          p.x <= x ||
-          distance < roadTraffic.fade_end + chunkSize / 2 ||
-          distance > roadTraffic.radius + chunkSize
-        )
-          continue
-        const key = 'west/' + row
-        this.busTerminals.set(key, lane)
-        if (!this.busDepartures.has(key))
-          this.busDepartures.set(key, this.time + roadTraffic.bus_interval_seconds)
-        break
+      const reach = Math.sqrt(roadTraffic.radius ** 2 - (row - z) ** 2)
+      for (const d of [0, 2]) {
+        const sign = d === 0 ? 1 : -1
+        const edge = x - sign * reach
+        for (const col of roadsBetween(edge - block, edge + block)) {
+          const lane = this.network.lane(this.network.node(col.position, row), d)
+          if (!lane?.corridor || lane.length < roadTraffic.fleet.bus[0] + 2 * roadTraffic.gap)
+            continue
+          const p = lane.point(lane.length / 2),
+            distance = Math.hypot(p.x - x, p.z - z)
+          if (
+            (p.x - x) * sign >= 0 ||
+            distance < roadTraffic.fade_end + chunkSize / 2 ||
+            distance > roadTraffic.radius + chunkSize
+          )
+            continue
+          const key = lane.corridor + '/' + row + '/' + d
+          this.busTerminals.set(key, lane)
+          if (!this.busDepartures.has(key))
+            this.busDepartures.set(key, this.time + roadTraffic.bus_interval_seconds)
+          break
+        }
       }
     }
     for (const key of this.busDepartures.keys())
@@ -951,9 +858,9 @@ export class MotorTraffic {
   }
 
   private advanceDamage(dt: number) {
-    while (this.crashes.length && this.time - this.crashes[0].time >= blacklist.impact_s * 3)
+    while (this.crashes.length && this.time - this.crashes[0].time >= cityCombat.impact_s * 3)
       this.crashes.shift()
-    while (this.sprays.length && this.time - this.sprays[0].time >= blacklist.splatter_s)
+    while (this.sprays.length && this.time - this.sprays[0].time >= cityCombat.splatter_s)
       this.sprays.shift()
     while (
       this.explosions.length &&
@@ -1019,7 +926,7 @@ export class MotorTraffic {
     if (this.leader(q, v) || v.changingAt !== undefined) return
     const lane = v.lane,
       node = lane.b
-    if (v.dwell > 0 || v.response?.holding) return
+    if (v.dwell > 0) return
 
     // A stopped player car that is not accelerating gives up its slot.
     if (
@@ -1158,8 +1065,7 @@ export class MotorTraffic {
 
     // Cruise speed for the road, the weather, the build and the driver's style.
     const cruise =
-      (lane.major ? roadTraffic.speed_mps : roadTraffic.local_mps) *
-      (1 - clamp(this.rain, 0, 1) * (1 - roadTraffic.wet_speed_fraction))
+      streetSpeed(lane) * (1 - clamp(this.rain, 0, 1) * (1 - roadTraffic.wet_speed_fraction))
     let target =
       cruise *
       (driver || v.kind === 'bus' || v.kind === 'rescue' ? 1 : v.style) *
@@ -1174,7 +1080,6 @@ export class MotorTraffic {
         : control.keys.has(actions.forward)
           ? target
           : Math.max(0, v.speed - dt)
-    if (v.response && !driver) target = v.response.holding ? 0 : roadTraffic.speed_mps
     plan.reset(v, target, dt)
 
     if (!v.turn) this.planOnLane(v, driver, dt)
@@ -1418,7 +1323,7 @@ export class MotorTraffic {
       v.changingAt = undefined
       v.requestedInner = undefined
     }
-    if (!v.response && this.express.enter(v, !!driver)) {
+    if (this.express.enter(v, !!driver)) {
       this.releasePreviousJunction(v)
       this.releaseJunction(v.lane.b.key, v)
       return

@@ -4,6 +4,7 @@
 import { Color } from 'three'
 
 import { scenery, worldgen } from '../core/config.ts'
+import { gardenOffset, planter } from '../core/public-spaces.ts'
 import { chunkSize } from '../core/roads.ts'
 import { localLinks, approachClearance } from '../core/street-plan.ts'
 import { sidewalkTop } from './pavement.ts'
@@ -16,9 +17,6 @@ const brass = new Color('#a97343'),
 /** Curb extensions narrower than this (metres) are too tight for a bollard. */
 const minBollardExtension = 2
 
-/** Links shorter than this (metres) keep their end bollards but get no planter. */
-const minPlanterLink = 13
-
 /**
  * Add street gardens for every pedestrian link within the facade range of `(x, z)` (metres).
  * Furniture occupies the widened pavement only. The centre of a pedestrian link remains open,
@@ -28,7 +26,8 @@ export function streetGardens(kit: StreetKit, x: number, z: number) {
   const roads = worldgen.roads
   kit.range = scenery.visibility.facade_end
 
-  for (const { across, axis, start, end, span } of localLinks(x, z, kit.range + chunkSize)) {
+  for (const link of localLinks(x, z, kit.range + chunkSize)) {
+    const { across, axis, start, end, span } = link
     // Link-local coordinates: `u` runs along the link, `v` across it from the axis, and `y`
     // is height above the pavement.
     const point = (u: number, v: number, y: number) =>
@@ -71,11 +70,12 @@ export function streetGardens(kit: StreetKit, x: number, z: number) {
       }
 
       // Straight links: bollards at both ends, then a planter bench on longer links.
-      const v = sign * (roads.minor_width / 2 - 1.32)
+      const v = gardenOffset(sign)
       bollard(start + 0.81, v)
       bollard(end - 0.81, v)
-      if (end - start < minPlanterLink) continue
-      const u = (start + end) / 2 + sign * (end - start) * 0.18
+      const seat = planter(link, sign)
+      if (!seat) continue
+      const { u } = seat
 
       // Low planted tubs with timber seats facing the path.
       box(u, v, 0.31, 3.64, 1.03, 0.62, iron)

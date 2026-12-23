@@ -1,6 +1,6 @@
 /**
  * Signs of progress in the city: light trails on roads brought back to life,
- * and beams and rising particles over collected beacon sites.
+ * and beams and rising particles over collected sites.
  */
 
 import * as T from 'three'

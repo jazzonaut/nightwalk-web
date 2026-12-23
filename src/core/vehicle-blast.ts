@@ -1,9 +1,9 @@
 // Instantaneous damage and knockback from a destroyed vehicle, independent of the lifetime of its fireball.
 import { Euler, Quaternion, Vector3 } from 'three'
-import { blacklist, roadTraffic } from './config.ts'
+import { cityCombat, roadTraffic } from './config.ts'
 import { walkAt } from './crosswalks.ts'
 import type { Game } from './game.ts'
-import { solidDistance } from './mission-cover.ts'
+import { solidDistance } from './solid-distance.ts'
 import { fallenCentre, toss, type FallenPedestrian } from './pedestrian-motion.ts'
 import type { Motor } from './motor.ts'
 
@@ -22,7 +22,7 @@ function exposure(game: Game, origin: Vector3, target: Vector3, radius = driving
   if (distance >= radius) return 0
   if (distance === 0) return 1
   ray.divideScalar(distance)
-  const wall = solidDistance(game, origin, ray, distance, game.range?.deployment?.solids)
+  const wall = solidDistance(game, origin, ray, distance)
   if (wall < distance - 1e-6) return 0
   return Math.min(
     1,
@@ -73,7 +73,6 @@ function damageVehicle(game: Game, origin: Vector3, car: Motor) {
 
 /** Resolve one detonation at a world-space centre in metres. New fires use the normal burn timer. */
 export function applyVehicleBlast(game: Game, origin: Vector3) {
-  if (!game.fieldPlay) return
   const traffic = game.street.traffic
   for (const fleet of [traffic.cars, traffic.parked, traffic.express.cars])
     for (const car of fleet) damageVehicle(game, origin, car)
@@ -90,23 +89,22 @@ export function applyVehicleBlast(game: Game, origin: Vector3) {
     const walker = foot.walkers[i]
     if (walker.indoors) continue
     point.copy(walker.threshold ?? walker.p)
-    point.y += blacklist.height_m / 2
+    point.y += cityCombat.height_m / 2
     const amount = exposure(game, origin, point, driving.blast_knockdown_m)
     if (amount) launch(foot.knockDown(walker), origin, amount)
   }
   for (const crossing of traffic.walkers) {
     if (foot.crossingDown(crossing)) continue
     point.copy(walkAt(crossing, traffic.time))
-    point.y += blacklist.height_m / 2
+    point.y += cityCombat.height_m / 2
     const amount = exposure(game, origin, point, driving.blast_knockdown_m)
     if (amount) launch(foot.knockDownCrossing(crossing, traffic.time), origin, amount)
   }
 
-  // Aim at the physical body even when Thread or a remote prism owns the camera.
   point.copy(game.position)
   point.y += game.eyeHeight / 2
   const amount = exposure(game, origin, point)
-  if (!amount || game.range?.resolved) return
+  if (!amount) return
   game.takeBlast(amount)
   if (game.range?.health.dead || game.street.aboard || game.vertical.riding) return
   game.resting = undefined

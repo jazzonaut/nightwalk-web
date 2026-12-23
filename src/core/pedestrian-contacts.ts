@@ -1,6 +1,6 @@
 // Swept capsule contacts for the car under player control, including steering and rolling.
 import { Euler, Quaternion, Vector3 as V } from 'three'
-import { blacklist, roadTraffic, scenery } from './config.ts'
+import { cityCombat, roadTraffic, scenery } from './config.ts'
 import { kerbSetback, walkAt, type Walk } from './crosswalks.ts'
 import type { Walker } from './foot-traffic.ts'
 import type { Game } from './game.ts'
@@ -123,7 +123,7 @@ export class PedestrianContacts {
       this.contact(game, car, dt, walker)
     }
     for (const crossing of traffic.walkers) {
-      const reach = this.sweepRadius + crossing.half + kerbSetback + blacklist.height_m
+      const reach = this.sweepRadius + crossing.half + kerbSetback + cityCombat.height_m
       if (
         Math.abs(crossing.x - car.prev.x) > reach ||
         Math.abs(crossing.z - car.prev.z) > reach ||
@@ -144,8 +144,8 @@ export class PedestrianContacts {
     const fallen = 'elapsed' in person ? person : undefined
     const walker = 'beforeStep' in person ? person : undefined
     pedestrianSize('variant' in person ? person.variant : person.offset, size)
-    const height = blacklist.height_m * size.y
-    const radius = fallen ? (blacklist.depth_m * size.z) / 2 : (blacklist.width_m * size.x) / 2
+    const height = cityCombat.height_m * size.y
+    const radius = fallen ? (cityCombat.depth_m * size.z) / 2 : (cityCombat.width_m * size.x) / 2
     personVelocity.subVectors(to, from)
     if (
       from.distanceToSquared(car.prev) >

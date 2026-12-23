@@ -21,7 +21,11 @@ export function loadPreferences(initial = defaults): Preferences {
   const prefs = { ...initial, bindings }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
-    Object.assign(prefs, saved, restoreLevels(saved))
+    // Only carry active settings forward when a previous release saved additional fields.
+    for (const key of Object.keys(initial)) {
+      if (Object.hasOwn(saved, key)) Object.assign(prefs, { [key]: saved[key] })
+    }
+    Object.assign(prefs, restoreLevels(saved))
     // Older saves used SFX for both movement and environmental sounds.
     if (saved.ambienceVolume === undefined) prefs.ambienceVolume = prefs.sfxEnabled ? prefs.sfx : 0
   } catch {}

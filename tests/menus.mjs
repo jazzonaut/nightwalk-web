@@ -16,10 +16,10 @@ try {
   }
   await capture('title')
   await click('New game')
+  assert.equal(await page.getByRole('button', { name: 'Tea Crescent' }).count(), 0)
   const selected = (name) =>
     page.getByRole('button', { name, exact: true }).getAttribute('aria-pressed')
   assert.equal(await selected('Observer'), 'true')
-  assert.equal(await selected('Silence'), 'true')
   await capture('new')
   await click('Architect')
   assert.equal(await selected('Architect'), 'true')
@@ -60,23 +60,9 @@ try {
   }
   await control('Vehicle prompts').uncheck()
   await capture('vehicles')
-  await page.getByLabel('Compare game modes').check()
   await click('Back')
   await click('New game')
   assert.equal(await selected('Observer'), 'true')
-  await click('Blacklist')
-  assert.equal(await selected('Blacklist'), 'true')
-  assert.match(await page.locator('fieldset p').first().innerText(), /Silence .*Blacklist/s)
-  await page.getByRole('button', { name: 'Deploy', exact: true }).waitFor()
-  assert.equal(await selected('Observer'), 'true')
-  await click('Architect')
-  assert.match(await page.getByRole('group', { name: 'Difficulty' }).innerText(), /2× score/)
-  await click('Training')
-  assert.equal(await selected('Architect'), 'true')
-  await click('Back')
-  assert.equal(await selected('Architect'), 'true')
-  await click('Observer')
-  await capture('modes')
   for (const [width, height] of [
     [1280, 720],
     [960, 540],
@@ -88,15 +74,6 @@ try {
     assert.ok(launch.y + launch.height <= height, 'Launch options at ' + width)
   }
   await page.setViewportSize({ width: 1280, height: 720 })
-  await click('Silence')
-  assert.equal(await selected('Observer'), 'true')
-  await click('Blacklist')
-  await page.reload()
-  await click('New game')
-  assert.equal(await selected('Blacklist'), 'true')
-  await click('Training')
-  await click('Back')
-  assert.equal(await selected('Blacklist'), 'true')
   await click('Back')
   await click('Settings')
   await page.reload()
@@ -133,7 +110,6 @@ try {
   assert.equal(await control('Road & air traffic').inputValue(), '1')
   assert.ok(await page.getByLabel('Music Enabled').isChecked())
   await click('Gameplay')
-  assert.ok(!(await page.getByLabel('Compare game modes').isChecked()))
   await click('Graphics')
   const performancePreset = control('Performance preset')
   assert.equal(await performancePreset.inputValue(), 'Ultra (default)')
@@ -254,10 +230,9 @@ try {
     }
   }
   await click('New game')
-  await click('Blacklist')
   await click('Architect')
-  await click('Deploy')
-  await page.locator('#range-hud').waitFor()
+  await click('Start game')
+  await page.locator('#hud').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('.session-actions strong').filter({ hasText: 'Architect' }).waitFor()
   assert.deepEqual(errors, [])

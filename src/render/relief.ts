@@ -4,6 +4,7 @@
 
 import { Color } from 'three'
 
+import { balconySlab, balconyReach } from '../core/massing.ts'
 import type { Block } from '../core/buildings.ts'
 import type { Neon } from '../core/neon.ts'
 import { scenery, worldgen } from '../core/config.ts'
@@ -163,12 +164,11 @@ function plantUnit(put: PlaceOnFace, u: number, y: number, { alloy, graphite, en
 // Balcony section, in metres from the wall. All four pieces share the same
 // outer width. Their ends butt together so no two materials compete for
 // depth on the exposed side faces.
-const slabDepth = 1.62
-const slabCenter = 0.78
+const { depth: slabDepth, centre: slabCenter } = balconySlab
 const railHeight = 0.09
 const railCenter = 1.05
 const guardDepth = 0.14
-const guardFront = slabCenter + slabDepth / 2
+const guardFront = balconyReach
 const guardCenter = guardFront - guardDepth / 2
 const guardHeight = railCenter - railHeight / 2 - balconySlabHeight / 2
 const sideDepth = guardFront - guardDepth
@@ -249,7 +249,7 @@ function balcony(
  * signs and the walkable roof surface stay unobstructed.
  */
 export function relief(
-  { box: { min, max }, seed, panels, gallery }: Block,
+  { box: { min, max }, seed, panels, gallery, stationFace }: Block,
   box: AddBox,
   palette: Palette,
   vents: Vent[],
@@ -268,6 +268,7 @@ export function relief(
     const mid = facesX ? (max.z + min.z) / 2 : (max.x + min.x) / 2
 
     for (const outward of [-1, 1]) {
+      if (facesX && outward === stationFace) continue
       const faceId = (facesX ? 0 : 2) + Number(outward < 0)
       const serviceFace = faceId === service
       const frontFace = faceId === front

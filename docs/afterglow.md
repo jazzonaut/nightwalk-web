@@ -77,7 +77,7 @@ Rail and ferry boarding places you on the moving observation deck. Look around d
 
 ### Things to check in motion or by ear
 
-- Walk across a chunk boundary, look back at the same balcony and follow a coach through a junction. The existing street grid, seeded building footprints and beacon sites are retained.
+- Walk across a chunk boundary, look back at the same balcony and follow a coach through a junction. The existing street grid, seeded building footprints and pickup sites are retained.
 - Stand near the railway as a train slows and accelerates. Move around a corner from a sound source. Walls reduce gain and high frequencies. In data/audio.json, behind_wall_gain is a multiplier from 0 to 1 (default 0.38) and behind_wall_cutoff_hz accepts 80–8000 Hz (default 850).
 - The 24 facade combinations reuse the existing building volumes. Displays are scenery. The larger proposed library of 80–120 standalone assets, a full set of unique landmark interiors and individual nightly schedules for every resident remain outside this pass.
 

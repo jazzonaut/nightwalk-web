@@ -286,7 +286,9 @@ test('driver can request legal turns, brake and reverse with clearance', () => {
   const g = new Game(1)
   g.street.traffic.stream(g.position)
   const sim = g.street.traffic
-  const v = sim.cars.find((car) => car.kind === 'coupe' && car.lane.b.key === '0,0')
+  const v = sim.cars.find((car) => car.kind === 'coupe' && car.lane.key === '0,0/3')
+  sim.cars = [v]
+  sim.parked = []
   const l = v.lane
   v.distanceAlong = l.length / 2
   v.speed = 0
@@ -575,7 +577,9 @@ test('steering leaves the lane, handbrake increases slip and tyres recover', () 
   const slip = (v) =>
     Math.abs(v.free.velocity.x * Math.cos(v.yaw) - v.free.velocity.z * Math.sin(v.yaw))
   function corner(rain, hand) {
-    const { t, v, run } = freeCar(20)
+    const { g, t, v, run } = freeCar(20)
+    g.world.obstacles = []
+    g.world.near = []
     t.rain = rain
     const z = v.p.z
     run(36, 'KeyD', ...(hand ? ['KeyQ'] : []))

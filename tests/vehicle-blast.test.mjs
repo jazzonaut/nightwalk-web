@@ -1,20 +1,20 @@
-// Splash damage against real traffic, cover and player health across the two city sessions.
+// Splash damage against real traffic, cover and player health.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Box3, Vector3 } from 'three'
 import { Game, timestep } from '../src/core/game.ts'
-import { blacklist, roadTraffic } from '../src/core/config.ts'
-import { opening } from '../src/core/contracts.ts'
+import { cityCombat, roadTraffic } from '../src/core/config.ts'
 import { applyVehicleBlast } from '../src/core/vehicle-blast.ts'
 import { damageLabel } from '../src/ui/health.ts'
 
 const { driving } = roadTraffic
-function district(mode) {
-  const g = mode === 'active' ? new Game(1, 'deployment', { fixed: opening() }) : new Game(1, mode)
+function district() {
+  const g = new Game(1)
   g.position.set(0, 0, 0)
   g.tick(timestep)
+  g.tool = 'Rifle'
   const t = g.street.traffic
-  const [source, other] = t.parked.filter((v) => v.kind === 'coupe')
+  const [source, other] = t.parked.filter((v) => v.kind === 'taxi')
   t.cars = []
   t.express.cars = []
   t.parked = [source, other]
@@ -33,55 +33,51 @@ function ignite(source) {
   source.burn = driving.burn_s - timestep / 2
 }
 
-for (const mode of ['city', 'deployment', 'active']) {
-  test(mode + ' explosion hits cars and player once, then propagates on a separate timer', () => {
-    const { g, t, source, other } = district(mode)
-    g.position.set(0, 0, 6)
-    other.p.set(3, 0, 0)
-    ignite(source)
-    g.tick(timestep)
-    assert.equal(t.explosions.length, 1)
-    assert.ok(other.burning)
-    assert.equal(other.burn, 0)
-    assert.equal(other.dents[2], 1)
-    const hp = g.range.health.hp
-    assert.ok(hp > 0 && hp < blacklist.max_hp)
-    assert.equal(damageLabel(g.range), 'Vehicle explosion')
-    g.tick(timestep)
-    assert.equal(g.range.health.hp, hp)
-    g.position.set(0, 0, 15)
-    for (let i = 0; i <= Math.ceil(driving.burn_s / timestep); i++) g.tick(timestep)
-    assert.ok(other.destroyed)
-    assert.equal(g.cues.filter((c) => c === 'Explosion').length, 2)
-    assert.equal(g.range.health.hp, hp)
-  })
+test('city explosion hits cars and player once, then propagates on a separate timer', () => {
+  const { g, t, source, other } = district()
+  g.position.set(0, 0, 6)
+  other.p.set(3, 0, 0)
+  ignite(source)
+  g.tick(timestep)
+  assert.equal(t.explosions.length, 1)
+  assert.ok(other.burning)
+  assert.equal(other.burn, 0)
+  assert.equal(other.dents[2], 1)
+  const hp = g.range.health.hp
+  assert.ok(hp > 0 && hp < cityCombat.max_hp)
+  assert.equal(damageLabel(g.range), 'Vehicle explosion')
+  g.tick(timestep)
+  assert.equal(g.range.health.hp, hp)
+  g.position.set(0, 0, 15)
+  for (let i = 0; i <= Math.ceil(driving.burn_s / timestep); i++) g.tick(timestep)
+  assert.ok(other.destroyed)
+  assert.equal(g.cues.filter((c) => c === 'Explosion').length, 2)
+  assert.equal(g.range.health.hp, hp)
+})
 
-  test(mode + ' lethal damage releases vehicle controls and restarts in the correct mode', () => {
-    const { g, source } = district(mode)
-    g.score = 91
-    g.street.seat = { car: source, drive: false, keys: g.keys }
-    ignite(source)
-    g.tick(timestep)
-    assert.ok(g.range.health.dead)
-    assert.equal(g.street.aboard, undefined)
-    if (mode === 'active') assert.equal(g.range.deployment.phase, 'failure')
-    g.key('KeyR')
-    assert.equal(g.session, mode === 'city' ? 'city' : 'deployment')
-    if (mode === 'city') assert.equal(g.score, 91)
-    g.tool = 'Rifle'
-    assert.equal(g.range.health.hp, blacklist.max_hp)
-  })
-}
+test('city lethal damage releases vehicle controls and preserves the score after respawn', () => {
+  const { g, source } = district()
+  g.score = 91
+  g.street.seat = { car: source, drive: false, keys: g.keys }
+  ignite(source)
+  g.tick(timestep)
+  assert.ok(g.range.health.dead)
+  assert.equal(g.street.aboard, undefined)
+  g.key('KeyR')
+  assert.equal(g.score, 91)
+  g.tool = 'Rifle'
+  assert.equal(g.range.health.hp, cityCombat.max_hp)
+})
 
 test('simultaneous blasts stack once each and do not repeat during the fireball', () => {
-  const { g, source, other } = district('deployment')
+  const { g, source, other } = district()
   other.p.set(0, 0, 16)
   g.position.set(0, 0, 8)
   ignite(source)
   ignite(other)
   g.tick(timestep)
   const health = g.range.health
-  assert.equal(health.hp, blacklist.max_hp - 2 * health.loss)
+  assert.equal(health.hp, cityCombat.max_hp - 2 * health.loss)
   assert.ok(health.loss > 0)
   const hp = health.hp
   for (let i = 0; i < 30; i++) g.tick(timestep)
@@ -89,21 +85,21 @@ test('simultaneous blasts stack once each and do not repeat during the fireball'
 })
 
 test('exposure falls with distance, vanishes at the radius and uses the nearest vehicle panel', () => {
-  const { g, t, origin, other } = district('deployment')
+  const { g, t, origin, other } = district()
   t.parked = [other]
   const half = (driving.blast_radius_m + driving.blast_core_m) / 2
   other.p.set(half + other.width / 2, 0, 0)
   g.position.set(0, origin.y - g.eyeHeight / 2, driving.blast_radius_m)
   applyVehicleBlast(g, origin)
-  assert.equal(g.range.health.hp, blacklist.max_hp)
+  assert.equal(g.range.health.hp, cityCombat.max_hp)
   assert.ok(Math.abs(other.damage - 0.5) < 1e-6)
   g.position.z = half
   applyVehicleBlast(g, origin)
-  assert.equal(g.range.health.hp, blacklist.max_hp / 2)
+  assert.equal(g.range.health.hp, cityCombat.max_hp / 2)
 })
 
 test('cover shields walkers, vehicles and player while exposed pedestrians and crossings fall', () => {
-  const { g, t, origin, other } = district('active')
+  const { g, t, origin, other } = district()
   t.parked = [other]
   g.position.set(0, 0, 4)
   other.p.set(0, 0, 5)
@@ -113,10 +109,12 @@ test('cover shields walkers, vehicles and player while exposed pedestrians and c
   a.p.set(0, 0, -3)
   b.p.set(-2, 0, 0)
   far.p.set(0, 0, -driving.blast_knockdown_m - 1)
-  g.range.deployment.solids.push(new Box3(new Vector3(-5, 0, 1), new Vector3(5, 5, 1.5)))
+  g.world
+    .contacts(g.world.cells.get('0,0'))
+    .push({ box: new Box3(new Vector3(-5, 0, 1), new Vector3(5, 5, 1.5)) })
   t.walkers = [{ x: 0, z: -1, half: 1, alongX: true, offset: 0, raised: true }]
   applyVehicleBlast(g, origin)
-  assert.equal(g.range.health.hp, blacklist.max_hp)
+  assert.equal(g.range.health.hp, cityCombat.max_hp)
   assert.equal(other.damage, 0)
   assert.equal(other.free, undefined)
   assert.equal(g.velocity.lengthSq(), 0)
@@ -127,11 +125,10 @@ test('cover shields walkers, vehicles and player while exposed pedestrians and c
   assert.equal(t.foot.fallen.length, 3)
   assert.ok(t.foot.fallen.every((body) => body.motion.velocity.y > 0))
   assert.ok(t.foot.crossingDown(t.walkers[0]))
-  assert.equal(g.range.deployment.victim, undefined)
 })
 
 test('a side blast rolls a parked car, launches a pedestrian and pushes the player away', () => {
-  const { g, t, source, other } = district('city')
+  const { g, t, source, other } = district()
   g.position.set(0, 0, 6)
   other.p.set(3, 0, 0)
   const person = t.foot.walkers.find((w) => !w.indoors && !w.threshold)
@@ -157,7 +154,7 @@ test('a side blast rolls a parked car, launches a pedestrian and pushes the play
 })
 
 test('an airborne pedestrian hits a wall, settles and can be thrown again', () => {
-  const { g, t, origin } = district('city')
+  const { g, t, origin } = district()
   g.position.set(0, 0, 16)
   t.parked = []
   const person = t.foot.walkers.find((w) => !w.indoors && !w.threshold)
@@ -177,7 +174,7 @@ test('an airborne pedestrian hits a wall, settles and can be thrown again', () =
 })
 
 test('vehicle weight and exposure reduce launch speed without resetting the fire timer', () => {
-  const { g, t, origin, other } = district('city')
+  const { g, t, origin, other } = district()
   g.position.set(0, 0, 18)
   const bus = t.parked[0]
   bus.kind = 'bus'

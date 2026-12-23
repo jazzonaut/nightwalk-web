@@ -145,7 +145,7 @@ export function move(game: Game, dt: number) {
     const start = game.position.clone()
     ride(game, game.riddenCable, dt, forward, run)
     const overlaps = (obstacle: Contact) => bodyOverlaps(game.position, obstacle)
-    if (game.world.obstacles.some(overlaps) || game.range?.deployment?.panels.some(overlaps)) {
+    if (game.world.obstacles.some(overlaps)) {
       game.position.copy(start)
       game.riddenCable = undefined
       game.detaching = true
@@ -248,7 +248,6 @@ function collide(game: Game, dt: number) {
   // Gather contacts: nearby structure, the open room's interior in place of its block, lifts
   // and stairs, obstacles in sweep range, aircraft and the passing train.
   const close: Contact[] = [...game.world.near]
-  if (game.range?.deployment) close.push(...game.range.deployment.panels)
   const room = game.room
   if (room?.passable) {
     const blockIndex = close.indexOf(room.block)
@@ -413,15 +412,8 @@ function collide(game: Game, dt: number) {
 
   // Landed: record climbed roofs and charge for hard falls.
   if (roof && !game.flight) game.climbed.add(roof)
-  if (game.range && game.session === 'deployment' && !grounded) game.range.health.land(game, -vel.y)
   const excess = -vel.y - fallDamage.velocity_threshold * game.difficulty.ceiling
-  if (
-    game.session === 'city' &&
-    !grounded &&
-    excess > 0 &&
-    !game.flight &&
-    game.difficulty.damage
-  ) {
+  if (!grounded && excess > 0 && !game.flight && game.difficulty.damage) {
     game.cues.push('FallPenalty')
     game.combo = 1
     game.award(

@@ -4,7 +4,7 @@ uniform sampler2D flyers,broadsides,workshops;
 
 // Each row contains two 3:1 elevations. Mirror the coordinate frame on
 // X-facing walls so lettering always reads from outside the building.
-vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int service,int area,uint branches){
+vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int service,int area,uint branches,int anchor){
     float bays=max(1.,floor(width/shopBayWidth+.5));
     float x=(normal.x!=0.?width-u:u)*bays/width;
     vec2 st=vec2(x,(height-shopBase)/(shopTop-shopBase));
@@ -12,6 +12,7 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
     uint face=normal.x>0.?0u:normal.x<0.?1u:normal.z>0.?2u:3u;
     uint code=(seed>>6u)^(face*2654435761u);
     uint tile=((code>>8u)+uint(floor(x))*(3u+2u*(code%2u)))%8u;
+    if(anchor>=0&&int(face)==(anchor&3)&&floor(x)==0.)tile=uint(anchor/4);
     // Narrow access walls and some entire buildings are service entrances.
     if(int(face)+1==service||width<retailWidth||seed%5u==0u)tile=3u+4u*(tile%2u);
     vec2 offset=vec2(tile%2u,3u-tile/2u);

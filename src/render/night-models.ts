@@ -5,6 +5,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
+import { basket } from '../core/streetball.ts'
 import { Rng } from '../core/seed.ts'
 
 const V = T.Vector3
@@ -578,4 +579,24 @@ export function parcel() {
   }
   model.box(0.15, 0.02, 0.247, 0.123, 0.093, 0.014, 0xffe9bc)
   return model.build()
+}
+
+/** A regulation-size orange ball with three inset rubber channels, centred on its spin axis. */
+export function basketball() {
+  const m = new Model()
+  m.part(new T.SphereGeometry(basket.radius, 24, 16), 0xf27325, 0, 0, 0)
+  for (const [x, y] of [
+    [0, 0],
+    [Math.PI / 2, 0],
+    [0, Math.PI / 2],
+  ]) {
+    m.part(
+      new T.TorusGeometry(basket.radius - 0.001, 0.004, 5, 32).rotateX(x).rotateY(y),
+      black,
+      0,
+      0,
+      0,
+    )
+  }
+  return m.build()
 }

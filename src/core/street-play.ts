@@ -190,13 +190,21 @@ export class StreetPlay {
       return d < -roadTraffic.platform_tolerance_m ? d + 4 * block : d
     }
     if (v.lane.direction !== stop.lane.direction) return Infinity
-    return v.lane.direction === 2
-      ? v.lane.a.z === stop.lane.a.z
-        ? v.p.x - stop.p.x
-        : Infinity
-      : v.lane.a.x === stop.lane.a.x
-        ? (stop.p.z - v.p.z) * stop.lane.Z
-        : Infinity
+    if (v.lane.X) {
+      if (v.lane.a.z !== stop.lane.a.z) return Infinity
+      const distance = (stop.p.x - v.p.x) * stop.lane.X
+      // Do not advertise vehicles on a disconnected stretch of the same avenue.
+      if (distance > 0) {
+        let lane = v.lane
+        while ((stop.lane.a.x - lane.a.x) * lane.X > 0) {
+          const next = this.traffic.network.lane(lane.b, lane.direction)
+          if (!next || next.corridor !== v.coach) return Infinity
+          lane = next
+        }
+      }
+      return distance
+    }
+    return v.lane.a.x === stop.lane.a.x ? (stop.p.z - v.p.z) * stop.lane.Z : Infinity
   }
 
   /** The nearest bus approaching `stop` on its line, excluding a bus the player drives. */
@@ -266,7 +274,6 @@ export class StreetPlay {
   private leaveFoot(g: Game) {
     g.flight = false
     g.riddenCable = undefined
-    g.release()
     g.tool = ''
   }
 
@@ -350,7 +357,7 @@ export class StreetPlay {
 
   /** Pick the nearest solid body under the crosshair, unless a world surface is nearer. */
   focus(g: Game): Focus | undefined {
-    if (this.aboard || this.waiting || g.overheadView || g.viewPrism || g.flyby) return
+    if (this.aboard || this.waiting || g.overheadView) return
     const eye = g.eye,
       dir = g.dir
     let range = roadTraffic.hint_range,
@@ -740,7 +747,6 @@ export class StreetPlay {
         this.aboard ||
         this.waiting ||
         g.overheadView ||
-        g.viewPrism ||
         g.flight ||
         g.riddenCable ||
         g.resting ||
@@ -758,7 +764,6 @@ export class StreetPlay {
     if (this.waiting) {
       if (
         g.overheadView ||
-        g.viewPrism ||
         g.flight ||
         g.riddenCable ||
         this.waiting.kerb.distanceTo(g.position) > roadTraffic.platform_radius
@@ -786,7 +791,7 @@ export class StreetPlay {
       g.say('Vehicle destroyed')
     }
     this.advanceFreeCars(g, dt, v)
-    if (v && this.seat?.drive && g.fieldPlay && dt > 0) this.pedestrianContacts.resolve(g, v, dt)
+    if (v && this.seat?.drive && dt > 0) this.pedestrianContacts.resolve(g, v, dt)
     advanceThrown(g, dt)
 
     if (lines.ride) {
@@ -832,8 +837,8 @@ export class StreetPlay {
     }
 
     // Standing on a roof: move and turn with the car.
-    if (g.flight || g.overheadView || g.viewPrism || g.riddenCable) this.surf = undefined
-    if (this.surf && g.ground && !g.flight && !g.riddenCable && !g.overheadView && !g.viewPrism) {
+    if (g.flight || g.overheadView || g.riddenCable) this.surf = undefined
+    if (this.surf && g.ground && !g.flight && !g.riddenCable && !g.overheadView) {
       const car = this.surf
       g.position
         .sub(car.prev)

@@ -96,7 +96,9 @@ export function signalAspect(node: Pick<Node, 'x' | 'z' | 'signal'>, d: number, 
 
 /** A directed lane from junction `a` to the next junction `b` in direction index `d`. */
 export class Lane {
-  /** Additional stop reserved on a westbound journey. */
+  /** Through coach line on this directed link, including links without a stop. */
+  corridor?: 'M05' | 'X09'
+  /** Coach stop reserved on this kerb. */
   coach?: import('./crosstown.ts').Coach
   key: string
   /** Drivable length between the two stop lines, in metres. */

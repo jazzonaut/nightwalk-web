@@ -28,7 +28,7 @@ Rebind X and H in Settings → Controls. Camera bob starts on. Turn it off in Se
 
 On foot, walk past a pedestrian and watch for a glance. Walk through wet pavement while looking down to see rings spread from a step. A close footfall can also lift loose paper and leaves. The heel sound changes on the street, on roofs and under shelter.
 
-The café booths and roof pavilions are open-front spaces you can enter. The four workshop scenes use painted interiors with parallax behind the building face. Their doorways stay solid. The iron stairs and rooftop equipment are scenery. They leave the established building collision, puzzle paths and site identifiers intact.
+The café booths and roof pavilions are open-front spaces you can enter. The four workshop scenes use painted interiors with parallax behind the building face. Their doorways stay solid. The iron stairs and rooftop equipment are scenery. They leave the established building collision, walking routes and site identifiers intact.
 
 ## New artwork
 

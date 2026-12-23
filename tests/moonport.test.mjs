@@ -27,6 +27,30 @@ test('moonport validates geometry and service intervals', () => {
   ])
     assert.throws(() => validateMoonport({ ...cfg, ...invalid }), RangeError)
 })
+test('recessed quay bays stay behind both channel edges and stop at the projecting wing', () => {
+  const port = near()
+  const mesh = portModel(port)
+  const { position, paint, pivot } = mesh.attributes
+  const faces = new Set()
+  for (let i = 0; i < position.count; i++) {
+    if (paint.getW(i) !== 58) continue
+    const x = position.getX(i)
+    assert.ok(Math.abs(x) > cfg.channel_half_width_m)
+    assert.ok(pivot.getY(i) > 0)
+    const side = Math.sign(x)
+    const channel = pivot.getX(i) < 0
+    if (!channel && position.getZ(i) < 0) {
+      const wing = port.modules.find(
+        (b) => b.kind === 'tower' && b.z < 0 && Math.sign(b.x) === side,
+      )
+      assert.ok(Math.abs(x) < Math.abs(wing.x) - wing.w / 2)
+    }
+    faces.add([side, channel ? 0 : Math.sign(position.getZ(i))].join())
+  }
+  assert.equal(faces.size, 6)
+  mesh.dispose()
+})
+
 test('river districts regenerate across signed cells, hybrids preserve the shipping lane', () => {
   const original = near()
   assert.equal(original.name, 'Moon Gate')
