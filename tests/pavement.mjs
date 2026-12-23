@@ -47,6 +47,8 @@ try {
   await page.waitForFunction(
     () =>
       window.view.city.uniforms.puddleNoise.value.image?.complete &&
+      window.view.city.uniforms.mineral.value.image?.complete &&
+      window.view.city.uniforms.aggregate.value.image?.complete &&
       window.view.city.uniforms.windowMasks.value.image?.complete &&
       window.view.city.uniforms.shops.value.image?.complete,
   )

@@ -17,6 +17,7 @@ import type { SkyMap } from './sky.ts'
 import { profileAtlas } from './textures/profile-atlas.ts'
 import { lanewaySigns } from './textures/laneway.ts'
 import { wayfindingTexture } from './skywalks.ts'
+import mineralUrl from './textures/mineral.webp'
 import aggregateUrl from './textures/aggregate.webp'
 import bladesUrl from './textures/blades.webp'
 import broadsidesUrl from './textures/broadsides.webp'
@@ -162,6 +163,14 @@ export function createCityUniforms(sources: CityUniformSources) {
     streetProbe: {
       value: Object.assign(textures.load(probeUrl), { wrapS: T.RepeatWrapping }),
     },
+    // Load the linear surface field through the same readiness barrier as the road and walls.
+    mineral: {
+      value: Object.assign(textures.load(mineralUrl), {
+        wrapS: T.RepeatWrapping,
+        wrapT: T.RepeatWrapping,
+        anisotropy: 4,
+      }),
+    },
     aggregate: {
       value: Object.assign(textures.load(aggregateUrl), {
         wrapS: T.MirroredRepeatWrapping,
@@ -189,6 +198,7 @@ export function createCityUniforms(sources: CityUniformSources) {
     frameEnd: { value: frameRange() },
     bevelRadius: { value: scenery.street.bevel_radius_m },
     surfaceWear: { value: scenery.street.surface_wear },
+    pavementPattern: { value: scenery.street.pavement_pattern },
     stopRoof: { value: new T.Vector4(0, 0, 1, 0) },
     rainFilm: { value: 0 },
     rainContact: { value: new T.Vector2() },
@@ -385,6 +395,7 @@ export function applySceneryUniforms(uniforms: CityUniforms, interiors: boolean)
   uniforms.fanSpeed.value = blocks.fan_speed
   uniforms.beamStrength.value = blocks.beam_strength
   uniforms.surfaceWear.value = street.surface_wear
+  uniforms.pavementPattern.value = street.pavement_pattern
   uniforms.curbGrime.value = street.curb_grime
   uniforms.decalStrength.value = street.decal_strength
   uniforms.streetSpacing.value.set(street.litter_spacing, street.drain_spacing)

@@ -9,6 +9,7 @@ import { Model } from './night-models.ts'
 import {
   jacketLooks,
   commuterLooks,
+  promenadeLooks,
   streetTailoring,
   type StreetLook,
 } from './models/street-tailoring.ts'
@@ -19,15 +20,22 @@ export const teaHats = ['fedora', 'cloche'] as const
 /** Props are cosmetic and never drive traffic or named character selection. */
 export type Outfit = Regular | (typeof teaHats)[number] | StreetLook
 const styles = new Set<Outfit>([...jacketLooks, ...commuterLooks])
+const commuterStyles = new Set<Outfit>(['headphones', ...commuterLooks])
+const promenadeStyles = new Set<Outfit>(promenadeLooks)
 
 /** Whether this accessory set replaces the original character's hair. */
 export function isStreetLook(name: Outfit): name is StreetLook {
   return styles.has(name)
 }
 
-/** Match head accessories to the lower eye line of phone users. */
+/** Match head accessories to the lower eye line of commuters. */
 export function commuterKit(name: Outfit) {
-  return name === 'headphones' || name === 'pageboy' || name === 'beret'
+  return commuterStyles.has(name)
+}
+
+/** Whether the seeded outfit needs the phone-free body and its moving sleeves. */
+export function freeHands(name: Outfit | undefined) {
+  return name !== undefined && promenadeStyles.has(name)
 }
 
 /** Pick one compatible prop for a seeded walker in [0,1). Street hats

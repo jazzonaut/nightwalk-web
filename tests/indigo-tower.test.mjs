@@ -1,4 +1,5 @@
 // Indigo assignment, shell generation and interaction with the original parcel.
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generate } from '../src/core/buildings.ts'
@@ -78,6 +79,44 @@ test('Indigo meshes reproduce fitted heights, including an off-centre tower, wit
   assert.equal(variants.size, 2)
 })
 
+test('Blender modules have a single primitive with complete surface channels', () => {
+  for (const name of ['salon', 'sash', 'myrtle']) {
+    const bytes = readFileSync(new URL(`../src/render/models/indigo-${name}.glb`, import.meta.url))
+    assert.equal(bytes.toString('ascii', 0, 4), 'glTF')
+    const asset = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+    assert.equal(asset.meshes.length, 1)
+    const { primitives } = asset.meshes[0]
+    assert.equal(primitives.length, 1)
+    const { attributes } = primitives[0]
+    const positions = asset.accessors[attributes.POSITION]
+    for (const channel of ['NORMAL', 'COLOR_0', 'TEXCOORD_0', 'TEXCOORD_1'])
+      assert.equal(asset.accessors[attributes[channel]].count, positions.count)
+    if (name === 'salon') assert.ok(positions.min[2] < -1)
+  }
+})
+
+test('salon and garden mounts follow the fitted tiers without changing fallback geometry', () => {
+  const tower = reference()
+  let trees = 0
+  for (const [i, block] of tower.entries()) {
+    const sockets = { trees: [], sashes: [] }
+    for (const near of [false, true]) {
+      const build = (mounts) => indigoGeometry(block, tower[i + 1], near, mounts)
+      const geometry = build(sockets)
+      assert.deepEqual(geometry.attributes.position.array, build().attributes.position.array)
+      const finish = geometry.attributes.finish
+      const lane = near ? 64 : 32
+      const fallback = finish.array.some((v, j) => j % 4 === 2 && Math.abs(v - lane) < 10)
+      assert.equal(fallback, near ? sockets.trees.length > 0 : !!sockets.salon)
+    }
+    assert.ok(sockets.sashes.length)
+    if (sockets.salon) assert.equal(sockets.salon.elements[13], block.box.min.y || podiumHeight)
+    for (const tree of sockets.trees) assert.equal(tree.elements[13], block.box.max.y + 0.4)
+    trees += sockets.trees.length
+  }
+  assert.ok(trees > 0)
+})
+
 test('Indigo rejects invalid probabilities, tier counts and unsafe finishes', () => {
   for (const overrides of [
     { chance: -0.1 },
@@ -91,6 +130,9 @@ test('Indigo rejects invalid probabilities, tier counts and unsafe finishes', ()
   for (const overrides of [
     { corner_radius_m: 0 },
     { lantern_height_m: Infinity },
+    { module_fade_seconds: 0 },
+    { stone_brightness: NaN },
+    { salon_spill: 3.01 },
     { glazes: [] },
     { glazes: ['blue'] },
   ])

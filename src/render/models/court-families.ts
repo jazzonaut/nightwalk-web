@@ -162,6 +162,9 @@ export function funicularTower(m: Metalwork, c: Court) {
         ])
         m.box([x, y + 1.93, v], [0.16, 3.86, 0.13], lacquer)
       }
+      // The drop hangs outside the glazed cheek, clear of the moving cabin.
+      m.box([x + s * 0.255, y + 3.8, z + end * 1.51], [0.72, 0.12, 0.19], bronze)
+      m.rod([x, y + 3.44, z + end * 1.51], [x + s * 0.37, y + 3.78, z + end * 1.51], 0.037, bronze)
       m.box([x + s * 0.093, y + 2, z + end * 1.35], [0.08, 3.74, 2.88], -40)
     }
   }

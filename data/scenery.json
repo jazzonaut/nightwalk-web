@@ -29,6 +29,9 @@
     "model_end": 88
   },
   "indigo_tower": {
+    "module_fade_seconds": 0.4,
+    "salon_spill": 1.15,
+    "stone_brightness": 1.35,
     "corner_radius_m": 2.85,
     "lantern_height_m": 15,
     "glazes": ["#304966", "#334165", "#293e58", "#413d61"]
@@ -201,6 +204,7 @@
     "ripple_strength": 0.7,
     "splash_strength": 0.55,
     "surface_wear": 0.82,
+    "pavement_pattern": 0.25,
     "bevel_radius_m": 0.045,
     "curb_grime": 0.72,
     "decal_strength": 0.88,

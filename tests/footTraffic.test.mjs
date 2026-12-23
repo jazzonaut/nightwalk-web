@@ -3,6 +3,7 @@ import {
   teaHats,
   walkingOutfit,
   commuterKit,
+  freeHands,
   isStreetLook,
 } from '../src/render/outfits.ts'
 import { jacketLooks, commuterLooks } from '../src/render/models/street-tailoring.ts'
@@ -346,6 +347,25 @@ test('street walkers share Tea Crescent outfits without replacing regulars or um
     for (const rain of [0, 0.5, 1]) assert.equal(walkingModel(variant, rain), 'stroller')
   }
   assert.deepEqual(styles, new Set(teaHats))
+})
+
+test('phone-free commuters retain both styles in the street and at tea counters', () => {
+  const styles = new Set()
+  let phones = 0
+  for (let i = 0; i < 4096; i++) {
+    const variant = i / 4096
+    const style = walkingOutfit(variant)
+    if (!freeHands(style)) {
+      if (walkingModel(variant, 0) === 'commuter') phones++
+      continue
+    }
+    styles.add(style)
+    assert.equal(walkingOutfit(variant, true), style)
+    assert.equal(walkingModel(variant, 1), 'commuter')
+    assert.equal(regular(variant), undefined)
+  }
+  assert.deepEqual(styles, new Set(['chignon', 'pillbox']))
+  assert.ok(phones > 0)
 })
 
 test('street tailoring matches the walking rig in dry weather and rain', () => {

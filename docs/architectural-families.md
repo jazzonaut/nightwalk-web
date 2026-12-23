@@ -96,6 +96,14 @@ New-Item -ItemType Directory -Force artifacts | Out-Null
 
 **Streaming.** Keep rules and collisions usable from Node in `src/core/`. Put visual work in `src/render/`. Share geometry, textures and materials across sites. Release a site's instance buffers and unique geometry when it leaves range. Retain the shared templates. Reuse scratch objects during animation. Fade detail by camera distance before removing it. Include the object's full bounds and camera travel between uploads in the removal margin. Cross the boundary in both directions at walking and flight speed.
 
+## Shared street and station fittings
+
+Follow the backs of public buildings in flight. A counter facing the pedestrian deck also needs an exterior across the alley. At Lantern Row the six shops have twelve rear lights, a moon medallion at each end and a clear service side. The [row builder](../src/render/models/lantern-row.ts) uses the occupied intervals **between** terrace slabs to fit the floor pitch. Keep the residential openings clear of the full slab thickness, including the last partial storey. The Tea Crescent backing carries a second course of rooms above its market.
+
+Use the [casting batches](../src/render/city-castings.ts) for repeated near detail. Keep permanent trim and shade geometry in the streamed shell. The palmette is two metres wide and sits on its lintel. Its colour atlas includes Cycles bounce and shadows. The ribbed pendant hangs down from its ceiling attachment. Its opal emission stays live, and the station lamps contribute to the existing nearby light pool. The shared mineral field supplies relief, roughness and crevice shading across the street kit. On walls and pavement reuse its roughness for weathering to stay within the WebGL sampler limit.
+
+Run `tests/bake-palmette.py` and `tests/bake-pendant.py` separately in background Blender 5.3 with the Python option shown below. Both build from scratch. Verify the surface channels and placement with `node --test tests/city-castings.test.mjs tests/sky-courts.test.mjs`. Inspect the rear from (−29, 74, 413) looking towards (−13, 73, 402.5) and the opposite counter from (−3, 73, 410). For the Tea Crescent rear, look from (620, 34, −394) towards (626, 34, −401).
+
 ## Indigo Tower II in Nightwalk
 
 Use **F2 → Indigo gardens** and **Indigo lantern** in the default city (seed 12345). The reference mixed-use parcel `-4/5/r2/-240/320/0` has four fitted tiers and a 211.25 m roof. These coordinates live in the preview list. [Family selection](../src/core/indigo-tower.ts) reads the regional land use, fitted sections and actual boulevard approaches. A separate seed derived from the parcel and street block controls the glaze, curved corners, bay pitch, fan lobes and crown proportions.
@@ -104,13 +112,26 @@ The `indigo_tower` group in [worldgen.json](../data/worldgen.json) sets the mini
 
 [Tier geometry](../src/render/models/indigo-tower.ts) uses the fitted box at each height. A common fillet keeps flush corners aligned. The next footprint determines which edges can carry gardens. The shell follows the cell lifetime. Near trim and planting use the physical eye and the ordinary façade fade. The collision envelope stays rectangular, including at rounded corners and the recessed lantern. The salon is a visual recess. The roof lens leaves the playable centre clear.
 
-Edit corner radius (1.5–3.5 m), lantern height (7–18 m) and the glaze palette under **F2 → Indigo Tower**. The room and stone textures are shared with the city, and the flower sprays use the Tea Crescent atlas. To refresh the 1536 × 1536 reception texture from the external study, run the following in PowerShell from the checkout with Blender 5.3.
+Edit corner radius (1.5–3.5 m), lantern height (7–18 m) and the glaze palette under **F2 → Indigo Tower**. The room and stone textures are shared with the city, and the flower sprays use the Tea Crescent atlas. Tune the façade with `stone_brightness` (0.5–3), `salon_spill` (0–3 for the neighbouring stone) and `module_fade_seconds` (0.1–2 seconds after loading).
+
+### Transferring Blender details to fitted parcels
+
+Keep the parcel, storey heights and access routes in the planner. Export repeating details in a local frame with +Y up and +Z out in the GLB. The [tier generator](../src/render/models/indigo-tower.ts) places a six-metre salon across three bays, a unit sash inside each straight reveal and a seeded myrtle in each deep setback planter. Adjust width and height independently and retain the depth of the recess. The entrance and trees have procedural stand-ins. The sash adds detail to the existing glass.
+
+[ArchitecturalModule](../src/render/architectural-module.ts) expects one indexed primitive with linear vertex pigment, UV0 for baked colour and UV1 for metal and emission. Reserve UV0 (0, 1) in glTF for unbaked fittings. Bake the large surfaces with diffuse bounce and shadows in Cycles. Exclude glossy reflections, transmission and camera haze. The shader adds wet reflections, highlights and atmospheric effects in the live scene. The shared 2048² mineral tile uses RG for tangent slopes, B for roughness and A for crevices.
+
+The salon loads inside the trim range. Sashes and ledge trees use the frame range. Keep fallback geometry until its replacement is available and use complementary pixel masks in both shaders. All trees on one ledge share a transition. Inspect the threshold, both sides of the arch, the terrace from below, and the crown during flight. Cross a cell boundary and return with the same weather and time.
+
+To regenerate the GLBs, 2048² light atlas, mineral tile and distant reception image in PowerShell, run these scripts from the checkout with Blender 5.3 and the Indigo II study sources.
 
 ```powershell
-$bake = (Resolve-Path tests/bake-indigo.py).Path
+$scripts = Resolve-Path tests/bake-indigo-module.py, tests/bake-mineral.py, tests/bake-indigo.py
 Push-Location 'C:\Stuff\NW\ArtDeco\Generator\Indigo-Tower\II'
 try {
-  & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python-exit-code 1 -P $bake
+  foreach ($script in $scripts) {
+    & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python-exit-code 1 -P $script.Path
+    if ($LASTEXITCODE) { throw "Bake failed for $script" }
+  }
 } finally {
   Pop-Location
 }

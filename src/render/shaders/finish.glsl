@@ -1,5 +1,5 @@
 // Use object-space metres on moving equipment so scratches travel with the paint.
-uniform sampler2D aggregate;
+uniform sampler2D aggregate,mineral;
 uniform float baseWetness,surfaceWear,textureSpan;
 // Aged yellow brass. Blue-green oxidation interrupts polished highlights.
 vec3 foundryBrass(vec2 metres,vec3 n,vec3 eye){
@@ -17,15 +17,19 @@ vec2 faceMetres(vec3 p,vec3 n){
 vec3 finishSurface(vec3 base,vec3 n,vec3 eye,vec2 metres,float gloss,float exposure){
     float damp=clamp(baseWetness*exposure,0.,1.)*smoothstep(-.6,.8,n.y+.46);
     vec2 uv=metres/textureSpan;
-    float grit=texture2D(aggregate,uv*13.).r-.56;
+    vec4 field=texture2D(mineral,uv/.43);
+    float grit=(field.b-.56)*1.3;
+    base*=mix(1.,field.a,surfaceWear);
     float streak=texture2D(aggregate,uv*vec2(8.,1.72)).r-.56;
     float wear=surfaceWear*(.71*grit+.45*streak);
     // Fine pitting and vertical rain tracks break up the reflected light.
-    vec3 micro=normalize(n+vec3(grit,streak,grit-streak)*(.052*surfaceWear));
+    vec3 tangent=normalize(cross(abs(n.y)>.8?vec3(0.,0.,1.):vec3(0.,1.,0.),n));
+    vec2 slopes=(field.rg-.5)*(.31-.13*gloss);
+    vec3 micro=normalize(n+surfaceWear*(slopes.x*tangent+slopes.y*cross(n,tangent)));
     vec3 r=reflect(-eye,micro);
     float edge=pow(1.-clamp(dot(n,eye),0.,1.),4.);
     float shine=clamp(gloss+.48*damp+.28*wear,0.,1.);
-    float roughness=clamp(1.-shine+.21*grit,.08,1.);
+    float roughness=clamp(1.-shine+.58*grit,.08,1.);
     vec3 reflected=streetReflection(r,1.55+4.5*roughness);
     vec3 sky=vec3(.059,.116,.22)*(.17+max(0.,r.y));
     vec3 fresnel=mix(vec3(.052)+.27*base,vec3(.87),edge);

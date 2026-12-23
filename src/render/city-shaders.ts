@@ -60,11 +60,11 @@ export const litSurface = atmosphereShader + lampConstants + streetLight
 
 // Both walls and pavement sample the same world-scale wear map.
 const surfaceShader = `
-uniform sampler2D aggregate;
+uniform sampler2D mineral;
 uniform float surfaceWear,curbGrime,decalStrength,textureSpan;
 float weathering(vec2 position){
-    // Subtract the measured mean so distant mip levels keep the base albedo.
-    return texture2D(aggregate,position/textureSpan).r-143./255.;
+    // Reuse the roughness channel to stay inside the 16-sampler WebGL limit.
+    return clamp((texture2D(mineral,position/textureSpan).b-.56)*2.,-.56,.44);
 }`
 
 // Use the same position calculation in the depth and colour draws.
@@ -229,7 +229,17 @@ vec2 pixel=a*vec2(spacingX,floorHeight);
 float edge=min(u,w-u);
 float crown=D.y-L.y;
 vec3 rolled=rolledNormal(N,L-.5*D,.5*D);
-vec3 direct=displayLight(rolled)+edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),material.rgb*(.6+.8*stain),material.a,.5);
+// The lamp pass sees the same porous stone as the sky reflection. Pale
+// aggregate scatters more light than the binder. Pits retain their shadow.
+vec3 diffuse=material.rgb*(.6+.8*stain);
+float lampRoughness=material.a;
+if(abs(P.y-lampHeight)<lampRange && abs(N.y)<.5){
+    vec4 stoneField=texture2D(mineral,uv/(textureSpan*.43));
+    float exposed=cladding*surfaceWear;
+    diffuse+=exposed*stoneField.a*stoneField.b*vec3(.064,.061,.055);
+    lampRoughness=clamp(lampRoughness+exposed*(stoneField.b-.56)*.32,.12,1.);
+}
+vec3 direct=displayLight(rolled)+edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),diffuse,lampRoughness,.5);
 if(abs(N.y)>.5){
 // Roofs share the tower's material. Ground grime fades over the first 60 m.
 float grime=(1.-smoothstep(0.,60.,P.y))*noise(P.xz*.1)*.4;
@@ -298,7 +308,11 @@ if(finish>0.){
     if(area==1)slope*=.32;
     vec3 tangent=abs(N.x)>.5?vec3(0.,0.,1.):vec3(1.,0.,0.);
     if(N.x+N.z<0.)tangent=-tangent;
+    vec4 field=texture2D(mineral,uv/(textureSpan*.43));
+    slope+=surfaceWear*(field.rg-.5)*.49;
     vec3 relief=normalize(N+.56*(tangent*slope.x+vec3(0.,slope.y,0.)));
+    shine*=clamp(1.48-field.b+.36*baseWetness,.42,1.8);
+    c*=mix(1.,field.a,finish*surfaceWear);
     vec3 ray=reflect(-normalize(cameraPosition-P),relief);
     vec3 reflectedSky=streetReflection(ray,area==2?5.:3.7);
     c+=finish*shine*(vec3(.013,.019,.03)+.011*localTint+reflectedSky*(area==2?.08:.32));
@@ -568,7 +582,10 @@ if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
     // Bounce a little room light onto the stone closest to the opening.
     float closeTrim=reflected?0.:1.-smoothstep(.035,.19,max(pixel.x,pixel.y));
     if(coverage<1.){
-        float rimLight=exp(-max(surround,0.)*5.)*lit*proximity;
+        float rimLight=exp(-max(surround,0.)*4.2)*lit*proximity;
+        // Room light gathers on the projecting lower sill and decays along both jambs.
+        float bounce=rimLight*(.28+.72*step(q.y,0.)*smoothstep(-.1,.07,opening.y));
+        c+=bounce*vec3(.074,.029,.009)*closeTrim;
         c+=min(col,vec3(1.))*rimLight*.13;
         if(closeTrim>0.){
             float gasket=strip(surround-.027,.026,max(pixel.x,pixel.y));

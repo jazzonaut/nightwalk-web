@@ -96,12 +96,37 @@ void main(){
     if((kind==39||kind==42)&&fract((kind==42?metres.x:metres.z)*.21)<.5)c+=vec3(.42,.38,.28)*(.45+grit);
     c*=.43+.57*max(0.,n.y);
  }else if(kind==35){
-   vec3 tint=texture2D(masonryMap,uv*.27).rgb;
+   vec4 field=texture2D(mineral,uv/(textureSpan*.43));
    vec2 joint=abs(fract(uv/vec2(.86,.61))-.5);
    float seam=smoothstep(.467,.5,max(joint.x,joint.y));
-   float rim=1.-abs(dot(eye,n));
-   c=vec3(.049,.068,.134)*(.42+.68*tint.g+.34*n.y)*(1.-.7*seam);
-   c+=vec3(.05,.074,.148)*rim*rim;
+   vec2 slope=(field.rg-.5)*.24*surfaceWear;
+   float rim=1.-clamp(abs(dot(eye,n)+dot(slope,eye.xy)),0.,1.);
+   c=vec3(.049,.068,.134)*(.39+.68*field.b+.34*n.y)*(1.-.7*seam)*mix(1.,field.a,surfaceWear);
+   c+=vec3(.05,.074,.148)*rim*rim*(1.38-field.b+.3*baseWetness);
+ }else if(kind==60||kind==61){
+    // Retain timber on the inside of the counters. Each outward-facing pair
+    // shares one light source, with separate room views behind the transoms.
+    vec2 grid=vec2(metres.z/layoutData.y,(metres.y-layoutData.x-.6)/2.19);
+    if(kind==61){
+      float y=metres.y-layoutData.x;
+      grid=vec2((metres.z+layoutData.y)*2./teaBay,y<4.4?(y-.78)/3.03:(y-5.22)/3.29);
+    }
+    vec2 q=vec2(fract(grid.x),grid.y);
+    float pair=floor(grid.x*.5);
+    float upper=step(5.,metres.y-layoutData.x);
+    vec2 district=floor(P.xz-metres.xz+.5);
+    float lit=hash(vec2(pair+upper*7.,district.y));
+    vec2 view=clamp(q+vec2(eye.z,-eye.y)*.17,.045,.955);
+    float tile=floor(hash(vec2(floor(grid.x),layoutData.x+upper)+district)*16.);
+    vec2 atlas=(vec2(mod(tile,4.),floor(tile*.25))+view)*.25;
+    vec3 room=textureGrad(roomAtlas,atlas,dFdx(grid)*.25,dFdy(grid)*.25).rgb;
+    float recess=smoothstep(.01,.17,min(min(q.x,1.-q.x),min(q.y,1.-q.y)));
+    vec3 lamp=mix(vec3(.29,.57,.65),vec3(1.,.51,.19),smoothstep(.2,.48,lit));
+    vec3 glass=room*room*lamp*(.47+lit*1.46)+vec3(.014,.028,.049);
+    glass+=.16*streetReflection(reflect(-eye,n),2.);
+    float pier=abs(fract(grid.x*.5+.5)-.5)*(kind==61?teaBay:2.*layoutData.y);
+    c=n.x<-.5?glass*(.37+.63*recess)+vec3(.27,.094,.022)*exp(-pier*2.7-abs(q.y-.65)):
+      vec3(.12,.043,.018)*(.6+texture2D(aggregate,uv*vec2(.21,1.67)).r);
  }else if(kind==36){
    vec2 panes=(metres.zy-layoutData)/vec2(5.46,3.54)+.5;
    vec2 st=vec2(1.-panes.x,panes.y);
@@ -114,7 +139,8 @@ void main(){
    c+=vec3(.06,.085,.17)*pow(1.-abs(dot(eye,n)),2.);
  }else if(kind==20||kind==37||kind==50){
    vec2 slabs=uv/vec2(.82,1.64);
-   float grain=texture2D(aggregate,uv*.43).r;
+   vec4 paving=texture2D(mineral,uv/(textureSpan*.43));
+   float grain=paving.b*mix(1.,paving.a,surfaceWear);
    float fleck=texture2D(masonryMap,uv*.19).g;
    vec2 joint=abs(fract(slabs)-.5);
    float rim=smoothstep(.467,.498,max(joint.x,joint.y));
@@ -129,6 +155,10 @@ void main(){
    float falloff=1./(1.+lamp*lamp)+1.2/(1.+shop*shop*.4);
    float streak=1./(1.+lamp*lamp*.41+abs(aisle-1.89)*6.);
    c+=vec3(1.,.418,.116)*(.38+grain)*(.46*falloff+.79*streak*baseWetness);
+   // The two drops are either side of the tram canopy. Reuse its local
+   // coordinates for soft spill and leave the light pool to nearby props.
+   vec2 underLamp=vec2(abs(metres.x)-4.,station);
+   c+=vec3(.16,.075,.025)*max(n.y,0.)/(1.+.53*dot(underLamp,underLamp));
    if(kind==37){
      vec2 tree=metres.xz+vec2(3.,0.);
      vec2 lantern=abs(tree)-vec2(4.08,1.63);
@@ -188,8 +218,12 @@ void main(){
     float rim=abs(dot(n,eye));
     c=glow*(.41+.81*rim)*(kind==18?vec3(2.62,.45,.065):vec3(2.3,1.04,.245));
  }else if(kind==15 || kind==16 || kind==19){
-    vec3 r=reflect(-eye,n);
-    float fleck=texture2D(aggregate,uv*vec2(.65,3.)).r;
+    // Use the surface field for the existing lacquer reflection. A second coat
+    // would repeat the expensive probe lookup across the entire station.
+    vec4 field=texture2D(mineral,uv/(textureSpan*.43));
+    vec2 slope=(field.rg-.5)*.2*surfaceWear;
+    vec3 r=reflect(-eye,normalize(n+vec3(slope.x,slope.y,-slope.x)));
+    float fleck=field.b*mix(1.,field.a,surfaceWear);
     float shine=pow(max(0.,1.-abs(r.y-.39)),9.);
     if(kind==16){
        float vein=texture2D(masonryMap,uv*vec2(.18,1.94)).g;
@@ -205,7 +239,7 @@ void main(){
     vec2 edge=abs(fract(grid)-.5);
     float seam=max(edge.x,edge.y);
     float gap=smoothstep(.479,.497,seam)*(1.-smoothstep(.04,.3,fwidth(grid.x)));
-    float grain=texture2D(aggregate,uv*.36).r;
+    float grain=texture2D(mineral,uv/(textureSpan*.43)).b;
     float veins=texture2D(masonryMap,uv*.12).b;
     c=vec3(.11,.15,.25)*(.44*veins+.57*grain+.1);
     c+=vec3(.086,.113,.235)*pow(max(0.,1.-abs(dot(n,eye))),4.)*(.16+baseWetness*veins);
@@ -268,7 +302,7 @@ void main(){
     float light=(1.-smoothstep(1.91,2.06,abs(g.x)))*(1.-smoothstep(4.91,5.04,g.y));
     vec3 lamp=vec3(1.85,.78,.203)*(.83+.29*fleck-.26*edge.x)*(.42+.58*exp(-g.x*g.x*.48));
     c=mix(mix(enamel,lamp,light),vec3(.29,.144,.052)*(.56+brass),seam);
- }else if(kind==10||kind==30||kind==40||kind==41||kind==51||kind==53||kind==54||kind==55||kind==56){
+ }else if(kind==10||kind==30||kind==40||kind==41||kind==51||kind==53||kind==54||kind==55||kind==56||kind==59){
     // The long facade wraps past 45 degrees. Keep room addresses continuous around each bend.
     if(kind==41||kind==40||kind==51)uv=metres.zy;
     // Moonport stone spandrels, brass reveals and recessed apartment lights.
@@ -281,7 +315,8 @@ void main(){
     // at a balcony sill. End walls keep their own horizontal coordinate.
     bool tramSide=kind==56||(kind==55&&abs(n.x)>.5);
     if(tramSide)grid=vec2(metres.z/layoutData.x,(metres.y-layoutData.y)/4.2);
-    bool residential=kind==30||kind==41||kind==51||kind==55||kind==56;
+    if(kind==59)grid=vec2(abs(n.x)>.5?metres.z/3.:(metres.x+10.82)/2.58,(metres.y-layoutData.x)/layoutData.y);
+    bool residential=kind==59||kind==30||kind==41||kind==51||kind==55||kind==56;
     vec2 pane=fract(grid)-.5;
     vec2 aa=min(fwidth(grid),vec2(.24));
     vec2 edge=abs(pane);
@@ -340,6 +375,10 @@ void main(){
     float mullion=1.-smoothstep(.012,.024+aa.x,abs(pane.x+.115));
     window*=1.-.82*mullion;
     window+=vec3(.028,.039,.079)*(.35+edge.y);
+    // A shadow under the reveal and a dim reflection carry across the unlit rooms.
+    float insideEdge=min(.38-edge.x,.33-edge.y);
+    window*=.52+.48*smoothstep(-.012,.09,insideEdge);
+    window+=vec3(.034,.051,.095)*pow(1.-clamp(dot(n,eye),0.,1.),3.);
     if(kind==40 && mod(floor(grid.x),3.)==0.){
       // A full-height pair of glazed lobby doors with a central stile and two brass pulls.
       mask.y=1.-smoothstep(.31,.34+aa.y,pane.y);

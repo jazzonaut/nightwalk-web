@@ -116,6 +116,9 @@
     "Above the avenue": [0, 100, 1, -0.7, -0.32]
   },
   "ranges": {
+    "module_fade_seconds": [0.1, 2, 0.05],
+    "salon_spill": [0, 3, 0.05],
+    "stone_brightness": [0.5, 3, 0.05],
     "corner_radius_m": [1.5, 3.5, 0.05],
     "lantern_height_m": [7, 18, 0.5],
     "grass_patches_per_m2": [0, 1, 0.01],
@@ -219,6 +222,7 @@
     "sign_speed": [0, 3, 0.05],
     "sign_chance": [0, 1, 0.01],
     "surface_wear": [0, 1, 0.01],
+    "pavement_pattern": [0, 1, 0.01],
     "bevel_radius_m": [0, 0.12, 0.005],
     "curb_grime": [0, 1, 0.01],
     "decal_strength": [0, 1, 0.01],

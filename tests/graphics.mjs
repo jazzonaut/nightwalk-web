@@ -192,6 +192,7 @@ try {
       ['walker', scenery.interiors.staff_height],
       ['stroller', scenery.interiors.staff_height],
       ['commuter', 1.72],
+      ['promenade', 1.72],
       ['passenger', 1.72],
       ['platform', 1.72],
       ['cyclist', 1.85],

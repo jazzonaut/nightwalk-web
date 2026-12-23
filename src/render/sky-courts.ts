@@ -4,6 +4,7 @@ import { barrelGlass } from './models/court-families.ts'
 import { winterGarden, fanExtent } from '../core/sky-courts.ts'
 
 import type { CameraVolumes } from './visibility.ts'
+import { StaticSections } from './static-sections.ts'
 import { scenery, worldgen } from '../core/config.ts'
 import type { WayBlock } from '../core/skyway-network.ts'
 import { wayMesh } from './models/skyway-links.ts'
@@ -118,7 +119,11 @@ class Service {
   }
 }
 
-type District = { building: Mesh; bounds: T.Box3; detail?: ReturnType<SkyCourts['furnish']> }
+type District = {
+  building: StaticSections
+  bounds: T.Box3
+  detail?: ReturnType<SkyCourts['furnish']>
+}
 
 function air(c: Court, shell: PortShell) {
   const geo = new T.BufferGeometry(),
@@ -156,7 +161,7 @@ function air(c: Court, shell: PortShell) {
 
 /** Static and moving surfaces share the Moonport palette and the physical eye. */
 export class SkyCourts {
-  private roads = new Map<WayBlock, T.Mesh>()
+  private roads = new Map<WayBlock, StaticSections>()
   private lastWays?: readonly WayBlock[]
   private streamRoads(ways: readonly WayBlock[]) {
     if (this.lastWays === ways) return
@@ -169,7 +174,7 @@ export class SkyCourts {
     }
     for (const b of ways) {
       if (this.roads.has(b)) continue
-      const mesh = new T.Mesh(wayMesh(b), this.main)
+      const mesh = new StaticSections(wayMesh(b), this.main, b.x, b.z)
       mesh.position.set(b.x, 0, b.z)
       mesh.name = 'S30 · Elevated street'
       mesh.renderOrder = -1
@@ -268,7 +273,7 @@ export class SkyCourts {
   furnish(c: Court) {
     const shell = new PortShell(),
       garden = new PortGarden()
-    const group = new T.Mesh(courtDetail(c, shell, garden), this.trim)
+    const group = new StaticSections(courtDetail(c, shell, garden), this.trim, c.x, c.z)
     const lights = shell.lights(this.trim)
     const leaves = new T.Mesh(garden.build(), this.foliage)
     const flowers = teaBays(c) ? new T.Mesh(teaGarden(c), this.teaFoliage()) : undefined
@@ -394,8 +399,14 @@ export class SkyCourts {
    * A bounding sphere around a tall tower can enclose the eye a full block away.
    * Interdistrict cars have their own bounds independent of the two stations.
    */
-  filter(view: CameraVolumes) {
-    for (const site of this.live.values()) site.building.visible = view.intersectsBox(site.bounds)
+  filter(view: CameraVolumes, eye: T.Vector3) {
+    for (const road of this.roads.values()) road.filter(view, eye)
+    for (const site of this.live.values()) {
+      site.building.visible = view.intersectsBox(site.bounds)
+      if (!site.building.visible) continue
+      site.building.filter(view, eye)
+      if (site.detail?.group.visible) site.detail.group.filter(view, eye)
+    }
   }
 
   /** Animate on simulation seconds. Fully faded batches are released beyond the hysteresis band. */
@@ -425,7 +436,7 @@ export class SkyCourts {
     for (const c of active) {
       let site = this.live.get(c)
       if (!site) {
-        const building = new T.Mesh(courtShell(c), this.main)
+        const building = new StaticSections(courtShell(c), this.main, c.x, c.z)
         building.position.set(c.x, 0, c.z)
         const barrel = new T.Mesh(barrelGlass, gardenGlass)
         barrel.position.set(winterGarden.x, c.upper + winterGarden.spring, 0)

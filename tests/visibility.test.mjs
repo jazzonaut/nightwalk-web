@@ -3,6 +3,44 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { Batch, captureRun } from '../src/render/batch.ts'
 import { CameraVolumes, StaticInstances } from '../src/render/visibility.ts'
+import { StaticSections } from '../src/render/static-sections.ts'
+
+test('translated court sections keep mirror-only pages and merge contiguous runs after a turn', () => {
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new T.Float32BufferAttribute([-20, 0, -5, -20, 0, 5, -20, 0, -8], 3),
+  )
+  const page = 512 * 3
+  const indices = new Uint16Array(page * 2 + 3)
+  indices.fill(1, page, 2 * page)
+  indices.fill(2, 2 * page)
+  geometry.setIndex(new T.BufferAttribute(indices, 1))
+  const material = new T.ShaderMaterial({ uniforms: { riverEnd: { value: 10 } } })
+  const mesh = new StaticSections(geometry, material, 20, 0)
+  const view = new CameraVolumes()
+  const camera = new T.PerspectiveCamera()
+  const mirror = camera.clone()
+  mirror.rotation.y = Math.PI
+  const eye = camera.position
+  const runs = () => {
+    mesh.filter(view, eye)
+    return geometry.groups.map(({ start, count }) => [start, count])
+  }
+  view.update(camera)
+  assert.deepEqual(runs(), [
+    [0, page],
+    [2 * page, 3],
+  ])
+  view.update(camera, mirror)
+  assert.deepEqual(runs(), [[0, indices.length]])
+  material.uniforms.riverEnd.value = 4
+  assert.deepEqual(runs(), [])
+  material.uniforms.riverEnd.value = 5
+  assert.deepEqual(runs(), [[0, 2 * page]])
+  view.update(camera)
+  assert.deepEqual(runs(), [[0, page]])
+})
 
 test('static runs follow a changed cell order without aliasing their source slots', () => {
   const batch = new Batch(new T.Scene(), new T.BoxGeometry(), 1, 3)

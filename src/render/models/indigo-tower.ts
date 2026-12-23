@@ -1,6 +1,6 @@
 // Indigo II castings in world metres. Straight and round bays share a tangent frame.
 // Consolidate continuous surfaces, reveals and planting into indexed batches per tier.
-import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Matrix4, Vector3 } from 'three'
 import { worldgen, scenery } from '../../core/config.ts'
 import type { Block } from '../../core/buildings.ts'
 import { Rng, hash } from '../../core/seed.ts'
@@ -24,14 +24,22 @@ const stone = 0,
   pane = 5,
   room = 6,
   dark = 7,
-  opal = 8
+  opal = 8,
+  lanternGlass = 10,
+  litBronze = 11
 type Frame = (u: number, y: number, depth: number) => Point
 
+/** Attachment transforms in world metres. +Z points out, with the origin on the glazing. */
+export type IndigoSockets = { salon?: Matrix4; sashes: Matrix4[]; trees: Matrix4[] }
+
 class Casting {
+  // Lane 32 marks the fallback to cut away during the detailed salon transition.
+  moduleLane = 0
   private xyz: number[] = []
   private coords: number[] = []
   private indices: number[] = []
   quad(m: number, a: Point, b: Point, c: Point, d: Point, repeat = 1, key = 0) {
+    m += this.moduleLane
     const i = this.xyz.length / 3
     this.xyz.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2])
     this.coords.push(0, 0, m, key, 1, 0, m, key, 1, repeat, m, key, 0, repeat, m, key)
@@ -222,18 +230,23 @@ function lanternBay(
     previous = (x, h, d) => inset(x * scale, h, d)
     const H = top - base
     m.slab(inset, 0, base, span * 2, H, 0, 0, dark)
-    const count = round ? 1 : Math.max(1, Math.round(span * 3.4))
+    const count = round ? 1 : Math.max(1, Math.round(span * 2.45))
     const w = span / count
     for (let i = 0; i < count; i++) {
       const u = w * (2 * i + 1 - count)
-      m.slab(inset, u, base + 0.14, w * 0.57, H * 0.8, 0, 0.033, amber)
-      m.slab(inset, u - w * 0.74, base, w * 0.37, H, 0, 0.112, brass)
+      m.slab(inset, u, base + 0.14, w * 0.38, H * 0.74, 0, 0.033, lanternGlass)
+      // Projecting paired jambs pick up the light behind each lancet.
+      for (const sign of [-1, 1]) {
+        m.slab(inset, u + sign * w * 0.82, base, w * 0.16, H - 0.29, 0, 0.112, litBronze)
+        m.slab(inset, u + sign * w * 0.35, base + 0.14, w * 0.085, H * 0.74, 0, 0.054, brass)
+      }
       const arc = (t: number, d: number) =>
-        inset(u + w * cos(t) * 0.84, top - H * 0.31 + H * 0.22 * sin(t) + d, 0.085)
+        inset(u + w * cos(t) * 0.84, top - H * 0.36 + H * 0.27 * sin(t) + d, 0.119)
       for (let j = 0; j < 8; j++) {
         const a = (j * PI) / 8,
           b = a + PI / 8
-        m.quad(brass, arc(a, 0), arc(b, 0), arc(b, 0.088), arc(a, 0.088))
+        m.quad(litBronze, arc(a, 0), arc(b, 0), arc(b, 0.068), arc(a, 0.068))
+        m.quad(brass, arc(a, -0.048), arc(b, -0.048), arc(b, -0.026), arc(a, -0.026))
       }
     }
     m.slab(inset, 0, top - 0.29, 2 * span, 0.29, 0, 0.125, rib)
@@ -329,6 +342,7 @@ function terrace(
   curved: boolean,
   setback: number,
   index: number,
+  sockets?: IndigoSockets,
 ) {
   botany(m, f, half * 2, top - 0.058, rng)
   m.slab(f, 0, top + 0.87, 2 * half, 0.045, -0.198, -0.15, brass)
@@ -336,7 +350,22 @@ function terrace(
   if (!curved && setback > 1.85 && Math.abs(index) % 3 === 2) {
     const trunk = -Math.min(1.43, setback * 0.54)
     m.slab(f, 0, top, 0.82, 0.39, trunk - 0.41, trunk + 0.41, enamel)
-    m.slab(f, 0, top + 0.36, 0.86, 0.06, trunk - 0.43, trunk + 0.43, brass)
+    m.slab(f, 0, top + 0.39, 0.77, 0.007, trunk - 0.385, trunk + 0.385, dark)
+    for (const sign of [-1, 1]) {
+      const z = trunk + sign * 0.405
+      m.slab(f, 0, top + 0.36, 0.86, 0.06, z - 0.025, z + 0.025, brass)
+      m.slab(f, sign * 0.405, top + 0.36, 0.05, 0.06, trunk - 0.38, trunk + 0.38, brass)
+    }
+    const root = f(0, top + 0.4, trunk)
+    const variation = hash(Math.round(root[0] * 100), Math.round(root[2] * 100))
+    const scale = 0.8 + 0.23 * ((variation & 255) / 255)
+    sockets?.trees.push(
+      new Matrix4()
+        .makeRotationY(((variation >>> 8) * PI) / 8388608)
+        .scale(new Vector3(scale, scale, scale))
+        .setPosition(...root),
+    )
+    m.moduleLane = 64
     m.slab(f, 0, top + 0.39, 0.105, 1.42, trunk - 0.05, trunk + 0.05, stone)
     for (let branch = 0; branch < 15; branch++) {
       const a = branch * 2.4,
@@ -346,7 +375,7 @@ function terrace(
       const w = 0.61 * sin(2 * a),
         d = 0.39 * cos(2 * a)
       m.quad(
-        -3 - rng.int(5),
+        -3 - rng.int(2),
         f(x - w, h, z - d),
         f(x + w, h, z + d),
         f(x + w, h + 0.94, z + d),
@@ -360,11 +389,17 @@ function terrace(
         f(x - 0.023, h + 0.23, z),
       )
     }
+    m.moduleLane = 0
   }
 }
 
 /** Build only this fitted tier. The shopping floor and flat playable roof retain their original heights. */
-export function indigoGeometry(block: Block, above: Block | undefined, near = false) {
+export function indigoGeometry(
+  block: Block,
+  above: Block | undefined,
+  near = false,
+  sockets?: IndigoSockets,
+) {
   const plan = block.indigo!,
     { min, max } = block.box,
     center = block.box.getCenter(new Vector3())
@@ -416,7 +451,17 @@ export function indigoGeometry(block: Block, above: Block | undefined, near = fa
     if (near && !min.y && isPublic)
       arcade(m, flat, 2 * (span + radius), !!(plan.boulevardMask & (1 << faces[side])))
     const hallH = 2 * pitch
-    if (!near && hall) salon(m, flat, base, hallH, width * 1.5 - 0.195, 7 + 2 * (plan.seed % 3))
+    if (!near && hall) {
+      // The reference GLB spans three 2 m bays and two 3.75 m floors.
+      if (sockets)
+        sockets.salon = new Matrix4()
+          .makeRotationY(a)
+          .scale(new Vector3(width / 2, hallH / 7.5, 1))
+          .setPosition(...flat(0, base, 0))
+      m.moduleLane = 32
+      salon(m, flat, base, hallH, width * 1.5 - 0.195, 7 + 2 * (plan.seed % 3))
+      m.moduleLane = 0
+    }
     // Subdivide the turn into narrow panes and continuous stone bands.
     const facets = 6
     for (let j = 0; j < n + facets; j++) {
@@ -445,6 +490,12 @@ export function indigoGeometry(block: Block, above: Block | undefined, near = fa
         if (!curved) {
           for (let k = lobby ? 2 : 0; k < floors; k++) {
             const cy = base + (k + 0.5) * pitch
+            sockets?.sashes.push(
+              new Matrix4()
+                .makeRotationY(a)
+                .scale(new Vector3(inside * 2, pitch * 0.588, 1))
+                .setPosition(...f(0, cy, depth + 0.005)),
+            )
             for (const s of [-1, 1])
               m.slab(
                 f,
@@ -466,6 +517,13 @@ export function indigoGeometry(block: Block, above: Block | undefined, near = fa
               cornice + 0.14 + (0.49 + d) * sin((PI * i) / 10),
               0.026,
             )
+          // Radiating inlays sit between the enamel and the raised outer arc.
+          const hub = (dx: number) =>
+            f((-1 + (2 * k + 1) / arches) * half + dx, cornice + 0.14, 0.016)
+          for (let ray = 2; ray <= 8; ray += 2) {
+            const tip = arc(ray, 0)
+            m.quad(brass, hub(-0.004), hub(0.004), tip, arc(ray + 0.12, 0))
+          }
           for (let i = 0; i < 10; i++)
             m.quad(brass, arc(i, 0), arc(i + 1, 0), arc(i + 1, 0.066), arc(i, 0.066))
         }
@@ -490,7 +548,7 @@ export function indigoGeometry(block: Block, above: Block | undefined, near = fa
         }
 
         if (terraces[side] > 0.74 && (!curved || terraces[(side + 1) % 4] > 0.74))
-          terrace(m, f, half, top, rng, curved, terraces[side], index)
+          terrace(m, f, half, top, rng, curved, terraces[side], index, sockets)
         continue
       }
       const key = rng.range(0.01, 0.99)

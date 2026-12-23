@@ -1,12 +1,13 @@
 // Bake inhabited street sections from the same world boxes used by movement and rays.
 import { ExtrudeGeometry, Path, Shape, TorusGeometry } from 'three'
+import { shopReturn, rowApartments } from './lantern-row.ts'
 import { quarter } from '../../core/places.ts'
 import { fanElevation } from './fan-vault.ts'
 import { fanVault, skyConservatory, funicularTower, tramTerminal } from './court-families.ts'
 import { teaShell } from './tea-crescent.ts'
 import { carX, carY } from '../../core/port-transit.ts'
 import { wayShell } from './skyway.ts'
-import { arcadeBay, atriumShell } from './court-atrium.ts'
+import { atriumShell } from './court-atrium.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {
   bridgeSide,
@@ -620,18 +621,12 @@ export function courtShell(c: Court) {
         m.part(shape, [x, max.y - 0.32, z], [1 + 0.48 / w, 0.056, 1 + 0.48 / d], bronze)
         break
       }
-      case 'arcade': {
-        const saved = m.pivot
-        m.pivot = [arcadeBay / 2, c.market + courtKit.marketTerraceRise]
-        m.box(at, size, -55)
-        m.pivot = saved
-        break
-      }
+      case 'arcade':
       case 'block':
-        m.box(at, size, facade)
+        rowApartments(m, c, at, size)
         break
       case 'shops':
-        m.box(at, size, timber)
+        shopReturn(m, at, size)
         break
       case 'doorpost':
         m.box(at, size, lacquer)

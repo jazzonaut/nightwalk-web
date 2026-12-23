@@ -7,6 +7,7 @@
 import * as T from 'three'
 
 import { core, scenery, worldgen } from '../core/config.ts'
+import { CityCastings } from './city-castings.ts'
 import { IndigoTowers } from './indigo-towers.ts'
 import { podiumHeight } from './models/indigo-tower.ts'
 import type { Block } from '../core/buildings.ts'
@@ -256,6 +257,7 @@ export class City {
   life: CityLife
   private port: Moonport
   private landmarks: Landmarks
+  private castings: CityCastings
   private indigo: IndigoTowers
   readonly waterways: Waterways
   ground: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
@@ -326,6 +328,7 @@ export class City {
     this.life = new CityLife(scene, litSurface, this.uniforms, this.shadows)
     this.port = new Moonport(scene, atmosphereShader, this.uniforms, crownRange)
     this.landmarks = new Landmarks(scene, atmosphereShader, this.uniforms, this.shadows)
+    this.castings = new CityCastings(scene, this.uniforms)
     this.indigo = new IndigoTowers(scene, this.uniforms)
     this.furnishings = new Furnishings(
       scene,
@@ -413,7 +416,9 @@ export class City {
     this.landmarks.visible.filter(view, eye)
     this.furnishings.filter(view, eye)
     this.architecture.parts.filter(view, eye)
-    this.port.courts.filter(view)
+    this.port.courts.filter(view, eye)
+    this.castings.filter(view)
+    this.indigo.filter(view)
     this.waterways.filter(view, eye)
     this.street.visibleLamps.filter(view, eye)
     this.street.visibleCovers.filter(view, eye)
@@ -431,7 +436,7 @@ export class City {
     this.debris.update(eye)
     this.architecture.update(game.world, eye)
     this.nightlife.setCounters(this.stalls, eye)
-    this.updateDisplayLights(eye, time)
+    this.updateDisplayLights(eye, time, game.world)
     this.updateCounterLights(eye, time)
     const { world, climbed } = game
     this.waterways.update(eye)
@@ -449,7 +454,7 @@ export class City {
   }
 
   /** Light spill from lit shop displays, faded out towards the facade range. */
-  private updateDisplayLights(eye: T.Vector3, time: number) {
+  private updateDisplayLights(eye: T.Vector3, time: number, world: World) {
     const { shops, street, visibility, interiors } = scenery
     this.displays.reset(eye)
     const clock = (time / scenery.blocks.night_cycle_seconds) % 1
@@ -472,6 +477,13 @@ export class City {
         shops.bay_width,
       )
     }
+    this.castings.update(
+      world.courts,
+      this.architecture.parts,
+      eye,
+      this.displays,
+      this.displayColors[0],
+    )
     this.port.courts.marketLights(this.displays, this.displayColors[0])
     this.displays.finish()
   }

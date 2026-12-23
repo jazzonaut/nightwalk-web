@@ -241,6 +241,10 @@ export function visitWindows(
  * each block, then `capture`; `filter` then selects instances for both cameras each frame.
  */
 export class FacadeParts {
+  /** Selected first-storey window heads in the current padded upload, in world metres. */
+  readonly lintels: T.Matrix4[] = []
+  /** Mounts below the outer timber rafters of street-facing market eaves. */
+  readonly drops: T.Matrix4[] = []
   private frames: Casting[]
   private brackets: Casting[]
   private notices: Casting[]
@@ -280,6 +284,8 @@ export class FacadeParts {
 
   /** Clear all instances and start a new upload centred on `eye`. */
   reset(eye: T.Vector3) {
+    this.drops.length = 0
+    this.lintels.length = 0
     this.eye.copy(eye)
     this.range = frameRange() + scenery.visibility.architecture_step
     for (const model of this.all) model.reset()
@@ -301,7 +307,24 @@ export class FacadeParts {
       fixtures,
       this.eye,
       this.range + Math.max(frames.radius, plantBounds),
-      (x, y, z, angle) => frames.put(x, y, z, angle),
+      (x, y, z, angle) => {
+        frames.put(x, y, z, angle)
+        // Keep the decorative course on street elevations and clear of balcony brackets.
+        const first = block.box.min.y || groundFloorHeight + floorHeight
+        if (Math.abs(y - first - floorHeight / 2) > 0.01 || block.stationFace || block.gallery)
+          return
+        const face = faceAngles.indexOf(angle)
+        if (face === plan.service || !(plan.streetMask & (1 << face))) return
+        const [width, height] = windowSizes[block.seed & 3]
+        const room = (floorHeight - height) / 2 - 0.24
+        if (room < 0.18) return
+        this.lintels.push(
+          new T.Matrix4()
+            .makeRotationY(angle)
+            .scale(new T.Vector3((width + 0.14) / 2, Math.min(1, room / 0.47), 0.87))
+            .setPosition(x, y + height / 2 + 0.116, z),
+        )
+      },
       (x, y, z, angle, key) =>
         this.planters[key & 1].put(x, y, z, angle, 0.84 + (0.16 * ((key >>> 8) & 255)) / 255),
     )
@@ -335,8 +358,18 @@ export class FacadeParts {
             (eye[normal] - face) ** 2 +
             (eye.y - groundFloorHeight - floorHeight) ** 2 <=
           (this.range + eave.radius) ** 2
-        )
+        ) {
           eave.put(side ? face : u, shopTop, side ? u : face, angle, 1, 1, sectionWidth / eaveWidth)
+          if (plan.area === 0 && plan.streetMask & (1 << faceId) && i % 3 === 1) {
+            const outward = faceId % 2 ? -1 : 1
+            const lip = face + outward * 1.11
+            this.drops.push(
+              new T.Matrix4()
+                .makeScale(0.61, 0.61, 0.61)
+                .setPosition(side ? lip : u, shopTop - 0.21, side ? u : lip),
+            )
+          }
+        }
       }
 
       // A bracket on every bay divider; a notice on street-facing dividers by chance. The divider

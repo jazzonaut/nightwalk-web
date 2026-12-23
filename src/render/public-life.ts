@@ -86,6 +86,7 @@ export class PublicLife {
             time,
             0.82,
             quay ? 0.483 : 0.528,
+            quay ? 0.3 : 2 * 0.165 + 0.147 / 2,
           )
         }
       }
@@ -134,6 +135,7 @@ export class PublicLife {
           time,
           0.76 + 0.42 * Math.max(0, side * chat),
           0.477,
+          0.53 - 0.255 + 0.149 / 2,
         )
       }
     }

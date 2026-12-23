@@ -152,6 +152,49 @@ const handle = bead(
 )
 const unit: Point = [1, 1, 1]
 
+// The walkable counter faces east. The other side is visible all the way
+// from the boulevard, including the service floor behind the tea rooms.
+function teaHouseRear(m: Metalwork, at: Point, size: Point) {
+  const [x, y] = at,
+    [w, h, d] = size
+  const face = x - w / 2,
+    bottom = y - h / 2,
+    count = Math.round(d / bay)
+  const saved = m.pivot
+  m.pivot = [bottom, d / 2]
+  m.box(at, size, -61)
+  m.pivot = saved
+  for (const [dy, height, reach, paint] of [
+    [0.37, 0.74, 0.15, -35],
+    [0.78, 0.106, 0.24, bronze],
+    [3.82, 0.21, 0.23, lacquer],
+    [4.38, 0.94, 0.13, -35],
+    [4.92, 0.17, 0.28, bronze],
+    [5.16, 0.33, 0.23, lacquer],
+    [8.52, 0.23, 0.22, lacquer],
+    [8.84, 0.32, 0.19, -35],
+  ]) {
+    m.box([face - reach / 2 + 0.009, bottom + dy, 0], [reach, height, d], paint)
+  }
+  for (let i = 0; i <= count; i++) {
+    const z = i * bay - d / 2
+    m.box([face - 0.108, y, z], [0.32, h, 0.38], -35)
+    for (const s of sides) m.box([face - 0.279, y, z + s * 0.108], [0.029, h, 0.048], bronze)
+    if (i === count) continue
+    for (const dy of [2.28, 6.86]) {
+      m.box([face - 0.077, bottom + dy, z + bay / 2], [0.19, 3.14, 0.16], lacquer)
+      m.box([face - 0.182, bottom + dy, z + bay / 2], [0.032, 3.15, 0.048], bronze)
+      m.box([face - 0.097, bottom + dy + 0.81, z + bay / 2], [0.21, 0.074, bay - 0.34], bronze)
+      for (const side of sides)
+        m.box(
+          [face - 0.034, bottom + dy, z + bay * (0.5 + 0.25 * side)],
+          [0.086, 3.1, 0.048],
+          lacquer,
+        )
+    }
+  }
+}
+
 /** Broad silhouettes in the same metre coordinates as the walkable extension. */
 export function teaShell(m: Metalwork, c: Court) {
   const y = c.market
@@ -173,7 +216,7 @@ export function teaShell(m: Metalwork, c: Court) {
     } else if (role === 'teaBar') {
       teaCounter(m, y, at[2])
     } else if (role === 'teaHouse') {
-      m.box(at, size, timber)
+      teaHouseRear(m, at, size)
     } else if (role === 'teaRoom') {
       m.box(at, size, -41)
       for (const h of [5.15, 8.65, 8.98])

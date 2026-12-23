@@ -245,9 +245,24 @@ validateSkywalks()
 
 /** Require finite corner and crown dimensions in metres and at least one facade colour. */
 export function validateIndigoFinishes(settings = scenery.indigo_tower) {
-  const { corner_radius_m: radius, lantern_height_m: height, glazes } = settings
+  const {
+    corner_radius_m: radius,
+    lantern_height_m: height,
+    glazes,
+    module_fade_seconds: fade,
+    salon_spill: spill,
+    stone_brightness: brightness,
+  } = settings
   if (
     !(radius >= 1.5 && radius <= 3.5 && height >= 7 && height <= 18) ||
+    !(
+      fade >= 0.1 &&
+      fade <= 2 &&
+      spill >= 0 &&
+      spill <= 3 &&
+      brightness >= 0.5 &&
+      brightness <= 3
+    ) ||
     !glazes.length ||
     glazes.some((color) => !/^#[0-9a-f]{6}$/i.test(color))
   )

@@ -7,6 +7,8 @@ varying float elevated;
 #endif
 uniform sampler2D puddleNoise, crossings, streetBends;
 uniform sampler2D roadDecals;
+uniform sampler2D aggregate;
+uniform float pavementPattern; // 0 = original aggregate, 1 = mineral relief
 uniform vec2 streetSpacing;
 uniform float baseWetness;
 uniform vec3 puddleSettings;
@@ -162,10 +164,14 @@ void main(){
     // Share the raised span's coverage mask, including in reflections.
     if(elevated>.5)fadeDetail(structureEnd);
     #endif
-    float wear=weathering(p)*surfaceWear;
+    vec4 gritField=texture2D(mineral,p/(textureSpan*.43));
+    float aggregateWear=texture2D(aggregate,p/textureSpan).r-143./255.;
+    float mineralWear=weathering(p)+.31*(gritField.b-.56);
+    float wear=mix(aggregateWear,mineralWear,pavementPattern)*surfaceWear;
+    float relief=surfaceWear*pavementPattern;
     vec4 decal=vec4(0.);
     float variation=.4*grain(tex*.1)+.35*grain(tex*.4+vec2(.33,.66))+.25*grain(tex*1.5+vec2(.77,.22));
-    vec3 base=albedo*(1.+(variation-.5)*asphalt.y*2.);
+    vec3 base=albedo*(1.+(variation-.5)*asphalt.y*2.)*mix(1.,gritField.a,relief);
     float curb=0.,paint=0.;
     #ifdef SIDEWALK
     vec2 slab=abs(fract(p/vec2(1.6,.8))-.5)*vec2(1.6,.8);
@@ -389,6 +395,7 @@ void main(){
         vec2 uv=mirrorClip.xy/mirrorClip.z*.5+.5;
         vec2 slope=vec2(grain(p*.24),grain(p*.32+8.))-.5;
         #ifdef SIDEWALK
+        slope+=.34*(gritField.rg-.5)*relief;
         slope*=.34+seam;
         #endif
         // Smooth deep pools, broken menisci on the shallow perimeter.

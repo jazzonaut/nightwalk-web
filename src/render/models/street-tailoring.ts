@@ -5,8 +5,10 @@ import type { Model } from '../night-models.ts'
 
 /** Fits both the umbrella and uncovered jacket rigs. */
 export const jacketLooks = ['wave', 'bob', 'coils', 'knot'] as const
-/** Fits the phone rig, with its lower brow and shorter neckline. */
-export const commuterLooks = ['pageboy', 'beret'] as const
+/** These commuter outfits use the walking rig with two free sleeves. */
+export const promenadeLooks = ['chignon', 'pillbox'] as const
+/** Fits the commuter's lower brow and shorter neckline. */
+export const commuterLooks = ['pageboy', 'beret', ...promenadeLooks] as const
 /** One merged accessory set per style, shared across all walkers. */
 export type StreetLook = (typeof jacketLooks)[number] | (typeof commuterLooks)[number]
 const brass = 0xd6a368,
@@ -19,12 +21,14 @@ const shades = {
   knot: 0x231e32,
   pageboy: 0x984938,
   beret: 0x433039,
+  chignon: 0x311e2c,
+  pillbox: 0x70382b,
 }
 
 // Comb the crown towards the parting, then lengthen the back and sides
 // independently of the fringe. Vertex colour keeps the roots in shadow.
 function hair(m: Model, style: StreetLook, phone: boolean) {
-  const bob = style === 'bob' || style === 'pageboy'
+  const bob = style === 'bob' || style === 'pageboy' || style === 'pillbox'
   const curl = style === 'coils'
   const eye = phone ? 1.562 : 1.702
   const cap = new T.SphereGeometry(
@@ -82,7 +86,7 @@ function hair(m: Model, style: StreetLook, phone: boolean) {
       )
     }
   }
-  if (style === 'knot') {
+  if (style === 'knot' || style === 'chignon') {
     m.part(new T.SphereGeometry(0.083, 24, 16), 0x302439, 0, eye + 0.144, -0.091)
     for (let i = 0; i < 4; i++)
       m.part(
@@ -132,14 +136,25 @@ function spectacles(m: Model, phone: boolean) {
   m.rod(new T.Vector3(-0.009, y + 0.004, z), new T.Vector3(0.009, y + 0.004, z), 0.003, brass)
 }
 
-function satchel(m: Model) {
+function satchel(m: Model, fitted = false) {
+  const shoulder = fitted ? 1.427 : 1.53
+  const x = fitted ? 0.098 : 0.137
+  const inset = fitted ? 0.025 : 0
   const path = new T.CatmullRomCurve3([
-    new T.Vector3(-0.145, 1.31, -0.133),
-    new T.Vector3(-0.16, 1.53, 0.014),
-    new T.Vector3(-0.138, 1.395, 0.139),
-    new T.Vector3(0.015, 1.19, 0.198),
-    new T.Vector3(0.158, 1.04, 0.148),
-    new T.Vector3(0.178, 0.94, 0.175),
+    ...(fitted
+      ? [
+          new T.Vector3(0.184, 0.96, 0.157),
+          new T.Vector3(0.182, 1.01, -0.02),
+          new T.Vector3(0.084, 1.1, -0.116),
+          new T.Vector3(-0.052, 1.23, -0.131),
+        ]
+      : []),
+    new T.Vector3(-0.145, 1.31, fitted ? -0.103 : -0.133),
+    new T.Vector3(-0.16, shoulder, 0.014),
+    new T.Vector3(-0.138, shoulder - 0.135, 0.139),
+    new T.Vector3(0.015, 1.19, 0.198 - inset),
+    new T.Vector3(fitted ? 0.08 : 0.158, 1.04, 0.148),
+    new T.Vector3(x + 0.041, 0.94, 0.175 - inset),
   ])
   for (const s of [-1, 0, 1]) {
     const strap = new T.TubeGeometry(path, 24, s ? 0.003 : 0.017, 7)
@@ -152,17 +167,41 @@ function satchel(m: Model) {
   ]) {
     const bag = new RoundedBoxGeometry(w, h, d, 2, 0.016)
     bag.setIndex(Array.from({ length: bag.attributes.position.count }, (_, i) => i))
-    m.part(bag, color, 0.137, y, z)
+    m.part(bag, color, x, y, z - inset)
   }
-  m.ball(0.137, 0.94, 0.27, 0.009, 0.009, 0.005, hide)
+  m.ball(x, 0.94, 0.27 - inset, 0.009, 0.009, 0.005, hide)
 }
 
 /** Attach one complete set to the walking shader's head and torso joints. */
 export function streetTailoring(m: Model, style: StreetLook) {
-  const phone = style === 'pageboy' || style === 'beret'
+  const phone = commuterLooks.some((look) => look === style)
   m.joint = 9
   hair(m, style, phone)
-  if (style === 'wave' || style === 'beret') spectacles(m, phone)
+  if (style === 'wave' || style === 'beret' || style === 'pillbox') spectacles(m, phone)
+  if (style === 'pillbox') {
+    const felt = new T.CylinderGeometry(0.116, 0.136, 0.083, 48).scale(1, 1, 1.08).rotateZ(-0.17)
+    m.part(felt, 0x762243, 0.012, 1.71, 0.003)
+    for (const dy of [-0.008, 0.008]) {
+      const braid = new T.TorusGeometry(0.134, 0.005, 8, 48)
+        .rotateX(Math.PI / 2)
+        .scale(1, 1, 1.08)
+        .rotateZ(-0.17)
+      m.part(braid, dy < 0 ? brass : ivory, 0.012, 1.69 + dy, 0.003)
+    }
+    m.ball(-0.076, 1.708, 0.118, 0.023, 0.023, 0.009, brass)
+    m.ball(-0.076, 1.708, 0.126, 0.015, 0.015, 0.007, 0x248789)
+  }
+  if (style === 'chignon') {
+    for (const side of [-1, 1]) {
+      m.rod(
+        new T.Vector3(side * 0.11, 1.555, 0.038),
+        new T.Vector3(side * 0.116, 1.503, 0.04),
+        0.003,
+        brass,
+      )
+      m.ball(side * 0.116, 1.5, 0.04, 0.011, 0.016, 0.011, ivory)
+    }
+  }
   if (style === 'knot' || style === 'bob')
     for (const s of [-1, 1]) {
       m.part(
@@ -175,6 +214,17 @@ export function streetTailoring(m: Model, style: StreetLook) {
       m.ball(s * 0.115, 1.6, 0.031, 0.009, 0.013, 0.009, ivory)
     }
   m.joint = 8
+  if (style === 'chignon' || style === 'pillbox') {
+    const silk = style === 'chignon' ? 0x197c77 : 0xdf9357
+    for (let i = 0; i < 4; i++) {
+      const fold = new T.TorusGeometry(0.122 + i * 0.004, 0.022, 10, 40)
+        .rotateX(Math.PI / 2)
+        .scale(1.09, 1, 1)
+        .rotateZ(0.055 * (i - 1))
+      m.part(fold, i === 1 ? ivory : silk, 0, 1.442 - i * 0.026, 0.008)
+    }
+    if (style === 'chignon') satchel(m, true)
+  }
   if (style === 'coils') satchel(m)
   if (!phone && style !== 'coils') {
     const silk = style === 'wave' ? 0x834234 : style === 'knot' ? 0x226b69 : 0x775381

@@ -65,7 +65,7 @@ vec3 paintFace(vec3 base,vec3 p,out float face,out float head){
     float u=(x-.033)/.017;
     float lid=1.-smoothstep(.78,1.08,abs(u));
     float orbital=1.-smoothstep(.56,1.52,length(vec2(u*.86,q.y/.014)));
-    #ifdef PASSENGER
+    #if defined(PASSENGER) && !defined(PROMENADE)
     // Lowered gaze towards the screen, with a narrow sliver of the iris.
     float aperture=.0029;
     float gaze=.0038;

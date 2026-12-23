@@ -231,6 +231,38 @@ export function atriumDetail(m: PortShell, garden: PortGarden, c: Court) {
   const planted = terraceLevels(c).filter((level) => level.planted)
   for (const level of planted) {
     foliage(garden, level, rng)
+    // Narrow troughs hang from the rear spandrel. Alternate pairs so they
+    // follow the shop piers without forming another continuous shelf.
+    const beds = new Rng(hash(c.seed, Math.round(level.top * 100), 0x4c79))
+    for (let bay = 0; bay < 6; bay++) {
+      if ((bay + Math.round(level.top)) % 3 !== 0) continue
+      const z = 6 * bay - 15,
+        h = level.top - 0.43
+      m.box([rear - 0.18, h, z], [0.62, 0.39, 4.84], lacquer)
+      m.box([rear - 0.18, h + 0.16, z], [0.67, 0.065, 4.93], bronze)
+      for (const sign of sides)
+        m.box([rear - 0.21, h - 0.22, z + sign * 1.72], [0.58, 0.15, 0.13], bronze)
+      for (let i = -5; i <= 5; i++) {
+        const centre = z + 0.412 * i
+        garden.spray(
+          beds.int(3),
+          [rear - 0.26, h + 0.19, centre],
+          [-0.13, beds.range(0.27, 0.65), 0.11],
+          0.79,
+          1.57,
+          0.96,
+        )
+        if (beds.int(3))
+          garden.spray(
+            3,
+            [rear - 0.5, h + 0.21, centre],
+            [-0.12, -beds.range(0.31, 1.05), 0.09],
+            0.55,
+            1.57,
+            0.91,
+          )
+      }
+    }
     const length = level.halfLength - terraceRadius
     const front = level.front - 0.34
     m.box([front, level.top + 0.82, 0], [0.064, 0.084, 2 * length], bronze)
