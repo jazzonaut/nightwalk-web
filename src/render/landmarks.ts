@@ -162,6 +162,7 @@ export class Landmarks {
 
     const winners = landmarks(world.cells)
     for (const [block, kind] of winners) {
+      if (block.indigo) continue
       if (block.seed % 4 === 0) this.crown(block, kind)
       else addRoofCrown(this.pieces, block, steel, bronze)
     }

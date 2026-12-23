@@ -19,6 +19,7 @@ const groups: Record<Group, string> = {
   after_dark: 'After dark',
   islands: 'Islands',
   facades: 'Facades',
+  indigo_tower: 'Indigo Tower',
   fleet: 'Fleet',
   motorway: 'Motorway',
   blocks: 'City',

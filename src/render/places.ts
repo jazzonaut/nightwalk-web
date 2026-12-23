@@ -129,6 +129,7 @@ export function places(world: World, eye: V, radius: number): Places {
       if (min.y === 0) groundBlocks.push(block)
       // Only the top section of a stacked building owns the roof.
       if (
+        block.indigo ||
         cell.blocks[i + 1]?.id === block.id ||
         max.x - min.x < minGardenSide ||
         max.z - min.z < minGardenSide

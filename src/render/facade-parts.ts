@@ -287,6 +287,10 @@ export class FacadeParts {
 
   /** Add the detail for one block section within range of the upload eye. */
   add(block: Block, plan: Frontage, fixtures: Fitting[]) {
+    if (block.indigo) {
+      if (block.box.min.y === 0) this.addShopfronts(block, plan)
+      return
+    }
     const frames = this.frames[block.seed & 3]
     const plantBounds =
       windowSizes[block.seed & 3][1] * 0.5 +

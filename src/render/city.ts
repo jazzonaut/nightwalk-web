@@ -7,6 +7,8 @@
 import * as T from 'three'
 
 import { core, scenery, worldgen } from '../core/config.ts'
+import { IndigoTowers } from './indigo-towers.ts'
+import { podiumHeight } from './models/indigo-tower.ts'
 import type { Block } from '../core/buildings.ts'
 import { frontage, frontagePaletteSize } from '../core/frontage.ts'
 import type { Game } from '../core/game.ts'
@@ -254,6 +256,7 @@ export class City {
   life: CityLife
   private port: Moonport
   private landmarks: Landmarks
+  private indigo: IndigoTowers
   readonly waterways: Waterways
   ground: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
   sky: T.Mesh
@@ -323,6 +326,7 @@ export class City {
     this.life = new CityLife(scene, litSurface, this.uniforms, this.shadows)
     this.port = new Moonport(scene, atmosphereShader, this.uniforms, crownRange)
     this.landmarks = new Landmarks(scene, atmosphereShader, this.uniforms, this.shadows)
+    this.indigo = new IndigoTowers(scene, this.uniforms)
     this.furnishings = new Furnishings(
       scene,
       this.uniforms,
@@ -371,6 +375,10 @@ export class City {
     if (!section || section === 'islands' || section === 'visibility')
       this.waterways.refreshIslands()
     if (restreamsWalls(section, key)) this.builtCells = undefined
+    if (!section || section === 'indigo_tower' || section === 'visibility') {
+      this.indigo.finish()
+      this.builtCells = undefined
+    }
     applySceneryUniforms(this.uniforms, !section || section === 'interiors')
     if (rebuildsArchitecture(section, key)) this.architecture.invalidate(true)
     else if (section === 'visibility' && key !== 'fade_start_fraction')
@@ -428,6 +436,7 @@ export class City {
     const { world, climbed } = game
     this.waterways.update(eye)
     if (this.builtCells === world.cells) {
+      this.indigo.update(eye, climbed)
       this.refreshClimbedWindows(climbed)
       return
     }
@@ -436,6 +445,7 @@ export class City {
     this.builtCells = world.cells
     this.climbedCount = climbed.size
     this.rebuildWalls(world, climbed, winners)
+    this.indigo.update(eye, climbed)
   }
 
   /** Light spill from lit shop displays, faded out towards the facade range. */
@@ -538,10 +548,14 @@ export class City {
         }
       }
       let streetBlock = cell.blocks[0]
-      for (const block of cell.blocks) {
+      for (const [index, block] of cell.blocks.entries()) {
         if (block.box.min.y === 0) streetBlock = block
         const plan = frontage(streetBlock)
         const { box: bounds, id, seed, roof, lit, panels } = block
+        if (block.indigo) {
+          this.indigo.retain(block, cell.blocks[index + 1])
+          if (bounds.min.y > 0) continue
+        }
         // Material is the remainder. Pack the crown, housing, service face
         // and shop palettes below the dining and loggia flags. The upper
         // six bits carry the block glaze and the public boulevard faces.
@@ -567,12 +581,16 @@ export class City {
         )
         this.writeSignPanels(count, panels)
         bounds.getSize(wallSize)
+        bounds.getCenter(wallCenter)
+        // Keep the original shop UVs, door cutout and shadow depth in the podium.
+        if (block.indigo) {
+          wallSize.y = podiumHeight
+          wallCenter.y = podiumHeight * 0.5
+        }
         this.wallIds[count] = id
         this.walls.setMatrixAt(
           count,
-          wallMatrix
-            .makeScale(wallSize.x, wallSize.y, wallSize.z)
-            .setPosition(bounds.getCenter(wallCenter)),
+          wallMatrix.makeScale(wallSize.x, wallSize.y, wallSize.z).setPosition(wallCenter),
         )
         // Store the anchor face and atlas tile above the district palette. Zero keeps legacy bays.
         const anchor =
@@ -590,6 +608,7 @@ export class City {
         )
       }
     }
+    this.indigo.finish()
     for (const attribute of [this.facade, ...this.panelTints, ...this.blockers])
       uploadInstances(attribute, count)
     this.pavement.update(world, centerX, centerZ)

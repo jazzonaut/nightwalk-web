@@ -210,6 +210,8 @@ function utilityRiser(kit: StreetKit, block: Block) {
  * escape and a utility riser, gated by `scenery.after_dark` chances.
  */
 export function serviceDetails(kit: StreetKit, block: Block, last: boolean) {
+  // The generic stair is on -Z, which can be a glazed Indigo salon.
+  if (block.indigo) return
   const { min, max } = block.box,
     width = max.x - min.x,
     depth = max.z - min.z

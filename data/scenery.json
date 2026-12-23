@@ -28,6 +28,11 @@
     "model_step": 4,
     "model_end": 88
   },
+  "indigo_tower": {
+    "corner_radius_m": 2.85,
+    "lantern_height_m": 15,
+    "glazes": ["#304966", "#334165", "#293e58", "#413d61"]
+  },
   "facades": {
     "steel": "#111424",
     "alloy": "#30384d",

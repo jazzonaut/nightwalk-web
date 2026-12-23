@@ -19,6 +19,7 @@ import { uploadInstances } from './batch.ts'
 import { residentialGallery } from './models/residential-gallery.ts'
 import { frameRange } from './facade-models.ts'
 import { FacadeParts, hasDivider } from './facade-parts.ts'
+import { canopyReach } from './models/indigo-tower.ts'
 import { recordBranch } from './lettering.ts'
 import { relief, addFacadeRelief, type Vent } from './relief.ts'
 import { castCityShadow } from './shadows.ts'
@@ -261,7 +262,7 @@ function addShopfronts(
 
       // Projecting rain hood, its illuminated lip and the recessed bay dividers.
       const avenue = !!(plan.boulevardMask & (1 << faceId))
-      const projection = avenue ? Math.min(worldgen.roads.sidewalk_width * 0.76, 2.4) : 1
+      const projection = canopyReach(avenue)
       trim(0, hoodTop - 0.01, (projection - 0.04) / 2, width + 0.36, 0.24, projection + 0.04, steel)
       trim(0, hoodTop - 0.05, projection + 0.01, width - 0.38, 0.075, 0.045, neon)
       if (avenue) {
@@ -292,7 +293,7 @@ function addShopfronts(
       if (width < shops.min_retail_width || seed % 5 === 0 || width / bays < 5) continue
 
       // One enamel address board at the approach to a wide frontage.
-      if (width > 13 && code % 3 === 0 && scenery.blocks.district_strength > 0)
+      if (!block.indigo && width > 13 && code % 3 === 0 && scenery.blocks.district_strength > 0)
         trim(facing * (2.55 - width / 2), 5.56, 0.48, 3.88, 0.95, 0.26, steel, -1 - area)
 
       for (let k = 0; k < bays; k++) {
@@ -489,6 +490,7 @@ function generate(block: Block, colors: Palette, plan: Frontage, above?: Block):
   }
 
   if (bounds.min.y === 0) addShopfronts(block, size, centre, plan, colors, accent, out, box)
+  if (block.indigo) return out
 
   // A ledge at every floor line above the shop storey.
   const start = bounds.min.y + (bounds.min.y === 0 ? groundFloorHeight : 0)

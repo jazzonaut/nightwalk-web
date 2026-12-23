@@ -3,6 +3,7 @@
 import { Box3, Vector3 } from 'three'
 
 import { influence } from './clusters.ts'
+import { assignIndigo, type IndigoPlan } from './indigo-tower.ts'
 import { worldgen } from './config.ts'
 import { shapeTower, carveGallery, balconyReach } from './massing.ts'
 import { ceiling, motorwayCell } from './motorways.ts'
@@ -34,6 +35,8 @@ const MIN_ROOF_ROOM_M = 2
  * `panels` are the tower's large signs, shared by all its sections.
  */
 export type Block = {
+  /** Shared by all fitted tiers of an Indigo Tower. */
+  indigo?: IndigoPlan
   /** Shared regional street-block assignment, optional on synthetic geometry. */
   landUse?: BlockUse
   /** Recessed residential floors beneath a returning upper wing. */
@@ -242,7 +245,11 @@ export function planBuildings(
 
     if (massing) carveGallery(blocks, first)
 
-    if (decorate) {
+    const hasRoom =
+      roomHeight >= MIN_ROOF_ROOM_M && fraction(seed, 1) < worldgen.facades.rooftop_feature_chance
+    // Choose only after all transit clearances and roof reservations have been resolved.
+    if (massing && !hasRoom) assignIndigo(blocks, first)
+    if (decorate && !blocks[first].indigo) {
       const sections = blocks.slice(first)
       const base = sections[0]
       const face = base.stationFace
@@ -257,10 +264,7 @@ export function planBuildings(
       for (const tower of sections) tower.panels = panels
       neons.push(...signs)
     }
-    if (
-      roomHeight >= MIN_ROOF_ROOM_M &&
-      fraction(seed, 1) < worldgen.facades.rooftop_feature_chance
-    ) {
+    if (hasRoom) {
       width *= roomScaleX
       depth *= roomScaleZ
       section(roomHeight, true)

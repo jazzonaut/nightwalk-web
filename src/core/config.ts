@@ -243,6 +243,19 @@ export function validateSkywalks(skywalks = worldgen.skywalks, lifts = gameplay.
 
 validateSkywalks()
 
+/** Require finite corner and crown dimensions in metres and at least one facade colour. */
+export function validateIndigoFinishes(settings = scenery.indigo_tower) {
+  const { corner_radius_m: radius, lantern_height_m: height, glazes } = settings
+  if (
+    !(radius >= 1.5 && radius <= 3.5 && height >= 7 && height <= 18) ||
+    !glazes.length ||
+    glazes.some((color) => !/^#[0-9a-f]{6}$/i.test(color))
+  )
+    throw RangeError('Invalid Indigo Tower finishes')
+}
+
+validateIndigoFinishes()
+
 /**
  * Throws when after-dark scenery leaves its editor range or the walking camera settings would
  * divide by zero, seat the eye outside 0.9-2 m, or bob and land more than 0.15 m.

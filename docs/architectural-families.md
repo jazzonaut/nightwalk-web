@@ -96,6 +96,26 @@ New-Item -ItemType Directory -Force artifacts | Out-Null
 
 **Streaming.** Keep rules and collisions usable from Node in `src/core/`. Put visual work in `src/render/`. Share geometry, textures and materials across sites. Release a site's instance buffers and unique geometry when it leaves range. Retain the shared templates. Reuse scratch objects during animation. Fade detail by camera distance before removing it. Include the object's full bounds and camera travel between uploads in the removal margin. Cross the boundary in both directions at walking and flight speed.
 
+## Indigo Tower II in Nightwalk
+
+Use **F2 → Indigo gardens** and **Indigo lantern** in the default city (seed 12345). The reference mixed-use parcel `-4/5/r2/-240/320/0` has four fitted tiers and a 211.25 m roof. These coordinates live in the preview list. [Family selection](../src/core/indigo-tower.ts) reads the regional land use, fitted sections and actual boulevard approaches. A separate seed derived from the parcel and street block controls the glaze, curved corners, bay pitch, fan lobes and crown proportions.
+
+The `indigo_tower` group in [worldgen.json](../data/worldgen.json) sets the minimum height and span in metres, the integer minimum tier count and a chance from 0 to 1 per eligible parcel. Zero disables the family. Ground shops keep their original entry points. Station attachments, rooftop rooms, returning wings and reserved galleries exclude a site. Test the centred West Gardens and offset parcel with `node --test tests/indigo-tower.test.mjs`.
+
+[Tier geometry](../src/render/models/indigo-tower.ts) uses the fitted box at each height. A common fillet keeps flush corners aligned. The next footprint determines which edges can carry gardens. The shell follows the cell lifetime. Near trim and planting use the physical eye and the ordinary façade fade. The collision envelope stays rectangular, including at rounded corners and the recessed lantern. The salon is a visual recess. The roof lens leaves the playable centre clear.
+
+Edit corner radius (1.5–3.5 m), lantern height (7–18 m) and the glaze palette under **F2 → Indigo Tower**. The room and stone textures are shared with the city, and the flower sprays use the Tea Crescent atlas. To refresh the 1536 × 1536 reception texture from the external study, run the following in PowerShell from the checkout with Blender 5.3.
+
+```powershell
+$bake = (Resolve-Path tests/bake-indigo.py).Path
+Push-Location 'C:\Stuff\NW\ArtDeco\Generator\Indigo-Tower\II'
+try {
+  & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python-exit-code 1 -P $bake
+} finally {
+  Pop-Location
+}
+```
+
 ## S30 family reference
 
 The six families are building systems that can coexist at one address. Sky Court, Crescent Junction and The Underpass are district layouts. The default Sky Court at X 0, Z 80 has the incline. Visit Crescent Junction at X 960, Z 400 for the tea market. All coordinates are metres.

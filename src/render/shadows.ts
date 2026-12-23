@@ -48,7 +48,11 @@ export class CityShadows {
     vertexShader: `
       uniform float scaleFactor;
       void main(){
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position*scaleFactor,1.);
+        vec4 p=vec4(position*scaleFactor,1.);
+        #ifdef USE_INSTANCING
+          p=instanceMatrix*p;
+        #endif
+        gl_Position=projectionMatrix*modelViewMatrix*p;
       }`,
     fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
   })

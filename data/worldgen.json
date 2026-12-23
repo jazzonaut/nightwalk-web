@@ -6,6 +6,12 @@
     "minimum_street_m": 32
   },
   "seed": 12345,
+  "indigo_tower": {
+    "minimum_height_m": 100,
+    "minimum_span_m": 7,
+    "minimum_tiers": 3,
+    "chance": 0.78
+  },
   "planner": {
     "region_m": 960,
     "centre_spacing_avenues": 2,

@@ -36,12 +36,17 @@ try {
   await click('Return to current camera')
   assert.equal(await panel.locator('select').inputValue(), '')
   await panel.getByText('City of Landmarks', { exact: true }).click()
+  for (const name of ['Indigo gardens', 'Indigo lantern']) {
+    await panel.locator('select').selectOption(name)
+    assert.equal(await panel.locator('select').inputValue(), name)
+  }
   await panel.locator('select').selectOption('Holographic kiosk')
   for (const [group, label] of Object.entries({
     visibility: 'Range',
     after_dark: 'After dark',
     islands: 'Islands',
     facades: 'Facades',
+    indigo_tower: 'Indigo Tower',
     fleet: 'Fleet',
     motorway: 'Motorway',
     blocks: 'City',
