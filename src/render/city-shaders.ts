@@ -22,6 +22,8 @@ import { platformRoof } from './motor-models.ts'
 import { counterLightShader, displayLightShader, objectLightShader } from './object-lights.ts'
 import { lampConstants, pavementConstants, sidewalkTop } from './pavement.ts'
 import { shadowShader } from './shadows.ts'
+import avenueFinish from './shaders/avenue-finish.glsl?raw'
+import { cafeShader } from './night-owl-light.ts'
 import architecture from './shaders/architecture.glsl?raw'
 import atmosphere from './shaders/atmosphere.glsl?raw'
 import bevelShader from './shaders/bevel.glsl?raw'
@@ -142,13 +144,14 @@ export const wallFragmentShader =
   shadowShader +
   litSurface +
   surfaceShader +
+  cafeShader +
   vehicleLightShader +
   objectLightShader +
   windowShader +
   `
 uniform float shopBayWidth, retailWidth, vendingHeight;
 uniform vec3 areaTint[3],quarterTint[8];
-uniform sampler2D masonryMap,lettering;
+uniform sampler2D masonryMap,shopSigns;
 uniform float inkWeight;
 uniform vec4 inkRooms,inkFacade;
 uniform float masonryDetail,mutedNeon,baseWetness;
@@ -240,7 +243,7 @@ if(abs(P.y-lampHeight)<lampRange && abs(N.y)<.5){
     diffuse+=exposed*stoneField.a*stoneField.b*vec3(.064,.061,.055);
     lampRoughness=clamp(lampRoughness+exposed*(stoneField.b-.56)*.32,.12,1.);
 }
-vec3 direct=displayLight(rolled)+edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),diffuse,lampRoughness,.5);
+vec3 direct=cafeSpill(rolled)+displayLight(rolled)+edgeLight(N,rolled)+lampLight(rolled,normalize(cameraPosition-P),diffuse,lampRoughness,.5);
 if(abs(N.y)>.5){
 // Roofs share the tower's material. Ground grime fades over the first 60 m.
 float grime=(1.-smoothstep(0.,60.,P.y))*noise(P.xz*.1)*.4;
@@ -281,7 +284,14 @@ if(ground>0.&&L.y<shopTop){
       vec2 d=vec2(dx,max(0.,abs(L.y-ground-floorHeight+1.59)-.36));
       float reach=1.-smoothstep(frameEnd*detailFadeStart,frameEnd,distance(P,detailEye));
       vec3 glow=area==0?vec3(.39,.078,.014):area==1?vec3(.021,.165,.32):vec3(.21,.125,.27);
-      c+=mix(glow,enamel*.32,districtStrength)*reach*exp(-dot(d,d)*2.65);
+      // Rain boards shade the wall. Let the individual shop lamps graze
+      // the trim without bleaching the painted lettering on the shutters.
+      float crook=abs(shopTop-L.y-.41);
+      float patinaMask=clamp(.65+.44*stain,.4,1.);
+      vec3 spillTint=mix(glow,enamel*.32,districtStrength);
+      c+=spillTint*reach*exp(-dot(d,d)*2.65);
+      c+=reach*patinaMask*(.065*exp(-crook*2.7)+.033*exp(-dot(d,d)*.38))
+         *mix(spillTint,vec3(1.,.51,.21),.55);
     }
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
     return;
@@ -342,7 +352,7 @@ if(closeWall>0.){
     // Painted warehouse lettering survives in fragments above the shop fascias.
     vec2 ad=vec2(uv.x/w,q.y+.5);
     if(painted){
-      float ink=texture2D(lettering,vec2(ad.x,.75+.25*ad.y)).r;
+      float ink=texture2D(shopSigns,vec2(.5*ad.x,.875+.125*ad.y)).r;
       stone+=vec3(.143,.106,.064)*ink*smoothstep(.26,.65,grain.g+.32*grain.r-.2*leak);
     }
  }
@@ -639,6 +649,19 @@ if(!blocked&&cell.x>=0.&&cell.x<columns&&cell.y>=0.&&windowTop<=D.y-1.){
             glass*=.44+.56*smoothstep(.01,.16,-surround);
             glass=wetGlass(glass,vec2(P.x+P.z,P.y),max(pixel.x,pixel.y));
         }
+        // Catch the warm light from the recessed sills on the café's glazing.
+        if(cafeFront.w>0. && N.z>.5 && abs(P.z-cafeFront.z)<2. && abs(P.x-cafeFront.x)<13.){
+          float weight=cafeFront.w*(1.-smoothstep(3.,7.,cell.y));
+          float uplight=exp(-max(0.,q.y+pane.y)*5.);
+          glass+=weight*(vec3(.38,.128,.021)*uplight+vec3(.019,.032,.039)*stain);
+          col*=mix(vec3(1.),vec3(1.44,.95,.56),weight);
+        }
+        else if(ground>0.&&cell.y<=3.){
+          // Low glazing picks up a little district colour between occupied rooms.
+          float reach=1.-smoothstep(frameEnd*detailFadeStart,frameEnd,distance(P,detailEye));
+          vec3 wash=mix(vec3(.103,.047,.016),localTint*.095,variation);
+          glass+=wash*reach*exp(-max(0.,q.y+pane.y)*6.)*stain*(1.-.72*lit);
+        }
         col*=mix(vec3(1.),accent,style==3.?.32:.1);
         c=mix(c,(col*lit*blinds*(.75+.38*q.y)+glass)*(1.-.82*max(frame,transom)),coverage);
     }
@@ -674,6 +697,7 @@ gl_FragColor=vec4(backdrop(v,vec3(0.),0.),1.);}`
 export const groundFragmentShader =
   shadowShader +
   litSurface +
+  cafeShader +
   surfaceShader +
   vehicleLightShader +
   objectLightShader +
@@ -743,7 +767,7 @@ export function propShaders() {
         blade=vec2((side?abs(normal.x):abs(normal.z))*bladeId.x,dot(instanceMatrix[3].xz,vec2(.37,.61)));
         endDistance=fadeEnd;closure=bladeId.y;
         // Projecting enamel signs pivot from their top clevis. Move both faces together.
-        if(bladeId.x>=1.&&bladeId.x<=4.){
+        if(bladeId.x>=1.&&bladeId.x<5.){
           float phase=time*1.72+blade.y;
           float gust=sin(phase)+.36*sin(phase*1.67);
           float deflection=(.5-position.y)*.065*gust;
@@ -763,7 +787,7 @@ export function propShaders() {
       flat in float endDistance;
       flat in vec2 blade;
       varying vec2 signUV;
-      uniform sampler2D blades,boards;
+      uniform sampler2D blades,boards,shopSigns;
       uniform float fanSpeed;
       uniform float districtStrength;
       uniform float signSpeed,signBrightness;
@@ -837,6 +861,19 @@ export function propShaders() {
           return;
         }
         if(blade.x>0.){
+          float edition=fract(blade.x)*8.;
+          if(edition>0.){
+            float slot=(floor(blade.x)-1.)*4.+edition-1.;
+            vec2 span=vec2(64.,256.);
+            vec2 pixels=fwidth(signUV)*span;
+            float mip=clamp(log2(max(1.,max(pixels.x,pixels.y))),0.,4.);
+            vec2 pad=vec2(exp2(ceil(mip)))/span;
+            vec2 loc=vec2(1024.+64.*slot,1792.)+span*clamp(signUV,pad,1.-pad);
+            vec3 art=textureLod(shopSigns,loc/2048.,mip).rgb;
+            float power=closure<0.?1.:shopPower(shutter(closure));
+            gl_FragColor=vec4(fog(art*power*signBrightness+vec3(.006,.009,.014)),1.);
+            return;
+          }
           vec2 st=clamp(signUV,.015,.985);
           float t=time*signSpeed*(.9+.17*blade.x)+blade.y;
           if(blade.x==1.&&st.y>.88)
@@ -918,6 +955,14 @@ export function trimShaders() {
           trimNormal=basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
           albedo=color;
           if(joint==4.)albedo.b+=3.*step(.5,fract(dot(instanceMatrix[3].xz,vec2(.361,.713))));
+          // Stable changes of timber stain and replacement tile batches.
+          if(joint==7.||joint==8.){
+            vec2 address=floor(instanceMatrix[3].xz/12.);
+            float batch=fract(dot(address,vec2(.618,.317)));
+            albedo*=mix(vec3(.62,.85,.96),vec3(1.23,.91,.69),batch);
+          }
+          // Different ages of ballast on individual stretches of cornice.
+          if(joint==9.)albedo*=.18+.74*smoothstep(.22,.85,fract(dot(instanceMatrix[3].xyz,vec3(.317,.155,.893))));
           coating=joint;
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
         }`,
@@ -926,6 +971,8 @@ export function trimShaders() {
       shadowShader +
       finish +
       detailFade +
+      cafeShader +
+      avenueFinish +
       `
         varying vec3 albedo;
         centroid in vec3 trimNormal;
@@ -941,6 +988,7 @@ export function trimShaders() {
           vec3 c=finishSurface(base,n,v,faceMetres(P,n),.54,1.)*skyExposure(P,n);
           c+=displayLight(n)+lampLight(n,v,albedo,.38,.42);
           c+=flashPower*flash*boltLight*.14*sky;
+          if(coating>=5.)c=avenueFinish(coating,albedo,n,v,c,faceMetres(P,n));
           if(coating==1.)c=vec3(2.35,1.08,.42)*(.54+.46*max(0.,dot(n,v)));
           if(coating==3.)c=albedo*(.46+.54*max(0.,dot(n,v)));
           if(coating==4.){

@@ -26,6 +26,11 @@ import {
   balconyBrace,
   windowBox,
 } from './facade-models.ts'
+import { streetStyle, shopStyles, nightOwlLot, type ShopStyle } from './street-style.ts'
+import { boothScreen, canopySection, shopPier, streetSill } from './models/street-fronts.ts'
+import { canopyReach } from './models/indigo-tower.ts'
+import { avenueBay, avenuePier } from './models/avenue-bays.ts'
+import { nightOwlFront } from './models/night-owl.ts'
 import { balconySlabHeight } from './relief.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 
@@ -248,6 +253,16 @@ export class FacadeParts {
   readonly lintels: T.Matrix4[] = []
   /** Mounts below the outer timber rafters of street-facing market eaves. */
   readonly drops: T.Matrix4[] = []
+  /** Active café floor centre in metres, shared by the timber and pavement shaders. */
+  cafe?: T.Vector3
+  private fronts = new Map<ShopStyle, { roof: Casting; post: Casting; sill?: Casting }>()
+  private styles: ShopStyle[] = []
+  private screens: Casting[]
+  private sillReach = 0
+  private bay: Casting
+  private cornice: Casting
+  private pier: Casting
+  private marquee: Casting
   private frames: Casting[]
   private brackets: Casting[]
   private notices: Casting[]
@@ -265,6 +280,10 @@ export class FacadeParts {
   constructor(parent: T.Object3D, material: T.ShaderMaterial) {
     const model = (geometry: T.BufferGeometry, name: string) =>
       new Casting(parent, material, geometry, name)
+    this.bay = model(avenueBay(), 'Avenue bow windows')
+    this.cornice = model(avenueBay(true), 'Avenue cornices')
+    this.pier = model(avenuePier(), 'Avenue pilasters')
+    this.marquee = model(nightOwlFront(), 'Night Owl marquee')
     this.frames = windowSizes.map((_, i) => model(frameModel(i), 'Window surrounds ' + i))
     this.brackets = [0, 1, 2].map((area) => model(shopBracket(area), 'Shop brackets ' + area))
     this.eaves = [0, 1, 2].map((area) => model(shopEave(area), 'Shop eaves ' + area))
@@ -273,7 +292,15 @@ export class FacadeParts {
     this.guards = model(fanGuard(), 'Fan guards')
     this.braces = model(balconyBrace(), 'Balcony brackets')
     this.planters = [0, 1].map((i) => model(windowBox(i), 'Window boxes'))
+    this.screens = (['iron', 'tile', 'timber'] as const).map((style) =>
+      model(boothScreen(style), 'Booth screen ' + style),
+    )
     this.all = [
+      ...this.screens,
+      this.bay,
+      this.pier,
+      this.cornice,
+      this.marquee,
       ...this.frames,
       ...this.brackets,
       ...this.notices,
@@ -283,10 +310,23 @@ export class FacadeParts {
       this.braces,
       ...this.planters,
     ]
+    for (const style of shopStyles) {
+      if (style === 'original') continue
+      const roof = model(canopySection(style), 'Shop hood ' + style)
+      const post = model(shopPier(style), 'Shop pier ' + style)
+      const sill = style === 'bow' ? undefined : model(streetSill(style), 'Street sill ' + style)
+      this.fronts.set(style, { roof, post, sill })
+      this.all.push(roof, post)
+      if (sill) {
+        this.all.push(sill)
+        this.sillReach = Math.max(this.sillReach, sill.radius + floorHeight / 2)
+      }
+    }
   }
 
   /** Clear all instances and start a new upload centred on `eye`. */
   reset(eye: T.Vector3) {
+    this.cafe = undefined
     this.homes.length = 0
     this.drops.length = 0
     this.lintels.length = 0
@@ -295,8 +335,84 @@ export class FacadeParts {
     for (const model of this.all) model.reset()
   }
 
+  /** Fit each street refuge end independently, retaining some plain timber walls. */
+  addBooth(center: T.Vector3, seed: number) {
+    for (const side of [-1, 1]) {
+      const screen = this.screens[hash(seed, side, 0x437a) % (this.screens.length + 1)]
+      if (!screen) continue
+      // Outside of quarter.ts's 120 mm wall at 3.99 m.
+      const x = center.x + side * 4.05
+      const d2 = (x - this.eye.x) ** 2 + (center.y - this.eye.y) ** 2 + (center.z - this.eye.z) ** 2
+      if (d2 <= (this.range + screen.radius) ** 2)
+        screen.put(x, center.y, center.z, (side * Math.PI) / 2)
+    }
+  }
+
+  /** Mount the café at the existing refuge, allowing for the full canopy and upload step. */
+  addCafe(center: T.Vector3) {
+    if (center.distanceToSquared(this.eye) > (this.range + this.marquee.radius) ** 2) return
+    this.cafe = center
+    this.marquee.put(center.x, center.y, center.z, 0)
+  }
+
+  /** Fit up to six floors to the existing windows on bowed elevations.
+   * End bays span three windows each, with the remaining windows in the middle bay. */
+  private avenue(block: Block, face: number) {
+    const { min, max } = block.box
+    const side = face < 2,
+      axis = side ? 'z' : 'x'
+    const width = max[axis] - min[axis]
+    const columns = Math.floor((width - 2) / windowSpacing)
+    if (columns < 4) return
+    const base = groundFloorHeight + floorHeight
+    // Stop at a complete capital below the lowest sign. The curved cornice
+    // projects farther from the wall than the neon tubing.
+    let ceiling = max.y
+    for (const panel of block.panels ?? []) {
+      if (panel.angle === faceAngles[face])
+        ceiling = Math.min(ceiling, panel.y - panel.h / 2 - FRAME_CLEARANCE)
+    }
+    const levels = 3 * Math.min(2, Math.floor((ceiling - base - 0.5) / (3 * floorHeight)))
+    if (levels < 3) return
+    const groups = columns >= 9 ? [3, columns - 6, 3] : [columns]
+    const plane = (face % 2 ? min : max)[side ? 'x' : 'z']
+    const mid = (min[axis] + max[axis]) / 2
+    const place = (model: Casting, u: number, y: number, scale = 1) => {
+      const x = side ? plane : mid + u,
+        z = side ? mid + u : plane
+      if (
+        (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2 + (y - this.eye.y) ** 2 <=
+        (this.range + model.radius * Math.max(1, scale)) ** 2
+      )
+        model.put(x, y, z, faceAngles[face], 1, 1, scale)
+    }
+    for (let i = 0; i <= levels; i++) {
+      let start = (-columns * windowSpacing) / 2
+      const y = base + i * floorHeight
+      const pier = i % 3 === 0 && i + 3 <= levels
+      if (pier) place(this.pier, start, y)
+      for (const count of groups) {
+        const span = count * windowSpacing
+        place(i === levels ? this.cornice : this.bay, start + span / 2, y, count / 3)
+        start += span
+        if (pier) place(this.pier, start, y)
+      }
+    }
+  }
+
   /** Add the detail for one block section within range of the upload eye. */
   add(block: Block, plan: Frontage, fixtures: Fitting[]) {
+    // Only the ground section owns the shop row. Reuse these four choices
+    // for the canopy, bay dividers and the unobstructed windows above.
+    for (let face = 0; face < 4; face++) {
+      const style = streetStyle(block, plan, face)
+      this.styles[face] = style
+      if (
+        style === 'bow' &&
+        (block.id === nightOwlLot || !(plan.apartments && face === plan.front))
+      )
+        this.avenue(block, face)
+    }
     if (block.indigo) {
       if (block.box.min.y === 0) this.addShopfronts(block, plan)
       return
@@ -310,16 +426,28 @@ export class FacadeParts {
       plan,
       fixtures,
       this.eye,
-      this.range + Math.max(frames.radius, plantBounds),
+      this.range + Math.max(frames.radius, plantBounds, this.sillReach),
       (x, y, z, angle, key) => {
         if (plan.apartments && block.seed % 25 !== 0 && (key & 255) < homeSlots)
           this.homes.push({ x, y, z, key })
         frames.put(x, y, z, angle)
+        const face = faceAngles.indexOf(angle)
+        const sill =
+          y <= groundFloorHeight + 4 * floorHeight
+            ? this.fronts.get(this.styles[face])?.sill
+            : undefined
+        if (sill && !(plan.apartments && face === plan.front)) {
+          const line = y + floorHeight / 2
+          if (
+            line + 0.5 < block.box.max.y &&
+            !block.panels?.some((p) => p.angle === angle && Math.abs(line - p.y) < p.h / 2 + 0.5)
+          )
+            sill.put(x, line, z, angle)
+        }
         // Keep the decorative course on street elevations and clear of balcony brackets.
         const first = block.box.min.y || groundFloorHeight + floorHeight
         if (Math.abs(y - first - floorHeight / 2) > 0.01 || block.stationFace || block.gallery)
           return
-        const face = faceAngles.indexOf(angle)
         if (face === plan.service || !(plan.streetMask & (1 << face))) return
         const [width, height] = windowSizes[block.seed & 3]
         const room = (floorHeight - height) / 2 - 0.24
@@ -354,7 +482,10 @@ export class FacadeParts {
       const face = (faceId % 2 ? min : max)[normal]
 
       // Eaves are split into equal sections no wider than the modelled eave.
-      const eave = this.eaves[plan.area]
+      const kit =
+        block.id === nightOwlLot && faceId === 2 ? undefined : this.fronts.get(this.styles[faceId])
+      const eave = kit?.roof ?? this.eaves[plan.area]
+      const depth = kit ? Math.max(1.34, canopyReach(!!(plan.boulevardMask & (1 << faceId)))) : 1
       const sections = Math.ceil(width / eaveWidth),
         sectionWidth = width / sections
       for (let i = 0; i < sections; i++) {
@@ -363,10 +494,18 @@ export class FacadeParts {
           (eye[along] - u) ** 2 +
             (eye[normal] - face) ** 2 +
             (eye.y - groundFloorHeight - floorHeight) ** 2 <=
-          (this.range + eave.radius) ** 2
+          (this.range + eave.radius * depth) ** 2
         ) {
-          eave.put(side ? face : u, shopTop, side ? u : face, angle, 1, 1, sectionWidth / eaveWidth)
-          if (plan.area === 0 && plan.streetMask & (1 << faceId) && i % 3 === 1) {
+          eave.put(
+            side ? face : u,
+            shopTop,
+            side ? u : face,
+            angle,
+            depth,
+            1,
+            sectionWidth / eaveWidth,
+          )
+          if (!kit && plan.area === 0 && plan.streetMask & (1 << faceId) && i % 3 === 1) {
             const outward = faceId % 2 ? -1 : 1
             const lip = face + outward * 1.11
             this.drops.push(
@@ -380,7 +519,7 @@ export class FacadeParts {
 
       // A bracket on every bay divider; a notice on street-facing dividers by chance. The divider
       // behind a café booth door is open, so it carries neither.
-      const bracket = this.brackets[plan.area],
+      const bracket = kit?.post ?? this.brackets[plan.area],
         notice = this.notices[plan.area]
       for (let i = 0; i <= bays; i++) {
         if (!hasDivider(faceId, i, bays, width, block.seed)) continue

@@ -18,7 +18,7 @@ import type { World } from './world.ts'
 export const booth = { halfWidth: 4.21, halfDepth: 1.35, height: 3.33, table: 2.1, seat: 0.84 }
 
 /** Distance in metres from a building's front face to its street booth centre. */
-const BOOTH_SETBACK_M = 1.42
+export const BOOTH_SETBACK_M = 1.42
 
 /** Distance in metres a rooftop terrace sits behind the front parapet. */
 const TERRACE_SETBACK_M = 2

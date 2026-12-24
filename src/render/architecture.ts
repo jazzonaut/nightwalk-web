@@ -9,7 +9,7 @@ import type { Block } from '../core/buildings.ts'
 import { shopCode, shopBay } from '../core/city-life.ts'
 import { detailFraction, worldgen, scenery } from '../core/config.ts'
 import { frontage, type Frontage } from '../core/frontage.ts'
-import { boothFront } from '../core/refuges.ts'
+import { boothFront, refuges } from '../core/refuges.ts'
 import { chunkSize } from '../core/roads.ts'
 import { ownerPadding } from '../core/regional-plan.ts'
 import { fraction, hash } from '../core/seed.ts'
@@ -17,6 +17,7 @@ import { markets, marketLayout } from '../core/viaduct.ts'
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
 import { residentialGallery } from './models/residential-gallery.ts'
+import { nightOwlLot, shopEdition } from './street-style.ts'
 import { frameRange } from './facade-models.ts'
 import { FacadeParts, hasDivider } from './facade-parts.ts'
 import { canopyReach } from './models/indigo-tower.ts'
@@ -25,6 +26,14 @@ import { relief, addFacadeRelief, type Vent } from './relief.ts'
 import { castCityShadow } from './shadows.ts'
 
 const { facades, shops, visibility } = scenery
+// Height and projection in metres. Stay inside the original bracket reach.
+const bladeSizes = [
+  [2.22, 0.61],
+  [1.84, 0.57],
+  [2.12, 0.52],
+  [1.55, 0.54],
+  [1.96, 0.6],
+] as const
 const {
   floor_height: floorHeight,
   ground_floor_height: groundFloorHeight,
@@ -352,10 +361,14 @@ function addShopfronts(
         // A projecting blade sign on its bracket; the sign carries the bay's closure id.
         if ((tile > 2 && tile !== 4) || fraction(k + 17, code) >= scenery.interiors.sign_chance)
           continue
-        const offset = facing * width * ((k + 0.22) / bays - 0.5)
+        const edition = shopEdition(code, k)
+        const inset = edition === 0 ? 0.22 : edition === 4 ? 0.87 : 0.12
+        const offset = facing * width * ((k + inset) / bays - 0.5)
         const art = tile === 4 ? 4 : tile + 1
         trim(offset, 4.55, 0.78, 0.09, 0.09, 1.18, steel)
-        trim(offset, 3.52, 1.1, 0.14, 2.22, 0.61, steel, art)
+        // Eighths store the edition exactly while preserving the integer fixture ID.
+        const [h, d] = bladeSizes[edition]
+        trim(offset, 4.63 - h / 2, 1.1, 0.14, h, d, steel, art + edition / 8)
         out.boxes[out.boxes.length - 1].closure = closure
       }
     }
@@ -628,6 +641,17 @@ export class Architecture {
 
     for (const cell of world.cells.values()) {
       if (cell.i < minX || cell.i > maxX || cell.j < minZ || cell.j > maxZ) continue
+
+      // Only the original junction's Night Owl, and only when its street booth exists.
+      const cafe =
+        cell.i === 0 &&
+        cell.j === -1 &&
+        cell.blocks.find((b) => b.id === nightOwlLot && b.box.min.y === 0)
+      for (const site of refuges(cell)) {
+        if (site.roof) continue
+        if (cafe && site.seed === cafe.seed) this.parts.addCafe(site.center)
+        else this.parts.addBooth(site.center, site.seed)
+      }
 
       // Three stalls per market bay under the viaduct.
       for (const { x, z, side } of markets(cell))

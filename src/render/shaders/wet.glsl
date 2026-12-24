@@ -21,6 +21,24 @@ uniform vec4 stopRoof;
 varying vec3 surfaceNormal;
 varying vec4 edgeDistance;
 
+// Use the same linear segments as the curb mesh, including on the plot
+// behind it. The two road edges peak at opposite ends of the link.
+vec2 wingDepth(vec2 t){
+    return smoothstep(vec2(0.),vec2(1.),min(4.*t,1.5-2.*t));
+}
+vec2 sampledDepth(vec2 t){
+    vec2 knot=floor(t*wingSteps);
+    return mix(wingDepth(knot/wingSteps),wingDepth((knot+1.)/wingSteps),fract(t*wingSteps));
+}
+vec4 bendEdges(vec2 center,vec2 delta,vec2 linkDistance){
+    ivec2 address=ivec2(mod(round(center/grid),tableSize));
+    vec4 spans=texelFetch(streetBends,address,0);
+    vec2 span=vec2(delta.y<0.?spans.z:spans.w,delta.x<0.?spans.x:spans.y);
+    if(all(equal(span,vec2(0.))))return vec4(0.);
+    vec2 t=clamp(linkDistance.yx/max(abs(span),vec2(1.)),0.,1.);
+    vec2 first=sampledDepth(t),last=sampledDepth(1.-t);
+    return vec4(sign(span)*(first-last),abs(sign(span))*(first+last))*(.5*curbInset);
+}
 float grain(vec2 uv){return texture2D(puddleNoise,uv).r;}
 float puddleMask(vec2 p){
     if(puddleSettings.x<=0.)return 0.;
@@ -160,7 +178,11 @@ void main(){
     fadeDetail(bankEnd);
     #endif
     #if defined(SIDEWALK) && !defined(QUAY)
-    if(footway<.5&&bankDistances(p).x<channelLayout.w)discard;
+    float shoreGap=bankDistances(p).x-channelLayout.w;
+    if(footway<.5&&shoreGap<0.)discard;
+    // The extra strip along an avenue is ordinary paving on land. Blend
+    // into the deck only at a bank, including flat canal crossings.
+    float deckFinish=footway>.5&&footway<1.5 ? 1.-smoothstep(-2.,0.,shoreGap) : 0.;
     // Share the raised span's coverage mask, including in reflections.
     if(elevated>.5)fadeDetail(structureEnd);
     #endif
@@ -182,19 +204,29 @@ void main(){
     base=quayStone*(.94+.12*variation);
     #endif
     base*=1.5-.88*seam;
-    float edge=min(min(edgeDistance.x,edgeDistance.y),min(edgeDistance.z,edgeDistance.w));
+    vec4 kerbs=edgeDistance;
+    #ifndef QUAY
+    if(footway<.5 && min(min(kerbs.x,kerbs.y),min(kerbs.z,kerbs.w))<2.){
+        vec2 col=street(p.x),row=street(p.y);
+        vec2 center=vec2(col.x,row.x),delta=p-center;
+        vec4 bend=bendEdges(center,delta,abs(delta)-vec2(col.y,row.y)-approachClearance);
+        vec2 extra=bend.zw-sign(delta)*bend.xy;
+        kerbs+=extra.xxyy;
+    }
+    #endif
+    float edge=min(min(kerbs.x,kerbs.y),min(kerbs.z,kerbs.w));
     curb=step(.5,surfaceNormal.y)*(1.-smoothstep(curbWidth*.85,curbWidth,edge));
-    bool westEast=min(edgeDistance.x,edgeDistance.y)<min(edgeDistance.z,edgeDistance.w);
+    bool westEast=min(kerbs.x,kerbs.y)<min(kerbs.z,kerbs.w);
     float along=westEast?p.y:p.x;
     float block=floor(along/streetSpacing.x);
     float edgeAxis=westEast?p.x:p.y;
-    float edgeOrigin=edgeAxis+(min(edgeDistance.x,edgeDistance.z)==edge?-edge:edge);
+    float edgeOrigin=edgeAxis+(min(kerbs.x,kerbs.z)==edge?-edge:edge);
     if(surfaceNormal.y>.5&&edge<2.&&footprint<.14){
         vec2 key=vec2(block,round(edgeOrigin*4.)+(westEast?.5:0.));
         decal=paper(vec2(mod(along,streetSpacing.x),edge),key,footprint);
     }
     // Scuffed amber curb paint breaks into short strips near the corners.
-    float corner=max(min(edgeDistance.x,edgeDistance.y),min(edgeDistance.z,edgeDistance.w));
+    float corner=max(min(kerbs.x,kerbs.y),min(kerbs.z,kerbs.w));
     float stripeWear=smoothstep(-.16,.06,wear)*(1.-smoothstep(.04,.18,footprint));
     float stripeMask=curb*(1.-smoothstep(3.,5.,corner))*stripeWear*decalStrength;
     stripeMask*=1.-smoothstep(.49-footprint,.49+footprint,abs(mod(along,1.4)-.7));
@@ -210,15 +242,9 @@ void main(){
     bool access=(code&(delta.x<0.?128:64))!=0;
     code=code&63;
     // Follow the same two quarter-point extensions as the pavement mesh.
-    vec4 spans=texelFetch(streetBends,address,0);
-    vec2 span=vec2(delta.y<0.?spans.z:spans.w,delta.x<0.?spans.x:spans.y);
-    vec2 t=clamp(linkDistance.yx/max(abs(span),vec2(1.)),0.,1.);
-    vec2 first=smoothstep(vec2(0.),vec2(1.),min(4.*t,1.5-2.*t));
-    vec2 last=smoothstep(vec2(0.),vec2(1.),min(4.-4.*t,2.*t-.5));
-    vec2 offset=sign(span)*(first-last)*(.5*curbInset);
-    vec2 inset=abs(sign(span))*(first+last)*(.5*curbInset);
-    ns+=vec2(offset.x,-inset.x);
-    ew+=vec2(offset.y,-inset.y);
+    vec4 bend=bendEdges(vec2(ns.x,ew.x),delta,linkDistance);
+    ns+=vec2(bend.x,-bend.z);
+    ew+=vec2(bend.y,-bend.w);
     paint=markings(p,ns,ew,code,access);
     // Utility trench repairs and irregular bitumen seams follow the curb.
     vec2 roadUV=abs(p.x-ns.x)<ns.y?p-vec2(ns.x,0.):p.yx-vec2(ew.x,0.);
@@ -360,6 +386,43 @@ void main(){
 #ifndef SIDEWALK
     color+=decal.rgb*decal.a*vec3(.13,.15,.22);
 #endif
+    // Repaired slabs on the public sidewalks. Retain the pavement's joint grid,
+    // mineral grain and puddles so the film breaks up at the existing seams.
+    vec2 cafeOffset=abs(p-cafeFront.xz);
+    float polish=cafeFront.w*(1.-smoothstep(11.7,13.5,cafeOffset.x))*
+        (1.-smoothstep(2.7,5.,cafeOffset.y))*step(.9,N.y)*(1.-smoothstep(.2,.6,abs(P.y-cafeFront.y)));
+    #ifdef SIDEWALK
+    // The café retains its double inlay. Ordinary footways have variable
+    // stone grades between intersections and no decorative kerb strip.
+    float inlay=polish;
+    #ifndef QUAY
+    if((footway<1.5 || (footway>3.5 && footway<4.5)) && surfaceNormal.y>.9){
+        float grade=hash(floor((p+vec2(.8,.4))/grid)+.37);
+        float nearWalk=1.-smoothstep(.05,.24,footprint);
+        polish=max(polish,(.35+.46*grade)*nearWalk*(1.-curb)*(1.-deckFinish));
+    }
+    #endif
+    if(polish>0.){
+        float bevel=1.-smoothstep(.012,.036+footprint,min(slab.x,slab.y));
+        float lip=max(0.,bevel-1.6*seam)*(1.-smoothstep(.02,.09,footprint));
+        float border=abs(abs(cafeOffset.y-2.09)-.062);
+        float brass=(1.-smoothstep(.012,.012+footprint,border))*(1.-smoothstep(.04,.16,footprint));
+        // Rough replacement flags break up the reflection and interrupt the inlay.
+        vec2 flag=floor(p/vec2(1.6,.8)+.5);
+        float replacement=step(.83,hash(flag+17.));
+        float grit=surfaceWear*clamp(.56*replacement+smoothstep(.53,.71,.64*gritField.b+.36*variation)+.33*seam,0.,1.);
+        brass*=inlay*(1.-grit);
+        color*=1.-polish*(.32*seam+.22*variation);
+        color+=polish*grit*vec3(.026,.019,.012)*(.35+gritField.a);
+        rough=mix(rough,.65,polish*grit*(1.-water));
+        polish*=1.-.81*grit;
+        color+=polish*(vec3(.044,.045,.055)*lip+vec3(.19,.084,.024)*brass)*(1.-seam);
+    }
+    #endif
+    color+=cafeSpill(N)*(.45+.56*variation);
+    polish*=smoothstep(.0,.45,moisture);
+    spec*=1.+polish*(1.9+1.4*water);
+    rough*=1.-polish*(.24+.19*variation);
     // Wet aggregate spreads near-normal lamp highlights across the asphalt.
     float overhead=smoothstep(.45,.95,V.y);
     color+=lampLight(N,V,base,rough*(1.+.12*overhead),spec*(1.+.3*overhead))+craftLight(N)+objectLight(N);
@@ -383,9 +446,9 @@ void main(){
         float zebra=1.-smoothstep(stripe*.5-footprint,stripe*.5+footprint,bar);
         float band=(1.-smoothstep(laneHalf-.7,laneHalf-.4,axis))*zebra;
         color+=vec3(.105,.096,.078)*band*(1.-smoothstep(.25,.8,footprint))*(.64+.36*variation)*float(footway<2.5&&N.y>.9);
-    }else if(footway>.5){
+    }else if(deckFinish>0.){
         float inlay=abs(edge-.52);
-        color+=vec3(.032,.021,.011)*(.38+.62*(1.-seam))+.11*quayColor*(1.-smoothstep(.035,.035+footprint,inlay));
+        color+=deckFinish*(vec3(.032,.021,.011)*(.38+.62*(1.-seam))+.11*quayColor*(1.-smoothstep(.035,.035+footprint,inlay)));
     }
     #endif
     #endif
@@ -419,7 +482,7 @@ void main(){
         #ifdef SIDEWALK
         ref*=1.-.8*seam;
         #endif
-        float fresnel=pow(1.-abs(V.y),4.);
+        float fresnel=pow(1.-abs(V.y),4.)+polish*.18;
         color+=min(ref,vec3(3.))*(.038+.40*fresnel)*spec*wet*(.57+.48*water)*(1.-.88*cover)
             *clamp(1.+wear-.6*decal.a,.2,1.5);
     }

@@ -443,6 +443,19 @@ export class City {
     this.port.courts.update(game.world.ways, game.world.courts, game.world.skyLinks, eye, game.time)
     this.debris.update(eye)
     this.architecture.update(game.world, eye)
+    const cafe = this.architecture.parts.cafe
+    const front = this.uniforms.cafeFront.value
+    if (cafe) {
+      const end = this.uniforms.frameEnd.value
+      const fade =
+        1 -
+        T.MathUtils.smoothstep(
+          cafe.distanceTo(eye),
+          end * scenery.visibility.fade_start_fraction,
+          end,
+        )
+      front.set(cafe.x, cafe.y, cafe.z, fade)
+    } else front.w = 0
     this.nightlife.setCounters(this.stalls, eye)
     this.updateDisplayLights(eye, time, game.world)
     this.updateCounterLights(eye, time)

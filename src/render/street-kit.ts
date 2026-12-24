@@ -10,6 +10,7 @@ import { Runoff } from './runoff.ts'
 import { shadowShader } from './shadows.ts'
 import { StaticInstances } from './visibility.ts'
 import bevelShader from './shaders/bevel.glsl?raw'
+import { cafeShader } from './night-owl-light.ts'
 import stockShader from './shaders/stock.glsl?raw'
 import finish from './shaders/finish.glsl?raw'
 import fade from './shaders/detail-fade.glsl?raw'
@@ -125,6 +126,7 @@ export class StreetKit extends Batch {
  }`,
         fragmentShader:
           atmosphereShader +
+          cafeShader +
           shadowShader +
           finish +
           bevelShader +
@@ -186,6 +188,7 @@ export class StreetKit extends Batch {
      c*=1.-.7*max(seam.x,seam.y);
    }
    c*=skyExposure(P,N);
+   c+=cafeSpill(N)*(.24+tint);
    c+=lampLight(N,eye,tint,timber?.62:.39,.4);
    c*=.61+.39*smoothstep(-.5,-.24,local.y+abs(N.y));
    c+=tint*flashPower*flash*boltLight*.25;

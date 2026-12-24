@@ -71,8 +71,8 @@ const eastWest = west | east,
   northSouth = north | south
 
 /**
- * Pavement tile kinds, encoded into the `roadEdges` attribute. Kinds 1-3 replace the north edge
- * slot with their negative value; link kinds 5 and 6 sit above the south edge bit in `w`.
+ * Pavement tile kinds, encoded above the south edge bit in roadEdges.w.
+ * The wing meshes separately use a negative north slot.
  */
 const TileKind = {
   plain: 0,
@@ -334,14 +334,12 @@ export class Pavement {
   ) {
     if (this.tileCount >= this.edges.count) throw Error('Pavement capacity exceeded')
     this.mirrorCoverage.tile(x, z, X, Z, startRise, endRise)
-    // Kinds 1-3 (bridge footway, zebra table, crossing ramp) replace the north slot.
-    // Link kinds 5 (east-west) and 6 (north-south) add kind * 2 above the south edge bit.
     this.edges.setXYZW(
       this.tileCount,
       edges & west ? 1 : 0,
       edges & east ? 1 : 0,
-      kind && kind <= TileKind.crossingRamp ? -kind : edges & north ? 1 : 0,
-      (edges & south ? 1 : 0) + (kind >= TileKind.linkEastWest ? kind * 2 : 0),
+      edges & north ? 1 : 0,
+      (edges & south ? 1 : 0) + kind * 2,
     )
     const matrix = this.transform
     matrix.makeScale(X - x, sidewalkTop, Z - z)
@@ -414,8 +412,8 @@ export class Pavement {
         const eastMask = this.node(nextCol, row).mask,
           southMask = this.node(col, nextRow).mask
         const corner =
-          (mask & south ? west : 0) |
-          (eastMask & south ? east : 0) |
+          (mask & south && !major ? west : 0) |
+          (eastMask & south && nextCol.half !== crossingHalf ? east : 0) |
           (mask & east ? north : 0) |
           (southMask & east ? south : 0)
         const bayDepth = slipWidth + roads.sidewalk_width
@@ -466,7 +464,8 @@ export class Pavement {
         // Split both footways at the same grade changes as the physical deck.
         const deck = deckProfile(pairAt((top + end) / 2), x / roads.major_spacing)
         for (const sign of [-1, 1]) {
-          const start = mask & (sign < 0 ? west : east) ? bottom : top
+          const approach = sign < 0 ? west : east
+          const start = mask & approach ? bottom : top
           const cuts = [start, ...(deck?.knots.filter((k) => k > start && k < end) ?? []), end]
           for (let k = 1; k < cuts.length; k++) {
             const a = cuts[k - 1],
@@ -476,7 +475,9 @@ export class Pavement {
               a,
               sign < 0 ? x - half : right,
               b,
-              sign < 0 ? east : west,
+              (sign < 0 ? east : west) |
+                (a === bottom && mask & approach ? north : 0) |
+                (b === end && southMask & approach ? south : 0),
               TileKind.bridgeFootway,
               deck?.height(a),
               deck?.height(b),
@@ -582,7 +583,7 @@ const float ambientScaleRoad=${worldgen.materials.road.ambient_scale.toFixed(3)}
 const vec3 albedo=${color(worldgen.materials.road.color)};
 const float dryRoughness=${worldgen.materials.road.roughness.toFixed(3)};
 #endif
-const float approachClearance=${approachClearance.toFixed(4)},curbInset=${roads.curb_extension.toFixed(4)};
+const float approachClearance=${approachClearance.toFixed(4)},curbInset=${roads.curb_extension.toFixed(4)},wingSteps=${wingSteps}.;
 const float grid=${gridSpacing.toFixed(3)},tableSize=${tableSize}.;
 ${dashConstants}
 const float halfLine=${(paint.center_line_width * 0.75).toFixed(3)};

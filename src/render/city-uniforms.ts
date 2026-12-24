@@ -11,6 +11,7 @@ import type { CraftLights } from './craft-lights.ts'
 import { frameRange } from './facade-models.ts'
 import { localTint, noticeAtlas, streetAtlas } from './districts.ts'
 import { letteringAtlas } from './lettering.ts'
+import { shopSigns } from './textures/shop-signs.ts'
 import type { ObjectLights } from './object-lights.ts'
 import type { CityShadows } from './shadows.ts'
 import type { SkyMap } from './sky.ts'
@@ -115,6 +116,7 @@ interface CityUniformSources {
  */
 export function createCityUniforms(sources: CityUniformSources) {
   const { textures, shadows, craftLights, objectLights, displays, counters } = sources
+  const lettering = letteringAtlas()
   return {
     portal: { value: new T.Vector4() },
     portalY: { value: new T.Vector2() },
@@ -154,7 +156,8 @@ export function createCityUniforms(sources: CityUniformSources) {
         anisotropy: 8,
       }),
     },
-    lettering: { value: letteringAtlas() },
+    lettering: { value: lettering },
+    shopSigns: { value: shopSigns(lettering) },
     nightCycle: { value: scenery.blocks.night_cycle_seconds },
     masonryDetail: { value: scenery.blocks.masonry_detail },
     rooms: artwork(textures, roomsUrl),
@@ -185,6 +188,7 @@ export function createCityUniforms(sources: CityUniformSources) {
       value: Object.assign(textures.load(broadsidesUrl), { colorSpace: T.SRGBColorSpace }),
     },
     footfall: { value: new T.Vector4() },
+    cafeFront: { value: new T.Vector4() },
     refuge: { value: new T.Vector3(0, -1000, 0) },
     flyers: {
       value: Object.assign(textures.load(flyersUrl), { colorSpace: T.SRGBColorSpace }),

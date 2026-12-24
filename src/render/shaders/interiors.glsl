@@ -178,7 +178,7 @@ vec3 reflectedDisplays(vec3 ray){
     return result;
 }
 
-vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3 normal,float power,float seed){
+vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3 normal,float power,float seed,uint edition){
     float fade=nearGlass()*smoothstep(.0,.24,shopDepth);
     if(fade<=0.)return original;
     vec2 uv=(local-vec2(.057,.055))/vec2(.886,.684);
@@ -237,7 +237,14 @@ vec3 displayBay(vec3 original,vec2 local,float bayWidth,float lod,uint tile,vec3
     float rim=1.-clamp(dot(normal,eye),0.,1.);
     vec3 street=streetReflection(reflected,1.65+.32*lod)+reflectedDisplays(reflected);
     shop+=glassReflection*(.045*original+street*(.46+1.65*rim*rim));
-    float frame=abs(fract(uv.x*4.+.5)-.5)*aperture.x*.25;
+    // Vary the pane rhythm and transom, keeping the handles on the centre joint.
+    float panes=edition==1u?2.:edition==3u?6.:4.;
+    float frame=abs(fract(uv.x*panes+.5)-.5)*aperture.x/panes;
+    if(edition==2u||edition==4u){
+        float rail=edition==2u?.81:.27;
+        frame=min(frame,abs(uv.y-rail)*aperture.y);
+        if(uv.y<rail && edition==4u)shop*=.52;
+    }
     float aa=.012*exp2(lod);
     float metal=1.-smoothstep(.028,.028+aa,frame);
     shop=mix(shop,vec3(.012,.016,.034)+hue*.034,metal);

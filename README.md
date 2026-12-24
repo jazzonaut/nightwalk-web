@@ -2,65 +2,76 @@
 
 **[Play in your browser](https://jazzonaut.github.io/nightwalk-web/)** · [Run locally](#run-locally) · [Controls](#controls) · [Scenery comparisons](https://jazzonaut.github.io/nightwalk-web/catalog/)
 
-**Nightwalk** is a first-person exploration game set in a rain-soaked procedural city. Walk through night markets, ride transit, drive or fly above the streets.
+**Nightwalk** is a first-person exploration game set in a rain-soaked procedural city. Walk through night markets, take a lift to the skywalk shops or ride a suspended gondola over the river. Drive, fly or build your own zipline routes between rooftops.
 
-![A view over the night market and a city bus beneath neon-lit towers](docs/media/nightwalk-avenue.jpg)
+![The Night Line ferry at South Quay, with its cabin lights reflected in the water beneath the towers](docs/media/nightwalk-avenue.jpg)
 
 ## Start playing
 
-Use a browser with WebGL 2 and a touchscreen or keyboard and mouse. Select **New game**, choose a difficulty and press **Start game**. Observer lets you explore without scoring.
+Use a browser with WebGL 2 and a touchscreen or keyboard and mouse. Choose **City tour** for a guided view, or select **New game**, choose a difficulty and press **Start game**.
 
-- **Explore on foot.** Head towards the first pink pickup to reach the night market. Watch commuters queue for the bus, walk into an open shop or follow the river past piers and bridges. The city seed determines each neighbourhood’s colours, public spaces and rooftop landmarks.
-- **Ride or pilot.** Press **T** to find the N07 bus or A02 air shuttle. For a flight of your own, use **Tab** to reach a low drifter, aim at it and press **F** to board, then **G** to pilot.
-- **Take a street challenge.** Press **C** for a courier job or **R** to race through six checkpoints. You can switch between walking, flying and riding along the way.
+**Observer** is the default. You can explore without scoring and place unlimited ziplines. Choose **Explorer** to earn points, build combos and spend points on cables. **Wanderer** and **Architect** increase equipment costs and limit you to four and two cables respectively.
+
+### A first walk from the waterfront
+
+- **East to the market.** Follow the avenue east and turn south into the market aisle for the first pink pickup. Continue east to Last Stop. Look under the van’s tailgate for the sleeping tabby. When the record shop closes, listen for the music moving to an upstairs radio.
+- **West to the skywalk.** Press **V** for walking only. Press **L** outside to find a lift, then **L** at the doors to call it. Inside, select **Skywalk** with **K** or the wheel and press **L** to go up to the bridge shops.
+- **Take a seat.** Press **X** near a bench or in a café booth to sit, then **H** to hide the HUD. Watch the windows across the street for residents playing piano, dancing, eating supper or watching TV. Press **H** again to restore the HUD and move to stand.
+
+### Your first rooftop
+
+1. If walking only is on, press **V** to turn it off. Press **Tab**, look up and hold **W** to fly.
+2. Line up over a roof, switch off flight and collect the floating pickup.
+3. Press **3** for **Zipline** and click two clear surfaces. The preview shows the span and any obstruction. Press **E** near the cable to ride it and **Space** to detach or transfer.
+
+For a timed challenge, press **C** to intercept a courier or **R** to race through six checkpoints. Switch off flight to count a gate.
 
 ## Mobile and offline play
 
 Drag the stick to move and push past the ring to run. Swipe the view to look around. Hold **Jump** to use the jetpack. Use **+** and **−** to switch equipment or zoom. Tap **Actions** for flight and nearby interactions, or pause for the full list and **Controls & help**. New touch players start on **Very low**. Adjust the performance preset under **Settings → Graphics**.
 
-Open the release over HTTPS and wait for **Ready offline** before disconnecting. The initial download includes music and models (about 43 MB). Browser storage can be cleared or evicted. Reopen online to restore it. Choose **Install app** when offered, or use **Share → Add to Home Screen** on iPhone and iPad. **Fullscreen** appears on the title and pause screens where supported. Close all open copies of the game to allow a downloaded update to take effect.
-
-## Your first rooftop
-
-1. Walk east along the avenue and turn south into the market aisle for the first pickup.
-2. Press **Tab**, look up and hold **W** to fly. Land on a roof and collect its floating solid.
-3. Equip **Zipline** and click two clear surfaces to connect them. The preview shows the span and any obstruction.
+Open the release over HTTPS and wait for **Ready offline** before disconnecting. The initial download includes music and models. Browser storage can be cleared or evicted. Reopen online to restore it. Choose **Install app** when offered, or use **Share → Add to Home Screen** on iPhone and iPad. **Fullscreen** appears on the title and pause screens where supported. Close all open copies of the game to allow a downloaded update to take effect.
 
 ## Controls
 
 Middle click to open the action wheel. Change bindings in **Settings → Controls**.
 
-Equip the **Rifle** to shoot. **Q** toggles Overclock. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. In flight, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel.
+Equip the **Rifle** to shoot. **Q** toggles Overclock. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. During a Thread shot, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel.
 
-| Default input       | Action                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| Mouse, WASD, Shift  | Look, move and sprint                                                                       |
-| Space               | Jump, hold for thrust, detach from a cable or transfer to another                           |
-| Tab, mouse, W       | Toggle flight, aim up or down and fly forward                                               |
-| Q, wheel            | Toggle overhead view and zoom with the rifle stowed                                         |
-| Wheel               | Cycle equipment or zoom raised optics                                                       |
-| Left click          | Use the equipped tool or interact with the current target                                   |
-| Right click         | Toggle optics, remove a cable or cancel a pending anchor                                    |
-| E                   | Attach to a cable or use a vehicle interaction                                              |
-| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof                         |
-| T                   | Find the N07 bus or A02 shuttle with the rifle stowed                                       |
-| G                   | Take the wheel or return to passenger mode in an open lane                                  |
-| W, S                | Accelerate or brake while driving. S reverses immediately at rest                           |
-| A, D                | Steer on the road or roll in the air                                                        |
-| Q while driving     | Apply the handbrake                                                                         |
-| Shift while driving | Hold for progressively stronger Nitro                                                       |
-| Space while driving | Jump with all four wheels loaded                                                            |
-| Q + Space           | High jump for flips                                                                         |
-| Q + W / S in air    | Pitch forward / backward                                                                    |
-| Q + A / D in air    | Fast barrel roll                                                                            |
-| E while driving     | Right a stopped, overturned vehicle                                                         |
-| Shift+G             | Start guided driving as a passenger                                                         |
-| M                   | Request or cancel a motorway ramp                                                           |
-| C, R                | Start a courier job or checkpoint race. Press either again to cancel                        |
-| N                   | Enter the street tour. Any key returns                                                      |
-| 1–5, 0              | Select equipment in wheel order, skipping empty hands. Use 0 for empty hands when available |
-| ↑ / ↓               | Previous / next visual preset                                                               |
-| Escape              | Pause or release the pointer                                                                |
+| Default input       | Action                                                               |
+| ------------------- | -------------------------------------------------------------------- |
+| Mouse, WASD, Shift  | Look, move and sprint                                                |
+| Space               | Jump, hold for thrust, detach from a cable or transfer to another    |
+| V                   | Toggle walking only, which disables flight and jetpack thrust        |
+| L, K                | Find, call or send a lift with L. Choose a floor with K or the wheel |
+| X, H                | Sit or stand with X. Hide or show the HUD with H                     |
+| Tab, mouse, W       | Toggle flight, aim up or down and fly forward                        |
+| Q, wheel            | Toggle overhead view and zoom with the rifle stowed                  |
+| Wheel               | Cycle equipment or zoom raised optics                                |
+| Left click          | Use the equipped tool or interact with the current target            |
+| Right click         | Toggle optics, remove a cable or cancel a pending anchor             |
+| E                   | Attach to a cable or use a vehicle interaction                       |
+| F                   | Board a vehicle, join a queue at a stop or step onto a vehicle roof  |
+| T                   | Find the N07 bus or A02 shuttle with the rifle stowed                |
+| Shift+T             | Cycle through additional transit services nearby                     |
+| G                   | Take the wheel or return to passenger mode in an open lane           |
+| W, S                | Accelerate or brake while driving. S reverses immediately at rest    |
+| A, D                | Steer on the road or roll in the air                                 |
+| Q while driving     | Apply the handbrake                                                  |
+| Shift while driving | Hold for progressively stronger Nitro                                |
+| Space while driving | Jump with all four wheels loaded                                     |
+| Q + Space           | High jump for flips                                                  |
+| Q + W / S in air    | Pitch forward / backward                                             |
+| Q + A / D in air    | Fast barrel roll                                                     |
+| E while driving     | Right a stopped, overturned vehicle                                  |
+| Shift+G             | Start guided driving as a passenger                                  |
+| M                   | Request or cancel a motorway ramp                                    |
+| C, R                | Start a courier job or checkpoint race. Press either again to cancel |
+| N                   | Start the city tour. Press N again to return                         |
+| 0, 1, 2, 3          | Empty hands, Spotlight, Rifle, Zipline                               |
+| F2                  | Open or close the live scenery editor                                |
+| ↑ / ↓               | Previous / next visual preset                                        |
+| Escape              | Pause or release the pointer                                         |
 
 ### Skycraft and public transport
 
@@ -73,15 +84,25 @@ Press **T** to find a nearby N07 bus stop, again for A02 and once more to hide t
 - **N07** runs north and south. Amber stops show how far away the next bus is. Press **E** to request or cancel the next stop, or to step onto the pavement while the doors are open. **F** exits to the roof, just like in a car.
 - **A02** flies east and west between paired cyan platforms on dry avenues. The board counts down to arrival. Stay aboard through the turn and descent for automatic exit at the other end.
 
-### Street runs
+Use **Shift+T** to cycle through additional services available nearby. Follow the guide to the marked stop.
 
-At the starting intersection, look along the avenue for a teal N07 bus. Walk up to the door and press **F**. As a passenger you can ride the route hands-free. Press **G** to take the wheel on city streets. Steer with **A/D** and accelerate with **W**. Hold **Shift** to accelerate with Nitro, even from a stop. Release it to coast or press **S** to brake before a corner. To drift, steer into the turn and briefly hold **Q**, then release it and steer into the slide. Rain reduces grip. Watch for crossing traffic and parked vehicles.
+| Service                             | How to ride                                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| M05 local, X09 express and C01 loop | Press **F** to board or queue. Use **E** to request a stop or get off when the doors open.       |
+| R03 elevated train and F01 ferry    | Press **F** at the entrance or pier. You get off automatically on arrival.                       |
+| P04 Moonport and S30 Sky Court      | Walk aboard when the car stops. Try P04 for the river galleries or S30 for the elevated streets. |
+
+### Driving and street runs
+
+To try a custom vehicle, board a road vehicle other than a bus with **F**. As a passenger, tap **E** to cycle through the garage, then press **G** to drive. Try sliding the drift coupe with **Q** to charge its boost, holding **Shift** for airborne thrust in the rocket car or tapping **Space** again to bounce on the monowheel.
+
+Steer with **A/D** and accelerate with **W**. Hold **Shift** to accelerate with Nitro, even from a stop. Release it to coast or press **S** to brake before a corner. To drift, steer into the turn and briefly hold **Q**, then release it and steer into the slide. Rain reduces grip. Watch for crossing traffic and parked vehicles.
 
 Carry speed over a raised bridge to launch off the crest, or tap **Space** on the road to jump. Let go of **A/D** for a level jump. While airborne, use short taps to roll and countersteer to slow the rotation. The suspension compresses on landing. A hard impact can tip the car onto its roof. Wait until it stops, then press **E** to right it.
 
 For a front flip, hold **Q**, tap **Space** and hold **W**. As the roof turns toward the ground, switch from **W** to **S** for about the same amount of time to slow the rotation. Release **Q** before touchdown. Reverse the order for a backflip, or use **A/D** for a barrel roll. Rotation continues after you release the keys.
 
-Aim a rifle or binoculars at a car to see its damage percentage. Drivers see damage beside their speed. Hard impacts and gunfire dent panels and reduce power. Recovery leaves damage in place. At 65% damage the engine starts smoking. At 100% the vehicle catches fire and explodes after 2.4 seconds.
+Aim the rifle at a car to see its damage percentage. Drivers see damage beside their speed. Hard impacts and gunfire dent panels and reduce power. Recovery leaves damage in place. At 65% damage the engine starts smoking. At 100% the vehicle catches fire and explodes after 2.4 seconds.
 
 When driving, you can knock pedestrians down. A crawl nudges walkers, a direct hit throws them forward and a glancing hit can send them sideways. Driving over someone on the ground can push them along the road. AI traffic still yields.
 
@@ -109,13 +130,9 @@ Anti-Aliasing offers Off, 2×, 4× and 8× MSAA. Unsupported levels are disabled
 
 ### Visual presets
 
-[Compare the original nine presets](docs/media/presets.jpg). Use **↑ / ↓** during play or a city tour, or choose **Visual preset** while paused. New players start with **Neon Wash**. Press **↑** for Blue Hour and again for Deep Indigo, or **↓** from Neon Wash for Original. The game remembers your selection. Settings → Controls lists tool slots and lets you rebind the preset arrows. The rain and bloom switches in Graphics still take priority.
+**Amber stencil** is the default. It adds warm light, paper grain and a soft skyline to Neon Wash. Press **↑** to see Neon Wash or **↓** to see Original from that starting point.
 
-| Key | Preset       | Key | Preset      | Key | Preset    |
-| --- | ------------ | --- | ----------- | --- | --------- |
-| 1   | Default      | 4   | Nightfall   | 7   | Cinematic |
-| 2   | Clean        | 5   | Burning Sky | 8   | Downpour  |
-| 3   | Blade Runner | 6   | Synthwave   | 9   | Noir      |
+Cycle through all 19 looks with **↑ / ↓** during play or a city tour, or choose **Visual preset** while paused. The game remembers your selection. The rain and bloom switches in Graphics still take priority. [Compare the first nine presets](docs/media/presets.jpg).
 
 ### Audio
 
@@ -130,7 +147,11 @@ Click or press a key to start music. In **Settings → Audio**, adjust music, ef
 
 Press **F2** or choose **Scenery** from Pause. Gameplay and the tour camera stop while the city keeps animating. Use the preview list to inspect balconies, storefronts, street furniture and rooftops without moving your player. Choose **Full view** to hide the panel while keeping the selected camera, then **Show controls** to continue editing. Press **F2** or **Esc** to return.
 
-Sliders, number fields and color swatches apply immediately. Reset one group or all groups to the project defaults. Edits last until reload. To keep a look, choose **Export JSON** and replace [data/scenery.json](data/scenery.json) with the downloaded file.
+Try **Indigo gardens** and **Indigo lantern** to see Indigo Tower II from the terraces and above the roof. Under **Indigo Tower**, adjust the curved corners, lantern height and glaze colours.
+
+Open **Atmosphere** and choose **Freeze time** to compare lighting at the same moment. Pick a starting look, then switch **Medium** between Natural, Rough paint, Stencil and Pencil while keeping your lighting and fog changes. Use **Show original** to compare and **Show edits** to return.
+
+**Reset group** restores the active preset’s atmosphere. Switching presets loads the new preset’s atmosphere and discards your atmosphere edits. Use **Export JSON** before switching or reloading to keep a copy of your [scenery settings](data/scenery.json).
 
 ## Run locally
 
@@ -154,6 +175,7 @@ Pushes to `main` run the tests and production build, then publish `dist/` throug
 - [Systems and configuration](docs/systems.md) covers the gameplay rules, JSON files and tuning units.
 - [Architecture and port decisions](docs/architecture.md) describes the simulation, rendering pipeline, browser adaptations and known differences.
 - [Verification](docs/verification.md) includes test commands, capture locations and manual checks.
+- [Architectural families](docs/architectural-families.md) describes the buildings and how to inspect them in the editor.
 - [Browser screenshots](docs/screenshots.md) shows the city, traversal and equipment.
 
 Run `pnpm test` for the simulation tests, `pnpm build` for strict type checking and the release bundle, and `pnpm format` to format source and docs. Browser checks use Playwright with locally installed Chrome.

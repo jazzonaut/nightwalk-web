@@ -11,6 +11,8 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
     vec2 footprint=fwidth(st);
     uint face=normal.x>0.?0u:normal.x<0.?1u:normal.z>0.?2u:3u;
     uint code=(seed>>6u)^(face*2654435761u);
+    // Same edition as the projecting blade in street-style.ts.
+    uint edition=(code^(code>>13u)^(uint(floor(x))*0x9e3779b1u))%5u;
     uint tile=((code>>8u)+uint(floor(x))*(3u+2u*(code%2u)))%8u;
     if(anchor>=0&&int(face)==(anchor&3)&&floor(x)==0.)tile=uint(anchor/4);
     // Narrow access walls and some entire buildings are service entrances.
@@ -33,11 +35,25 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
     vec2 pad=exp2(ceil(lod))/vec2(768.,256.);
     vec2 local=clamp(faceUV,pad,1.-pad);
     vec3 texel=textureLod(shops,(offset+local)*vec2(.5,.25),lod).rgb;
+    // Align the replacement fascia with the illustrated transom. The packed
+    // atlas has two columns below the 256 px mural and blade row.
+    float sill=tile==7u?.73:tile==3u?.83:tile==5u?.77:.74;
+    if(edition!=0u && local.y>sill && (tile!=5u || height<shopBase+vendingHeight/.77)){
+        uint style=edition-1u;
+        vec2 origin=vec2(1024.*float(style%2u),1680.-112.*float(tile*2u+style/2u));
+        vec2 size=vec2(1024.,112.);
+        vec2 uv=vec2(local.x,(local.y-sill)/(1.-sill));
+        float level=min(4.,lod+.5);
+        vec2 inset=vec2(exp2(ceil(level)))/size;
+        vec3 panel=textureLod(shopSigns,(origin+size*clamp(uv,inset,1.-inset))/2048.,level).rgb;
+        float join=smoothstep(sill,sill+.012,local.y);
+        texel=mix(texel,panel*(.81+.15*weathering(vec2(u,height))),join);
+    }
     float power=mix(shopBrightness.x,shopBrightness.y,float((code>>16u)%11u)*.1);
     vec3 color=texel*power*(.42+2.8*max(texel.r,max(texel.g,texel.b)));
     if(tile<=2u||tile==4u){
         float staff=windowHash(vec2(float(code%997u),floor(x)+19.));
-        color=displayBay(color,local,width/bays,lod,tile,normal,power,staff);
+        color=displayBay(color,local,width/bays,lod,tile,normal,power,staff,edition);
         // Same branch as recordBranch() on the CPU. Recolour the neon and
         // illustrated window together without changing the tenant or hours.
         if(tile==2u) color=recordTint(color,(branches>>(2u*face))&3u);
@@ -95,6 +111,29 @@ vec3 shopfront(float u,float width,float height,uint seed,vec3 normal,int servic
         vec2 aperture=vec2(min(4.55,bayWidth*.73),3.56);
         vec2 paneUV=vec2((fract(x)-.5)*bayWidth,height-shopBase)/aperture+vec2(.5,0.);
         if(abs(abs(paneUV.x-.5)-.5)<.018&&paneUV.y<1.&&paneUV.y>=0.)color=vec3(.017,.024,.043);
+        // Rolled steel on workshop shutters. Bend the reflected
+        // street along each slat and leave the open workshop untouched.
+        float metalReach=1.-smoothstep(frameEnd*detailFadeStart,frameEnd,distance(P,detailEye));
+        if(metalReach>0.){
+            float d=height-openDoor*aperture.y;
+            float slat=fract(d/(.12+.0125*float(shop%5u)));
+            float strength=metalReach*(1.-smoothstep(.013,.072,footprint.y*(shopTop-shopBase)));
+            float plate=(1.-smoothstep(.44,.49,abs(fract(x)-.5)))*smoothstep(.0,.13,d);
+            vec3 bent=normalize(normal+vec3(0.,.29*(slat-.5)+.055*dirt,0.));
+            vec3 reflected=streetReflection(reflect(normalize(P-cameraPosition),bent),3.2);
+            float ridge=exp(-abs(slat-.85)*21.);
+            float crease=1.-smoothstep(.0,.12,slat);
+            vec3 metal=color*(vec3(.69,.85,.96)-.42*crease)+reflected*(.085+.18*ridge);
+            metal+=vec3(.061,.046,.026)*ridge*(.6+dirt);
+            // Vertical rust runs from failing seams. Road spray eats the bottom slats.
+            float runoff=texture2D(mineral,vec2(u*.6,d*.042)).b;
+            float scratch=texture2D(mineral,vec2(u,d)*.72).b;
+            float spray=1.-smoothstep(.08,.84,d+.46*(scratch-.5));
+            float rust=surfaceWear*(.48+.13*float(shop%5u))*smoothstep(.56,.72,.53*runoff+.33*scratch+.14*ridge+.13*spray);
+            metal=mix(metal,vec3(.105,.042,.016)*(.54+scratch),rust*.82);
+            metal*=1.-surfaceWear*(.48*spray+.19*crease);
+            color=mix(color,metal,strength*plate);
+        }
         if(paneUV.x>0.&&paneUV.x<1.&&paneUV.y>=0.&&paneUV.y<openDoor){
             float kind=shop%4u==0u?3.:float(area);
             vec2 origin=vec2(mod(kind,2.),1.-floor(kind*.5));
