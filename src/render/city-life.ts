@@ -72,7 +72,7 @@ export class CityLife {
   private wakeCount: T.IUniform<number>
   private kit: StreetKit
   private boxes: StaticInstances
-  private shafts: LampShafts
+  readonly shafts: LampShafts
   private air: StreetAir
   private fleet: RiverFleet
 

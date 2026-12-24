@@ -1,5 +1,6 @@
 // Resolve depth effects, bloom and the display transform without extra full-size HDR copies.
-import type { Vector2, WebGLRenderer, WebGLRenderTarget } from 'three'
+import type { LampShafts } from './lamp-shafts.ts'
+import type { PerspectiveCamera, Vector2, WebGLRenderer, WebGLRenderTarget } from 'three'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import type { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 
@@ -14,11 +15,22 @@ export class HdrOutput extends OutputPass {
   private bloom: SceneBloom
   private grade: ShaderPass
 
-  constructor(aa: AntiAlias, bloom: SceneBloom, grade: ShaderPass) {
+  private shafts: LampShafts
+  private camera: PerspectiveCamera
+
+  constructor(
+    aa: AntiAlias,
+    bloom: SceneBloom,
+    grade: ShaderPass,
+    shafts: LampShafts,
+    camera: PerspectiveCamera,
+  ) {
     super()
     this.aa = aa
     this.bloom = bloom
     this.grade = grade
+    this.shafts = shafts
+    this.camera = camera
 
     // Three leaves the combined blur in horizontal mip zero. Add it during
     // tone mapping instead of blending into the full-resolution HDR source.
@@ -43,9 +55,11 @@ export class HdrOutput extends OutputPass {
     // padded image regardless of which target held FXAA last frame.
     read.scissorTest = write.scissorTest = false
     let source = aa.resolved
-    if (aa.input.enabled) {
+    if (aa.input.enabled || this.shafts.visible) {
       aa.input.map = source.texture
       aa.input.render(renderer, write, read, dt, mask)
+      if (this.shafts.visible && aa.sceneDepth)
+        this.shafts.drawResolved(renderer, this.camera, aa.sceneDepth)
       source = read
     }
 

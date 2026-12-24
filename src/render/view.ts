@@ -158,9 +158,11 @@ export class View {
       tint.set(1 + spread, 1 - 0.14 * spread, 1 - 0.29 * spread)
     })
 
-    // All composer passes are fullscreen. Scene depth stays in the AA target.
+    // The light volumes sample resolved scene depth from the AA target.
     this.composer.renderTarget1.depthBuffer = this.composer.renderTarget2.depthBuffer = false
-    this.composer.addPass(new HdrOutput(this.antiAlias, this.bloom, this.grade))
+    this.composer.addPass(
+      new HdrOutput(this.antiAlias, this.bloom, this.grade, this.city.life.shafts, this.camera),
+    )
     this.composer.addPass(this.antiAlias.fxaa)
     this.grade.material.depthTest = this.grade.material.depthWrite = false
     this.composer.addPass(this.grade)
@@ -746,7 +748,15 @@ export class View {
     uniforms.wet.value = 0
     if (reflect && uniforms.baseWetness.value > 0) this.renderMirror()
     rain.visible = showRain
-    this.antiAlias.render(this.renderer, this.scene, camera)
+    // The main light volumes read the scene depth after MSAA resolve.
+    const shafts = this.city.life.shafts
+    const visible = shafts.visible
+    shafts.visible = false
+    try {
+      this.antiAlias.render(this.renderer, this.scene, camera)
+    } finally {
+      shafts.visible = visible
+    }
     rain.visible = rainVisible
 
     // Fullscreen passes overwrite every pixel.

@@ -10,8 +10,7 @@ import type { CameraVolumes } from './visibility.ts'
 /** Width of each shaft's bounding box as a fraction of the lamp height. */
 const shaftWidth = 0.81
 
-// The box only bounds the pixels to shade. Integrate the widening beam
-// along each viewing ray in lamp-local space, including views from below.
+/** Light volumes shared by the reflected scene and the depth-resolved main view. */
 export class LampShafts extends Batch {
   private bounds = new T.Sphere()
   private size = new T.Vector3()
@@ -24,12 +23,13 @@ export class LampShafts extends Batch {
       1,
       2048,
       new T.ShaderMaterial({
-        uniforms,
+        uniforms: { ...uniforms, shaftDepth: { value: null }, clipShaft: { value: false } },
         transparent: true,
         depthWrite: false,
         blending: T.AdditiveBlending,
         vertexShader: `
         uniform vec3 detailEye;
+        uniform bool clipShaft;
         uniform float detailFadeStart,squareEnd,fogDensity,volumeDensity,volumeRange;
         varying vec3 local;
         flat out vec3 eye,center,size,tint;
@@ -37,12 +37,10 @@ export class LampShafts extends Batch {
           center=instanceMatrix[3].xyz;
           size=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
           eye=(cameraPosition-center)/size;
-          // The ray starts on an entry face when outside and ends on an
-          // exit face when inside. Reflect the symmetric box in local X to
-          // reverse winding inside, so hardware culling keeps the right face.
+          // Use exit faces in the resolved pass so the near plane can cross the box.
           bool inside=all(lessThanEqual(abs(eye),vec3(.5)));
           local=position;
-          if(inside)local.x=-local.x;
+          if(clipShaft||inside)local.x=-local.x;
           float d=distance(detailEye,center);
           // Extinguish scattered light on its return path through the street fog.
           float transmission=exp(-fogDensity*d-volumeDensity*min(d,volumeRange));
@@ -51,20 +49,32 @@ export class LampShafts extends Batch {
         }`,
         fragmentShader: `
         uniform highp sampler3D mistVolume;
+        uniform highp sampler2D shaftDepth;
+        uniform bool clipShaft;
+        uniform mat4 projectionMatrix;
         uniform float volumeDensity,lampShafts,time;
         uniform vec2 cityWind;
         varying vec3 local;
         flat in vec3 eye,center,size,tint;
         void main(){
-          bool inside=all(lessThanEqual(abs(eye),vec3(.5)));
           vec3 ray=normalize(local-eye);
-          vec3 inv=sign(ray+1e-8)/max(abs(ray),vec3(1e-6));
-          vec3 end=(sign(inv)*.5-eye)*inv;
-          float span=min(end.x,min(end.y,end.z))-(inside?0.:length(local-eye));
+          vec3 inv=mix(vec3(-1.),vec3(1.),step(vec3(0.),ray))/max(abs(ray),vec3(1e-6));
+          vec3 entry=(-sign(inv)*.5-eye)*inv;
+          vec3 exitAt=(sign(inv)*.5-eye)*inv;
+          float start=max(0.,max(entry.x,max(entry.y,entry.z)));
+          float end=min(exitAt.x,min(exitAt.y,exitAt.z));
+          if(clipShaft){
+            // Convert visible view depth to distance on the same local ray.
+            // gl_FragCoord.w is the reciprocal view depth at the box exit.
+            float z=texelFetch(shaftDepth,ivec2(gl_FragCoord.xy),0).r;
+            float visible=projectionMatrix[3][2]/(2.*z-1.+projectionMatrix[2][2]);
+            end=min(end,length(local-eye)*visible*gl_FragCoord.w);
+          }
+          if(end<=start)discard;
           // Resolve the narrow neck below the lamp even at oblique angles.
           const int steps=10;
-          vec3 stepRay=ray*max(span,0.)/float(steps);
-          vec3 p=(inside?eye:local)+stepRay*.5;
+          vec3 stepRay=ray*(end-start)/float(steps);
+          vec3 p=eye+ray*start+stepRay*.5;
           float depth=0.;
           for(int i=0;i<steps;i++){
             float h=.5-p.y;
@@ -86,6 +96,22 @@ export class LampShafts extends Batch {
       }),
     )
     this.name = 'Light shafts'
+  }
+
+  /** Add the visible beam segments to the linear HDR buffer before bloom. */
+  drawResolved(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, depth: T.DepthTexture) {
+    const uniforms = (this.material as T.ShaderMaterial).uniforms
+    const autoClear = renderer.autoClear
+    renderer.autoClear = false
+    uniforms.shaftDepth.value = depth
+    uniforms.clipShaft.value = true
+    try {
+      renderer.render(this, camera)
+    } finally {
+      renderer.autoClear = autoClear
+      uniforms.clipShaft.value = false
+      uniforms.shaftDepth.value = null
+    }
   }
 
   /** One box per visible lamp head in `lamps`, from the ground up to the lamp. */

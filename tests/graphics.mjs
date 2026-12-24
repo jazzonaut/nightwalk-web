@@ -393,6 +393,9 @@ try {
     view.bloom.enabled = true
     if (sum(original) <= sum(noBloom)) throw Error('Missing bloom around highlights')
     // Without depth effects the composer reads the scene or TAA history directly.
+    const { scenery: lighting } = await import('/src/core/config.ts')
+    const shafts = lighting.street.lamp_shafts
+    lighting.street.lamp_shafts = 0
     const contact = gfx.city_shadows.contact_strength
     gfx.city_shadows.contact_strength = 0
     for (const temporal of [false, true]) {
@@ -413,6 +416,7 @@ try {
       }
     }
     gfx.city_shadows.contact_strength = contact
+    lighting.street.lamp_shafts = shafts
     view.antiAlias.configure(gfx.msaa, gfx.fxaa, gfx.taa)
     gfx.vignette_enabled = true
     window.preset(0)

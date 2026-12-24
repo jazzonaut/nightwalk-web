@@ -139,6 +139,37 @@ try {
     quality: 96,
   })
   await page.evaluate(() => window.view.resize(0.85))
+  // Cross the near wall of the first lamp volume. The old exit-face
+  // depth test dropped the entire shaft over this patch of paving.
+  const beam = await page.evaluate(async () => {
+    const { scenery, defaultPreset } = await import('/src/core/config.ts')
+    const { setPreset } = await import('/src/render/presets.ts')
+    const v = window.view
+    const original = scenery.street.lamp_shafts
+    const canvas = document.createElement('canvas')
+    canvas.width = 960
+    canvas.height = 540
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    setPreset(v, defaultPreset)
+    function sample(z, strength) {
+      scenery.street.lamp_shafts = strength
+      window.pose([7.1, 1.95, z, -2.36, -0.35], false)
+      ctx.drawImage(v.renderer.domElement, 0, 0, 960, 540)
+      const pixels = ctx.getImageData(500, 260, 70, 34).data
+      let total = 0
+      for (let i = 0; i < pixels.length; i += 4) total += pixels[i]
+      return total / (70 * 34)
+    }
+    try {
+      return [8.01, 8.05, 8.35].map((z) => sample(z, 1) - sample(z, 0))
+    } finally {
+      scenery.street.lamp_shafts = original
+      setPreset(v, 0)
+    }
+  })
+  console.log('Shaft contribution across the first lamp boundary', beam)
+  assert.ok(Math.min(...beam) > 1, 'Light shaft disappeared over the pavement')
+  assert.ok(Math.abs(beam[1] - beam[0]) < 2, 'Pavement popped on entering the lamp volume')
   const poses = [
     [7, 3.4, -18, -0.85, -0.47],
     [1, 3.4, 8, -0.25, -0.21],

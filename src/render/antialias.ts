@@ -1,5 +1,5 @@
 /**
- * Scene anti-aliasing: an MSAA HDR target with optional depth, temporal
+ * Scene anti-aliasing: an MSAA HDR target with resolved depth, temporal
  * accumulation with neighbourhood clamping, FXAA, and the screen-space
  * contact shadow applied when the scene target enters the composer.
  */
@@ -55,7 +55,11 @@ export class AntiAlias {
   private previous = historyTarget()
   private next = historyTarget()
   private temporal = false
-  private lit = false
+
+  /** Opaque scene depth for clipping streetlight shafts before bloom. */
+  get sceneDepth() {
+    return this.target.depthTexture
+  }
 
   // Near/far depth terms and the vertical focal length in pixels, for the contact shader.
   private contactProjection = new T.Vector3()
@@ -130,8 +134,7 @@ export class AntiAlias {
 
   /**
    * Choose the nearest supported MSAA count to `request` and enable FXAA and
-   * TAA. Returns the sample count in use. Depth is resolved only when TAA or
-   * contact shadows or the live searchlight need it.
+   * TAA. Returns the sample count in use. Lamp shafts also need resolved depth.
    */
   configure(request: number, fxaa: boolean, taa: boolean) {
     this.fxaa.enabled = fxaa
@@ -141,16 +144,15 @@ export class AntiAlias {
     this.input.material.uniforms.contactStrength.value = shadows.enabled
       ? shadows.contact_strength
       : 0
-    this.input.enabled = this.lit || this.input.material.uniforms.contactStrength.value > 0
-    const depth = taa || this.input.enabled
+    this.input.enabled = this.input.material.uniforms.contactStrength.value > 0
     this.temporal = taa
-    if (samples !== this.target.samples || !!this.target.depthTexture !== depth) {
+    if (samples !== this.target.samples || !this.target.depthTexture) {
       this.target.dispose()
       this.target = new T.WebGLRenderTarget(width, height, {
         ...hdr,
         samples,
-        resolveDepthBuffer: depth,
-        depthTexture: depth ? new T.DepthTexture(width, height, T.UnsignedIntType) : null,
+        resolveDepthBuffer: true,
+        depthTexture: new T.DepthTexture(width, height, T.UnsignedIntType),
       })
       this.uniforms.sceneColor.value = this.target.texture
       this.uniforms.sceneDepth.value = this.target.depthTexture
