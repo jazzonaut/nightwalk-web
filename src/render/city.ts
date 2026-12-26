@@ -6,7 +6,7 @@
 
 import * as T from 'three'
 
-import { core, scenery, worldgen } from '../core/config.ts'
+import { core, gameplay, scenery, worldgen } from '../core/config.ts'
 import { CityCastings } from './city-castings.ts'
 import { IndigoTowers } from './indigo-towers.ts'
 import { podiumHeight } from './models/indigo-tower.ts'
@@ -266,6 +266,19 @@ export class City {
   private indigo: IndigoTowers
   readonly waterways: Waterways
   ground: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
+  private flatGround = new T.PlaneGeometry(groundSpan, groundSpan, 32, 32)
+  private curvedGround?: T.PlaneGeometry
+  private water: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
+
+  /** Subdivide only during a Fold so the road and water follow the same arc. */
+  foldGround(active: boolean) {
+    if (active && !this.curvedGround) {
+      // At least 16 segments per radian through the bend.
+      const segments = Math.min(512, Math.ceil((16 * groundSpan) / gameplay.powers.fold_radius_m))
+      this.curvedGround = new T.PlaneGeometry(groundSpan, groundSpan, segments, segments)
+    }
+    this.ground.geometry = this.water.geometry = active ? this.curvedGround! : this.flatGround
+  }
   sky: T.Mesh
 
   /** The cell map the walls were last built from. Clear it to force a rebuild. */
@@ -313,17 +326,14 @@ export class City {
     Object.assign(this.uniforms, this.waterways.uniforms)
 
     // Shorter triangles keep interpolated pavement coordinates stable at grazing angles.
-    this.ground = new T.Mesh(
-      new T.PlaneGeometry(groundSpan, groundSpan, 32, 32),
-      new T.ShaderMaterial(ground),
-    )
+    this.ground = new T.Mesh(this.flatGround, new T.ShaderMaterial(ground))
 
     // The rotated ground's local Z is world height. Draw water last so
     // opaque streets mask it and both planes leave the mirror together.
-    const water = new T.Mesh(
+    const water = (this.water = new T.Mesh(
       this.ground.geometry,
       new T.ShaderMaterial({ ...ground, defines: { WATER: 1 } }),
-    )
+    ))
     water.name = 'Rivers and canals'
     water.position.z = -worldgen.waterways.water_drop_m
     water.renderOrder = 2

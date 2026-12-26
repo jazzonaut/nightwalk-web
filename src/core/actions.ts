@@ -28,6 +28,7 @@ export const actions = {
   motorway: 'KeyM',
   gravity_well: 'KeyZ',
   spectral: 'KeyU',
+  fold: 'KeyI',
   wall_run: 'KeyP',
   ability_labels: 'AltLeft',
   courier: 'KeyC',

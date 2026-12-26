@@ -101,6 +101,7 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
   if (!range?.health.dead && !quick) {
     add('gravity_well', game.powers.active ? 'Collapse Gravity Well' : 'Gravity Well')
     add('spectral', game.powers.spectral ? 'End Spectral Vision' : 'Spectral Vision')
+    add('fold', game.powers.folding ? 'Unfold City' : 'Fold City')
     add('wall_run', game.wallRun.enabled ? 'End Parkour' : 'Parkour')
   }
   return { title, hint, items }

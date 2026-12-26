@@ -22,7 +22,7 @@ const vehicles = [...Object.keys(roadTraffic.fleet), ...bodyStyles, 'distant', '
 /** Reuses the main pass's culled and interpolated instances, with its own depth for silhouettes. */
 class Scan {
   readonly target = new T.WebGLRenderTarget(1, 1)
-  private scene = new T.Scene()
+  readonly scene = new T.Scene()
   private clear = new T.Color()
   private copies = new Map<T.InstancedMesh, T.InstancedMesh>()
   private lines = new T.InstancedBufferGeometry()
@@ -274,7 +274,10 @@ export class PowerEffects {
       }
     }
     if (powers.scan) {
-      this.scan ??= new Scan(view.city.walls)
+      if (!this.scan) {
+        this.scan = new Scan(view.city.walls)
+        view.fold.attach(this.scan.scene)
+      }
       this.scan.draw(view, game, people)
       u.signatures.value = this.scan.target.texture
     }

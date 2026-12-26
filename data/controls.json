@@ -62,6 +62,7 @@
     },
     "gravity_well": { "key": "KeyZ", "label": "Gravity Well" },
     "spectral": { "key": "KeyC", "label": "Spectral Vision" },
+    "fold": { "key": "KeyI", "label": "Reality Bending / Fold" },
     "wall_run": { "key": "KeyP", "label": "Parkour / wall run" },
     "ability_labels": { "key": "AltLeft", "label": "Show ability labels (hold)" },
     "courier": {
@@ -104,6 +105,10 @@
     {
       "title": "Overclock",
       "text": "Press {overclock} to slow time on foot, in flight or aboard a vehicle. Switch equipment freely. Press again to resume normal speed."
+    },
+    {
+      "title": "Reality Bending",
+      "text": "Press {fold} to fold the city 180° in the direction you face. Look up to see the upside-down streets overhead. Nearby ground stays flat. Movement and aiming follow the original streets. Press {fold} again to unfold."
     },
     {
       "title": "Gravity Well & Spectral Vision",
@@ -186,6 +191,7 @@
     "range": "Right click Scope  ·  Wheel Zoom  ·  Click Fire  ·  Middle click Actions",
     "gravity_well": "{gravity_well} Gravity Well",
     "spectral": "{spectral} Spectral Vision",
+    "fold": "{fold} Fold",
     "wall_run": "{wall_run} Parkour",
     "wall_jump": "{jump} Wall jump · Release {forward} to drop",
     "range_focus": "{overclock} Overclock",

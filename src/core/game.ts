@@ -579,6 +579,11 @@ export class Game {
     }
     if (this.kinesis.rewinding) return
     if (!this.range?.health.dead && key === actions.wall_run) return this.wallRun.toggle(this)
+    if (!this.range?.health.dead && key === actions.fold) {
+      this.powers.folding = !this.powers.folding
+      this.say(this.powers.folding ? 'Reality Bending · Fold' : 'Unfolding')
+      return
+    }
     if (!this.range?.health.dead && key === actions.spectral) {
       this.powers.toggleScan(this)
       return

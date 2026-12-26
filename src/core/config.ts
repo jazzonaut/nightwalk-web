@@ -31,9 +31,14 @@ export function validatePowers(p = gameplay.powers) {
     p.well_radius_m <= p.well_height_m ||
     p.well_range_m <= p.core_radius_m ||
     p.pull_mps2 <= physics.movement.gravity ||
-    p.scan_range_m > 500
+    p.scan_range_m > 500 ||
+    p.fold_fog_scale > 1 ||
+    p.fold_radius_m < 1 ||
+    // The inverted street must return across the flat reach to pass overhead.
+    2 * p.fold_start_m + Math.PI * p.fold_radius_m >
+      worldgen.chunks.size * worldgen.chunks.load_radius
   )
-    throw RangeError('Invalid gravity well or spectral scan settings')
+    throw RangeError('Invalid gravity well, spectral scan or fold settings')
 }
 validatePowers()
 

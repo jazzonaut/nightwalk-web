@@ -33,11 +33,17 @@ try {
   }
   for (const level of levels) {
     if (level !== levels[0]) await page.reload()
-    const metrics = await page.evaluate(measure, { level, pass, moonport, courts })
+    const metrics = await page.evaluate(measure, {
+      level,
+      pass,
+      moonport,
+      courts,
+      fold: process.env.FOLD === 'on',
+    })
     console.log(JSON.stringify(metrics, null, 2))
   }
 
-  async function measure({ level, pass, moonport, courts }) {
+  async function measure({ level, pass, moonport, courts, fold }) {
     if (courts) (await import('/src/core/config.ts')).worldgen.sky_courts.enabled = courts === 'on'
     if (moonport) {
       const { worldgen } = await import('/src/core/config.ts')
@@ -53,6 +59,10 @@ try {
     }
     applySettings(prefs)
     const g = new Game(0)
+    if (fold) {
+      g.powers.folding = true
+      g.powers.fold = 1
+    }
     const msaa = view.antiAlias.configure(prefs.msaa, prefs.fxaa, prefs.taa)
     view.resize(prefs.scale)
     g.world.update(g.position)
@@ -64,6 +74,7 @@ try {
       ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'),
       debug = gl.getExtension('WEBGL_debug_renderer_info')
     const result = {
+      fold,
       level,
       msaa,
       renderer: debug

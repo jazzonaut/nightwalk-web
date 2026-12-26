@@ -5,6 +5,7 @@
  */
 
 import * as T from 'three'
+import { CityFold } from './fold.ts'
 import { courtCover } from '../core/sky-courts.ts'
 import { courtResidents } from './court-residents.ts'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
@@ -84,6 +85,7 @@ export class View {
   renderer = new T.WebGLRenderer({ powerPreference: 'high-performance', depth: false })
 
   scene = new T.Scene()
+  readonly fold = new CityFold()
   private sceneFog = new T.FogExp2(core.graphics.fog_color, core.graphics.fog_density)
   city = new City(this.scene)
   private interior = new InteriorView(this.scene)
@@ -131,6 +133,8 @@ export class View {
   sheltered = false
 
   constructor() {
+    this.fold.attach(this.scene, this.city.sky)
+    this.streetVolumes.fold = this.effects.fleet.visibility.fold = this.fold
     this.city.furnishings.prepare = (mesh) => this.compileCity(mesh)
     this.pedestriansReady = this.city.texturesReady
       .then(async () => {
@@ -219,6 +223,7 @@ export class View {
   }
 
   private compileCity(object: T.Object3D) {
+    if (object !== this.scene) this.fold.attach(object)
     if (this.renderer.getContext().isContextLost()) return Promise.resolve(object)
     const previous = this.renderer.getRenderTarget()
     try {
@@ -255,6 +260,8 @@ export class View {
       if (!tracking) game.world.update(game.position)
     }
     this.placeCamera(game, dt, screen)
+    this.fold.update(camera, player ? game.powers.fold : 0)
+    this.city.foldGround(this.fold.active)
     this.updateProjection()
 
     if (screen !== 'game' || tracking) game.world.update(camera.position)
@@ -568,6 +575,7 @@ export class View {
       1 -
       T.MathUtils.smoothstep(bankDistance(camera.position.x, camera.position.z), 0, water.bank_fade)
     const air =
+      this.fold.fogScale *
       T.MathUtils.lerp(1, water.open_air_density, open) *
       T.MathUtils.lerp(
         1,
@@ -651,7 +659,7 @@ export class View {
     this.streetVolumes.update(
       this.camera,
       reflect ? this.mirror : undefined,
-      room ? undefined : game.world.near,
+      room || this.fold.active ? undefined : game.world.near,
     )
     this.effects.draw(
       game,

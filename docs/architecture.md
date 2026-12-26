@@ -38,6 +38,8 @@ Preferences and key bindings persist. City geometry is regenerated from the seed
 
 The spectral sweep takes `scan_duration_s` real seconds even during Overclock. The scan range in metres (up to 500) limits the visible signatures within loaded city geometry. The scan shares instance matrices for architecture, traffic and people but uses independent depth so buildings cannot occlude signatures. The grading shader reconstructs world positions from the main depth buffer for the scan front, lens and release wave. Both powers leave the normal shader active when idle.
 
+**Reality Bending** follows the camera's horizontal heading. The Fold leaves the first `gameplay.powers.fold_start_m` metres ahead flat, then rolls the city through a 180° arc with radius `fold_radius_m` (at least 1 m). The inverted street runs back over the player at twice the radius above road level. The arc length plus twice the flat reach must fit inside the loaded radius. The ramp reverses in place and takes `fold_duration_s` real seconds end to end. At full strength the haze multiplier is `fold_fog_scale` in (0, 1]. The main, mirror and spectral passes share the deformation. Movement, shadows, aim rays and interaction ranges use the original coordinates.
+
 ## Controls and prompts
 
 **core/actions.ts** owns stable action IDs. Physical defaults and help live in **data/controls.json**. Both held controls and one-shot inputs use the named IDs, including vehicles and range sessions. Keep existing ID values when rebinding so old saves still load. Map rifle commands to existing slots in `rifleBindings` so the keyboard, action wheel and range hints follow the same remaps.

@@ -4,12 +4,15 @@
  */
 
 import * as T from 'three'
+import type { CityFold } from './fold.ts'
 import type { Block } from '../core/buildings.ts'
 import { uploadInstances } from './batch.ts'
 import { WallOcclusion } from './wall-occlusion.ts'
 
 /** One draw list serves both the main view and wet pavement. */
 export class CameraVolumes {
+  fold?: CityFold
+  private boxSphere = new T.Sphere()
   private direct = new T.Frustum()
   private reflected = new T.Frustum()
   private projection = new T.Matrix4()
@@ -37,6 +40,7 @@ export class CameraVolumes {
 
   /** True when the sphere is visible to either camera. */
   intersects(bounds: T.Sphere) {
+    if (this.fold?.active) bounds = this.fold.transform(bounds)
     return (
       (this.direct.intersectsSphere(bounds) && !this.directWalls.hides(bounds)) ||
       (this.wet && this.reflected.intersectsSphere(bounds) && !this.reflectedWalls.hides(bounds))
@@ -45,6 +49,7 @@ export class CameraVolumes {
 
   /** True when the box is visible to either camera. */
   intersectsBox(bounds: T.Box3) {
+    if (this.fold?.active) return this.intersects(bounds.getBoundingSphere(this.boxSphere))
     return (
       (this.direct.intersectsBox(bounds) && !this.directWalls.hidesBox(bounds)) ||
       (this.wet && this.reflected.intersectsBox(bounds) && !this.reflectedWalls.hidesBox(bounds))

@@ -49,6 +49,7 @@ try {
     'Q Overclock',
     'Z Gravity Well',
     'C Spectral Vision',
+    'I Fold',
     'P Parkour',
   ])
   const parkour = page.locator('#wall-run')
@@ -58,7 +59,7 @@ try {
   assert.equal(await labels.count(), 0)
   await page.keyboard.down('AltLeft')
   await page.locator('#overclock span').waitFor()
-  assert.equal(await labels.count(), 4)
+  assert.equal(await labels.count(), 5)
   assert.equal(await page.locator('#abilities .active').count(), 0)
   await capture('all-hotkeys')
   await page.keyboard.press('p')
@@ -162,14 +163,19 @@ try {
   assert.equal(await page.locator('#thread').textContent(), 'F Thread')
   await page.keyboard.down('AltRight')
   await page.locator('#thread span').waitFor()
-  assert.equal(await labels.count(), 5)
+  assert.equal(await labels.count(), 6)
   await page.keyboard.up('AltRight')
   await page.locator('#thread span').waitFor({ state: 'hidden' })
   await page.keyboard.press('z')
   await page.keyboard.press('c')
   await page.locator('#gravity-well.active').waitFor()
   await page.locator('#spectral.active').waitFor()
+  await page.keyboard.press('i')
+  await page.locator('#fold.active').waitFor()
+  await page.waitForFunction(() => window.liveGame.powers.fold === 1)
   await capture('abilities')
+  await page.keyboard.press('i')
+  await page.waitForFunction(() => window.liveGame.powers.fold === 0)
   await page.keyboard.press('h')
   await page.locator('#abilities').waitFor({ state: 'hidden' })
   assert.deepEqual(errors, [])

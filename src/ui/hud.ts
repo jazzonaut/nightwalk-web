@@ -710,6 +710,7 @@ function abilityHint(row: HTMLElement, id: keyof typeof controlSettings.hints) {
 const updateOverclock = abilityHint(byId('overclock'), 'range_focus')
 const updateThread = abilityHint(thread, 'range_thread')
 const updateWell = abilityHint(gravityWell, 'gravity_well')
+const updateFold = abilityHint(byId('fold'), 'fold')
 const updateSpectral = abilityHint(byId('spectral'), 'spectral')
 const updateParkour = abilityHint(parkour, 'wall_run')
 
@@ -724,6 +725,7 @@ function updateAbilities(game: Game, board: boolean, now: number) {
   gravityWell.hidden = game.overheadView && !powers.active
   updateWell(game, now, powers.active)
   updateSpectral(game, now, powers.spectral)
+  updateFold(game, now, powers.folding)
   const run = game.wallRun
   updateParkour(game, now, run.enabled)
   parkour.classList.toggle('running', run.active)

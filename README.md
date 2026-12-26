@@ -71,6 +71,7 @@ Equip the **Rifle** to shoot. **F** arms Thread for the next shot. With the scop
 | P                   | Toggle Parkour for wall runs, climbs and wall jumps                  |
 | Z                   | Gravity Well lifts cars and pedestrians. Press again to release      |
 | C                   | Toggle Spectral Vision to see traffic and people through buildings   |
+| I                   | Fold the city 180° over your head. Press again to unfold             |
 | U, R                | Start a courier job or checkpoint race. Press either again to cancel |
 | N                   | Start the city tour. Press N again to return                         |
 | 0, 1, 2, 3, 4       | Empty hands, Kinesis, Zipline, Spotlight, Rifle                      |

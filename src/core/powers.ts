@@ -27,6 +27,8 @@ const delta = new Vector3(),
 export class Powers {
   readonly centre = new Vector3()
   readonly origin = new Vector3()
+  folding = false
+  fold = 0
   spectral = false
   scan = 0
   age = 0
@@ -42,6 +44,8 @@ export class Powers {
   }
 
   reset() {
+    this.folding = false
+    this.fold = 0
     this.spectral = this.release = false
     this.scan = this.remaining = this.age = 0
   }
@@ -82,6 +86,11 @@ export class Powers {
   }
 
   tick(dt: number, realSeconds: number) {
+    this.fold = MathUtils.clamp(
+      this.fold + ((this.folding ? 1 : -1) * realSeconds) / cfg.fold_duration_s,
+      0,
+      1,
+    )
     this.scan = MathUtils.clamp(
       this.scan + ((this.spectral ? 1 : -1) * realSeconds) / cfg.scan_duration_s,
       0,

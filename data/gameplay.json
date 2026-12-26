@@ -10,7 +10,11 @@
     "orbit_mps": 11,
     "release_mps": 13,
     "scan_range_m": 150,
-    "scan_duration_s": 1.3
+    "scan_duration_s": 1.3,
+    "fold_start_m": 42,
+    "fold_radius_m": 110,
+    "fold_duration_s": 2.4,
+    "fold_fog_scale": 0.32
   },
   "lifts": {
     "speed_mps": 7,

@@ -122,6 +122,28 @@ test('scan uses real time during Overclock and the well follows simulation secon
   assert.ok(!g.powers.active && !g.powers.spectral)
 })
 
+test('Fold reverses in real time, works with the scanner and resets on death', () => {
+  const g = new Game(1)
+  assert.equal(action('KeyI'), actions.fold)
+  g.key(actions.overclock)
+  g.key(actions.spectral)
+  g.key(actions.fold)
+  const p = g.powers
+  p.tick(0, cfg.fold_duration_s / 2)
+  assert.equal(p.fold, 0.5)
+  g.key(actions.fold)
+  p.tick(0, cfg.fold_duration_s / 4)
+  assert.equal(p.fold, 0.25)
+  p.tick(0, cfg.fold_duration_s)
+  assert.equal(p.fold, 0)
+  g.key(actions.fold)
+  p.tick(0, cfg.fold_duration_s * 2)
+  assert.equal(p.fold, 1)
+  assert.equal(p.scan, 1)
+  g.takeBlast(100)
+  assert.ok(!p.folding && !p.fold)
+})
+
 test('a well expires without another input and rejects unsafe configuration', () => {
   const g = new Game(1)
   g.key(actions.gravity_well)
@@ -130,6 +152,12 @@ test('a well expires without another input and rejects unsafe configuration', ()
   for (const bad of [
     { well_range_m: Infinity },
     { scan_duration_s: 0 },
+    { fold_duration_s: 0 },
+    { fold_fog_scale: 2 },
+    { fold_radius_m: 0.01 },
+    { fold_start_m: 500 },
+    // The semicircle fits, but the inverted street would end before the eye.
+    { fold_start_m: 100, fold_radius_m: 110 },
     { well_duration_s: cfg.collapse_s },
     { well_radius_m: cfg.core_radius_m },
     { orbit_mps: 0 },

@@ -2,6 +2,8 @@
 
 Use Node.js 24 and locally installed Google Chrome. The Playwright scripts launch headless Chrome, use a 960 × 540 viewport and write JPEGs into the ignored artifacts directory. The scripts close their own browsers on success or failure.
 
+Run `node tests/fold.mjs` to capture matching flat and folded street, rooftop, flight and Spectral Vision frames under `artifacts/fold/`. In the overhead view, check that the road continues upside down beyond the camera. Compare the flight and crossing pairs on either side of the chunk boundary. In play, press I twice during the transition to check reversal.
+
 ## City planning audit
 
 Run `pnpm audit:city` to compare the current city with the [original city fabric sample](city-fabric.md). Open the reported
@@ -207,6 +209,8 @@ Compare the captures to [the gallery](screenshots.md) after shader edits. Check 
 For a longer session, fly across multiple districts and return to a collected item. Confirm the item stays gone. Turn off Loop current song and listen across the end of a track for the overlap. Toggle reflections and bloom at street level to assess frame cost. Test at native resolution separately from the headless sample. Settings persist by origin, so the preview and development ports have independent preferences.
 
 ## Rendering performance
+
+Set `FOLD=on` for `pnpm test:performance` to repeat the standard route with Reality Bending at full curvature. Compare each camera with the same run without the variable.
 
 For the [Moonport cameras and performance comparison](moonport.md#verification), run `node tests/moonport.mjs` and compare the `MOONPORT=off` and `MOONPORT=on` performance runs. The dedicated capture script uses 1120 × 700 and checks the P04 keyboard guide.
 
