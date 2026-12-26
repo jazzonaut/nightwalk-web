@@ -32,7 +32,7 @@ function slotHelp() {
 const controlsFooter =
   '<p>' +
   slotHelp() +
-  '</p><p>Wheel　 Equip tool or zoom through optics<br>Left click　 Use tool<br>Right click　 Cancel or remove<br>Middle click　 Action wheel<br>Escape　 Pause or resume</p>'
+  '</p><p>Wheel　 Equip tool or zoom through optics<br>Left click　 Use tool<br>Right click　 Alternate action<br>Kinesis　 Click to grab or throw, right click to blink or drop. Ctrl + click toggles a ledge. Hold Ctrl + right click to rewind.<br>Middle click　 Action wheel<br>Escape　 Pause or resume</p>'
 
 type Screen = 'title' | 'new' | 'pause' | 'settings' | 'tour'
 
@@ -295,6 +295,7 @@ function settings(
         `<section class="touch-help"><strong>Touch controls</strong>
 <p>Drag the left stick to move. Pull past the ring to run or boost. Swipe anywhere else to look. Hold Jump for the jetpack.</p>
 <p>Use activates your tool or a nearby object. Alt cancels, removes or switches optics. Act interacts with cables. Drag while holding a button to keep aiming.</p>
+<p>With Kinesis, hold Ctrl with Grab to pull out a ledge or with Blink to rewind. Tap + or − to adjust a held object's distance.</p>
 <p>Tap + or − to cycle tools or zoom. Open Actions for nearby choices and flight. Pause for the full list.</p></section>`,
       )
     root.insertAdjacentHTML('beforeend', controlsFooter)

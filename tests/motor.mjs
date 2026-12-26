@@ -139,12 +139,12 @@ try {
   assert.doesNotMatch(prompts.away, /Board/)
   assert.match(prompts.ride, /E +Next vehicle.*Click \/ G +Drive.*Right click \/ F +Exit/)
   assert.match(prompts.movingPreview, /Drift coupe.*E +Next vehicle/)
-  assert.match(prompts.drive, /WASD.*Drive.*Mouse +Look.*Shift +Nitro.*Q +Handbrake.*Space +Jump/)
+  assert.match(prompts.drive, /WASD.*Drive.*Mouse +Look.*Shift +Nitro.*B +Handbrake.*Space +Jump/)
   assert.deepEqual(
     prompts.keycaps.filter(([action]) => ['run', 'overhead', 'jump'].includes(action)),
     [
       ['run', 'Shift'],
-      ['overhead', 'Q'],
+      ['overhead', 'B'],
       ['jump', 'Space'],
     ],
   )

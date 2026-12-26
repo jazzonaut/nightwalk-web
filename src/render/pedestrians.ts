@@ -5,6 +5,9 @@
  */
 import * as T from 'three'
 
+import type { Ragdoll } from '../core/ragdoll.ts'
+import { poseDefines, RagdollPoses } from './ragdoll-poses.ts'
+import ragdollSkin from './shaders/ragdoll.glsl?raw'
 import { detailFraction, roadTraffic, scenery } from '../core/config.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { pedestrianSize, regulars, walkingModel } from '../core/wardrobe.ts'
@@ -30,6 +33,7 @@ import paintedPeople from './shaders/painted-people.glsl?raw'
 import seatedPose from './shaders/seated.glsl?raw'
 
 const unit = new T.Vector3(1, 1, 1)
+const capacity = 256 + roadTraffic.capacity * 4
 
 /** Shared palette for jackets, canopies and caps, indexed by the instance variant. */
 const coats = scenery.street.pedestrian_coats.map((color) => new T.Color(color))
@@ -47,6 +51,9 @@ const STRIDE_PADDING = 0.55
  * 9 (head).
  */
 const vertex = `
+#ifdef RAGDOLL
+${ragdollSkin}
+#endif
 varying vec3 P,N;
 #ifdef WALKER
 attribute vec4 attention;
@@ -88,7 +95,11 @@ void main(){
  state=instanceColor;
 #ifdef WALKER
  // Negative values encode the local seat height.
+ #ifdef RAGDOLL
+ distantWeight=0.;
+ #else
  distantWeight=max(0.,attention.w);
+ #endif
 #endif
 #ifdef PLATFORM
  albedo=color.rgb;
@@ -121,6 +132,9 @@ void main(){
    p.yz+=stroke*vec2(weight,weight*weight);
    p.z+=stroke.x*weight*(1.-weight);
  }
+ #elif defined(RAGDOLL)
+ if(_rig==7. && fract(state.b*37.)<.5)p=vec3(0.,1.76,0.);
+ skinPedestrian(p,n,_rig);
  #elif defined(WALKER)
  float reach=clamp(state.r,-bone*1.8,bone*1.8);
  // Each person keeps a gait through outfit changes. Vary swing and recovery
@@ -481,6 +495,7 @@ void main(){
 
 /** Which mesh in the GLB a batch draws: kits reuse a body, commuters share the passenger. */
 function sourceMesh(name: string, kit?: Outfit) {
+  if (name === 'ragdoll') return 'stroller'
   if (kit) return commuterKit(kit) ? 'passenger' : 'stroller'
   return name === 'commuter' || name === 'promenade' ? 'passenger' : name
 }
@@ -495,7 +510,8 @@ export class Pedestrians {
   private bounds = new T.Sphere()
   private eye = new T.Vector3()
   private view!: CameraVolumes
-  private batches: Batch[]
+  /** Shared instance poses for the spectral silhouette pass. */
+  readonly batches: Batch[]
   /** Rain strength (0-1) that decides umbrella use this frame. */
   private rain = 0
   private modelEnd = 0
@@ -515,12 +531,14 @@ export class Pedestrians {
     readonly cyclist: Batch,
     readonly farCycle: Batch,
     readonly cleaner: Batch,
+    private fallen: Batch,
+    readonly poses: RagdollPoses,
     private kits: Map<Outfit, Batch>,
     /** Shared `activityEnd` uniform: walker draw distance in metres. */
     private activityEnd: T.IUniform<number>,
   ) {
     this.walking = [walker, stroller, commuter, promenade, ...kits.values()]
-    this.batches = [...this.walking, passenger, platform, cyclist, farCycle, cleaner]
+    this.batches = [...this.walking, passenger, platform, cyclist, farCycle, cleaner, fallen]
   }
 
   /** Load the pedestrian models, build every batch and compile it with `prepare`. */
@@ -534,12 +552,14 @@ export class Pedestrians {
     const loader = new GLTFLoader()
     const [glb, workers] = await Promise.all([loader.loadAsync(asset), loader.loadAsync(crew)])
     const activityEnd = { value: 0 }
+    const poses = new RagdollPoses(capacity)
 
     const jacket = glb.scene.getObjectByName('stroller') as T.Mesh<
       T.BufferGeometry,
       T.MeshStandardMaterial
     >
     const createBatch = (name: string, kit?: Outfit) => {
+      const ragdoll = name === 'ragdoll'
       const promenade = name === 'promenade'
       const moving = !!kit || promenade || ['walker', 'stroller', 'commuter'].includes(name)
       const source = sourceMesh(name, kit)
@@ -570,12 +590,14 @@ export class Pedestrians {
           [source.toUpperCase()]: 1,
           ...(promenade || freeHands(kit) ? { PROMENADE: 1 } : {}),
           ...(kit ? { KIT: 1 } : {}),
-          ...(moving ? { WALKER: 1 } : {}),
+          ...(moving || ragdoll ? { WALKER: 1 } : {}),
+          ...(ragdoll ? poseDefines : {}),
           ...(distant ? { PLATFORM: 1 } : {}),
         },
         uniforms: {
           ...uniforms,
           activityEnd,
+          ...(ragdoll ? { jointFrames: { value: poses.texture } } : {}),
           coats: { value: coats },
           paint: { value: material.map },
           ...(promenade ? { jacketPaint: { value: jacket.material.map } } : {}),
@@ -586,7 +608,7 @@ export class Pedestrians {
         fragmentShader: lighting + shadowShader + finish + paintedPeople + fade + fragment,
       })
 
-      const batch = new Batch(scene, geometry, 1, 256 + roadTraffic.capacity * 4, shader)
+      const batch = new Batch(scene, geometry, 1, capacity, shader)
       if (moving)
         geometry.setAttribute(
           'attention',
@@ -608,6 +630,8 @@ export class Pedestrians {
       createBatch('cyclist'),
       createBatch('farCycle'),
       createBatch('cleaner'),
+      createBatch('ragdoll'),
+      poses,
       new Map(
         [...regulars, ...teaHats, ...jacketLooks, ...commuterLooks].map((name) => [
           name,
@@ -736,6 +760,23 @@ export class Pedestrians {
       gesture,
       -seatHeight / scale.y,
     )
+  }
+
+  /** Submit a solved body, including every outstretched limb in both camera volumes. */
+  ragdoll(rig: Ragdoll, variant: number) {
+    const batch = this.fallen
+    if (batch.count >= batch.instanceMatrix.count) return
+    this.bounds.center.copy(rig.centre)
+    this.bounds.radius = 0
+    for (const j of rig.joints)
+      this.bounds.radius = Math.max(this.bounds.radius, j.p.distanceTo(rig.centre) + j.radius)
+    if (
+      this.bounds.distanceToPoint(this.eye) > this.activityEnd.value ||
+      !this.view.intersects(this.bounds)
+    )
+      return
+    this.poses.put(batch.count, rig)
+    batch.put(rig.centre, unit, this.instanceState.setRGB(0, 0, variant))
   }
 
   /** Append a walker with gaze, bob, gesture and distant weight (negative for local seat height in metres). */

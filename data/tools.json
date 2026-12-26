@@ -7,6 +7,23 @@
     "attenuation": 1.2,
     "offset_z": -0.3
   },
+  "kinesis": {
+    "reach_m": 52,
+    "hold_m": 9,
+    "grab_margin_m": 0.35,
+    "reel_m": 2,
+    "follow_s": 0.12,
+    "pull_mps": 42,
+    "throw_mps": 68,
+    "air_coast_s": 1.25,
+    "rewind_s": 15,
+    "rewind_rate": 3,
+    "ledge_width_m": 7,
+    "ledge_depth_m": 4.5,
+    "ledge_height_m": 0.55,
+    "ledge_limit": 6,
+    "pulse_s": 0.55
+  },
   "zipline": {
     "max_ziplines": 10,
     "placement_cost": 15,

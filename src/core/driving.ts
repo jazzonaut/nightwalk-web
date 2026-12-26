@@ -215,8 +215,8 @@ export class FreeDrive extends Suspension {
     v.prev.copy(v.p)
     v.lastYaw = v.yaw
 
-    // Read the controls. Q selects the hydraulic valve bank on a lowrider:
-    // A/D select a side, S the rear axle. Otherwise Q is the handbrake.
+    // Read the controls. The handbrake selects the hydraulic valve bank on a lowrider:
+    // A/D select a side, S the rear axle.
     const input = Number(!!keys?.has(actions.left)) - Number(!!keys?.has(actions.right))
     const hydraulics =
       v.kind === 'lowrider' && keys?.has(actions.overhead) && input !== 0 && this.touching

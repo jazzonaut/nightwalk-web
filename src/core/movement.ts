@@ -154,7 +154,7 @@ export function move(game: Game, dt: number) {
     const wish = new Vector3(right, 0, -forward)
       .normalize()
       .applyEuler(new Euler(game.flight ? game.pitch : 0, game.yaw, 0, 'YXZ'))
-    if (!game.detaching) {
+    if (!game.detaching && !game.wallRun.move(game, dt, forward > 0, run)) {
       if (game.flight && !active) {
         // Coasting in flight: friction on the full velocity, no gravity.
         const speed = vel.length()
@@ -193,6 +193,7 @@ export function move(game: Game, dt: number) {
       }
     }
     collide(game, dt)
+    game.wallRun.afterSweep(game)
   }
 
   // Active flight drains whole points from the score.
@@ -233,28 +234,23 @@ function addMovingContact(contacts: Contact[], p: Vector3, contact: Contact) {
   else p.z = z
 }
 
-/**
- * Sweeps the circular footprint along each horizontal axis, then resolves vertical contacts
- * with flat caps, landing and fall damage. Contacts without an `id` use the taller eye
- * clearance; building contacts keep the original body capsule.
- */
-function collide(game: Game, dt: number) {
-  const { position: p, velocity: vel } = game
-  const { radius, height } = body
-  // Protect the first-person eye under suspended structures.
-  const clearance = Math.max(height, game.eyeHeight + radius / 4)
-  const grounded = game.ground
-
+const nearbyContacts: Contact[] = []
+function gather(game: Game, p: Vector3, dt: number) {
+  const vel = game.velocity,
+    radius = body.radius
   // Gather contacts: nearby structure, the open room's interior in place of its block, lifts
   // and stairs, obstacles in sweep range, aircraft and the passing train.
-  const close: Contact[] = [...game.world.near]
+  const close = nearbyContacts
+  close.length = 0
+  for (const block of game.world.near) close.push(block)
+  for (const ledge of game.world.ledges) close.push(ledge)
   const room = game.room
   if (room?.passable) {
     const blockIndex = close.indexOf(room.block)
     if (blockIndex >= 0) close.splice(blockIndex, 1, ...room.contacts)
   }
-  game.vertical.contacts(game, close, dt)
-  portRide(game, close, dt)
+  game.vertical.contacts(game, close, dt, p)
+  portRide(game, close, dt, p)
   berthRails(game.world.courts, game.world.skyLinks, p, close)
   for (const hit of game.world.obstacles) {
     const { min, max } = hit.box
@@ -317,6 +313,61 @@ function collide(game: Game, dt: number) {
     }
   }
 
+  return close
+}
+
+const probe = new Vector3()
+/** Test a teleport destination in metres against the same contacts as player motion. */
+export function canStand(game: Game, p: Vector3) {
+  const contacts = gather(game, probe.copy(p), 0)
+  if (!probe.equals(p)) return false
+  for (const {
+    box: { min, max },
+  } of contacts) {
+    if (p.y >= max.y || p.y + body.height <= min.y) continue
+    const x = Math.max(0, min.x - p.x, p.x - max.x)
+    const z = Math.max(0, min.z - p.z, p.z - max.z)
+    if (x * x + z * z < body.radius ** 2 - 1e-10) return false
+  }
+  const traffic = game.street.traffic
+  for (const fleet of [
+    traffic.cars,
+    traffic.parked,
+    traffic.express.cars,
+    traffic.transit.shuttles,
+  ])
+    for (const car of fleet) {
+      if (
+        p.y >= car.roof ||
+        p.y + body.height <= car.p.y ||
+        Math.abs(p.x - car.p.x) > car.length ||
+        Math.abs(p.z - car.p.z) > car.length
+      )
+        continue
+      const local = car.local(p)
+      if (
+        Math.abs(local.x) < car.width / 2 + body.radius &&
+        Math.abs(local.z) < car.length / 2 + body.radius
+      )
+        return false
+    }
+  return true
+}
+
+/**
+ * Sweeps the circular footprint along each horizontal axis, then resolves vertical contacts
+ * with flat caps, landing and fall damage. Contacts without an `id` use the taller eye
+ * clearance; building contacts keep the original body capsule.
+ */
+function collide(game: Game, dt: number) {
+  const { position: p, velocity: vel } = game
+  const { radius, height } = body
+  // Protect the first-person eye under suspended structures.
+  const clearance = Math.max(height, game.eyeHeight + radius / 4)
+  const grounded = game.ground
+
+  const close = gather(game, p, dt)
+  const room = game.room
   // Horizontal sweep, one axis at a time.
   const thickness = worldgen.waterways.deck_thickness
   const oldDeck = deckAt(p.x, p.z)

@@ -5,6 +5,9 @@ import { courtSeat } from './sky-courts.ts'
 import { Euler, Line3, MathUtils, Ray, Vector3 } from 'three'
 
 import type { Cue } from '../audio/synth.ts'
+import { WallRun } from './wall-run.ts'
+import { Kinesis } from './kinesis.ts'
+import { Powers } from './powers.ts'
 import { CityRifle } from './city-rifle.ts'
 import {
   timestep,
@@ -78,6 +81,9 @@ const collectorCentre = new Vector3()
  * `advance` runs the fixed-step simulation; the UI calls `key`, `click`, `look` and `wheel`.
  */
 export class Game {
+  readonly wallRun = new WallRun()
+  readonly kinesis = new Kinesis()
+  readonly powers = new Powers()
   range?: CityRifle
 
   /** Apply a single exposed blast, even when the player has never equipped a rifle. */
@@ -87,6 +93,10 @@ export class Game {
     range.health.blast(this, exposure)
     if (!range.health.dead) return
     range.armed = range.tracking = range.overclock = range.scoped = false
+    this.wallRun.reset()
+    this.wallRun.enabled = false
+    this.powers.reset()
+    this.kinesis.reset()
     this.street.leaveVehicle()
     this.immersive = false
     this.resting = undefined
@@ -247,10 +257,10 @@ export class Game {
     this.anchor = undefined
     if (next === 'Rifle') this.range ??= new CityRifle()
     if (this.range && toolRegistry[next].wheel !== 'optics') {
-      this.range.overclock = false
       this.range.scoped = false
       this.range.zoom = 1
     }
+    this.kinesis.cancel()
     this.selectedTool = next
     toolRegistry[next].equip?.(this)
   }
@@ -375,6 +385,7 @@ export class Game {
 
   private updateThrust(dt: number) {
     this.thrustTime =
+      !this.wallRun.driving &&
       !this.walkingOnly &&
       !this.overheadView &&
       !this.flight &&
@@ -509,6 +520,8 @@ export class Game {
 
   /** Applies a mouse look delta in radians to the overhead camera or player. */
   look(dx: number, dy: number) {
+    if (this.kinesis.rewinding) return
+    if (dx || dy) this.wallRun.look()
     if (this.range) {
       if (this.range.tracking) return this.range.steer(dx, dy)
       dx /= this.range.zoom
@@ -517,6 +530,16 @@ export class Game {
     if (this.street.seat) return this.street.driverCamera.look(this, this.street.seat, dx, dy)
     if (this.street.aboard && !this.street.lines.ride) return
     if (this.overheadView) return this.camera.look(dx, dy)
+    // Resolve screen-space mouse motion in the same banked frame as the camera.
+    // Aim remains world yaw/pitch so the reticle, tools and shots agree.
+    const bank = this.wallRun.roll
+    if (bank) {
+      const c = Math.cos(bank),
+        s = Math.sin(bank)
+      const horizontal = dx * c + dy * s
+      dy = dy * c - dx * s
+      dx = horizontal
+    }
     this.yaw -= dx
     this.pitch = clamp(this.pitch - dy, -pitchLimit, pitchLimit)
   }
@@ -532,6 +555,7 @@ export class Game {
   /** Raised optics zoom. Lowered equipment cycles in registry order. */
   wheel(step: number) {
     if (this.street.aboard || this.vertical.riding || this.range?.tracking) return
+    if (this.kinesis.holding) return this.kinesis.reel(step)
     if (!this.range?.scoped && step && this.vertical.select(this, Math.sign(step))) return
     const options = this.availableTools
     if (this.range && toolRegistry[this.tool].wheel === 'optics' && this.range.scoped)
@@ -553,6 +577,22 @@ export class Game {
       this.immersive = !this.immersive
       return
     }
+    if (this.kinesis.rewinding) return
+    if (!this.range?.health.dead && key === actions.wall_run) return this.wallRun.toggle(this)
+    if (!this.range?.health.dead && key === actions.spectral) {
+      this.powers.toggleScan(this)
+      return
+    }
+    if (!this.range?.health.dead && key === actions.gravity_well) {
+      this.powers.cast(this)
+      return
+    }
+    if (!this.range?.health.dead && key === actions.overclock) {
+      const range = (this.range ??= new CityRifle())
+      range.overclock = !range.overclock
+      this.say(range.overclock ? 'Overclock on' : 'Overclock off')
+      return
+    }
     if (this.range && !this.range.canUseTool) return this.range.key(this, key)
     if (this.street.aboard) {
       this.street.key(this, key)
@@ -569,10 +609,7 @@ export class Game {
         if (this.range?.state !== 'flight') this.street.key(this, key)
         return
       }
-      if (
-        this.tool === 'Rifle' &&
-        (key === actions.overhead || key === actions.board || key === actions.transit)
-      )
+      if (this.tool === 'Rifle' && (key === actions.board || key === actions.transit))
         return this.range?.key(this, key)
     }
     if (key === actions.grounded && !this.street.aboard && !this.overheadView) {
@@ -580,6 +617,7 @@ export class Game {
         this.say('Land to change walking mode')
         return
       }
+      this.kinesis.reset()
       this.walkingPreference = !this.walkingPreference
       this.say(
         this.walkingOnly ? 'Walking only · Flight and jetpack off' : 'Flight and jetpack available',
@@ -605,6 +643,10 @@ export class Game {
       this.flight = false
       this.riddenCable = undefined
       this.velocity.setScalar(0)
+      if (this.range) {
+        this.range.scoped = false
+        this.range.zoom = 1
+      }
       this.camera.toggle(this.yaw, this.pitch)
       return
     }
@@ -718,6 +760,8 @@ export class Game {
 
   /** Drops held keys, pending cues and any in-progress tool action, e.g. on pause. */
   clearInput() {
+    this.wallRun.clearInput()
+    this.kinesis.cancel()
     this.range?.clearSteering()
     this.keys.clear()
     this.cues.length = 0
@@ -726,10 +770,10 @@ export class Game {
     this.detaching = false
   }
 
-  /** Uses the current tool. `right` removes or cancels instead of placing. */
-  click(right = false) {
+  /** Dispatch a primary or secondary press. Ctrl or its touch equivalent selects modified actions. */
+  click(right = false, modified = false) {
     const command = clickAction(this, right)
-    if (command === 'tool') toolRegistry[this.tool].use(this, right)
+    if (command === 'tool') toolRegistry[this.tool].use(this, right, modified)
     else if (command) this.key(actions[command])
   }
 
@@ -804,9 +848,13 @@ export class Game {
     this.interpolating = true
     this.remainder += Math.min(dt, MAX_FRAME_SECONDS)
     while (this.remainder + 1e-10 >= timestep) {
+      const rewinding = this.kinesis.rewinding
       this.renderOffset.copy(this.position)
       this.tick(timestep)
       this.renderOffset.sub(this.position)
+      // Rewinding across a blink must never interpolate the eye through solid cover.
+      if (rewinding && this.renderOffset.lengthSq() > physics.body.height ** 2)
+        this.renderOffset.setScalar(0)
       this.remainder -= timestep
     }
   }
@@ -820,6 +868,7 @@ export class Game {
   tick(dt: number) {
     const realSeconds = dt
     if (this.range) dt *= this.range.scale
+    this.powers.tick(dt, realSeconds)
     this.time += dt
     this.railTime += dt
     this.comboDelay -= dt
@@ -833,23 +882,43 @@ export class Game {
     // Vehicles, lifts and cameras.
     this.street.advance(this, dt)
     this.vertical.tick(this, dt)
-    this.aircraft.update(this.position, dt, this.world, this.street.sky?.craft)
+    this.aircraft.update(
+      this.position,
+      dt,
+      this.world,
+      this.street.sky?.craft ?? this.kinesis.aircraft,
+    )
+    this.kinesis.advanceAircraft(this, dt)
     this.street.sky?.advance(this, dt)
     this.camera.update(dt)
     if (this.range && (this.range.health.dead || this.range.tracking)) {
+      this.wallRun.reset()
       this.thrustTime = 0
       return this.range.tick(this, dt, realSeconds)
+    }
+
+    // The city keeps advancing during personal rewind.
+    const replay = this.kinesis.tick(this, realSeconds)
+    if (replay) {
+      this.wallRun.reset()
+      this.thrustTime = this.footEase = this.landing = this.bob = 0
     }
 
     // The player body.
     if (!this.overheadView) {
       this.world.update(this.position)
       updateRoom(this, dt)
-      if (!this.street.aboard && !this.vertical.riding) this.walk(dt)
-      this.street.update(this)
+      if (!replay) {
+        if (!this.street.aboard && !this.vertical.riding) this.walk(dt)
+        this.street.update(this)
+      }
       this.camera.updateFov(dt, this.flight ? this.velocity.length() : 0)
     }
-    this.updateThrust(dt)
+    this.wallRun.update(this, dt)
+    if (!replay) {
+      if (!this.overheadView) this.kinesis.record(this)
+      this.updateThrust(dt)
+    }
     this.jumpPressed = false
     this.detaching = false
 
@@ -857,7 +926,7 @@ export class Game {
 
     // Gameplay.
     this.world.update(this.position)
-    this.collectNearby()
+    if (!replay) this.collectNearby()
   }
 
   /** Picks up collectibles touching the player. Higher plots score more. */

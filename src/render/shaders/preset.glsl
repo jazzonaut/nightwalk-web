@@ -94,6 +94,7 @@ vec3 illustration(vec3 c){
     return mix(vec3(.96,.91,.80),vec3(.045,.048,.075),clamp(graphite,0.,1.))+.13*(c-light)+.072*rough;
 }
 
+// POWER_FUNCTIONS
 void main(){
     vec2 offset=vUv-.5;
     float radius=length(offset);
@@ -158,5 +159,6 @@ void main(){
         vec3 phosphor=vec3(.56,1.,.87)*light;
         color=mix(phosphor,color,.32)+vec3(.01,.035,.026);
     }
+    // POWER_COMPOSITE
     gl_FragColor=vec4(clamp(color,0.,1.),1.);
 }

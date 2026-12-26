@@ -69,6 +69,11 @@ test('music keeps the quiet range and leaves room for effects', () => {
 })
 
 test('invalid music headroom and weather envelopes are rejected', () => {
+  for (const gain of [-0.1, 1.01, NaN]) {
+    const powerMix = structuredClone(audio)
+    powerMix.sfx.powers.scan_gain = gain
+    assert.throws(() => validateAudio(powerMix), RangeError)
+  }
   const invalid = structuredClone(audio)
   invalid.sfx.thread.beat_s = Infinity
   assert.throws(() => validateAudio(invalid), RangeError)

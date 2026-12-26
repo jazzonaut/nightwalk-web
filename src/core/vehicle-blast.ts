@@ -4,7 +4,7 @@ import { cityCombat, roadTraffic } from './config.ts'
 import { walkAt } from './crosswalks.ts'
 import type { Game } from './game.ts'
 import { solidDistance } from './solid-distance.ts'
-import { fallenCentre, toss, type FallenPedestrian } from './pedestrian-motion.ts'
+import { fallenCentre, releaseBody, toss, type FallenPedestrian } from './pedestrian-motion.ts'
 import type { Motor } from './motor.ts'
 
 const { driving } = roadTraffic
@@ -40,7 +40,10 @@ function impulse(origin: Vector3, target: Vector3, speed: number) {
 }
 
 function launch(body: FallenPedestrian | undefined, origin: Vector3, amount: number) {
-  if (body) toss(body, impulse(origin, point, amount * driving.blast_person_mps))
+  if (body) {
+    toss(body, impulse(origin, point, amount * driving.blast_person_mps))
+    releaseBody(body)
+  }
 }
 
 function damageVehicle(game: Game, origin: Vector3, car: Motor) {

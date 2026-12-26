@@ -45,7 +45,8 @@ body.touch-mode main:not([hidden]) {
 .touch-mode .launch {
   flex-wrap: wrap;
 }
-.touch-mode :is(.wheel-help, .dial kbd, .session-actions kbd, #hint, #range-hud footer) {
+.touch-mode
+  :is(.wheel-help, .dial kbd, .session-actions kbd, #abilities, #hint, #range-hud footer) {
   display: none;
 }
 .touch-mode #hud {

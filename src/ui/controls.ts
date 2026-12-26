@@ -26,7 +26,12 @@ function bind(id: string, code: string) {
  * Unknown actions and reserved keys are ignored.
  */
 export function restoreBindings(saved: Record<string, string>) {
+  // Migrate only the old physical defaults for actions that had shared or reassigned keys.
+  const legacyCourier = !Object.hasOwn(saved ?? {}, actions.spectral)
+  const legacy = !Object.hasOwn(saved ?? {}, actions.overclock)
   for (const [id, key] of Object.entries(saved ?? {})) {
+    if (legacyCourier && id === actions.courier && key === 'KeyC') continue
+    if (legacy && id === actions.overhead && key === 'KeyQ') continue
     if (!Object.hasOwn(bindings, id) || !canBind(key)) continue
     bind(id, key)
   }

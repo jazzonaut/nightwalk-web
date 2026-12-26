@@ -12,7 +12,7 @@ import { core, gameplay, roadTraffic, controlSettings, scenery, worldgen } from 
 import { courtKit } from '../core/sky-courts.ts'
 import { isGarageVehicle } from '../core/motor.ts'
 import { portHint } from '../core/port-transit.ts'
-import { hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
+import { actions, hintTemplate, hintKey, expandHint, drivingHint } from './controls.ts'
 
 type Focus = ReturnType<Game['street']['focus']>
 
@@ -30,6 +30,9 @@ const hud = byId('hud'),
   fuelValue = byId('fuel-value'),
   objective = byId('objective'),
   gear = byId('gear'),
+  thread = byId('thread'),
+  gravityWell = byId('gravity-well'),
+  parkour = byId('wall-run'),
   updateEquipment = createEquipment(hud),
   updateCityHealth = createHealthDisplay(hud),
   notice = byId('notice')
@@ -85,7 +88,11 @@ function showHint(template: string) {
       .split(/\{(\w+)\}/)
       .entries()) {
       if (i % 2 === 0) {
-        const mouse = i === 0 && /^(Right click|Middle click|Click|Wheel|Mouse)\b/.exec(value)
+        const mouse =
+          i === 0 &&
+          /^(Ctrl \+ right click|Ctrl \+ click|Right click|Middle click|Click|Wheel|Mouse)\b/.exec(
+            value,
+          )
         if (mouse) {
           const button = document.createElement('kbd')
           button.textContent = mouse[0]
@@ -675,6 +682,55 @@ function fieldHint(
   return prompt
 }
 
+// Build each key once. Use wall time so Overclock doesn't prolong the slide-out.
+function abilityHint(row: HTMLElement, id: keyof typeof controlSettings.hints) {
+  const key = document.createElement('kbd')
+  const label = document.createElement('span')
+  row.append(key, label)
+  const [, token, name] = hintTemplate(id).split(/[{}]/)
+  let session: Game | undefined
+  let until = 0
+
+  return (game: Game, now: number, active: boolean, suffix = '') => {
+    const changed =
+      row.classList.contains('active') !== active || label.textContent !== name + suffix
+    if (game !== session || row.hidden || game.immersive) until = 0
+    else if (changed) until = now + core.ui.ability_label_seconds * 1000
+    session = game
+    text(key, hintKey(token))
+    text(label, name + suffix)
+    row.classList.toggle('active', active)
+    row.classList.toggle(
+      'revealed',
+      now < until || game.keys.has(actions.ability_labels) || game.keys.has('AltRight'),
+    )
+  }
+}
+
+const updateOverclock = abilityHint(byId('overclock'), 'range_focus')
+const updateThread = abilityHint(thread, 'range_thread')
+const updateWell = abilityHint(gravityWell, 'gravity_well')
+const updateSpectral = abilityHint(byId('spectral'), 'spectral')
+const updateParkour = abilityHint(parkour, 'wall_run')
+
+/** Keep the shared abilities visible while the rifle-specific key yields to boarding. */
+function updateAbilities(game: Game, board: boolean, now: number) {
+  const { range, powers } = game
+  updateOverclock(game, now, !!range?.overclock)
+
+  thread.hidden = game.tool !== 'Rifle' || board || game.overheadView || !!game.street.aboard
+  updateThread(game, now, !!range?.armed, range?.guidance === false ? ' / PASSIVE' : '')
+
+  gravityWell.hidden = game.overheadView && !powers.active
+  updateWell(game, now, powers.active)
+  updateSpectral(game, now, powers.spectral)
+  const run = game.wallRun
+  updateParkour(game, now, run.enabled)
+  parkour.classList.toggle('running', run.active)
+  parkour.classList.toggle('edge', run.warning > 0)
+  if (run.active) parkour.style.setProperty('--grip', run.grip.toFixed(3))
+}
+
 /** Refresh the HUD for one frame of active play. `now` is the frame time in milliseconds. */
 export function updateHud(game: Game, showFps: boolean, now: number, overlay = false) {
   if (game !== lastGame) resetForGame(game, now)
@@ -706,7 +762,7 @@ export function updateHud(game: Game, showFps: boolean, now: number, overlay = f
   }
   const board =
     overlay && !game.street.aboard && !game.range?.scoped && game.street.canBoard(game, focus)
-  hud.classList.toggle('can-board', board)
+  updateAbilities(game, board, now)
   if (overlay) prompt = fieldHint(game, prompt, movement, !!lift, board)
-  showHint(prompt)
+  showHint(game.wallRun.active ? hintTemplate('wall_jump') : prompt)
 }

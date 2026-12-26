@@ -171,10 +171,10 @@ try {
   assert.ok(await page.locator('#fuel').isVisible())
   assert.match(await page.locator('#fuel-value').textContent(), /^\d+%$/)
   assert.match(await page.locator('#mode').textContent(), /Flight/)
-  await page.keyboard.press('q')
+  await page.keyboard.press('b')
   await capture('overhead')
   assert.match(await page.locator('#mode').textContent(), /Bird's Eye/)
-  await page.keyboard.press('q')
+  await page.keyboard.press('b')
   await page.waitForFunction(
     () => document.querySelector('#mode').textContent.includes('Walk'),
     null,
@@ -253,9 +253,10 @@ try {
   await capture('observer')
   assert.equal(await page.locator('#score').textContent(), '')
   for (const [key, name] of [
-    ['1', 'Spotlight'],
-    ['2', 'Rifle'],
-    ['3', 'Zipline'],
+    ['1', 'Kinesis'],
+    ['2', 'Zipline'],
+    ['3', 'Spotlight'],
+    ['4', 'Rifle'],
     ['0', ''],
   ]) {
     await page.keyboard.press(key)
@@ -266,7 +267,7 @@ try {
   }
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightwalk')).preset), 0)
   let toolHintStyle
-  for (const tool of ['Spotlight', 'Rifle', 'Zipline', '']) {
+  for (const tool of ['Kinesis', 'Zipline', 'Spotlight', 'Rifle', '']) {
     await page.mouse.wheel(0, 50)
     await page.waitForFunction(
       (name) => document.querySelector('#hud .equipment').textContent === name,

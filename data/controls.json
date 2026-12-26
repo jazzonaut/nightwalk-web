@@ -29,8 +29,8 @@
       "label": "Flight"
     },
     "overhead": {
-      "key": "KeyQ",
-      "label": "Overhead / Overclock / handbrake"
+      "key": "KeyB",
+      "label": "Overhead / handbrake"
     },
     "city_tour": {
       "key": "KeyN",
@@ -48,6 +48,10 @@
       "key": "KeyF",
       "label": "Board / exit / Thread"
     },
+    "overclock": {
+      "key": "KeyQ",
+      "label": "Overclock"
+    },
     "drive": {
       "key": "KeyG",
       "label": "Drive / ride / pilot"
@@ -56,8 +60,12 @@
       "key": "KeyM",
       "label": "Take next ramp"
     },
+    "gravity_well": { "key": "KeyZ", "label": "Gravity Well" },
+    "spectral": { "key": "KeyC", "label": "Spectral Vision" },
+    "wall_run": { "key": "KeyP", "label": "Parkour / wall run" },
+    "ability_labels": { "key": "AltLeft", "label": "Show ability labels (hold)" },
     "courier": {
-      "key": "KeyC",
+      "key": "KeyU",
       "label": "Courier run"
     },
     "rest": {
@@ -91,7 +99,19 @@
   "help": [
     {
       "title": "Rifle",
-      "text": "Use the wheel to select equipment. Right click to aim, scroll to zoom and click to fire. {overhead} toggles Overclock. {board} arms Thread unless you can board with the scope lowered. During Thread, move the mouse to steer, press {transit} to toggle steering or right click to return."
+      "text": "Use the wheel to select equipment. Right click to aim, scroll to zoom and click to fire. {board} arms Thread unless you can board with the scope lowered. During Thread, move the mouse to steer, press {transit} to toggle steering or right click to return."
+    },
+    {
+      "title": "Overclock",
+      "text": "Press {overclock} to slow time on foot, in flight or aboard a vehicle. Switch equipment freely. Press again to resume normal speed."
+    },
+    {
+      "title": "Gravity Well & Spectral Vision",
+      "text": "Aim down a street and press {gravity_well} to lift nearby cars and pedestrians into orbit. Press again to fling them outward. Toggle {spectral} to scan through buildings for vehicles and pedestrians. Both work during Overclock."
+    },
+    {
+      "title": "Parkour",
+      "text": "Toggle {wall_run}, then hold {forward} and sprint or jump beside a building. Face it directly to run up. Press {jump} again to kick away, or release {forward} to drop. Turn off Speed effects for a level camera."
     },
     {
       "title": "Quick actions",
@@ -164,6 +184,10 @@
   },
   "hints": {
     "range": "Right click Scope  ·  Wheel Zoom  ·  Click Fire  ·  Middle click Actions",
+    "gravity_well": "{gravity_well} Gravity Well",
+    "spectral": "{spectral} Spectral Vision",
+    "wall_run": "{wall_run} Parkour",
+    "wall_jump": "{jump} Wall jump · Release {forward} to drop",
     "range_focus": "{overclock} Overclock",
     "range_thread": "{thread} Thread",
     "range_ride": "Mouse Steer  ·  Right click Return  ·  Middle click Actions",

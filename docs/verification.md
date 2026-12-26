@@ -89,6 +89,12 @@ On a phone, open the HTTPS release, install it and launch it once online. Wait f
 
 Run `pnpm test:actions` in Chrome on port 5181. Check equipment, pointer lock, pause and boarding. Run the street shot, vehicle blast and tool registry unit tests for projectile cover, health, respawn and control priority.
 
+Run `node tests/wall-run.mjs` for matching views with and without the Parkour shader. Inspect the street pier, café marquee, amber edge warning, right bank, rooftop, chunk crossing, vertical climb and wall jump. The test checks that camera up aligns with the wall normal on either side while the reticle stays on target. Check the rails stay on the wall as the camera rolls and the centre remains clear for aiming.
+
+Run `node tests/ragdoll.mjs` to review the Kinesis release, wall impact, rebound, Spectral Vision silhouette, landing and car recoil. The Node tests cover a thin wall, joint lengths, opposing spins, a moving bus and catching a wrist.
+
+Run `node tests/kinesis.mjs` for paired Chrome captures of pickup and throw with a car, a route bus and a flying car, an orbital pedestrian catch and release, a wall ledge, a blink landing and a rewind through a chunk boundary. Check the street-level tether, the top face after landing and the countdown in flight. The action wheel test also exercises Ctrl with both physical mouse buttons.
+
 ## Automated checks
 
 Run `pnpm install --frozen-lockfile`, then `pnpm test` and `pnpm build`. Start `pnpm dev` in a separate terminal. Run `pnpm test:scenes` against that server. For the production browser test start `pnpm preview` in another terminal and use the following PowerShell commands.
@@ -205,6 +211,12 @@ For a longer session, fly across multiple districts and return to a collected it
 For the [Moonport cameras and performance comparison](moonport.md#verification), run `node tests/moonport.mjs` and compare the `MOONPORT=off` and `MOONPORT=on` performance runs. The dedicated capture script uses 1120 × 700 and checks the P04 keyboard guide.
 
 The [S30 checks](sky-courts.md#verification-and-captures) include the walk-on Chrome journey, the wider district survey and the matched `COURTS=off` and `COURTS=on` cameras. Run the catalog generator after the captures.
+
+### Gravity Well and pedestrian poses
+
+Run `node tests/ragdoll-performance.mjs` with Chrome against port 5181. It defaults to Medium at 1920 × 1080. Set `LEVEL` to an exact preset name to repeat on another level. The four samples cover normal traffic, the orbit, the first second of the release and the settled street. Each pair reports median and p95 over 60 frames. The fixture takes one simulation step per frame for a matched trajectory. Frame intervals include browser scheduling. Tick time measures the whole simulation. Neither figure predicts frame rate on another device.
+
+The test counts actual WebGL pose texture transfers. A changed slot occupies 640 bytes. Repeated static poses should upload nothing, and forcing the texture to be recreated must reproduce the same picture. Run `node tests/ragdoll.mjs` as well for a close view of limbs and Spectral Vision.
 
 ### Performance presets
 

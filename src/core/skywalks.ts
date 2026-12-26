@@ -699,10 +699,10 @@ export class VerticalTravel {
    * and carry the player up the escalator. Only test the nearby installation.
    * Keep these dynamic contacts local to the player.
    */
-  contacts(game: Game, near: Contact[], dt: number) {
+  contacts(game: Game, near: Contact[], dt: number, position = game.position) {
     for (const station of game.world.skywalks) {
-      const x = game.position.x - station.x,
-        z = game.position.z - station.z
+      const x = position.x - station.x,
+        z = position.z - station.z
       if (
         Math.abs(x) > 11 ||
         z < -14 ||
@@ -719,19 +719,19 @@ export class VerticalTravel {
         x < -1.8 &&
         z >= front &&
         z < 12 &&
-        Math.abs(game.position.y - rise * (1 + (z - front) / 16)) < 0.7
+        Math.abs(position.y - rise * (1 + (z - front) / 16)) < 0.7
       )
-        game.position.z += liftDrive.escalator_mps * dt
+        position.z += liftDrive.escalator_mps * dt
       const reach = 1 + dt * game.velocity.length()
       for (const part of station.parts) {
         const { min, max } = part.box
         if (
-          game.position.x < min.x - reach ||
-          game.position.x > max.x + reach ||
-          game.position.z < min.z - reach ||
-          game.position.z > max.z + reach ||
-          game.position.y > max.y + reach ||
-          game.position.y + 3 < min.y - reach
+          position.x < min.x - reach ||
+          position.x > max.x + reach ||
+          position.z < min.z - reach ||
+          position.z > max.z + reach ||
+          position.y > max.y + reach ||
+          position.y + 3 < min.y - reach
         )
           continue
         near.push(part)

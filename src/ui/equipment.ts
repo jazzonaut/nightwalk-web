@@ -5,6 +5,7 @@ import { toolRegistry } from '../core/tool-registry.ts'
 /** Controls for an equipped utility, with the active binding placeholders intact. */
 export function utilityHint(game: Game) {
   const hint = toolRegistry[game.tool].hint?.(game)
+  if (game.tool === 'Kinesis') return hint
   return hint ? hint + '  ·  Wheel Switch tool  ·  Middle click Actions' : ''
 }
 

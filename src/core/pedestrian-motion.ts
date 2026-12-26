@@ -1,10 +1,10 @@
 // Detached pedestrian poses. Blast victims pivot about their centre of mass until they settle.
 import { Vector3 } from 'three'
-import { cityCombat, physics, roadTraffic, worldgen } from './config.ts'
-import { sidewalkTop, type Walk } from './crosswalks.ts'
+import { cityCombat, physics, roadTraffic } from './config.ts'
+import { type Walk } from './crosswalks.ts'
 import type { Game } from './game.ts'
-import { clearance } from './roads.ts'
-import { groundHeight } from './terrain.ts'
+import { Ragdoll } from './ragdoll.ts'
+import { streetFloor } from './ragdoll-contacts.ts'
 import { pedestrianSize } from './wardrobe.ts'
 
 const { driving } = roadTraffic
@@ -20,6 +20,7 @@ export type FallenPedestrian = {
   yaw: number
   variant: number
   elapsed: number
+  ragdoll?: Ragdoll
   motion?: { centre: Vector3; velocity: Vector3; floor: number; skipSeconds: number }
 }
 
@@ -44,6 +45,7 @@ function centreOffset(body: FallenPedestrian) {
 
 /** Torso position in metres for another blast, even halfway through an ordinary fall. */
 export function fallenCentre(body: FallenPedestrian, out: Vector3) {
+  if (body.ragdoll) return out.copy(body.ragdoll.centre)
   return body.motion ? out.copy(body.motion.centre) : out.copy(body.p).add(centreOffset(body))
 }
 
@@ -55,18 +57,21 @@ export function toss(body: FallenPedestrian, impulse: Vector3, skipSeconds = 0) 
     floor: body.p.y,
     skipSeconds,
   })
-  if (!body.elapsed) body.yaw = Math.atan2(impulse.x, impulse.z)
+  if (!body.elapsed && (impulse.x || impulse.z)) body.yaw = Math.atan2(impulse.x, impulse.z)
   motion.velocity.add(impulse).clampLength(0, driving.top_speed_mps)
 }
 
-function inRoad(value: number) {
-  const r = worldgen.roads
-  const major = Math.round(value / r.major_spacing) * r.major_spacing
-  const minor = Math.round(value / r.minor_spacing) * r.minor_spacing
-  return (
-    Math.abs(value - major) < r.major_width / 2 ||
-    (Math.abs(minor - major) >= clearance && Math.abs(value - minor) < r.minor_width / 2)
-  )
+/** Hold a braced quarter-fall pose. Reeling a prone body upright takes simulation seconds. */
+export function suspend(body: FallenPedestrian, dt: number) {
+  // FootTraffic already advanced the fall by dt. Reverse it at the same rate until braced.
+  const brace = cityCombat.pedestrian_fall_s / 4
+  if (body.elapsed > brace) body.elapsed = Math.max(brace, body.elapsed - 2 * dt)
+}
+
+/** Transfer a released pose to joint dynamics, preserving an existing spin on a second impulse. */
+export function releaseBody(body: FallenPedestrian) {
+  const m = body.motion
+  if (m) body.ragdoll ??= new Ragdoll(m.centre, m.velocity, body.yaw, fallAngle(body), body.variant)
 }
 
 // Keep the projected torso clear of walls and let it land on horizontal surfaces.
@@ -75,9 +80,8 @@ function support(game: Game, body: FallenPedestrian) {
   const radius = (size.x * cityCombat.width_m) / 2
   const x = Math.max(radius, Math.abs(offset.x))
   const z = Math.max(radius, Math.abs(offset.z))
-  let floor = groundHeight(p.x, p.z) + worldgen.roads.road_height
-  if (floor >= 0 && !inRoad(p.x) && !inRoad(p.z)) floor = Math.max(floor, sidewalkTop)
-  for (const list of [game.world.near, game.world.obstacles]) {
+  let floor = streetFloor(p.x, p.z)
+  for (const list of [game.world.near, game.world.obstacles, game.world.ledges]) {
     for (const {
       box: { min, max },
     } of list) {
@@ -111,6 +115,14 @@ export function advanceThrown(game: Game, step: number) {
     motion.skipSeconds = 0
     if (!dt) continue
     const { centre, velocity } = motion
+    if (body.ragdoll) {
+      const rig = body.ragdoll
+      const asleep = rig.step(game, centre, velocity, dt, step)
+      motion.floor = rig.floor
+      body.p.copy(rig.joints[8].p).lerp(rig.joints[9].p, 0.5)
+      if (asleep) body.motion = undefined
+      continue
+    }
     previous.copy(centre)
     const gravity = physics.movement.gravity
     centre.addScaledVector(velocity, dt)

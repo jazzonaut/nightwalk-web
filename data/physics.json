@@ -14,6 +14,31 @@
     "gravity": 20.0,
     "mouse_sensitivity": 0.002
   },
+  "wall_run": {
+    "reach_m": 3.25,
+    "offset_m": 2.85,
+    "speed_mps": 18,
+    "climb_mps": 14,
+    "rise_mps": 4.5,
+    "gravity_fraction": 0.19,
+    "duration_s": 2.8,
+    "climb_cone_deg": 32,
+    "kick_mps": 13,
+    "jump_mps": 11,
+    "coast_s": 0.42,
+    "jump_window_s": 0.12,
+    "bank_deg": 90,
+    "look_up_deg": 62,
+    "ease_s": 0.13,
+    "pulse_s": 0.55
+  },
+  "ragdoll": {
+    "solver_passes": 6,
+    "max_substeps": 14,
+    "launch_spin_rad_s": 5.2,
+    "joint_damping_per_s": 1.8,
+    "sleep_s": 0.12
+  },
   "jump": {
     "force": 8.0
   },

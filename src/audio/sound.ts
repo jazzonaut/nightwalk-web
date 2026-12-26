@@ -10,6 +10,7 @@ import { Atmosphere, rainDrops } from './atmosphere.ts'
 import { sfxGain, protectPeaks } from './levels.ts'
 import motionUrl from './motion.js?url&no-inline'
 import { ThreadSound } from './thread.ts'
+import { PowerSound } from './power-sound.ts'
 import { Music } from './music.ts'
 import { Soundscape } from './soundscape.ts'
 import type { Cue } from './synth.ts'
@@ -70,6 +71,7 @@ type Mix = {
 export class Sound {
   private music = new Music()
   private thread?: ThreadSound
+  private powers?: PowerSound
   private ctx?: AudioContext
   /** Effects bus: cues, footsteps, tones and motion voices. */
   private effectsBus?: GainNode
@@ -310,6 +312,9 @@ export class Sound {
     const enabled = mix.ambience && !!ambientLevel && (playing || !!view)
     if ((enabled || (playing && level)) && !this.extras) this.ambience(ctx)
     if (!this.extras) return
+    if (playing && level && (game.powers.active || game.powers.spectral))
+      this.powers ??= new PowerSound(ctx, this.effectsBus!, this.stepNoise!)
+    this.powers?.update(game, playing && !!level, view?.camera)
     this.atmosphere!.update(enabled ? view : undefined, now)
     if (this.extraEnabled !== enabled) {
       this.extraEnabled = enabled

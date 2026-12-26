@@ -5,7 +5,13 @@ import { kerbSetback, walkAt, type Walk } from './crosswalks.ts'
 import type { Walker } from './foot-traffic.ts'
 import type { Game } from './game.ts'
 import type { Motor } from './motor.ts'
-import { fallAngle, fallenCentre, toss, type FallenPedestrian } from './pedestrian-motion.ts'
+import {
+  fallAngle,
+  fallenCentre,
+  releaseBody,
+  toss,
+  type FallenPedestrian,
+} from './pedestrian-motion.ts'
 import { pedestrianSize } from './wardrobe.ts'
 
 const { driving } = roadTraffic
@@ -110,6 +116,8 @@ export class PedestrianContacts {
 
     // Only a new pass over a fallen body can push it again.
     for (const body of foot.fallen) {
+      // Active ragdolls already resolve each joint against the swept vehicle.
+      if (body.ragdoll && body.motion) continue
       fallenCentre(body, from)
       to.copy(from)
       if (body.motion) to.addScaledVector(body.motion.velocity, dt)
@@ -217,6 +225,8 @@ export class PedestrianContacts {
       body.motion.skipSeconds = dt * fraction
     } else transfer.add(personVelocity)
     toss(body, transfer, dt * fraction)
+    // A flat pedestrian already under the axle slides past, without a second bumper strike.
+    if (!fallen) releaseBody(body)
     this.impact = true
   }
 

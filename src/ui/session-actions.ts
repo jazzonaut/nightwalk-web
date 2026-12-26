@@ -97,11 +97,21 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
     add(rifleBindings.returnToRoof, 'Return')
     rifleShortcuts()
   } else cityActions()
+  if (!range?.health.dead && !items.some((item) => item.command === 'overclock')) addOverclock()
+  if (!range?.health.dead && !quick) {
+    add('gravity_well', game.powers.active ? 'Collapse Gravity Well' : 'Gravity Well')
+    add('spectral', game.powers.spectral ? 'End Spectral Vision' : 'Spectral Vision')
+    add('wall_run', game.wallRun.enabled ? 'End Parkour' : 'Parkour')
+  }
   return { title, hint, items }
+
+  function addOverclock() {
+    add('overclock', range?.overclock ? 'End Overclock' : 'Overclock')
+  }
 
   function rifleShortcuts() {
     if (game.tool !== 'Rifle' || !range) return
-    add(rifleBindings.overclock, range.overclock ? 'End Overclock' : 'Overclock')
+    addOverclock()
     if (!game.boardingPriority)
       add(rifleBindings.thread, range.armed ? 'Disable Thread' : 'Enable Thread')
     if (!quick || !range.guidance)
@@ -144,6 +154,7 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
       addInteractions()
       if (!game.resting) addEquipment()
       if (game.tool === 'Rifle' && !game.resting) rifleShortcuts()
+      else addOverclock()
       if (game.canFly) add('flight', game.flight ? 'Stop flying' : 'Fly')
       if (game.tool === 'Rifle' && !game.resting && quick) return
       if (quick) {
@@ -154,10 +165,8 @@ export function sessionChoices(game: Game, surface: 'pause' | 'wheel' = 'pause')
       }
       if (game.ground && !game.flight)
         add('grounded', game.walkingOnly ? 'Allow flight' : 'Walking only')
-      if (game.tool !== 'Rifle') {
-        add('transit', 'Transit guide')
-        add('overhead', 'Overhead view')
-      }
+      if (game.tool !== 'Rifle') add('transit', 'Transit guide')
+      add('overhead', 'Overhead view')
       add('immersive', game.immersive ? 'Show HUD' : 'Hide HUD')
       if (street.goal) add('race', 'Cancel run')
       else {

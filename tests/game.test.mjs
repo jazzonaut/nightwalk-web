@@ -130,7 +130,7 @@ test('traffic retains pool and cycles through landing and takeoff', () => {
 test('two surface clicks create a paid cable and cancel removes it', () => {
   const game = new Game()
   game.score = 30
-  game.wheel(-1)
+  game.selectToolSlot(2)
   game.yaw = 0
   game.pitch = -0.65
   game.click()

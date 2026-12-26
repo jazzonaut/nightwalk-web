@@ -4,7 +4,7 @@ import { tools } from './config.ts'
 
 interface Definition {
   wheel: 'cycle' | 'optics'
-  use: (game: Game, right: boolean) => void
+  use: (game: Game, right: boolean, modified: boolean) => void
   equip?: (game: Game) => void
   hint?: (game: Game) => string
   reach?: (game: Game) => number
@@ -35,21 +35,32 @@ function optics(primary: (game: Game) => void) {
 
 const definitions = {
   '': { wheel: 'cycle', use: () => {} },
-  Rifle: {
-    wheel: 'optics',
-    use: optics((game) => game.range?.fire(game)),
-    hint: () => 'Fire',
-  },
-  Spotlight: {
+  Kinesis: {
     wheel: 'cycle',
-    use: () => {},
-    hint: () => 'Light follows your aim',
+    use: (game, right, modified) => game.kinesis.use(game, right, modified),
+    reach: () => tools.kinesis.reach_m,
+    hint: ({ kinesis }) =>
+      kinesis.rewinding
+        ? 'Rewinding · ' + kinesis.seconds.toFixed(1) + ' s left · Release to stop'
+        : kinesis.holding
+          ? 'Click Throw · Right click Drop · Wheel Distance'
+          : 'Click Grab · Right click Blink · Ctrl + click Ledge · Ctrl + right click Hold to rewind',
   },
   Zipline: {
     wheel: 'cycle',
     use: (game, right) => game.clickZipline(right),
     reach: (game) => tools.zipline.max_distance * game.difficulty.range,
     hint: ziplineHint,
+  },
+  Spotlight: {
+    wheel: 'cycle',
+    use: () => {},
+    hint: () => 'Light follows your aim',
+  },
+  Rifle: {
+    wheel: 'optics',
+    use: optics((game) => game.range?.fire(game)),
+    hint: () => 'Fire',
   },
 } satisfies Record<string, Definition>
 
@@ -60,4 +71,4 @@ export type Tool = keyof typeof definitions
 export const toolRegistry: Readonly<Record<Tool, Definition>> = definitions
 
 /** Digit zero starts empty-handed. Slots and wheel order are identical. */
-export const cityTools: readonly Tool[] = ['', 'Spotlight', 'Rifle', 'Zipline']
+export const cityTools: readonly Tool[] = Object.keys(definitions) as Tool[]

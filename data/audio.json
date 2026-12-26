@@ -25,6 +25,14 @@
     "ambience_volume": 0.5,
     "extra_ambience": true,
     "spatial_ambience": true,
+    "powers": {
+      "well_gain": 0.19,
+      "orbit_gain": 0.085,
+      "collapse_gain": 0.28,
+      "scan_gain": 0.11,
+      "kinesis_gain": 0.145,
+      "wall_run_gain": 0.16
+    },
     "thread": {
       "enabled": true,
       "beat_s": 1.08,

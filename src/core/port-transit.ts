@@ -213,19 +213,19 @@ function guardStops(
 }
 
 /** Carry a standing passenger by the car displacement during this fixed step. */
-export function portRide(game: Game, close: Contact[], dt: number) {
-  carry(game, close, dt, game.world.ports, false)
-  carry(game, close, dt, game.world.courts, true)
-  carry(game, close, dt, game.world.skyLinks, true)
+export function portRide(game: Game, close: Contact[], dt: number, position = game.position) {
+  carry(game, close, dt, position, game.world.ports, false)
+  carry(game, close, dt, position, game.world.courts, true)
+  carry(game, close, dt, position, game.world.skyLinks, true)
 }
 function carry(
   game: Game,
   close: Contact[],
   dt: number,
+  p: Game['position'],
   sites: readonly { z: number; lines: PortLine[] }[],
   guarded: boolean,
 ) {
-  const p = game.position
   for (const site of sites)
     for (const line of site.lines) {
       const width = line.width ?? cfg.car_width_m
@@ -245,6 +245,7 @@ function carry(
       const above = p.y - carY(line, old)
       const support = above > 2 ? cabin.roof : above > 0.5 ? cabin.seatHeight : 0
       if (
+        p === game.position &&
         game.ground &&
         !game.flight &&
         Math.abs(above - support) < 0.01 &&

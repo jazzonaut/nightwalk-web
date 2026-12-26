@@ -143,9 +143,11 @@ export function createTouchControls(
       button,
       (e) => {
         if (button === jump) hold(actions.jump, true)
-        else if (button === act)
-          hold(game().street.aboard ? actions.overhead : actions.interact, true)
-        else game().click(button === alt)
+        else if (button === act) {
+          const g = game()
+          if (g.tool !== 'Kinesis' || g.street.aboard)
+            hold(g.street.aboard ? actions.overhead : actions.interact, true)
+        } else game().click(button === alt, active.has(act))
         xAction = e.clientX
         yAction = e.clientY
       },
@@ -155,6 +157,7 @@ export function createTouchControls(
         yAction = e.clientY
       },
       () => {
+        if (button === alt) game().kinesis.rewinding = false
         if (button === jump) hold(actions.jump, false)
         else if (button === act) {
           hold(actions.overhead, false)
@@ -188,6 +191,12 @@ export function createTouchControls(
     if (root.hidden) return
     const g = game()
     label(jump, g.street.sky ? 'Up' : g.range?.tracking ? 'Return' : 'Jump')
+    if (g.tool === 'Kinesis' && !g.street.aboard && !g.resting) {
+      label(act, 'Ctrl')
+      label(use, g.kinesis.holding ? 'Throw' : active.has(act) ? 'Ledge' : 'Grab')
+      label(alt, active.has(act) ? 'Rewind' : g.kinesis.holding ? 'Drop' : 'Blink')
+      return
+    }
     label(act, g.street.sky ? 'Down' : g.street.aboard ? 'Brake' : 'Act')
     label(use, g.tool === 'Rifle' ? 'Fire' : 'Use')
     label(alt, g.range?.tracking || g.street.aboard ? 'Exit' : g.tool === 'Rifle' ? 'Scope' : 'Alt')

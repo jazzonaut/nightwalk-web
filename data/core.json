@@ -10,6 +10,7 @@
     "camera_bob": true,
     "vehicle_hints": true,
     "walking_hint_seconds": 14,
+    "ability_label_seconds": 3,
     "parcel_markers": true,
     "speed_in_mph": false,
     "invert_look_y": false

@@ -281,7 +281,15 @@ function handleGameKey(code: string) {
     return
   }
   game.keys.add(code)
-  game.key(code)
+  // Previewing the HUD shouldn't interrupt a seat or a vehicle interaction.
+  if (code !== actions.ability_labels && code !== 'AltRight') game.key(code)
+}
+
+// Keep both Alt keys independent. Explicit bindings take priority over the alias.
+function playAction(code: string) {
+  const key = action(code)
+  if (!key && code === 'AltRight' && action('AltLeft') === actions.ability_labels) return code
+  return key
 }
 
 window.addEventListener('keydown', (event) => {
@@ -306,7 +314,7 @@ window.addEventListener('keydown', (event) => {
   if (event.repeat) return
 
   if (editor?.open) return
-  const key = action(event.code)
+  const key = playAction(event.code)
   if ((playing || tour) && (key === actions.previous_preset || key === actions.next_preset)) {
     if (modified) return
     event.preventDefault()
@@ -336,7 +344,7 @@ window.addEventListener('keydown', (event) => {
   handleGameKey(key)
 })
 
-window.addEventListener('keyup', (event) => game.keys.delete(action(event.code)))
+window.addEventListener('keyup', (event) => game.keys.delete(playAction(event.code)))
 
 canvas.onmousemove = (event) => {
   if (recovery.open || editor?.open) return
@@ -363,8 +371,12 @@ canvas.onmousedown = (event) => {
   if (event.button === 1) {
     event.preventDefault()
     openWheel()
-  } else if (event.button === 0 || event.button === 2) game.click(event.button === 2)
+  } else if (event.button === 0 || event.button === 2) game.click(event.button === 2, event.ctrlKey)
 }
+
+window.addEventListener('mouseup', (event) => {
+  if (event.button === 2) game.kinesis.rewinding = false
+})
 
 function openWheel() {
   playing = false

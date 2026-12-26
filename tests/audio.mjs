@@ -16,6 +16,7 @@ try {
     const { Sound } = await import('/src/audio/sound.ts')
     window.expectedCues = (await import('/src/audio/synth.ts')).cues
     const { Game } = await import('/src/core/game.ts')
+    window.actions = (await import('/src/core/actions.ts')).actions
     const sound = (window.sound = new Sound()),
       g = (window.g = new Game()),
       mix = (window.mix = {
@@ -61,8 +62,8 @@ try {
   )
   // The time mix ducks the music and adds a heartbeat. Disabling the mix leaves no tail.
   await page.evaluate(() => {
-    g.tool = 'Rifle'
-    g.key('KeyQ')
+    g.tool = ''
+    g.key(actions.overclock)
     for (let i = 0; i < 60; i++) g.tick(1 / 60)
     update()
   })
@@ -70,7 +71,7 @@ try {
     timeout: 2500,
   })
   await page.evaluate(() => {
-    g.key('KeyQ')
+    g.key(actions.overclock)
     for (let i = 0; i < 180; i++) g.tick(1 / 60)
     update()
   })
@@ -79,8 +80,52 @@ try {
     null,
     { timeout: 2500 },
   )
+  // Both scan transitions are audible, then leave the headset quiet.
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => {
+      g.key(actions.spectral)
+      update()
+    })
+    await page.waitForFunction(() => peak() > 0.006, null, { timeout: 1500 })
+    await page.waitForFunction(() => peak() < 0.0001, null, { timeout: 2200 })
+  }
+  // Interrupt a scan before its delayed echoes and verify that pause silences the entire gesture.
   await page.evaluate(() => {
-    g.tool = ''
+    for (let i = 0; i < 4; i++) {
+      g.key(actions.spectral)
+      update()
+    }
+    sound.update(g, false, mix)
+  })
+  await page.waitForTimeout(300)
+  assert.ok(await page.evaluate(() => peak() < 0.0001))
+  // Keep the well open across pause and mute. Only a collapse should play the release.
+  await page.evaluate(() => {
+    g.key(actions.gravity_well)
+    for (let i = 0; i < 60; i++) g.powers.tick(1 / 60, 1 / 60)
+    update()
+  })
+  await page.waitForFunction(() => peak() > 0.012)
+  await page.evaluate(() => sound.update(g, false, mix))
+  await page.waitForFunction(() => peak() < 0.0001)
+  await page.evaluate(() => update())
+  await page.waitForFunction(() => peak() > 0.012)
+  await page.evaluate(() => {
+    mix.sfxEnabled = false
+    update()
+  })
+  await page.waitForFunction(() => peak() < 0.0001)
+  await page.evaluate(() => {
+    mix.sfxEnabled = true
+    update()
+    g.key(actions.gravity_well)
+    update()
+  })
+  await page.waitForFunction(() => peak() > 0.035)
+  await page.waitForFunction(() => peak() < 0.0001)
+  await page.evaluate(() => {
+    g.powers.reset()
+    update()
   })
   for (const kind of ['pickup', 'explosion', 'jet', 'wind']) {
     await page.evaluate((kind) => {

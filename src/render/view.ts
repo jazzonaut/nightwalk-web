@@ -43,6 +43,8 @@ import { Tour } from './tour.ts'
 import { Viaduct } from './viaduct.ts'
 import { CameraVolumes } from './visibility.ts'
 import { weatherAt } from './weather.ts'
+import { KineticLedges } from './kinetic-ledges.ts'
+import { PowerEffects } from './power-effects.ts'
 import { SceneBloom } from './scene-bloom.ts'
 import bloomFragment from './shaders/bloom.glsl?raw'
 
@@ -103,6 +105,8 @@ export class View {
 
   antiAlias = new AntiAlias(this.renderer)
   grade = gradingPass()
+  private ledges = new KineticLedges(this.scene)
+  private powerEffects = new PowerEffects(this.grade)
 
   // Fraction of the padded render target that the canvas displays, per axis.
   private crop = new T.Vector2(1, 1)
@@ -174,6 +178,7 @@ export class View {
     this.renderer.resetState()
     this.city.shadows.invalidate()
     this.city.furnishings.restoreGraphics()
+    this.pedestrians?.poses.invalidate()
     this.city.skyMap.invalidate()
     this.resize(scale) // Also discards temporal AA history.
   }
@@ -283,7 +288,11 @@ export class View {
       wet,
       tracking ? cityCombat.zoom_min : player ? game.range?.zoom : undefined,
     )
+    // The reflected camera looks along the mirrored forward axis with opposite roll.
+    if (reflect && player && (game.wallRun.roll || game.wallRun.previousRoll))
+      this.mirror.rotateZ(-camera.rotation.z)
     this.updateTimeLens(game, player, showRain)
+    this.ledges.update(game, player)
     this.updateMovingScenery(game, t, dt, screen, reflect, room)
     return { showRain, reflect }
   }
@@ -311,8 +320,14 @@ export class View {
     } else {
       camera.position.copy(game.eye).addScaledVector(game.renderOffset, game.interpolationLag)
       if (!game.range?.aiming) camera.position.y += game.walkOffset
-      camera.rotation.set(game.pitch + (game.range?.recoil ?? 0), game.yaw, 0, 'YXZ')
+      const run = game.wallRun
+      const bank = T.MathUtils.lerp(run.roll, run.previousRoll, game.interpolationLag)
+      camera.rotation.set(game.pitch + (game.range?.recoil ?? 0), game.yaw, bank, 'YXZ')
       camera.fov = game.camera.fov
+      if (core.graphics.speed_effects && physics.flight.dynamic_fov && !game.range?.aiming) {
+        camera.fov +=
+          physics.flight.max_fov_increase * Math.max(run.strength, run.kick ? run.pulse : 0)
+      }
       if (game.range)
         camera.fov = T.MathUtils.radToDeg(
           2 * Math.atan(Math.tan(T.MathUtils.degToRad(camera.fov) / 2) / game.range.zoom),
@@ -758,6 +773,7 @@ export class View {
       shafts.visible = visible
     }
     rain.visible = rainVisible
+    this.powerEffects.update(this, game, player, this.pedestrians?.batches)
 
     // Fullscreen passes overwrite every pixel.
     const autoClear = this.renderer.autoClear

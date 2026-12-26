@@ -22,6 +22,80 @@ import skycraft from '../../data/skycraft.json' with { type: 'json' }
 import tools from '../../data/tools.json' with { type: 'json' }
 import worldgen from '../../data/worldgen.json' with { type: 'json' }
 
+/** Metres and seconds must be positive. Leave room for an orbit and both fades. */
+export function validatePowers(p = gameplay.powers) {
+  if (
+    !Object.values(p).every((value) => Number.isFinite(value) && value > 0) ||
+    p.well_duration_s <= 2 * p.collapse_s ||
+    p.well_height_m <= p.core_radius_m ||
+    p.well_radius_m <= p.well_height_m ||
+    p.well_range_m <= p.core_radius_m ||
+    p.pull_mps2 <= physics.movement.gravity ||
+    p.scan_range_m > 500
+  )
+    throw RangeError('Invalid gravity well or spectral scan settings')
+}
+validatePowers()
+
+/** Bound per-body work and reject nonphysical damping, sleep and spin settings. */
+export function validateRagdoll(r = physics.ragdoll) {
+  if (
+    !Object.values(r).every((n) => Number.isFinite(n) && n > 0) ||
+    !Number.isInteger(r.solver_passes) ||
+    r.solver_passes < 2 ||
+    r.solver_passes > 12 ||
+    !Number.isInteger(r.max_substeps) ||
+    r.max_substeps < 2 ||
+    r.max_substeps > 24 ||
+    r.launch_spin_rad_s > 2 * Math.PI * 4
+  )
+    throw RangeError('Invalid ragdoll settings')
+}
+validateRagdoll()
+
+/** Validate wall capture distances in metres, banking angles in degrees and the jump window. */
+export function validateWallRun(w = physics.wall_run) {
+  if (
+    !Object.values(w).every((value) => Number.isFinite(value) && value > 0) ||
+    w.offset_m <= physics.body.radius ||
+    w.reach_m <= w.offset_m ||
+    w.reach_m >= worldgen.chunks.size ||
+    w.climb_cone_deg >= 90 ||
+    w.bank_deg > 90 ||
+    w.look_up_deg >= 90 - (physics.movement.pitch_margin * 180) / Math.PI ||
+    w.gravity_fraction > 1 ||
+    w.coast_s >= w.duration_s ||
+    w.jump_window_s >= w.coast_s ||
+    w.ease_s >= w.duration_s ||
+    w.rise_mps >= w.climb_mps
+  )
+    throw RangeError('Invalid wall run settings')
+}
+validateWallRun()
+
+/** Bound target queries to neighbouring cells and cap history and mesh allocations. */
+export function validateKinesis(k = tools.kinesis) {
+  if (
+    !Object.values(k).every((value) => Number.isFinite(value) && value > 0) ||
+    k.reach_m + Math.max(k.ledge_depth_m, k.ledge_width_m / 2) > worldgen.chunks.size ||
+    k.grab_margin_m > physics.body.radius ||
+    k.air_coast_s > 10 ||
+    k.hold_m >= k.reach_m ||
+    k.hold_m <= physics.body.height * 2 ||
+    k.ledge_width_m <= physics.body.radius * 2 ||
+    k.ledge_depth_m <= physics.body.radius * 2 ||
+    k.ledge_height_m >= k.ledge_depth_m ||
+    !Number.isInteger(k.ledge_limit) ||
+    k.ledge_limit > 32 ||
+    !Number.isInteger(k.rewind_rate) ||
+    k.rewind_rate > 10 ||
+    k.rewind_s < 1 ||
+    k.rewind_s > 60
+  )
+    throw RangeError('Invalid Kinesis settings')
+}
+validateKinesis()
+
 // Append colour variations so saved preset indices remain stable.
 /** Neutral values for F2 looks that only specify some atmosphere controls. */
 export const neutralAtmosphere = { ...scenery.atmosphere }
@@ -203,6 +277,8 @@ validatePilot()
  * rise from midpoint to max below unity; effect gain may boost up to 2x.
  */
 export function validateAudio(settings = audio) {
+  if (!Object.values(settings.sfx.powers).every((gain) => gain >= 0 && gain <= 1))
+    throw new RangeError('Invalid power effect gain in audio.json')
   const { beat_s, pulse_gain, air_gain, duck } = settings.sfx.thread
   if (!(
     beat_s >= 0.3 &&

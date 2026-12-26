@@ -77,6 +77,9 @@ export class World {
       }
   }
 
+  /** Player-built facade extensions persist across streaming, separate from seeded contacts. */
+  readonly ledges: (Contact & { normal: Vector3; start: number })[] = []
+
   /** Every site in the loaded chunks. */
   sites: Site[] = []
 
@@ -237,6 +240,14 @@ export class World {
         normal?.setScalar(0)
         return point.copy(origin)
       }
+      if (!ray.intersectBox(box, point)) continue
+      const hit = point.distanceTo(origin)
+      if (hit >= distance) continue
+      distance = hit
+      if (normal) boxNormal(box, point, normal)
+    }
+
+    for (const { box } of this.ledges) {
       if (!ray.intersectBox(box, point)) continue
       const hit = point.distanceTo(origin)
       if (hit >= distance) continue

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { actions } from '../src/core/actions.ts'
 import test from 'node:test'
 import { Game, timestep } from '../src/core/game.ts'
 import { sessionChoices } from '../src/ui/session-actions.ts'
@@ -19,6 +20,24 @@ test('independent sessions stream the same street and air traffic on a matched r
   }
 })
 
+test('Overclock slows the city independently of equipment and camera mode', () => {
+  const g = new Game(1)
+  g.tool = ''
+  g.key(actions.overclock)
+  assert.ok(g.range.overclock)
+  for (let i = 0; i < 60; i++) g.tick(timestep)
+  assert.ok(g.time < 60 * timestep)
+  g.tool = 'Rifle'
+  g.tool = 'Spotlight'
+  assert.ok(g.range.overclock)
+  g.key(actions.overhead)
+  assert.ok(g.overheadView)
+  sessionChoices(g, 'wheel')
+    .items.find((item) => item.command === 'overclock')
+    .run()
+  assert.ok(!g.range.overclock && g.overheadView)
+})
+
 test('city free shooting hits scenery, can repeat', () => {
   const g = new Game(1)
   g.tool = 'Rifle'
@@ -32,7 +51,7 @@ test('city free shooting hits scenery, can repeat', () => {
   assert.equal(g.score, 0)
   for (let i = 0; i < 90; i++) g.tick(timestep)
   g.click(true)
-  g.key('KeyQ')
+  g.key(actions.overclock)
   g.key('KeyF')
   assert.ok(range.armed && range.overclock)
   g.pitch = 1
@@ -44,7 +63,7 @@ test('city free shooting hits scenery, can repeat', () => {
   assert.equal(g.range, range)
   g.click(true)
   assert.equal(range.tracking, false)
-  g.key('KeyQ')
+  g.key(actions.overclock)
   for (let i = 0; i < 600 && range.state === 'flight'; i++) g.tick(timestep)
   g.tool = 'Spotlight'
   assert.ok(!range.scoped && !range.overclock)
@@ -65,6 +84,10 @@ test('city boards, drives and exits with the same keyboard and mouse commands', 
   assert.equal(g.tool, '')
   g.click()
   assert.ok(g.street.seat.drive)
+  g.key(actions.overclock)
+  assert.ok(g.range.overclock && g.street.seat.drive)
+  g.key(actions.overclock)
+  assert.ok(!g.range.overclock)
   g.keys.add('KeyW')
   const origin = car.p.clone()
   for (let i = 0; i < 30; i++) g.tick(timestep)

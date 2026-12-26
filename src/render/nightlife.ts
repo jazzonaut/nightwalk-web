@@ -560,7 +560,8 @@ export class Nightlife {
       this.placeRoomTasks(people, room, walkTime)
     if (eye.y < end + 4) this.placeWaiting(sites, people)
     if (eye.y < end + 4) this.placeCrossingWalks(sites, eye, end, walkTime, people, foot)
-    if (foot && eye.y < end + 4) this.placeFootTraffic(foot, eye, end, walkTime, people, room)
+    if (foot && (foot.fallen.length || eye.y < end + 4))
+      this.placeFootTraffic(foot, eye, end, walkTime, people, room)
     if (foot) this.placeExchanges(foot, eye, end, walkTime, people)
     this.placeCouriers(sites, eye, end, time)
 
@@ -800,6 +801,12 @@ export class Nightlife {
     // Tip about the feet, settle on the torso and leave the pedestrian out of active traffic.
     for (const body of foot.fallen) {
       if (body.p.distanceToSquared(eye) > (end + 3) ** 2) continue
+      if (body.ragdoll && people) {
+        const rig = body.ragdoll
+        people.ragdoll(rig, body.variant)
+        this.put(this.shadows, rig.centre.x, rig.floor + 0.016, rig.centre.z, body.yaw)
+        continue
+      }
       const progress = body.elapsed / cityCombat.pedestrian_fall_s
       const angle = fallAngle(body)
       const size = pedestrianSize(body.variant, this.scale)
@@ -823,6 +830,7 @@ export class Nightlife {
       this.put(this.shadows, body.p.x, (body.motion?.floor ?? body.p.y) + 0.016, body.p.z, body.yaw)
     }
 
+    if (eye.y >= end + 4) return
     for (const walker of foot.walkers) {
       if (walker.indoors && (!room || !walker.from.door || !room.matches(walker.from.door)))
         continue

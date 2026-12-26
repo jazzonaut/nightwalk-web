@@ -9,7 +9,7 @@ import { cityTools, toolRegistry } from '../src/core/tool-registry.ts'
 
 test('city tool order and empty hands survive registry selection in both directions', () => {
   const g = new Game(1)
-  const expected = ['', 'Spotlight', 'Rifle', 'Zipline']
+  const expected = ['', 'Kinesis', 'Zipline', 'Spotlight', 'Rifle']
   g.tool = 'Unknown'
   assert.equal(g.tool, '')
   assert.deepEqual(g.availableTools, expected)

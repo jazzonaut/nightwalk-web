@@ -118,7 +118,6 @@ export class CityRifle {
       return
     }
     if (game.tool !== 'Rifle') return
-    if (command === 'overclock') this.overclock = !this.overclock
     if (command === 'thread' && !this.tracking) this.armed = !this.armed
     if (command === 'steering') {
       this.guidance = !this.guidance

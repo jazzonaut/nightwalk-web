@@ -17,7 +17,6 @@ rangeHud.innerHTML = `
 <path stroke-width="2" d="M-150 -10v20m50 -16v12m50 -16v20M150 -10v20m-50 -16v12m-50 -16v20M-10 50h20M-6 100h12M-10 150h20M-6 200h12"/>
 </svg>
 <header>RIFLE <span></span></header>
-<aside><b></b><b></b></aside>
 
 <div class="turn"><i></i><small></small></div>
 <div class="vehicle-damage" hidden><span></span><i></i></div>
@@ -45,8 +44,6 @@ const readout = rangeHud.querySelector('output')!
 const result = rangeHud.querySelector('strong')!
 const help = rangeHud.querySelector('footer')!
 
-const focus = rangeHud.querySelector('b')!
-const thread = rangeHud.querySelector('b:last-of-type')!
 const meter = rangeHud.querySelector('i')!
 const capacity = rangeHud.querySelector('small')!
 
@@ -62,10 +59,6 @@ export function updateRange(range: CityRifle, game: Game) {
   rangeHud.classList.toggle('scoped', range.aiming)
   rangeHud.classList.toggle('tracking', range.tracking)
   updateHealth(range, game.time, game.energy)
-  focus.textContent = drivingHint('range_focus')
-  thread.textContent = drivingHint('range_thread') + (range.guidance ? '' : ' / PASSIVE')
-  focus.classList.toggle('active', range.overclock)
-  thread.classList.toggle('active', range.armed)
   if (!range.tracking) {
     roof.textContent = ''
     readout.textContent = range.aiming ? range.zoom.toFixed(1) + '×' : ''

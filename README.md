@@ -22,9 +22,9 @@ Use a browser with WebGL 2 and a touchscreen or keyboard and mouse. Choose **Cit
 
 1. If walking only is on, press **V** to turn it off. Press **Tab**, look up and hold **W** to fly.
 2. Line up over a roof, switch off flight and collect the floating pickup.
-3. Press **3** for **Zipline** and click two clear surfaces. The preview shows the span and any obstruction. Press **E** near the cable to ride it and **Space** to detach or transfer.
+3. Press **2** for **Zipline** and click two clear surfaces. The preview shows the span and any obstruction. Press **E** near the cable to ride it and **Space** to detach or transfer.
 
-For a timed challenge, press **C** to intercept a courier or **R** to race through six checkpoints. Switch off flight to count a gate.
+For a timed challenge, press **U** to intercept a courier or **R** to race through six checkpoints. Switch off flight to count a gate.
 
 ## Mobile and offline play
 
@@ -36,7 +36,7 @@ Open the release over HTTPS and wait for **Ready offline** before disconnecting.
 
 Middle click to open the action wheel. Change bindings in **Settings → Controls**.
 
-Equip the **Rifle** to shoot. **Q** toggles Overclock. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. During a Thread shot, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel.
+Equip the **Rifle** to shoot. **F** arms Thread for the next shot. With the scope down, boarding takes priority when a vehicle or stop is within reach. Raise the scope to arm Thread there. During a Thread shot, steer with the mouse, toggle steering with **T** or right click to return. Shots can hit street traffic and pedestrians. Drivers brake and sound their horns, and nearby pedestrians flee. Damage carries over when you take the wheel.
 
 | Default input       | Action                                                               |
 | ------------------- | -------------------------------------------------------------------- |
@@ -45,8 +45,10 @@ Equip the **Rifle** to shoot. **Q** toggles Overclock. **F** arms Thread for the
 | V                   | Toggle walking only, which disables flight and jetpack thrust        |
 | L, K                | Find, call or send a lift with L. Choose a floor with K or the wheel |
 | X, H                | Sit or stand with X. Hide or show the HUD with H                     |
+| Hold Alt            | Show all available ability labels together                           |
 | Tab, mouse, W       | Toggle flight, aim up or down and fly forward                        |
-| Q, wheel            | Toggle overhead view and zoom with the rifle stowed                  |
+| Q                   | Toggle Overclock with any equipment, in flight or in vehicles        |
+| B, wheel            | Toggle overhead view and zoom                                        |
 | Wheel               | Cycle equipment or zoom raised optics                                |
 | Left click          | Use the equipped tool or interact with the current target            |
 | Right click         | Toggle optics, remove a cable or cancel a pending anchor             |
@@ -57,27 +59,49 @@ Equip the **Rifle** to shoot. **Q** toggles Overclock. **F** arms Thread for the
 | G                   | Take the wheel or return to passenger mode in an open lane           |
 | W, S                | Accelerate or brake while driving. S reverses immediately at rest    |
 | A, D                | Steer on the road or roll in the air                                 |
-| Q while driving     | Apply the handbrake                                                  |
+| B while driving     | Apply the handbrake                                                  |
 | Shift while driving | Hold for progressively stronger Nitro                                |
 | Space while driving | Jump with all four wheels loaded                                     |
-| Q + Space           | High jump for flips                                                  |
-| Q + W / S in air    | Pitch forward / backward                                             |
-| Q + A / D in air    | Fast barrel roll                                                     |
+| B + Space           | High jump for flips                                                  |
+| B + W / S in air    | Pitch forward / backward                                             |
+| B + A / D in air    | Fast barrel roll                                                     |
 | E while driving     | Right a stopped, overturned vehicle                                  |
 | Shift+G             | Start guided driving as a passenger                                  |
 | M                   | Request or cancel a motorway ramp                                    |
-| C, R                | Start a courier job or checkpoint race. Press either again to cancel |
+| P                   | Toggle Parkour for wall runs, climbs and wall jumps                  |
+| Z                   | Gravity Well lifts cars and pedestrians. Press again to release      |
+| C                   | Toggle Spectral Vision to see traffic and people through buildings   |
+| U, R                | Start a courier job or checkpoint race. Press either again to cancel |
 | N                   | Start the city tour. Press N again to return                         |
-| 0, 1, 2, 3          | Empty hands, Spotlight, Rifle, Zipline                               |
+| 0, 1, 2, 3, 4       | Empty hands, Kinesis, Zipline, Spotlight, Rifle                      |
 | F2                  | Open or close the live scenery editor                                |
 | ↑ / ↓               | Previous / next visual preset                                        |
 | Escape              | Pause or release the pointer                                         |
+
+### Parkour
+
+Press **P** to enable Parkour. Hold **W** and sprint with **Shift** or jump with **Space** beside a building. The camera rolls 90° over 0.39 seconds so the wall becomes the floor. Mouse look follows the rotated view. Approach head-on to run straight up and vault over the roof edge.
+
+Press **Space** during the run to kick away. Keep holding **W** to catch the opposite wall, or release **W** to drop. Each run lasts up to 2.8 seconds. Watch the Parkour bar and the rails on the wall turn amber as you approach the edge. Jump timing has 0.12 seconds of leeway on either side of contact. Leave walking-only mode with **V** before starting. On touchscreens, toggle Parkour in Pause and push the stick beyond the sprint ring.
+
+Mouse look overrides automatic turning. Turn off **Speed effects** for a level camera and reduced effects.
+
+### Kinesis
+
+Press **1** on foot or in flight. Try it on a passing car, then look up at a tower.
+
+- **Left click** to lift a car, bus, flying car or pedestrian. You can catch a pedestrian midair, lift them after they land or pull them out of a Gravity Well. Aim to move them, scroll to change the distance and left click again to throw. **Right click** drops them. Thrown pedestrians tumble and bounce on impact. Hit a car off-centre to spin it. Grabbing a bus takes it out of service. Dropping a flying car leaves it hovering. Thrown flying cars can rebound before stabilizing in midair. You can grab them again or board them.
+- **Right click** with nothing held to blink up to 52 m along your aim. You keep your momentum. Walking only disables Blink.
+- **Ctrl + left click** a clear wall above street level to pull out a solid ledge. Right click the ledge to blink onto it, even from below. Ctrl + left click it again to retract it. You can have six ledges at once.
+- **Hold Ctrl + right click** to rewind up to 15 seconds of your movement at triple speed. Release the mouse button to stop. The city keeps moving and you keep your pickups, score and damage.
+
+On touchscreens, hold **Ctrl** to change Grab and Blink to Ledge and Rewind. Use **+** and **−** to adjust your grip distance.
 
 ### Skycraft and public transport
 
 Aim at a vehicle or shelter to see what you can do there. When several vehicles are in reach, looking at one selects it for boarding.
 
-To pilot a **skycraft**, use **Tab** to fly up to a low drifter over an avenue, or approach a landed craft. Aim at a drifter, commuter or express and press **F** to ride, then **G** to take control. Use **W/S** for forward and reverse, **A/D** to turn, **Space** to climb, **Q** to descend and **Shift** to boost. **G** switches between piloting and hovering once you take over. **F** leaves the craft hovering under your feet. A02 remains a scheduled passenger service.
+To pilot a **skycraft**, use **Tab** to fly up to a low drifter over an avenue, or approach a landed craft. Aim at a drifter, commuter or express and press **F** to ride, then **G** to take control. Use **W/S** for forward and reverse, **A/D** to turn, **Space** to climb, **B** to descend and **Shift** to boost. **G** switches between piloting and hovering once you take over. **F** leaves the craft hovering under your feet. A02 remains a scheduled passenger service.
 
 Press **T** to find a nearby N07 bus stop, again for A02 and once more to hide the guide. At a stop, **T** points to a connecting line. Follow the arrow and the lit marker. Press **F** at the platform to board or join the queue. Walk away or press **F** again to cancel.
 
@@ -94,13 +118,13 @@ Use **Shift+T** to cycle through additional services available nearby. Follow th
 
 ### Driving and street runs
 
-To try a custom vehicle, board a road vehicle other than a bus with **F**. As a passenger, tap **E** to cycle through the garage, then press **G** to drive. Try sliding the drift coupe with **Q** to charge its boost, holding **Shift** for airborne thrust in the rocket car or tapping **Space** again to bounce on the monowheel.
+To try a custom vehicle, board a road vehicle other than a bus with **F**. As a passenger, tap **E** to cycle through the garage, then press **G** to drive. Try sliding the drift coupe with **B** to charge its boost, holding **Shift** for airborne thrust in the rocket car or tapping **Space** again to bounce on the monowheel.
 
-Steer with **A/D** and accelerate with **W**. Hold **Shift** to accelerate with Nitro, even from a stop. Release it to coast or press **S** to brake before a corner. To drift, steer into the turn and briefly hold **Q**, then release it and steer into the slide. Rain reduces grip. Watch for crossing traffic and parked vehicles.
+Steer with **A/D** and accelerate with **W**. Hold **Shift** to accelerate with Nitro, even from a stop. Release it to coast or press **S** to brake before a corner. To drift, steer into the turn and briefly hold **B**, then release it and steer into the slide. Rain reduces grip. Watch for crossing traffic and parked vehicles.
 
 Carry speed over a raised bridge to launch off the crest, or tap **Space** on the road to jump. Let go of **A/D** for a level jump. While airborne, use short taps to roll and countersteer to slow the rotation. The suspension compresses on landing. A hard impact can tip the car onto its roof. Wait until it stops, then press **E** to right it.
 
-For a front flip, hold **Q**, tap **Space** and hold **W**. As the roof turns toward the ground, switch from **W** to **S** for about the same amount of time to slow the rotation. Release **Q** before touchdown. Reverse the order for a backflip, or use **A/D** for a barrel roll. Rotation continues after you release the keys.
+For a front flip, hold **B**, tap **Space** and hold **W**. As the roof turns toward the ground, switch from **W** to **S** for about the same amount of time to slow the rotation. Release **B** before touchdown. Reverse the order for a backflip, or use **A/D** for a barrel roll. Rotation continues after you release the keys.
 
 Aim the rifle at a car to see its damage percentage. Drivers see damage beside their speed. Hard impacts and gunfire dent panels and reduce power. Recovery leaves damage in place. At 65% damage the engine starts smoking. At 100% the vehicle catches fire and explodes after 2.4 seconds.
 

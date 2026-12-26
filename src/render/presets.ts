@@ -20,6 +20,15 @@ const speedSmear = 0.015
 export function gradeReach(grade: ShaderPass) {
   const { dilation, chromatic, speed } = grade.uniforms
   // Time dilation can move samples across the frame. Keep all overscan.
+  if (
+    grade.uniforms.wallMotion?.value.x ||
+    grade.uniforms.wallMotion?.value.y ||
+    grade.uniforms.wallMotion?.value.z ||
+    grade.uniforms.lens?.value.z ||
+    grade.uniforms.travel?.value.x ||
+    grade.uniforms.travel?.value.y
+  )
+    return Infinity
   if (grade.uniforms.inkMode?.value || grade.uniforms.medium?.value) return Infinity
   if (dilation.value.x || dilation.value.y || dilation.value.z) return Infinity
   if (chromatic.value < 0) return 0

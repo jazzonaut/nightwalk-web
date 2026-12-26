@@ -122,7 +122,9 @@ export class StreetPlay {
 
   /** The bus carrying the player as a passenger. */
   get publicBus() {
-    return this.seat && !this.seat.drive && this.seat.car.kind === 'bus' ? this.seat.car : undefined
+    return this.seat && !this.seat.drive && !this.seat.car.free && this.seat.car.kind === 'bus'
+      ? this.seat.car
+      : undefined
   }
 
   /** The platform within boarding radius of `p`. */
@@ -790,6 +792,8 @@ export class StreetPlay {
       g.ground = false
       g.say('Vehicle destroyed')
     }
+    if (g.powers.active) g.powers.attract(g, dt)
+    g.kinesis.pull(g, dt)
     this.advanceFreeCars(g, dt, v)
     if (v && this.seat?.drive && dt > 0) this.pedestrianContacts.resolve(g, v, dt)
     advanceThrown(g, dt)

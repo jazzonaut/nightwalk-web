@@ -23,8 +23,13 @@ export const actions = {
   interact: 'KeyE',
   transit: 'KeyT',
   board: 'KeyF',
+  overclock: 'KeyB',
   drive: 'KeyG',
   motorway: 'KeyM',
+  gravity_well: 'KeyZ',
+  spectral: 'KeyU',
+  wall_run: 'KeyP',
+  ability_labels: 'AltLeft',
   courier: 'KeyC',
   lift: 'KeyL',
   floor: 'KeyK',
@@ -37,7 +42,6 @@ export const actions = {
 /** Contextual names reuse existing binding slots so saved key swaps apply in every mode. */
 export const rifleBindings = {
   restart: 'race',
-  overclock: 'overhead',
   thread: 'board',
   steering: 'transit',
   returnToRoof: 'jump',

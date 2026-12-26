@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { controlSettings, validateControls, scenery, sceneryEditor } from '../src/core/config.ts'
-import { rifleAction } from '../src/core/actions.ts'
+import { actions, rifleAction } from '../src/core/actions.ts'
 import { action, bindings, drivingHint, restoreBindings } from '../src/ui/controls.ts'
 
 test('control defaults and remapped hints use the same physical keys', () => {
@@ -10,15 +10,30 @@ test('control defaults and remapped hints use the same physical keys', () => {
   try {
     bindings.Tab = 'KeyY'
     assert.match(drivingHint('race_land'), /^Y Stop flying to count gates/)
-    bindings.KeyF = 'KeyB'
-    assert.equal(action('KeyB'), 'KeyF')
-    assert.equal(rifleAction(action('KeyB')), 'thread')
-    assert.equal(drivingHint('range_thread'), 'B Thread')
-    assert.match(drivingHint('board', { vehicle: 'coupe' }), /^B +Board coupe/)
+    bindings.KeyF = 'KeyJ'
+    assert.equal(action('KeyJ'), 'KeyF')
+    assert.equal(rifleAction(action('KeyJ')), 'thread')
+    assert.equal(drivingHint('range_thread'), 'J Thread')
+    assert.match(drivingHint('board', { vehicle: 'coupe' }), /^J +Board coupe/)
     assert.equal(controlSettings.bindings.board.key, initial)
   } finally {
     bindings.Tab = controlSettings.bindings.flight.key
     bindings.KeyF = initial
+  }
+})
+
+test('legacy defaults split Overclock from overhead while custom keys survive', () => {
+  const original = { ...bindings }
+  try {
+    restoreBindings({ KeyQ: 'KeyQ' })
+    assert.equal(action('KeyQ'), actions.overclock)
+    assert.equal(action('KeyB'), actions.overhead)
+    assert.equal(drivingHint('range_focus'), 'Q Overclock')
+    restoreBindings({ KeyQ: 'KeyJ' })
+    assert.equal(action('KeyJ'), actions.overhead)
+    assert.equal(action('KeyQ'), actions.overclock)
+  } finally {
+    Object.assign(bindings, original)
   }
 })
 

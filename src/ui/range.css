@@ -16,7 +16,7 @@
 }
 #range-hud.city:not(.tracking) header,
 #range-hud.city:not(.down):not(.tracking) .vitals,
-#range-hud.aboard :is(aside, .equipment, .aim) {
+#range-hud.aboard :is(.equipment, .aim) {
   display: none;
 }
 #range-hud .vehicle-damage {
@@ -66,28 +66,7 @@
 #range-hud.scoped .sight {
   opacity: 1;
 }
-#range-hud aside {
-  position: absolute;
-  top: 9vmin;
-  left: 4vmin;
-  font-size: 0.77em;
-  display: grid;
-  gap: 0.6em;
-  text-transform: uppercase;
-}
-#range-hud aside b {
-  color: #a5b5c8;
-  padding: 0.45em 0.75em;
-  background: #050c1aad;
-  border-left: 2px solid #75869a;
-}
-#range-hud aside b.active {
-  color: #99fff3;
-  background: #0b343fcc;
-  border-color: currentColor;
-  box-shadow: 0 0 15px #5fffee29;
-}
-#range-hud.tracking :is(aside, .sight),
+#range-hud.tracking .sight,
 #range-hud:not(.tracking) .turn {
   display: none;
 }
@@ -206,7 +185,4 @@
 }
 #range-hud.down strong {
   color: #ffad97;
-}
-#range-hud.utility aside {
-  display: none;
 }
