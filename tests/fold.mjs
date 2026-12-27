@@ -28,6 +28,7 @@ try {
     v.resize(1)
     // The street directly above the eye must face backwards, with roofs below it.
     const { gameplay, worldgen } = await import('/src/core/config.ts')
+    const { streetElevation } = await import('/src/core/street-elevation.ts')
     const point = { center: v.camera.position.clone(), radius: 0 }
     const expected = v.camera.position.clone()
     const { fold_radius_m: radius, fold_start_m: start } = gameplay.powers
@@ -40,7 +41,9 @@ try {
       [0, 1],
     ]) {
       point.center.set(0, road + height, -reach - offset)
-      expected.set(0, road + 2 * radius - height, offset)
+      // The returning street is above the origin before folding. Invert its full rise.
+      const rise = streetElevation(0, point.center.z) - streetElevation(0, 0)
+      expected.set(0, road + 2 * radius - height - rise, offset)
       if (v.fold.transform(point).center.distanceTo(expected) > 1e-6)
         throw Error('Fold did not return overhead with inverted height and direction')
     }

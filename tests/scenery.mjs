@@ -1,3 +1,4 @@
+import { actions } from '../src/core/actions.ts'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -105,6 +106,8 @@ try {
   await fill('grass_patches_per_m2', 0.5)
   await fill('trail_width_m', 2)
   await fill('shore_rock_spacing_m', 1.5)
+  await fill('lake_plank_width_m', 0.3)
+  await fill('lake_groves', 8)
   await click('Facades')
   await fill('steel', '#cc2233')
   await fill('accent_colors-1', '#00ff00')
@@ -136,6 +139,8 @@ try {
     grass_patches_per_m2: 0.5,
     trail_width_m: 2,
     shore_rock_spacing_m: 1.5,
+    lake_plank_width_m: 0.3,
+    lake_groves: 8,
   })
   assert.equal(edited.model_scale.kiosk, 2.25)
   assert.equal(edited.facades.steel, '#cc2233')
@@ -184,13 +189,13 @@ try {
   await panel.locator('select').selectOption('Balconies')
   await press('F2')
   await page.locator('#hud').waitFor()
-  await press('n')
+  await press(actions.immersive)
   await page.locator('#hud').waitFor({ state: 'hidden' })
   await press('F2')
   await panel.waitFor()
   await press('Escape')
   assert.ok(await page.locator('#hud').isHidden())
-  await press('n')
+  await press(actions.immersive)
   await page.locator('#hud').waitFor()
   await press('Escape')
   const sceneryButton = page.getByRole('button', { name: 'Scenery', exact: true })

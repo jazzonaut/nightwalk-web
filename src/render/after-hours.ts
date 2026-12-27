@@ -1,6 +1,8 @@
 // After-hours street seating: the café booth furnished inside each refuge,
 // its canopy sign and festoon lights, and covered lanes between shop rows.
 
+import { footing } from './footing.ts'
+import { streetElevation, streetStep } from '../core/street-elevation.ts'
 import { Color, Vector3 as V } from 'three'
 
 import { canopyHeight, type Passage } from '../core/passages.ts'
@@ -145,6 +147,12 @@ export function furnishRefuge(kit: StreetKit, site: Refuge, cups: V[], lights: V
     center: { x, y: floor, z },
     roof,
   } = site
+  if (!roof) {
+    kit.datum = streetElevation(x, z)
+    const depth = kit.datum - footing(x, z, booth.halfWidth * 2, booth.halfDepth * 2).low
+    if (depth > 0.01)
+      kit.box(x, floor - depth / 2, z, booth.halfWidth * 2, depth, booth.halfDepth * 2, iron)
+  }
   shelter(kit, x, floor, z, roof, cups)
   pavilion(kit, site)
   if (roof) return
@@ -155,6 +163,7 @@ export function furnishRefuge(kit: StreetKit, site: Refuge, cups: V[], lights: V
   const tint = branch > 1 && branch % 2 ? teal : amber
   kit.box(x, y, z + 1.26, 4.2, signHeight, 0.18, tint, cafeTags[branch])
   lights.push(new V(x, y - 0.2, z + 1.43))
+  kit.datum = -1
 }
 
 /**
@@ -164,24 +173,30 @@ export function furnishRefuge(kit: StreetKit, site: Refuge, cups: V[], lights: V
  */
 export function coveredLane(kit: StreetKit, lane: Passage, lights: V[]) {
   const { start, end, width: gap, line: mid } = lane
-  // Shelter the shops along both sides, with a clerestory over the lane.
-
-  for (const side of [-1, 1]) {
-    kit.box(
-      mid + side * gap * 0.31,
-      canopyHeight,
-      (start + end) / 2,
-      gap * 0.38,
-      0.13,
-      end - start,
-      iron,
-    )
-    kit.box(mid + side * gap * 0.12, 5.79, (start + end) / 2, 0.086, 0.26, end - start, wood)
+  const previous = kit.datum
+  // Pitch the roof along the passage. Both eaves share the centreline
+  // height so the transverse beams and lantern strings stay level.
+  let a = start,
+    left = streetElevation(mid, start)
+  while (a < end) {
+    const b = Math.min(end, (Math.floor(a / streetStep) + 1) * streetStep)
+    const right = streetElevation(mid, b)
+    kit.datum = (left + right) / 2
+    const z = (a + b) / 2,
+      rise = right - left
+    for (const side of [-1, 1]) {
+      kit.box(mid + side * gap * 0.31, canopyHeight, z, gap * 0.38, 0.13, b - a, iron, 0, rise)
+      kit.box(mid + side * gap * 0.12, 5.79, z, 0.086, 0.26, b - a, wood, 0, rise)
+    }
+    kit.box(mid, 5.94, z, gap * 0.27, 0.07, b - a, skylight, 0, rise)
+    a = b
+    left = right
   }
-  kit.box(mid, 5.94, (start + end) / 2, gap * 0.27, 0.07, end - start, skylight)
   for (let z = start + 2; z < end - 1; z += 6) {
+    kit.datum = streetElevation(mid, z)
     kit.box(mid, 5.51, z, gap, 0.2, 0.14, wood)
     festoon(kit, new V(mid - gap / 2, 5.4, z), new V(mid + gap / 2, 5.4, z), true)
     lights.push(new V(mid, 4.4, z))
   }
+  kit.datum = previous
 }

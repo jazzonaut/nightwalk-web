@@ -3,7 +3,7 @@ import { Box3, Vector3 } from 'three'
 import { cityCombat, physics, roadTraffic, tools, worldgen } from './config.ts'
 import type { Game } from './game.ts'
 import type { Motor } from './motor.ts'
-import { groundHeight } from './terrain.ts'
+import { localFloor } from './terrain.ts'
 import type { Craft } from './traffic.ts'
 
 const { driving } = roadTraffic
@@ -113,7 +113,9 @@ export class KineticFlight {
 
   private traceFloor(p: Vector3) {
     const floor =
-      groundHeight(p.x + travel.x, p.z + travel.z, true) + worldgen.roads.road_height + half.y
+      localFloor(p.x + travel.x, p.z + travel.z, true, false, p.y) +
+      worldgen.roads.road_height +
+      half.y
     if (travel.y < 0 && p.y + travel.y * this.fraction <= floor) {
       this.fraction = Math.max(0, (floor - p.y) / travel.y)
       normal.set(0, 1, 0)

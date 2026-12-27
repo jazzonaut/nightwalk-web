@@ -64,6 +64,7 @@
     "spectral": { "key": "KeyC", "label": "Spectral Vision" },
     "fold": { "key": "KeyI", "label": "Reality Bending / Fold" },
     "wall_run": { "key": "KeyP", "label": "Parkour / wall run" },
+    "weather": { "key": "KeyO", "label": "Cycle weather" },
     "ability_labels": { "key": "AltLeft", "label": "Show ability labels (hold)" },
     "courier": {
       "key": "KeyU",
@@ -132,7 +133,7 @@
     },
     {
       "title": "Walking",
-      "text": "Approach a skywalk bench or step into a café booth or roof pavilion and press {rest} to sit. Press again or walk to stand. Use {immersive} for a clear view. Adjust camera bob in Gameplay settings."
+      "text": "On a hillside, press {rest} beside a stopped ridge lift to ride. Press again at a stop to leave. Approach a skywalk bench or step into a café booth or roof pavilion and press {rest} to sit. Press again or walk to stand. Use {immersive} for a clear view. Adjust camera bob in Gameplay settings."
     },
     {
       "title": "Motorways",
@@ -193,6 +194,8 @@
     "spectral": "{spectral} Spectral Vision",
     "fold": "{fold} Fold",
     "wall_run": "{wall_run} Parkour",
+    "weather": "{weather} Weather",
+    "ability_labels": "Hold {ability_labels} to expand",
     "wall_jump": "{jump} Wall jump · Release {forward} to drop",
     "range_focus": "{overclock} Overclock",
     "range_thread": "{thread} Thread",

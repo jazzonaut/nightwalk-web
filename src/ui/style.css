@@ -313,6 +313,22 @@ main:not(.settings) #panel {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.weather-choice {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.weather-choice select {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  color: inherit;
+  background: #101f30;
+  border: 1px solid #466477;
+}
 .session-actions button svg {
   width: 24px;
   height: 24px;

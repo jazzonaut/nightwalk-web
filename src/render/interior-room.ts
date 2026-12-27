@@ -278,7 +278,8 @@ export class RoomBuilder {
   buildShell() {
     const { left, right, middle, roomWidth, roomHeight, roomDepth, paint } = this
     const floorTone = this.pharmacy ? 0x586e70 : this.home || this.ramen ? 0x955a37 : 0x5a4852
-    this.shell(middle, -0.038, roomDepth, roomWidth, 0.1, floorTone)
+    // Meet the pavement cut at the entrance plane. Walls and ceiling stay recessed.
+    this.box(middle, -0.038, roomDepth / 2, roomWidth, 0.1, roomDepth, floorTone)
     this.shell(middle, roomHeight + 0.05, roomDepth, roomWidth, 0.1, dark)
     this.box(middle, roomHeight / 2, roomDepth + 0.04, roomWidth, roomHeight, 0.08, paint)
 

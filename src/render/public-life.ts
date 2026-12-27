@@ -4,7 +4,7 @@ import { scenery, worldgen } from '../core/config.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { spaces } from '../core/places.ts'
 import { fraction, hash } from '../core/seed.ts'
-import { furnitureAxis } from '../core/public-spaces.ts'
+import { fountainOffset, furnitureAxis } from '../core/public-spaces.ts'
 import { Practice, basket } from '../core/streetball.ts'
 import type { Batch } from './batch.ts'
 import type { Pedestrians } from './pedestrians.ts'
@@ -56,7 +56,7 @@ export class PublicLife {
           point.set(
             x + side * 3.13,
             sidewalkTop + 0.032,
-            z - side * (fountain ? 3.74 : 3.6) + s * 0.62,
+            z - side * (fountain ? fountainOffset : 3.6) + s * 0.62,
           )
           rotation.setFromAxisAngle(up, (side * Math.PI) / 2 + s * side * 0.54 * glance)
           people.resident(
@@ -208,6 +208,8 @@ export class PublicLife {
         time,
         true,
         halt * (1.12 + 0.32 * Math.sin(time * 3)),
+        undefined,
+        'street',
       )
     }
   }

@@ -16,10 +16,12 @@ import { ownerPadding, plotPlans } from './regional-plan.ts'
 import { clearKioskAt, clearShelterAt } from './reservations.ts'
 import { fraction, hash } from './seed.ts'
 import { quayInterval } from './bridges.ts'
+import { lakeFor, lakePoint, type Lake } from './lakes.ts'
 import { civicPlots, civicKind, planter, type ShoppingLink } from './public-spaces.ts'
 import { spaces } from './places.ts'
 import { laneHalf, localLinks, onStreet } from './street-plan.ts'
 import type { StreetStop } from './transit.ts'
+import { marketRow, type Market } from './market-terrace.ts'
 import { pierOffset, supports, marketLayout } from './viaduct.ts'
 import { bankGap, bankSample, pairAt, touchesChannel } from './waterways.ts'
 import type { World } from './world.ts'
@@ -66,6 +68,8 @@ export type WalkEdge = {
  * remap walkers onto the same physical spot.
  */
 export type Waypoint = {
+  lake?: Lake
+  market?: Market
   x: number
   z: number
   id: string
@@ -262,6 +266,35 @@ class FootwayBuilder {
     }
   }
 
+  // A complete loop plus the timber crossing. Both ends join the ordinary pavement.
+  private lakeside(l: Lake, top: number, bottom: number) {
+    const steps = 32
+    const node = (x: number, z: number) => {
+      const p = this.node(x, z, true)
+      p.lake = l
+      return p
+    }
+    const ring = Array.from({ length: steps }, (_, i) => {
+      const p = lakePoint(l, (i * 2 * Math.PI) / steps)
+      return node(p.x, p.z)
+    })
+    for (let i = 0; i < steps; i++) this.path(ring[i], ring[(i + 1) % steps])
+    const middle = node(l.x, l.z)
+    for (const side of [-1, 1]) {
+      const entrance = ring[side > 0 ? steps / 4 : (3 * steps) / 4]
+      const limit = side > 0 ? bottom : top
+      const gate = node(l.x, limit - side * roads.sidewalk_width)
+      this.path(entrance, middle)
+      this.path(entrance, gate)
+      this.mouth(gate, true, limit - side * kerbSetback)
+      const home = ring[side > 0 ? 0 : steps / 2]
+      this.startWalk(home, hash(l.seed, 904, side))
+      this.addDestination(home, home.x - side * 0.86, home.z, 'square', (side * Math.PI) / 2)
+      const stop = home.edges.find((e) => e.to.visit)?.to
+      if (stop) stop.lake = l
+    }
+  }
+
   /** Public squares share a clear north-south aisle between their two banks of furniture. */
   private civicWalks() {
     if (!this.world || !this.field) return
@@ -271,6 +304,11 @@ class FootwayBuilder {
         const x = (left + right) / 2,
           z = (top + bottom) / 2
         if (distance({ x, z }, this.eye) > this.radius + chunkSize + roads.minor_spacing) continue
+        const lake = lakeFor(cell, plot)
+        if (lake) {
+          this.lakeside(lake, top, bottom)
+          continue
+        }
         const kind = spaces[civicKind(cell, plot)]
         if (kind === 'Crane yard') continue
         const market = kind === 'Lantern market'
@@ -280,6 +318,9 @@ class FootwayBuilder {
           // The two inner stalls face one another across the centre. Outer
           // counters are staggered along Z, with stools projecting into the aisle.
           const { stagger, pitch } = marketLayout
+          const row = market
+            ? marketRow(x + side * marketLayout.row, z + side * stagger, side)
+            : undefined
           const stops = market ? [0, stagger, stagger + pitch] : [3.6]
           let home = middle
           for (const along of stops) {
@@ -289,10 +330,11 @@ class FootwayBuilder {
             if (kind !== 'Streetball court') {
               this.addDestination(
                 entry,
-                x + side * 3.1,
+                x + side * (row?.stepped ? marketLayout.row - marketLayout.landing + 0.27 : 3.1),
                 entry.z,
                 market ? 'stall' : 'square',
                 (side * Math.PI) / 2,
+                row,
               )
             }
             last = entry
@@ -534,7 +576,14 @@ class FootwayBuilder {
    * out of the passing stream and avoids putting a waiting walker in the
    * cycle lane on wider avenues.
    */
-  private addDestination(entry: Waypoint, x: number, z: number, visit: Visit, yaw: number) {
+  private addDestination(
+    entry: Waypoint,
+    x: number,
+    z: number,
+    visit: Visit,
+    yaw: number,
+    market?: Market,
+  ) {
     const { field } = this
     const place = visit === 'frontage' ? address(this.world, x, z, yaw) : undefined
     if (place?.approachX !== undefined) x = place.approachX
@@ -544,6 +593,7 @@ class FootwayBuilder {
     connect(entry, stop)
     if (!stop.edges.length) return
     stop.face = yaw
+    if (market?.stepped) stop.market = market
     stop.visit = visit
     stop.area = visit === 'stall' ? 'market' : pedestrianArea(x, z)
     if (visit !== 'frontage') return

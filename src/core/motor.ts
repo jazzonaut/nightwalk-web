@@ -2,6 +2,7 @@
 // player, reserves junctions, and plans and moves every lane-following car.
 // Motorway cars, pedestrians, cyclists and transit are delegated subsystems.
 
+import { gradeAlong } from './street-elevation.ts'
 import { actions } from './actions.ts'
 import { Vector3 as V, MathUtils } from 'three'
 
@@ -1122,7 +1123,12 @@ export class MotorTraffic {
       -roadTraffic.braking * dt,
       roadTraffic.acceleration * dt * (driver || v.kind === 'bus' ? 1 : v.style),
     )
-    const step = Math.max(0, Math.min(plan.room, ((old + v.speed) * dt) / 2))
+    // The lane cursor measures horizontal distance. Wheel travel includes rise.
+    const grade = gradeAlong(v.p.x, v.p.z, Math.sin(v.yaw), Math.cos(v.yaw), v.length)
+    const step = Math.max(
+      0,
+      Math.min(plan.room, ((old + v.speed) * dt) / (2 * Math.hypot(1, grade))),
+    )
     if (step === 0 && plan.room <= 0) v.speed = 0
     v.reverse = backing
       ? Math.min(roadTraffic.reverse_mps, v.reverse + roadTraffic.acceleration * dt)

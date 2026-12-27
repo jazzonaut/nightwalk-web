@@ -2,6 +2,9 @@
 import { structureAudit } from './structure-audit.mjs'
 import { Vector3 } from 'three'
 import { generate } from '../src/core/buildings.ts'
+import { gradeStep, streetElevation } from '../src/core/street-elevation.ts'
+import { upland } from '../src/core/uplands.ts'
+import { incline } from '../src/core/incline.ts'
 import { validateAudit, wallFindings } from '../src/core/city-audit.ts'
 import { roadTraffic, worldgen } from '../src/core/config.ts'
 import { directions, Network } from '../src/core/lanes.ts'
@@ -198,6 +201,78 @@ function busWalks(roads, stops, centres) {
   }
 }
 
+// Contour the same triangle pairs as collision. A half-open edge rule avoids
+// duplicate segments where a contour runs exactly through a mesh vertex.
+function contour(contours, a, b, c) {
+  const interval = 10
+  const low = Math.min(a.y, b.y, c.y),
+    high = Math.max(a.y, b.y, c.y)
+  for (let level = Math.ceil(low / interval) * interval; level < high; level += interval) {
+    const segment = []
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      if (p.y > level === q.y > level) continue
+      const t = (level - p.y) / (q.y - p.y)
+      segment.push(+(p.x + t * (q.x - p.x)).toFixed(2), +(p.z + t * (q.z - p.z)).toFixed(2))
+    }
+    contours.push(segment)
+  }
+}
+
+function streetContours({ left, right, top, bottom }) {
+  const contours = []
+  const knot = (x, z) => ({ x, z, y: streetElevation(x, z) })
+  for (let x = left; x < right; x += gradeStep) {
+    let a = knot(x, top),
+      b = knot(x + gradeStep, top)
+    for (let z = top; z < bottom; z += gradeStep) {
+      const c = knot(x, z + gradeStep),
+        d = knot(x + gradeStep, z + gradeStep)
+      contour(contours, a, b, c)
+      contour(contours, b, c, d)
+      a = c
+      b = d
+    }
+  }
+  return contours
+}
+
+function ridgePlans({ left, right, top, bottom }) {
+  const plans = []
+  for (let i = Math.floor(left / avenue); i * avenue < right; i++) {
+    for (let j = Math.floor(top / avenue); j * avenue < bottom; j++) {
+      const h = upland(i, j)
+      if (
+        !h ||
+        h.bounds.min.x >= right ||
+        h.bounds.max.x <= left ||
+        h.bounds.min.z >= bottom ||
+        h.bounds.max.z <= top
+      )
+        continue
+      const contours = []
+      let peak = 0
+      const elevated = (p) => ({ x: p.x, z: p.z, y: p.y + streetElevation(p.x, p.z) })
+      for (const f of h.faces.slice(0, h.topCount)) {
+        const a = elevated(f.a),
+          b = elevated(f.b),
+          c = elevated(f.c)
+        peak = Math.max(peak, a.y, b.y, c.y)
+        contour(contours, a, b, c)
+      }
+      plans.push({
+        contours,
+        peak: Math.round(peak),
+        lift: incline(h).points.map((p) => [p.x, p.z]),
+      })
+    }
+  }
+  return plans
+}
+
 /** Scan a square of whole chunks around a signed chunk intersection. Bounds exclude right and bottom. */
 export function auditCity(i, j, radius) {
   validateAudit(radius)
@@ -311,5 +386,7 @@ export function auditCity(i, j, radius) {
     stations,
     shuttles,
     water: channels(bounds),
+    ridges: ridgePlans(bounds),
+    streetContours: streetContours(bounds),
   }
 }

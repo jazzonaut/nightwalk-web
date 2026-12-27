@@ -8,6 +8,9 @@ import type { localLinks } from './street-plan.ts'
 /** Axis of the paired beds, basins and backboards, in metres from the square centre. */
 export const furnitureAxis = 5.94
 
+/** Longitudinal distance from a square centre to each fountain bowl in metres. */
+export const fountainOffset = 3.74
+
 /** The cell's empty plots whose shorter side is at least `square_min_span` metres. */
 export function civicPlots(cell: Cell) {
   return cell.empty

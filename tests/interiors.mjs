@@ -22,6 +22,45 @@ try {
     const view = new View()
     view.resize(1)
     await view.pedestriansReady
+    // These entrances rise more than three metres across the room. Walk through
+    // the real door and compare the floor with and without the outdoor slabs.
+    window.checkSlope = (tenant, x, z, face) => {
+      const g = new Game(1)
+      g.position.set(x - 2 * Math.sin(face), 0.3, z - 2 * Math.cos(face))
+      g.ground = true
+      g.yaw = face + Math.PI
+      g.pitch = -0.37
+      g.world.update(g.position)
+      g.street.traffic.world = g.world
+      g.street.traffic.stream(g.position)
+      for (let i = 0; i < 40; i++) g.tick(1 / 60)
+      if (g.room?.door.tenant !== tenant || !g.room.passable)
+        throw Error('Missing hillside ' + tenant)
+      g.keys.add('KeyW')
+      for (let i = 0; i < 45; i++) g.tick(1 / 60)
+      if (!g.room?.inside) throw Error('Failed to enter hillside ' + tenant)
+      const canvas = view.renderer.domElement
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+      function sample() {
+        view.antiAlias.reset()
+        view.draw(g, 0, 4, 'game', false)
+        ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, 300, 150)
+        return ctx.getImageData(45, 76, 210, 65).data
+      }
+      const normal = sample()
+      const photo = canvas.toDataURL('image/jpeg', 0.94).split(',')[1]
+      const { ground, pavement } = view.city
+      ground.visible = pavement.tiles.visible = false
+      const isolated = sample()
+      ground.visible = pavement.tiles.visible = true
+      let difference = 0
+      for (let i = 0; i < normal.length; i++) difference += Math.abs(normal[i] - isolated[i])
+      if (difference / normal.length > 1)
+        throw Error(
+          'Street geometry visible inside hillside ' + tenant + ' ' + difference / normal.length,
+        )
+      return photo
+    }
     window.visit = (venue) => {
       const g = new Game(1)
       g.tick(1 / 60)
@@ -102,6 +141,13 @@ try {
     const frames = await page.evaluate((venue) => window.visit(venue), venue)
     for (const [name, jpg] of Object.entries(frames))
       await writeFile('artifacts/room-' + venue + '-' + name + '.jpg', Buffer.from(jpg, 'base64'))
+  }
+  for (const [tenant, x, z, face] of [
+    ['hotel', 231, 463.9333334071636, -Math.PI / 2],
+    ['pharmacy', 495.91558895039554, 201, 0],
+  ]) {
+    const image = await page.evaluate((args) => window.checkSlope(...args), [tenant, x, z, face])
+    await writeFile('artifacts/room-hill-' + tenant + '.jpg', Buffer.from(image, 'base64'))
   }
   assert.deepEqual(errors, [])
 } finally {

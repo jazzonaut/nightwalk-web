@@ -6,6 +6,7 @@ import { Color, Vector3 as V } from 'three'
 
 import type { Block } from '../core/buildings.ts'
 import { scenery, worldgen } from '../core/config.ts'
+import { streetElevation } from '../core/street-elevation.ts'
 import { sidewalkTop } from '../core/crosswalks.ts'
 import { booth, type Refuge } from '../core/refuges.ts'
 import { fraction } from '../core/seed.ts'
@@ -139,9 +140,13 @@ function escapeStair(kit: StreetKit, block: Block) {
   const x = (min.x + max.x) / 2,
     z = min.z - 1.13
   const { floor_height: rise, ground_floor_height: base } = worldgen.facades
+  // Start at the first floor that clears the uphill pavement, including the brace.
+  const approach = Math.max(...[-2.75, 0, 2.75].map((dx) => streetElevation(x + dx, z)))
+  const threshold = sidewalkTop + approach - kit.datum + rise
   for (let i = 0; i < 4; i++) {
     const y = base + rise * (i + 1)
     if (y + 1.2 > max.y) break
+    if (y < threshold) continue
     const side = i % 2 ? 1 : -1
     const landing = x + side * 2
 
@@ -181,7 +186,7 @@ function utilityRiser(kit: StreetKit, block: Block) {
   const { min, max } = block.box
   const x = min.x + (block.seed % 2 === 0 && block.seed % 3 !== 0 ? 3.1 : 1.2),
     z = min.z - 0.24,
-    y = sidewalkTop
+    y = sidewalkTop + streetElevation(x, z) - kit.datum
   kit.cylinder(x, y + 4, z, 0.17, 8, copper)
   for (const h of [0.44, 2.18, 5.14, 7.95]) kit.cylinder(x, y + h, z, 0.23, 0.12, zinc)
   kit.box(x + 0.58, y + 1.37, z, 0.83, 1.32, 0.35, iron)

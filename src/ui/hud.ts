@@ -7,6 +7,7 @@ import { createEquipment, utilityHint } from './equipment.ts'
 import { clickAction } from '../core/interactions.ts'
 import type { Platform } from '../core/transit.ts'
 import { timestep, type Game } from '../core/game.ts'
+import { magnification } from '../core/ridge-lookout.ts'
 import { floorNames } from '../core/skywalks.ts'
 import { core, gameplay, roadTraffic, controlSettings, scenery, worldgen } from '../core/config.ts'
 import { courtKit } from '../core/sky-courts.ts'
@@ -19,6 +20,8 @@ type Focus = ReturnType<Game['street']['focus']>
 const byId = (id: string) => document.getElementById(id)!
 
 const hud = byId('hud'),
+  optics = byId('valley-optics'),
+  valleyBearing = byId('valley-bearing'),
   score = byId('score'),
   popups = byId('popups'),
   fps = byId('fps'),
@@ -625,7 +628,19 @@ function movementHint(
       ? 'Lift open · Walk inside'
       : '{lift}   Call lift · ' + floorNames[car.floor]
   }
+  const lookout = game.lookout
+  if (lookout)
+    return (
+      magnification +
+      '×  ·  ' +
+      Math.round(lookout.drop) +
+      ' m valley drop     {rest}   Leave telescope'
+    )
+  if (game.incline) return '{rest}   Exit ridge lift at stop'
   if (game.resting) return '{rest}   Stand'
+  if (canSit && 'lake' in (game.seat ?? {})) return '{rest}   Sit by the lake'
+  if (canSit && 'lookout' in (game.seat ?? {})) return '{rest}   Use lookout telescope'
+  if (canSit && 'line' in (game.seat ?? {})) return '{rest}   Ride ridge lift'
   if (canSit) return '{rest}   Sit'
   if (!game.flight && !game.street.aboard && !game.overheadView) {
     const port = portHint(game)
@@ -682,6 +697,13 @@ function fieldHint(
   return prompt
 }
 
+const abilityHintRow = byId('ability-hint')
+const abilityKey = byId('ability-key')
+
+function showingAbilities(game: Game) {
+  return game.keys.has(actions.ability_labels) || game.keys.has('AltRight')
+}
+
 // Build each key once. Use wall time so Overclock doesn't prolong the slide-out.
 function abilityHint(row: HTMLElement, id: keyof typeof controlSettings.hints) {
   const key = document.createElement('kbd')
@@ -700,10 +722,7 @@ function abilityHint(row: HTMLElement, id: keyof typeof controlSettings.hints) {
     text(key, hintKey(token))
     text(label, name + suffix)
     row.classList.toggle('active', active)
-    row.classList.toggle(
-      'revealed',
-      now < until || game.keys.has(actions.ability_labels) || game.keys.has('AltRight'),
-    )
+    row.classList.toggle('revealed', now < until || showingAbilities(game))
   }
 }
 
@@ -712,11 +731,18 @@ const updateThread = abilityHint(thread, 'range_thread')
 const updateWell = abilityHint(gravityWell, 'gravity_well')
 const updateFold = abilityHint(byId('fold'), 'fold')
 const updateSpectral = abilityHint(byId('spectral'), 'spectral')
+const updateWeather = abilityHint(byId('weather-mode'), 'weather')
 const updateParkour = abilityHint(parkour, 'wall_run')
 
 /** Keep the shared abilities visible while the rifle-specific key yields to boarding. */
 function updateAbilities(game: Game, board: boolean, now: number) {
   const { range, powers } = game
+  const binding = hintKey('ability_labels')
+  if (abilityKey.textContent !== binding) {
+    text(abilityKey, binding)
+    abilityHintRow.setAttribute('aria-label', drivingHint('ability_labels'))
+  }
+  abilityHintRow.hidden = showingAbilities(game)
   updateOverclock(game, now, !!range?.overclock)
 
   thread.hidden = game.tool !== 'Rifle' || board || game.overheadView || !!game.street.aboard
@@ -727,6 +753,7 @@ function updateAbilities(game: Game, board: boolean, now: number) {
   updateSpectral(game, now, powers.spectral)
   updateFold(game, now, powers.folding)
   const run = game.wallRun
+  updateWeather(game, now, game.weatherMode !== 'Auto', ' · ' + game.weatherMode)
   updateParkour(game, now, run.enabled)
   parkour.classList.toggle('running', run.active)
   parkour.classList.toggle('edge', run.warning > 0)
@@ -737,6 +764,12 @@ function updateAbilities(game: Game, board: boolean, now: number) {
 export function updateHud(game: Game, showFps: boolean, now: number, overlay = false) {
   if (game !== lastGame) resetForGame(game, now)
   hud.hidden = game.immersive
+  optics.hidden = !game.lookout
+  if (!optics.hidden) {
+    const degrees = ((Math.round((-game.yaw * 180) / Math.PI) % 360) + 360) % 360
+    const direction = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8]
+    text(valleyBearing, direction + '  ' + String(degrees).padStart(3, '0') + '°')
+  }
   hud.classList.toggle('with-optics', overlay)
   fps.hidden = !showFps
   updateFps(now)

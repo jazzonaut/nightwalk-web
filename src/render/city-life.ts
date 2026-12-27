@@ -2,6 +2,7 @@
 // service details, street gardens, harbour piers and ferries, ferry passengers,
 // rooftop celebrations, lamp shafts and the light caught in the rain.
 
+import { streetElevation } from '../core/street-elevation.ts'
 import * as T from 'three'
 
 import { passages } from '../core/passages.ts'
@@ -243,15 +244,19 @@ export class CityLife {
           if (site.roof) roofs.push(site)
         }
       }
+      let datum = -1
       for (const [i, block] of cell.blocks.entries()) {
         const { min, max } = block.box
+        if (min.y === 0) datum = streetElevation((min.x + max.x) / 2, (min.z + max.z) / 2)
         if (aerial && renovating(block)) {
           kit.range = scenery.visibility.aerial_end
           addRenovation(kit, block)
         }
         if (!facade) continue
         kit.range = scenery.visibility.facade_end
+        kit.datum = datum
         serviceDetails(kit, block, cell.blocks[i + 1]?.id !== block.id)
+        kit.datum = -1
         if (collectionStop(block))
           stops.push(new V((min.x + max.x) / 2, (block.seed % 13) / 13, min.z))
         if (min.y === 0 && max.x - min.x > 9 && block.seed % 3 === 0) {

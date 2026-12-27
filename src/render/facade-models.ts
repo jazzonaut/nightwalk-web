@@ -68,6 +68,9 @@ export function profileSizes(settings = facades) {
 /** Window [width, height] in metres for each facade style (`block.seed & 3`). */
 export const windowSizes = profileSizes()
 
+/** Clearance in metres between a window frame and a sign, hood or fixture. */
+export const FRAME_CLEARANCE = 0.15
+
 /** Fade distance in metres for facade frames, capped by the trim and facade ranges. */
 export const frameRange = () =>
   Math.min(

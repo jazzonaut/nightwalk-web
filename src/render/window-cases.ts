@@ -1,6 +1,8 @@
 // Shallow lit displays set into the blind wall of a walkable service passage.
 import { Color, Vector3 as V } from 'three'
 import { caseSize, type Passage } from '../core/passages.ts'
+import { streetElevation } from '../core/street-elevation.ts'
+import { footing } from './footing.ts'
 import { fraction, hash } from '../core/seed.ts'
 import { type StreetKit, iron, wood, amber, teal } from './street-kit.ts'
 
@@ -61,7 +63,23 @@ export function windowCase(k: StreetKit, lane: Passage, u: number, lights: V[], 
     const p = point(a, y, d)
     k.cylinder(p.x, p.y, p.z, r, h, c, front ? (across ? 'z' : 'x') : 'y', finish, true)
   }
+  // Keep the header, glass, merchandise and frame on one level shelf.
+  const previous = k.datum
+  const center = point(0, 0, depth / 2)
+  const { low, high } = footing(
+    center.x,
+    center.z,
+    across ? length : depth,
+    across ? depth : length,
+  )
+  k.datum = high
+  function source(a: number, y: number, d: number) {
+    const p = point(a, y, d)
+    p.y += high - streetElevation(p.x, p.z)
+    return p
+  }
   const frame = ward === 1 || ward === 3 || ward === 6 ? wood : iron
+  if (high > low) box(0, (low - high) / 2, depth / 2, length, high - low, depth, frame)
   box(0, height / 2, 0.068, length, height, 0.136, frame)
   box(0, 0.39, 0.33, length, 0.78, 0.66, frame)
   // Recessed base panels, brass rails and paired drawer pulls.
@@ -82,7 +100,7 @@ export function windowCase(k: StreetKit, lane: Passage, u: number, lights: V[], 
   box(0, 2.42, 0.57, 2.65, 0.51, 0.19, iron)
   box(0, 2.42, 0.683, 2.52, 0.46, 0.036, cream, 42 + ward * 4 + signs[ward])
   for (const y of [0.83, 2.14]) box(0, y, 0.59, 2.46, 0.048, 0.093, ward === 5 ? teal : pearl)
-  lights.push(point(0, 1.6, 0.81))
+  lights.push(source(0, 1.6, 0.81))
   for (let row = 0; row < 2; row++) {
     const base = 0.84 + row * 0.66
     if (row) {
@@ -122,7 +140,7 @@ export function windowCase(k: StreetKit, lane: Passage, u: number, lights: V[], 
             }
             drum(a, y + 0.43, 0.38, 0.39, 0.057, bronze)
             drum(a, y + 0.477, 0.38, 0.08, 0.042, wood)
-            if (i === 2) steam.push(point(a, y + 0.48, 0.51))
+            if (i === 2) steam.push(source(a, y + 0.48, 0.51))
           }
           break
         case 2: // Pressure regulators and old motor coils.
@@ -185,4 +203,5 @@ export function windowCase(k: StreetKit, lane: Passage, u: number, lights: V[], 
       }
     }
   }
+  k.datum = previous
 }

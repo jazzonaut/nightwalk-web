@@ -1117,31 +1117,7 @@ export function courtCover(
     }
     let nearest: CourtPart | undefined
     for (const part of c.contacts) {
-      if (
-        part.role !== 'platformRoof' &&
-        part.role !== 'winterRoof' &&
-        part.role !== 'teaRoof' &&
-        part.role !== 'fanVault' &&
-        part.role !== 'vault' &&
-        part.role !== 'penthouse' &&
-        part.role !== 'oculus' &&
-        part.role !== 'wing' &&
-        part.role !== 'way' &&
-        part.role !== 'bearing' &&
-        part.role !== 'galleryLink' &&
-        part.role !== 'garage' &&
-        part.role !== 'headhouse' &&
-        part.role !== 'gallery' &&
-        part.role !== 'promenade' &&
-        part.role !== 'arcade' &&
-        part.role !== 'terrace' &&
-        part.role !== 'deck' &&
-        part.role !== 'awning' &&
-        part.role !== 'block' &&
-        part.role !== 'arch' &&
-        part.role !== 'canopy'
-      )
-        continue
+      if (!courtRoof(part)) continue
       const { min, max } = part.box
       if (p.y >= min.y || p.x < min.x || p.x > max.x || p.z < min.z || p.z > max.z) continue
       if (!nearest || min.y < nearest.box.min.y) nearest = part
@@ -1157,4 +1133,34 @@ export function courtCover(
       ]
     }
   }
+}
+
+const shelterRoles = new Set<CourtPart['role']>([
+  'platformRoof',
+  'winterRoof',
+  'teaRoof',
+  'fanVault',
+  'vault',
+  'penthouse',
+  'oculus',
+  'wing',
+  'way',
+  'bearing',
+  'galleryLink',
+  'garage',
+  'headhouse',
+  'gallery',
+  'promenade',
+  'arcade',
+  'terrace',
+  'deck',
+  'awning',
+  'block',
+  'arch',
+  'canopy',
+])
+
+/** Whether a fixed court contact intercepts rain above its footprint. */
+export function courtRoof(part: CourtPart) {
+  return shelterRoles.has(part.role)
 }

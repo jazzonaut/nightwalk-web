@@ -21,6 +21,8 @@
   },
   "islands": {
     "grass_patches_per_m2": 0.32,
+    "lake_groves": 11,
+    "lake_plank_width_m": 0.24,
     "shore_rock_spacing_m": 1.15,
     "trail_width_m": 1.65
   },
@@ -60,6 +62,8 @@
     "steel": "#111424",
     "alloy": "#30384d",
     "graphite": "#171c32",
+    "plinth_height_m": 0.18,
+    "plinth_step_m": 0.34,
     "enamel": "#455169",
     "accent_colors": ["#25c8ff", "#ff4277", "#b46bff", "#ff9941"],
     "accent_strength": 0.72,

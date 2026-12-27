@@ -55,7 +55,11 @@ export class HdrOutput extends OutputPass {
     // padded image regardless of which target held FXAA last frame.
     read.scissorTest = write.scissorTest = false
     let source = aa.resolved
-    if (aa.input.enabled || this.shafts.visible) {
+    if (
+      aa.input.enabled ||
+      this.shafts.visible ||
+      aa.input.material.uniforms.weatherVisible?.value
+    ) {
       aa.input.map = source.texture
       aa.input.render(renderer, write, read, dt, mask)
       if (this.shafts.visible && aa.sceneDepth)

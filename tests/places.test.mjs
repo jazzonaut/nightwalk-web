@@ -14,10 +14,31 @@ import {
   skylineStyle,
 } from '../src/core/places.ts'
 import { riverModel } from '../src/render/river-models.ts'
+import { fountainOffset, furnitureAxis } from '../src/core/public-spaces.ts'
 import { courtModel } from '../src/render/public-spaces.ts'
 import { World } from '../src/core/world.ts'
 import { marketLot } from '../src/core/viaduct.ts'
 import { civicPlots, landmarks } from '../src/render/hierarchy.ts'
+
+test('each fountain shares one grade anchor from its footing to its spouts', () => {
+  const { position, pivot } = courtModel(spaces.indexOf('Cascade fountain')).attributes
+  const bowls = new Set()
+  for (let i = 0; i < position.count; i++) {
+    const x = pivot.getX(i),
+      z = pivot.getY(i)
+    assert.equal(Math.abs(x), Math.fround(furnitureAxis))
+    assert.equal(Math.abs(z), Math.fround(fountainOffset))
+    assert.ok(Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 2)
+    bowls.add(x + ',' + z)
+  }
+  assert.equal(bowls.size, 4)
+})
+
+test('winter foliage coordinates remain separate from fountain anchors', () => {
+  const { pivot } = courtModel(spaces.indexOf('Winter garden')).attributes
+  assert.ok(pivot.array.some((value) => value !== 0))
+  assert.ok(pivot.array.every((value) => Math.abs(value) <= 1))
+})
 
 test('river landmarks survive eviction and separate consecutive island sites', () => {
   const sites = riverSites(0, 0, 3100)

@@ -1,5 +1,6 @@
 // Conservative shadows of solid, axis-aligned tower faces as seen from one eye.
 import * as T from 'three'
+import { streetElevation } from '../core/street-elevation.ts'
 import type { Block } from '../core/buildings.ts'
 
 type Axis = 'x' | 'y' | 'z'
@@ -56,6 +57,7 @@ export class WallOcclusion {
   private candidates = new Array<Face | undefined>(6 * area)
   private eye = new T.Vector3()
   private corner = new T.Vector3()
+  private graded = new T.Box3()
 
   /** Rebuild from nearby walls, excluding faces that could cross the near clip plane. */
   update(camera: T.Camera, frustum: T.Frustum, walls?: readonly Pick<Block, 'box' | 'indigo'>[]) {
@@ -74,7 +76,18 @@ export class WallOcclusion {
           this.corner.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse).length(),
         )
 
-    for (const { box, indigo } of walls) {
+    const datum = streetElevation(this.eye.x, this.eye.z)
+    for (const { box: original, indigo } of walls) {
+      // Only the common vertical interval of all four corners can hide a prop.
+      const box = this.graded.copy(original)
+      const { min, max } = box
+      const a = streetElevation(min.x, min.z),
+        b = streetElevation(max.x, min.z)
+      const c = streetElevation(min.x, max.z),
+        d = streetElevation(max.x, max.z)
+      min.y += Math.max(a, b, c, d) - datum
+      max.y += Math.min(a, b, c, d) - datum
+      if (min.y >= max.y) continue
       // Indigo collision boxes include open space outside the rounded corners.
       if (indigo || !frustum.intersectsBox(box)) continue
       this.add(box, 'x', 'z', 'y', 0, near)

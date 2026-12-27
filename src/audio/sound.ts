@@ -373,7 +373,8 @@ export class Sound {
       this.raining = -1
     }
     const raining =
-      mix.rain && presets[mix.preset ?? 0].rain_intensity > 0
+      mix.rain &&
+      (view?.effects?.rain.geometry?.instanceCount ?? presets[mix.preset ?? 0].rain_intensity) > 0
         ? Math.round((view?.weather.rain ?? 1) * rainSteps) / rainSteps
         : 0
     if (this.raining !== raining) {

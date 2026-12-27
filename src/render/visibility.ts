@@ -40,7 +40,7 @@ export class CameraVolumes {
 
   /** True when the sphere is visible to either camera. */
   intersects(bounds: T.Sphere) {
-    if (this.fold?.active) bounds = this.fold.transform(bounds)
+    if (this.fold) bounds = this.fold.transform(bounds)
     return (
       (this.direct.intersectsSphere(bounds) && !this.directWalls.hides(bounds)) ||
       (this.wet && this.reflected.intersectsSphere(bounds) && !this.reflectedWalls.hides(bounds))
@@ -49,7 +49,7 @@ export class CameraVolumes {
 
   /** True when the box is visible to either camera. */
   intersectsBox(bounds: T.Box3) {
-    if (this.fold?.active) return this.intersects(bounds.getBoundingSphere(this.boxSphere))
+    if (this.fold) return this.intersects(bounds.getBoundingSphere(this.boxSphere))
     return (
       (this.direct.intersectsBox(bounds) && !this.directWalls.hidesBox(bounds)) ||
       (this.wet && this.reflected.intersectsBox(bounds) && !this.reflectedWalls.hidesBox(bounds))
@@ -61,7 +61,7 @@ export class CameraVolumes {
  * Keep the complete streamed set on the CPU. Only rewrite slots whose
  * occupants changed, preserving instance order across camera turns.
  *
- * The optional `spec` attribute (item size 2) stores a per-instance fade end
+ * The optional `spec` attribute (at least two channels) stores a per-instance fade end
  * in metres in Y. Without it, `filter` uses its `end` argument for every instance.
  */
 export class StaticInstances {
@@ -174,7 +174,7 @@ export class StaticInstances {
     const spec = this.spec ? this.streams.at(-1)?.source : undefined
     for (let i = 0; i < this.count; i++) {
       const bounds = this.bounds[i]
-      const range = (spec ? spec[i * 2 + 1] : end) + bounds.radius
+      const range = (spec ? spec[i * this.spec!.itemSize + 1] : end) + bounds.radius
       if (bounds.center.distanceToSquared(eye) > range * range || !view.intersects(bounds)) continue
       if (this.indices[visible] !== i || visible >= this.mesh.count) {
         this.indices[visible] = i

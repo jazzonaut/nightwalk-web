@@ -2,6 +2,7 @@
 
 import { type Box3, Ray, Vector3 } from 'three'
 
+import { streetStep, streetElevation } from './street-elevation.ts'
 import { lastStopIn, van } from './last-stop.ts'
 import type { Room } from './interior.ts'
 import { generate, type Block, type Site } from './buildings.ts'
@@ -16,11 +17,19 @@ import { chunkSize } from './roads.ts'
 import { firstOwner, lastOwner } from './regional-plan.ts'
 import { planSkywalks, type Station } from './skywalks.ts'
 import { deckAt, terrainHit } from './terrain.ts'
+import { lakeFor, lakeFloor, bankEnd, type Lake } from './lakes.ts'
+import { ridgeLookout } from './ridge-lookout.ts'
+import { tunnelContacts } from './underpasses.ts'
+import { galleryHalf, pierAxis, pierWidth, upland, uplandAt } from './uplands.ts'
 import { passages, caseSize, canopyHeight } from './passages.ts'
-import { boxContact, fixtures, spans, type Contact } from './viaduct.ts'
+import { marketFloor, type Market } from './market-terrace.ts'
+import { markets, boxContact, fixtures, spans, type Contact } from './viaduct.ts'
 import { bridgeDistance, shoreDistance } from './waterways.ts'
 
 export { generate, type Site } from './buildings.ts'
+
+/** Half extents and top of the lakeside seat canopy, in metres above the seat datum. */
+export const lakeRoof = { halfWidth: 1.07, halfDepth: 1.93, height: 2.7 }
 
 /** A generated chunk. */
 type Cell = ReturnType<typeof generate>
@@ -62,17 +71,61 @@ export class World {
   /** Loaded chunks by `cellKey`. */
   cells = new Map<string, Cell>()
 
+  /** Terraced market rows close enough for walking collisions. */
+  marketRows: Market[] = []
+
+  /** Height of a landing or stair tread above the street, in metres. */
+  marketGround(x: number, z: number) {
+    let height = 0
+    for (const row of this.marketRows) height = Math.max(height, marketFloor(row, x, z))
+    return height
+  }
+
+  /** Park lakes in streamed plot order. */
+  lakes: Lake[] = []
+
+  /** Local walking surface in metres, including the shallow lake beds. */
+  lakeGround(x: number, z: number) {
+    for (const l of this.lakes)
+      if (
+        Math.abs(x - l.x) <= l.rx + bankEnd &&
+        Math.abs(z - l.z) <= l.rz + worldgen.lakes.shore_setback_m
+      )
+        return lakeFloor(l, x, z)
+    return -Infinity
+  }
+
   /** Rain mask under a glazed passage in metres, as centre X/Z, half extents and height. */
   passageCover(p: Vector3) {
-    if (p.y >= canopyHeight) return
+    for (const l of this.lakes)
+      for (const seat of l.seats)
+        if (
+          Math.abs(p.x - seat.x) < lakeRoof.halfWidth &&
+          Math.abs(p.z - seat.z) < lakeRoof.halfDepth &&
+          p.y < seat.y + lakeRoof.height
+        )
+          return [seat.x, seat.z, lakeRoof.halfWidth, lakeRoof.halfDepth, seat.y + lakeRoof.height]
+    if (p.y < worldgen.uplands.clearance_m) {
+      const ridge = uplandAt(p.x, p.z)
+      if (ridge)
+        return [
+          (ridge.hill.min.x + ridge.hill.max.x) / 2,
+          ridge.pathZ,
+          (ridge.hill.max.x - ridge.hill.min.x) / 2,
+          galleryHalf,
+          worldgen.uplands.clearance_m,
+        ]
+    }
     for (let i = firstOwner(p.x); i <= lastOwner(p.x); i++)
       for (let j = firstOwner(p.z); j <= lastOwner(p.z); j++) {
         const cell = this.cells.get(cellKey(i, j))
         if (!cell) continue
         for (const lane of passages(cell.blocks)) {
           const { covered, line, width, start, end } = lane
-          if (covered && Math.abs(p.x - line) <= width / 2 && p.z >= start && p.z <= end)
-            return [line, (start + end) / 2, width / 2, (end - start) / 2, canopyHeight]
+          if (covered && Math.abs(p.x - line) <= width / 2 && p.z >= start && p.z <= end) {
+            const height = canopyHeight + (streetElevation(line, p.z) - streetElevation(p.x, p.z))
+            if (p.y < height) return [line, (start + end) / 2, width / 2, (end - start) / 2, height]
+          }
         }
       }
   }
@@ -127,6 +180,33 @@ export class World {
         )
       const x = cell.i * chunkSize,
         z = cell.j * chunkSize
+      const span = worldgen.roads.major_spacing
+      const ceiling = worldgen.uplands.clearance_m
+      for (let i = Math.floor(x / span); i * span < x + chunkSize; i++)
+        for (let j = Math.floor(z / span); j * span < z + chunkSize; j++) {
+          const land = upland(i, j)
+          if (!land) continue
+          const deck = ridgeLookout(land)
+          if (deck)
+            for (const part of deck.parts) {
+              const { min, max } = part.box
+              if (min.x <= x + chunkSize && max.x >= x && min.z <= z + chunkSize && max.z >= z)
+                found.push(part)
+            }
+          for (const contact of tunnelContacts(land)) {
+            const { min, max } = contact.box
+            if (min.x <= x + chunkSize && max.x >= x && min.z <= z + chunkSize && max.z >= z)
+              found.push(contact)
+          }
+          for (const px of land.portals) {
+            if (px + pierWidth / 2 < x || px - pierWidth / 2 > x + chunkSize) continue
+            for (const side of [-1, 1]) {
+              const pz = land.pathZ + side * pierAxis
+              if (pz + pierWidth / 2 < z || pz - pierWidth / 2 > z + chunkSize) continue
+              found.push(boxContact(px, ceiling / 2, pz, pierWidth, ceiling, pierWidth))
+            }
+          }
+        }
       for (const port of [
         ...portsNear(x + chunkSize / 2, z + chunkSize / 2, chunkSize / 2),
         ...courtsNear(x + chunkSize / 2, z + chunkSize / 2, chunkSize / 2),
@@ -169,6 +249,8 @@ export class World {
     this.center.set(x, 0, z)
     const next = new Map<string, Cell>()
     this.sites = []
+    this.marketRows = []
+    this.lakes = []
     this.near = []
     this.obstacles = []
     const radius = worldgen.chunks.load_radius
@@ -178,7 +260,12 @@ export class World {
           cell = this.cells.get(key) ?? generate(i, j, true)
         next.set(key, cell)
         this.sites.push(...cell.sites)
+        for (const n of cell.empty) {
+          const lake = lakeFor(cell, cell.plots[n])
+          if (lake) this.lakes.push(lake)
+        }
         if (Math.abs(i - x) <= 1 && Math.abs(j - z) <= 1) {
+          for (const row of markets(cell)) if (row.stepped) this.marketRows.push(row)
           this.near.push(...cell.blocks)
           this.obstacles.push(...this.contacts(cell))
         }
@@ -202,6 +289,46 @@ export class World {
     this.cells = next
     this.skywalks = planSkywalks(next, (x + 0.5) * chunkSize, (z + 0.5) * chunkSize, this.skywalks)
     return true
+  }
+
+  /**
+   * Trace a physical sight line through the sloping city, returning local coordinates.
+   * Each triangle is affine. Only grid lines and the X+Z diagonal change the ray slope.
+   * Cable clearance already uses local endpoints and goes directly through hit().
+   */
+  sight(origin: Vector3, dir: Vector3, range: number, normal: Vector3, room?: Room) {
+    const from = origin.clone(),
+      to = new Vector3(),
+      ray = new Vector3()
+    normal.setScalar(0)
+    const datum = streetElevation(origin.x, origin.z)
+    const boundary = (p: number, d: number) =>
+      d === 0
+        ? Infinity
+        : ((d > 0 ? Math.floor(p / streetStep) + 1 : Math.ceil(p / streetStep) - 1) * streetStep -
+            p) /
+          d
+    let x = boundary(origin.x, dir.x),
+      z = boundary(origin.z, dir.z)
+    const diagonal = dir.x + dir.z
+    let sum = boundary(origin.x + origin.z, diagonal)
+    for (let distance = 0; distance < range;) {
+      const end = Math.min(range, x, z, sum)
+      if (x === end) x += streetStep / Math.abs(dir.x)
+      if (z === end) z += streetStep / Math.abs(dir.z)
+      if (sum === end) sum += streetStep / Math.abs(diagonal)
+      if (end <= distance) continue
+      to.copy(origin).addScaledVector(dir, end)
+      to.y += datum - streetElevation(to.x, to.z)
+      const length = ray.subVectors(to, from).length()
+      if (length) {
+        const point = this.hit(from, ray.divideScalar(length), length, normal, room)
+        if (normal.lengthSq() || point.distanceToSquared(to) > 1e-10) return point
+      }
+      distance = end
+      from.copy(to)
+    }
+    return from
   }
 
   /**

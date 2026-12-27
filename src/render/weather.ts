@@ -1,5 +1,6 @@
 /** The dynamic weather cycle: storm, mist and clearing phases as multipliers. */
 
+import type { WeatherMode } from '../core/weather-mode.ts'
 import { MathUtils } from 'three'
 
 import { core } from '../core/config.ts'
@@ -12,8 +13,20 @@ export type Weather = { rain: number; fog: number; wet: number; lightning: numbe
  * A trailing wet surface outlasts the rain. Local banks pass across the
  * street grid as the front moves through, independently of camera rotation.
  */
-export function weatherAt(t: number, x: number, z: number): Weather {
+export function weatherAt(t: number, x: number, z: number, mode: WeatherMode = 'Auto'): Weather {
   const settings = core.weather
+  switch (mode) {
+    case 'Clear':
+      return { rain: 0, fog: settings.clear_fog_multiplier, wet: 0, lightning: 0 }
+    case 'Cloudy':
+      return { rain: 0, fog: 1, wet: 0, lightning: 0 }
+    case 'Rain':
+      return { rain: 1, fog: 1, wet: 1, lightning: 0 }
+    case 'Storm':
+      return { rain: settings.storm_rain_multiplier, fog: 1, wet: 1, lightning: 1 }
+    case 'Fog':
+      return { rain: 0, fog: settings.fog_peak_multiplier, wet: 1, lightning: 0 }
+  }
   if (!settings.dynamic_weather || !(settings.cycle_seconds > 0))
     return { rain: 1, fog: 1, wet: 1, lightning: 1 }
 

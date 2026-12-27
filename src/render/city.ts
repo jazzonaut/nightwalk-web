@@ -13,6 +13,7 @@ import { podiumHeight } from './models/indigo-tower.ts'
 import type { Block } from '../core/buildings.ts'
 import { frontage, frontagePaletteSize } from '../core/frontage.ts'
 import type { Game } from '../core/game.ts'
+import { gradeStep, streetStep, streetElevation } from '../core/street-elevation.ts'
 import { chunkSize } from '../core/roads.ts'
 import { hash } from '../core/seed.ts'
 import { shopPower } from '../core/shop-hours.ts'
@@ -185,14 +186,15 @@ export class City {
     counters: this.counters,
   })
 
+  private groundCorners = new T.InstancedBufferAttribute(new Float32Array(wallCapacity * 4), 4)
   /** Per-wall seed halves, lit fraction and packed material/flag word. */
   facade = new T.InstancedBufferAttribute(new Float32Array(wallCapacity * 4), 4)
 
-  /** Light spill colour from each of the wall's sign panels. */
-  panelTints = Array.from(
-    { length: signSlots },
-    () => new T.InstancedBufferAttribute(new Float32Array(wallCapacity * 3), 3),
-  )
+  /** Light spill from each panel. The spare fourth channel of tint0 holds the terrace datum. */
+  panelTints = Array.from({ length: signSlots }, (_, i) => {
+    const size = i === 0 ? 4 : 3
+    return new T.InstancedBufferAttribute(new Float32Array(wallCapacity * size), size)
+  })
 
   /** Sign panel centre and signed half extents. The signs encode face normal and axis. */
   blockers = Array.from(
@@ -230,6 +232,11 @@ export class City {
 
   // Ledges and pipes share the facade's scattering, particularly during a flash.
   private architecture: Architecture
+
+  /** Shop canopies and projecting balconies before camera culling. */
+  get roofs() {
+    return this.architecture.parts.roofs
+  }
   corridor: NightLine
   nightlife: Nightlife
 
@@ -266,16 +273,16 @@ export class City {
   private indigo: IndigoTowers
   readonly waterways: Waterways
   ground: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
-  private flatGround = new T.PlaneGeometry(groundSpan, groundSpan, 32, 32)
+  private flatGround = roadPlane(gradeStep)
   private curvedGround?: T.PlaneGeometry
   private water: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
 
-  /** Subdivide only during a Fold so the road and water follow the same arc. */
+  /** Subdivide distant terrain during a Fold so road and water follow the same arc. */
   foldGround(active: boolean) {
     if (active && !this.curvedGround) {
       // At least 16 segments per radian through the bend.
       const segments = Math.min(512, Math.ceil((16 * groundSpan) / gameplay.powers.fold_radius_m))
-      this.curvedGround = new T.PlaneGeometry(groundSpan, groundSpan, segments, segments)
+      this.curvedGround = roadPlane(Math.min(gradeStep, groundSpan / segments))
     }
     this.ground.geometry = this.water.geometry = active ? this.curvedGround! : this.flatGround
   }
@@ -292,6 +299,7 @@ export class City {
   private wallBounds = new T.Box3()
 
   constructor(scene: T.Scene) {
+    this.walls.geometry.setAttribute('groundCorners', this.groundCorners)
     this.walls.geometry.setAttribute('facade', this.facade)
     this.panelTints.forEach((tints, i) => this.walls.geometry.setAttribute('tint' + i, tints))
     this.blockers.forEach((panels, i) => this.walls.geometry.setAttribute('panel' + i, panels))
@@ -432,6 +440,7 @@ export class City {
     if (this.wallDepth.visible) this.walls.layers.enable(0)
     else this.walls.layers.disable(0)
     this.landmarks.visible.filter(view, eye)
+    this.landmarks.visiblePaving.filter(view, eye, scenery.visibility.facade_end)
     this.furnishings.filter(view, eye)
     this.architecture.parts.filter(view, eye)
     this.port.filter(view, eye)
@@ -447,12 +456,17 @@ export class City {
    * shop and workshop light schedules. Walls rebuild only when the loaded
    * cells change.
    */
-  update(game: Game, eye: T.Vector3, time = game.time) {
+  update(
+    game: Game,
+    eye: T.Vector3,
+    time = game.time,
+    entrances = game.street.traffic.foot.entrances,
+  ) {
     this.uniforms.detailEye.value.copy(eye)
     this.port.update(game.world.ports, game.time)
     this.port.courts.update(game.world.ways, game.world.courts, game.world.skyLinks, eye, game.time)
     this.debris.update(eye)
-    this.architecture.update(game.world, eye)
+    this.architecture.update(game.world, eye, entrances)
     const cafe = this.architecture.parts.cafe
     const front = this.uniforms.cafeFront.value
     if (cafe) {
@@ -470,7 +484,7 @@ export class City {
     this.updateDisplayLights(eye, time, game.world)
     this.updateCounterLights(eye, time)
     const { world, climbed } = game
-    this.waterways.update(eye)
+    this.waterways.update(eye, game.time, world.lakes)
     if (this.builtCells === world.cells) {
       this.indigo.update(eye, climbed)
       this.refreshClimbedWindows(climbed)
@@ -630,6 +644,16 @@ export class City {
           wallSize.y = podiumHeight
           wallCenter.y = podiumHeight * 0.5
         }
+        // The depth and colour passes share the plinth corners and storey datum.
+        const { min, max } = streetBlock.box
+        this.groundCorners.setXYZW(
+          count,
+          streetElevation(min.x, min.z),
+          streetElevation(max.x, min.z),
+          streetElevation(min.x, max.z),
+          streetElevation(max.x, max.z),
+        )
+        this.panelTints[0].setW(count, streetElevation((min.x + max.x) / 2, (min.z + max.z) / 2))
         this.wallIds[count] = id
         this.walls.setMatrixAt(
           count,
@@ -652,7 +676,7 @@ export class City {
       }
     }
     this.indigo.finish()
-    for (const attribute of [this.facade, ...this.panelTints, ...this.blockers])
+    for (const attribute of [this.facade, this.groundCorners, ...this.panelTints, ...this.blockers])
       uploadInstances(attribute, count)
     this.pavement.update(world, centerX, centerZ)
     this.street.update(world.cells.values(), centerX, centerZ)
@@ -687,4 +711,26 @@ export class City {
       )
     }
   }
+}
+
+// Resolve the full street profile in the surrounding chunks without drawing
+// a million quads to the horizon. Both axes share boundary vertices.
+function roadPlane(farStep: number) {
+  const reach = 2 * chunkSize
+  const near = reach / streetStep
+  const far = Math.ceil((groundSpan / 2 - reach) / farStep)
+  const half = near + far
+  const plane = new T.PlaneGeometry(groundSpan, groundSpan, 2 * half, 2 * half)
+  const position = plane.attributes.position
+  function coordinate(i: number) {
+    if (Math.abs(i) <= near) return i * streetStep
+    return Math.sign(i) * (reach + ((Math.abs(i) - near) * (groundSpan / 2 - reach)) / far)
+  }
+  for (let i = 0; i < position.count; i++)
+    position.setXY(
+      i,
+      coordinate((i % (2 * half + 1)) - half),
+      coordinate(half - Math.floor(i / (2 * half + 1))),
+    )
+  return plane
 }

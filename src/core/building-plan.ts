@@ -9,7 +9,8 @@ import { shapeTower, carveGallery, balconyReach } from './massing.ts'
 import { ceiling, motorwayCell } from './motorways.ts'
 import { towerNeons, type Neon } from './neon.ts'
 import { chunkSize } from './roads.ts'
-import { plotPlans } from './regional-plan.ts'
+import { parkPlot, plotPlans } from './regional-plan.ts'
+import { ridgeSiteAt, valleyView } from './uplands.ts'
 import { centreSpace, type BlockUse } from './neighbourhoods.ts'
 import { marketLot, pierBase } from './viaduct.ts'
 import { fraction, hash, Rng } from './seed.ts'
@@ -200,7 +201,16 @@ export function planBuildings(
     let roomHeight = 2 + 7 * fraction(seed, 4)
     const roomScaleX = 0.5 + 0.5 * fraction(seed, 2),
       roomScaleZ = 0.5 + 0.5 * fraction(seed, 3)
-    if (massing) {
+    // The street podium is part of the slope foundation even in bare plans.
+    const land = ridgeSiteAt(x, z)
+    const foundation =
+      land &&
+      left >= land.bounds.min.x &&
+      right <= land.bounds.max.x &&
+      front >= land.bounds.min.z &&
+      back <= land.bounds.max.z
+    const outlook = valleyView(x, z)
+    if (massing || foundation || outlook) {
       const ceilings = blocks.slice(first).map((block) => block.box.max.y)
       const oldTop = y,
         oldX = centreX,
@@ -243,7 +253,56 @@ export function planBuildings(
     }
     roomHeight = Math.min(roomHeight, limit - y)
 
-    if (massing) carveGallery(blocks, first)
+    if (massing || foundation || outlook) carveGallery(blocks, first)
+
+    // Keep street entrances in the undercroft. Set back the homes above them
+    // and step their roofs with the ridge, preserving parcel ownership and IDs.
+    if (
+      foundation &&
+      !blocks[first].stationFace &&
+      (outlook || y < land.profile(centreX, centreZ) + worldgen.facades.floor_height)
+    ) {
+      const count = blocks.length - first
+      const { house_width_m, clearance_m } = worldgen.uplands
+      const stories = 1 + Math.floor(fraction(seed, 71) * 3)
+      const storey = worldgen.facades.floor_height
+      const base = blocks[first].box
+      const cx = (base.min.x + base.max.x) / 2,
+        cz = (base.min.z + base.max.z) / 2
+      const half = Math.min(house_width_m, base.max.x - base.min.x, base.max.z - base.min.z) / 2
+      const shoulder = land.profile(cx, cz)
+      const top = Math.max(shoulder + stories * storey, clearance_m + (count - 1) * storey)
+      for (let k = 0; k < count; k++) {
+        const block = blocks[first + k]
+        const { min, max } = block.box
+        if (k) {
+          min.set(cx - half, blocks[first + k - 1].box.max.y, cz - half)
+          max.set(cx + half, clearance_m + ((top - clearance_m) * k) / (count - 1), cz + half)
+        } else max.y = count === 1 ? top : clearance_m
+      }
+      const crown = blocks.at(-1)!.box
+      centreX = (crown.max.x + crown.min.x) / 2
+      centreZ = (crown.max.z + crown.min.z) / 2
+      width = crown.max.x - crown.min.x
+      depth = crown.max.z - crown.min.z
+      y = crown.max.y
+    }
+
+    // Step down the outer shoulder towards the water. Keep all sections, entrances,
+    // station supports and transport reservations on their original footprints.
+    if (outlook && !land && !blocks[first].stationFace) {
+      const floors = worldgen.buildings.massing.podium_floors + Math.floor(fraction(seed, 72) * 4)
+      const cap = Math.max(floors, blocks.length - first) * worldgen.facades.floor_height
+      if (y > cap) {
+        const scale = cap / y
+        for (let k = first; k < blocks.length; k++) {
+          const box = blocks[k].box
+          box.min.y *= scale
+          box.max.y *= scale
+        }
+        y = blocks.at(-1)!.box.max.y
+      }
+    }
 
     const hasRoom =
       roomHeight >= MIN_ROOF_ROOM_M && fraction(seed, 1) < worldgen.facades.rooftop_feature_chance
@@ -291,18 +350,10 @@ export function planBuildings(
         if (u !== i || v !== j) overhead.push(...motorwayCell(u, v))
     plots.push([x.min, land.min, x.max, land.max])
     const center = new Vector3((x.min + x.max) / 2, 0, (z.min + z.max) / 2)
-    const { scale, originWeight } = influence(center.x, center.z)
 
-    // Empty plots become parks with a collectible site.
+    // Draw even for a square to preserve the seeded tower stream.
     const parkRoll = rng.double()
-    if (
-      landUse?.use === 'square' ||
-      parkRoll <
-        fround(
-          buildingSettings.empty_plot_chance *
-            (scale + originWeight * (clusterOrigin.empty_plot_chance_multiplier - 1)),
-        )
-    ) {
+    if (landUse?.use === 'square' || parkPlot(center.x, center.z, parkRoll)) {
       center.z = (land.min + land.max) / 2
       if (ceiling(overhead, x.min, land.min, x.max, land.max) < MIN_PARK_CLEARANCE_M) continue
       empty.push(plot)

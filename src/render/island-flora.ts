@@ -236,9 +236,11 @@ export function plantMaterial(
   uniforms: Record<string, T.IUniform>,
   end: number,
   grass: boolean,
+  leaves = foliageMap(grass),
 ) {
   return new T.ShaderMaterial({
-    uniforms: { ...uniforms, leaves: { value: foliageMap(grass) }, plantEnd: { value: end } },
+    defines: { NATURAL_TERRAIN: 1 },
+    uniforms: { ...uniforms, leaves: { value: leaves }, plantEnd: { value: end } },
     side: T.DoubleSide,
     vertexShader: `
  varying vec3 P,tint;

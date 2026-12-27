@@ -56,7 +56,15 @@ const roofClearance = 0.65
 export const balconySlabHeight = 0.28
 
 /** An outlet on a plant unit. `dx`/`dz` is the outward unit direction. */
-export type Vent = { x: number; y: number; z: number; dx: number; dz: number; light: Color }
+export type Vent = {
+  rise?: number
+  x: number
+  y: number
+  z: number
+  dx: number
+  dz: number
+  light: Color
+}
 
 /** Colours for facade relief, read from `scenery.facades`. `lights` are pre-scaled accents. */
 export function addFacadeRelief() {

@@ -5,7 +5,7 @@
 import * as T from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { scenery, worldgen } from '../core/config.ts'
+import { scenery, sceneryEditor, worldgen } from '../core/config.ts'
 import { hash, Rng } from '../core/seed.ts'
 import type { Landform } from '../core/terrain.ts'
 
@@ -22,20 +22,27 @@ const coverClearance = 0.18
 const stoneBelowY = 0.42
 
 /**
- * Check the island ground-cover settings. Throws a RangeError when grass
+ * Check the island ground cover, lake planting count and deck board width. Throws a RangeError when grass
  * density, shore rock spacing (metres) or trail width (metres) would stall
  * scattering or let the trail swallow a whole terrain sample step.
  */
 export function validateIslandDetail(islandSettings = settings) {
+  const [minGroves, maxGroves] = sceneryEditor.ranges.lake_groves
+  const [minBoard, maxBoard] = sceneryEditor.ranges.lake_plank_width_m
   if (!(
     islandSettings.grass_patches_per_m2 >= 0 &&
     islandSettings.grass_patches_per_m2 <= 1 &&
+    Number.isInteger(islandSettings.lake_groves) &&
+    islandSettings.lake_groves >= minGroves &&
+    islandSettings.lake_groves <= maxGroves &&
+    islandSettings.lake_plank_width_m >= minBoard &&
+    islandSettings.lake_plank_width_m <= maxBoard &&
     islandSettings.shore_rock_spacing_m >= 0.5 &&
     Number.isFinite(islandSettings.shore_rock_spacing_m) &&
     islandSettings.trail_width_m > 0 &&
     islandSettings.trail_width_m < worldgen.waterways.sample_step
   ))
-    throw new RangeError('Invalid island ground cover, rock spacing or trail width')
+    throw new RangeError('Invalid island or lake garden detail settings')
 }
 
 validateIslandDetail()
@@ -76,6 +83,19 @@ function buildSurface(land: Landform) {
 
   // Trail lamps sit on terrain sample columns, so x identifies the column.
   const path = new Map(land.trail.map((lamp) => [lamp.x, lamp]))
+  // New columns cut into the grid inherit a continuous trail offset. Actual
+  // lantern positions still follow the original lamp spacing.
+  if ('topCount' in land && typeof land.topCount === 'number') {
+    for (let i = 0; i < land.topCount; i++) {
+      const { a, b, c } = land.faces[i]
+      for (const { x } of [a, b, c]) {
+        if (path.has(x)) continue
+        const u = (x - land.trail[0].x) / worldgen.uplands.sample_m
+        const k = T.MathUtils.clamp(Math.floor(u), 0, land.trail.length - 2)
+        path.set(x, land.trail[k].clone().lerp(land.trail[k + 1], u - k))
+      }
+    }
+  }
   const middle = (land.hill.min.z + land.hill.max.z) * 0.5
   // -1 when the trail runs on the low-z half of the hill, so it shifts inland.
   const side =
@@ -143,6 +163,7 @@ export function scatterIsland(
   roadIndex: number,
   stones: Scatter,
   grass: Scatter,
+  faceCount = land.faces.length,
 ) {
   const { path, offset } = islandSurface(land)
   const shoreRng = new Rng(hash(worldgen.seed, pairId, roadIndex, 149))
@@ -152,9 +173,14 @@ export function scatterIsland(
     tuft = new V()
   const yaw = () => rng.double() * Math.PI * 2
 
-  for (let i = land.deckFaces; i < land.faces.length; i++) {
+  for (let i = land.deckFaces; i < faceCount; i++) {
     const face = land.faces[i]
-    const area = face.getArea()
+    // Cut facets can be tiny. Measure the horizontal catchment for hillside growth.
+    const { a, b, c } = face
+    const area =
+      faceCount === land.faces.length
+        ? face.getArea()
+        : Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2
     if (!area) continue
     const corners = [face.a, face.b, face.c]
 

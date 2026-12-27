@@ -21,6 +21,7 @@ const signCanvasHeight = 256
 // `footprints` the (x, z, half width, half depth) of each fitting for
 // floor occlusion; its size and loop bound come from maxFittings in core/interior.ts.
 const vertex = `
+#define ROOM_GRADE
 varying vec3 pos,n,paint;
 void main(){
  vec4 p=instanceMatrix*vec4(position,1.);
@@ -101,7 +102,8 @@ export class InteriorView {
     side: T.DoubleSide,
     forceSinglePass: true,
     uniforms: { reflection: { value: 0 } },
-    vertexShader: `varying vec3 eye,normalW; varying vec2 panel;
+    vertexShader: `#define ROOM_GRADE
+varying vec3 eye,normalW; varying vec2 panel;
     void main(){
       vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);
       eye=cameraPosition-p.xyz;normalW=mat3(modelMatrix)*normal;panel=uv;
@@ -174,6 +176,10 @@ export class InteriorView {
       new T.PlaneGeometry(),
       new T.MeshBasicMaterial({ map, toneMapped: false }),
     )
+    // The label has a separate transform on the rear wall, far from the door.
+    this.label.material.onBeforeCompile = (shader) => {
+      shader.vertexShader = '#define ROOM_GRADE\n' + shader.vertexShader
+    }
     this.label.rotation.y = Math.PI
     this.boxes.add(this.label)
     this.boxes.visible = false

@@ -6,9 +6,12 @@
  * through `Pedestrians` when the painted people are available.
  */
 import * as T from 'three'
+import { labels, printSize, streetPrint } from './textures/street-print.ts'
 
 import { lastStop, van } from '../core/last-stop.ts'
 import { dayPhase } from '../core/city-life.ts'
+import { marketLayout } from '../core/market-terrace.ts'
+import { streetElevation } from '../core/street-elevation.ts'
 import { shopPower } from '../core/shop-hours.ts'
 import { chestRise, sleepingCat } from './models/sleeping-cat.ts'
 import coatUrl from './textures/ginger-tabby.webp?url'
@@ -62,51 +65,7 @@ const UMBRELLA_STRIDE = 0.36
 
 type IndoorVisit = ReturnType<Room['visitor']>
 
-/** Neighbourhood shelter clocks carry a citywide guide. Only platform signs indicate boarding. */
-function serviceGuideTexture() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 384
-  const context = canvas.getContext('2d')!
-
-  // Background, title and rule.
-  context.fillStyle = '#11232a'
-  context.fillRect(0, 0, 256, 384)
-  context.fillStyle = '#efb25f'
-  context.font = 'bold 34px Georgia'
-  context.fillText('CITY TRANSIT', 14, 45, 227)
-  context.fillRect(16, 61, 224, 3)
-  context.font = 'bold 20px monospace'
-  context.fillText('NIGHT SERVICES', 16, 94)
-
-  const services = [
-    ['N07', 'NORTH / SOUTH'],
-    ['M05', 'MARKET LOCAL'],
-    ['X09', 'EXPRESS'],
-    ['C01', 'LOCAL LOOP'],
-    ['A02', 'AIR SHUTTLE'],
-    ['R03', 'RAIL'],
-  ]
-  context.font = 'bold 20px monospace'
-  for (const [i, [line, label]] of services.entries()) {
-    const y = 132 + i * 34
-    context.fillStyle = '#9dcbc0'
-    context.fillText(line, 16, y)
-    context.fillStyle = '#e6e3d4'
-    context.fillText(label, 82, y, 159)
-  }
-
-  // Service banner at the foot of the plate.
-  context.fillStyle = '#d88139'
-  context.fillRect(16, 323, 224, 44)
-  context.fillStyle = '#161a1f'
-  context.font = 'bold 24px monospace'
-  context.fillText('USE MARKED STOPS', 22, 353, 212)
-
-  const map = new T.CanvasTexture(canvas)
-  map.colorSpace = T.SRGBColorSpace
-  return map
-}
+const [guideX, guideY, guideWidth, guideHeight] = labels.directory
 
 /**
  * Shared prop vertex shader. The model `joint` attribute selects an animation and instance colour
@@ -114,6 +73,7 @@ function serviceGuideTexture() {
  * (umbrella colour swap, active door, shutter lift) and b the crew fade distance in metres.
  */
 const vertex = `
+  #define ANCHORED_GRADE
   attribute float joint;
   flat out float plate, crewRange;
   varying vec3 P,tint,local;
@@ -212,6 +172,7 @@ const fragment = `
    }
    if(plate==7.&&local.z>.184){
     vec2 uv=(local.xy-vec2(0.,1.36))/vec2(.568,.827)+.5;
+    uv=(vec2(${guideX}.0,${printSize - guideY - guideHeight}.0)+uv*vec2(${guideWidth}.0,${guideHeight}.0))/${printSize}.0;
     c=texture2D(serviceGuide,uv).rgb*.93;
    }
    gl_FragColor=vec4(fog(c),1.);
@@ -304,14 +265,24 @@ export class Nightlife {
       uniforms: {
         ...uniforms,
         activityEnd: this.activityEnd,
-        serviceGuide: { value: serviceGuideTexture() },
+        serviceGuide: { value: streetPrint() },
         lastMenu: { value: menuTexture() },
       },
       vertexShader: vertex,
       fragmentShader: atmosphereShader + shadowShader + finish + fade + fragment,
     })
-    const createBatch = (geometry: T.BufferGeometry, name: string) => {
-      const batch = new Batch(scene, geometry, 1, BATCH_CAPACITY, material)
+    // Tableware already includes the counter's exact floor adjustment.
+    // Keep the parcel atlas from lifting it again near a building.
+    const counterMaterial = new T.ShaderMaterial({
+      defines: { RIGID_GRADE: 1 },
+      vertexColors: true,
+      side: T.DoubleSide,
+      uniforms: material.uniforms,
+      vertexShader: vertex,
+      fragmentShader: material.fragmentShader,
+    })
+    const createBatch = (geometry: T.BufferGeometry, name: string, surface = material) => {
+      const batch = new Batch(scene, geometry, 1, BATCH_CAPACITY, surface)
       batch.name = name
       return batch
     }
@@ -320,7 +291,7 @@ export class Nightlife {
     this.batches = {
       entry: createBatch(entrance(), 'Sliding entrances'),
       bag: createBatch(shoppingBag(), 'Shopping bags'),
-      tableware: createBatch(tableware(), 'Noodle service'),
+      tableware: createBatch(tableware(), 'Noodle service', counterMaterial),
       stop: createBatch(stopClock(), 'Transit clocks'),
       commuter: createBatch(commuter(false), 'Waiting for transit'),
       umbrella: createBatch(commuter(true), 'Umbrellas'),
@@ -384,6 +355,7 @@ export class Nightlife {
         depthWrite: false,
         uniforms: { ...uniforms, activityEnd: this.activityEnd },
         vertexShader: `
+          #define CONTACT_GRADE
           varying vec2 st;
           varying vec3 P;
           void main(){
@@ -473,7 +445,14 @@ export class Nightlife {
     const radius = Math.min(model_end, scenery.blocks.activity_range) + architecture_step + 2
     for (const stall of stalls)
       if (stall.distanceToSquared(eye) <= radius * radius)
-        this.put(batch, stall.x, counterTop, stall.z, stall.yaw)
+        this.put(
+          batch,
+          stall.x,
+          (stall.vendor === undefined ? counterTop : marketLayout.counterTop) +
+            (stall.datum === undefined ? 0 : stall.datum - streetElevation(stall.x, stall.z)),
+          stall.z,
+          stall.yaw,
+        )
     batch.flush()
   }
 
@@ -542,6 +521,8 @@ export class Nightlife {
         const phase = stall.vendor * 2 * Math.PI + walkTime * (1 + stall.vendor)
         const serve = Math.max(0, Math.sin(phase))
         this.position.set(stall.x - 1.08 * Math.sin(stall.yaw), 0.48, stall.z)
+        if (stall.datum !== undefined)
+          this.position.y += stall.datum - streetElevation(this.position.x, this.position.z)
         this.rotation.setFromAxisAngle(up, stall.yaw + 0.24 * Math.cos(phase))
         people.walk(
           this.position,
@@ -773,6 +754,10 @@ export class Nightlife {
           walk.offset,
           0,
           walkTime,
+          false,
+          0,
+          undefined,
+          walk.raised ? undefined : 'street',
         )
       else
         this.put(
@@ -852,6 +837,14 @@ export class Nightlife {
           walkTime,
           isSheltered(walker, indoor),
           walkerGesture(walker, indoor, walkTime),
+          undefined,
+          indoor || walker.threshold
+            ? undefined
+            : (walker.from.market ??
+                walker.next?.market ??
+                walker.from.lake ??
+                walker.next?.lake ??
+                'street'),
         )
       else
         this.put(
@@ -873,6 +866,9 @@ export class Nightlife {
           .multiplyScalar(size)
           .applyAxisAngle(up, yaw)
           .add(pose)
+        // The carried item's anchor is offset from the person on the slope.
+        if (!indoor && !walker.threshold)
+          offset.y += streetElevation(pose.x, pose.z) - streetElevation(offset.x, offset.z)
         this.put(
           isParcel ? batches.parcel : batches.bag,
           offset.x,
@@ -909,6 +905,9 @@ export class Nightlife {
           0,
           walkTime,
           true,
+          0,
+          undefined,
+          'street',
         )
       else
         this.put(

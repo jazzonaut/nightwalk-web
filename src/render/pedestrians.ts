@@ -5,6 +5,7 @@
  */
 import * as T from 'three'
 
+import { WalkPose, stance, type WalkSurface } from './walk-pose.ts'
 import type { Ragdoll } from '../core/ragdoll.ts'
 import { poseDefines, RagdollPoses } from './ragdoll-poses.ts'
 import ragdollSkin from './shaders/ragdoll.glsl?raw'
@@ -33,6 +34,7 @@ import paintedPeople from './shaders/painted-people.glsl?raw'
 import seatedPose from './shaders/seated.glsl?raw'
 
 const unit = new T.Vector3(1, 1, 1)
+const poseKeys = ['attention', 'leftFoot', 'rightFoot']
 const capacity = 256 + roadTraffic.capacity * 4
 
 /** Shared palette for jackets, canopies and caps, indexed by the instance variant. */
@@ -51,12 +53,22 @@ const STRIDE_PADDING = 0.55
  * 9 (head).
  */
 const vertex = `
+#define ANCHORED_GRADE
+#ifdef WAITING
+#define WALKER
+#endif
 #ifdef RAGDOLL
 ${ragdollSkin}
 #endif
 varying vec3 P,N;
+#ifdef SPECTRAL
+uniform vec3 scanOrigin;
+varying vec3 point,surface;
+varying float distanceToEye,distanceToPulse;
+#endif
 #ifdef WALKER
 attribute vec4 attention;
+attribute vec3 leftFoot,rightFoot;
 flat out float distantWeight;
 #endif
 flat out vec3 state;
@@ -81,7 +93,7 @@ flat out float part;
 #ifdef WALKER
 // Rest-mesh heights in metres. The forward knee lies on the perpendicular
 // bisector of the hip-to-ankle segment, one bone length from either joint.
-const float hipY=.90,ankleY=.08,bone=(hipY-ankleY)*.5;
+const float hipY=.90,ankleY=.08,bone=${stance.bone};
 #ifdef STROLLER
 ${seatedPose}
 #endif
@@ -136,12 +148,21 @@ void main(){
  if(_rig==7. && fract(state.b*37.)<.5)p=vec3(0.,1.76,0.);
  skinPedestrian(p,n,_rig);
  #elif defined(WALKER)
+ #ifdef WAITING
+ state.rg=vec2(0.);
+ #endif
  float reach=clamp(state.r,-bone*1.8,bone*1.8);
  // Each person keeps a gait through outfit changes. Vary swing and recovery
  // without changing the horizontal distance travelled by a planted foot.
  vec3 gait=fract(state.b*vec3(83.,103.,131.))-.5;
  float recovery=state.g*abs(state.g);
- float drop=2.*bone-sqrt(4.*bone*bone-reach*reach);
+
+ float lift=(.078+.032*gait.x)*pow(abs(state.g),1.5);
+ vec2 contact=vec2(leftFoot.x,rightFoot.x)+vec2(state.g<0.?lift:0.,state.g>0.?lift:0.);
+ // Keep the sole tangent to the ground when rotating around the ankle.
+ contact+=ankleY*(sqrt(1.+vec2(dot(leftFoot.yz,leftFoot.yz),dot(rightFoot.yz,rightFoot.yz)))-1.);
+ // The lower foot limits hip height. Bend the uphill knee to absorb the rise.
+ float drop=2.*bone-sqrt(4.*bone*bone-reach*reach)-min(contact.x,contact.y);
  p.y-=drop;
  #ifdef STROLLER
  if(attention.w<0.)sit(p,n,-attention.w,gait);
@@ -155,9 +176,7 @@ void main(){
  if(_rig==1.){
  #endif
    float side=position.x<0.?-1.:1.;
-   float lift=(.078+.032*gait.x)*pow(abs(state.g),1.5);
-   bool swinging=side*state.g>0.;
-   vec2 ankle=vec2(drop+(swinging?lift:0.),side*reach);
+   vec2 ankle=vec2(drop+(side<0.?contact.x:contact.y),side*reach);
    vec2 knee=kneeOffset(ankle);
    vec2 down=vec2(-bone,0.);
    vec2 thigh=(down+knee)/bone,shin=(down+ankle-knee)/bone;
@@ -172,10 +191,23 @@ void main(){
    p.y-=drop;
    n.yz=bend*n.yz;
    #if defined(PASSENGER) && !defined(PROMENADE)
+   const float halfStance=${stance.commuter};
+   #else
+   const float halfStance=${stance.walker};
+   #endif
+   vec2 slope=side<0.?leftFoot.yz:rightFoot.yz;
+   vec3 soleUp=normalize(vec3(-slope.x,1.,-slope.y));
+   vec3 soleRight=normalize(vec3(1.,slope.x,0.));
+   mat3 shoe=mat3(soleRight,soleUp,cross(soleRight,soleUp));
+   vec3 pivot=vec3(side*halfStance,ankleY+ankle.x-drop,ankle.y);
+   float sole=1.-smoothstep(ankleY,.18,position.y);
+   p=mix(p,pivot+shoe*(p-pivot),sole);
+   n=mix(n,shoe*n,sole);
+   #if defined(PASSENGER) && !defined(PROMENADE)
    if(position.y>.50){
      // Carry the fabric over both thighs. Interpolate the solved knee
      // shifts, never the ankle targets (which would buckle the centre).
-     vec2 other=kneeOffset(vec2(drop+(swinging?0.:lift),-side*reach));
+     vec2 other=kneeOffset(vec2(drop+(side<0.?contact.y:contact.x),-side*reach));
      vec2 mid=.5*(knee+other),halfSpan=.5*(knee-other);
      float seam=mix(.065,.21,smoothstep(.54,.78,position.y));
      float across=smoothstep(0.,seam,abs(position.x));
@@ -256,6 +288,9 @@ void main(){
  p.z+=upper*(.047*gait.x+.008*recovery);
  p.y+=upper*position.x*state.g*(.033+.02*gait.y);
  p.y+=attention.y*upper;
+ #ifdef WAITING
+ state.rg=instanceColor.rg;
+ #endif
  #endif
  #ifdef CYCLIST
  U=mat3(instanceMatrix)*u;
@@ -264,6 +299,12 @@ void main(){
 #endif
  N=mat3(instanceMatrix)*n;
  P=(instanceMatrix*vec4(p,1.)).xyz;
+ #ifdef SPECTRAL
+ point=P;
+ surface=N;
+ distanceToEye=distance(P,cameraPosition);
+ distanceToPulse=distance(P,scanOrigin);
+ #endif
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`
 
@@ -518,6 +559,7 @@ export class Pedestrians {
   /** Batches with the walking rig and an `attention` instance attribute. */
   private walking: Batch[]
   /** Scratch per-person body scale. */
+  private readonly groundPose = new WalkPose()
   private bodyScale = new T.Vector3()
   private seatOrigin = new T.Vector3()
 
@@ -537,8 +579,8 @@ export class Pedestrians {
     /** Shared `activityEnd` uniform: walker draw distance in metres. */
     private activityEnd: T.IUniform<number>,
   ) {
-    this.walking = [walker, stroller, commuter, promenade, ...kits.values()]
-    this.batches = [...this.walking, passenger, platform, cyclist, farCycle, cleaner, fallen]
+    this.walking = [passenger, walker, stroller, commuter, promenade, ...kits.values()]
+    this.batches = [...this.walking, platform, cyclist, farCycle, cleaner, fallen]
   }
 
   /** Load the pedestrian models, build every batch and compile it with `prepare`. */
@@ -590,6 +632,7 @@ export class Pedestrians {
           [source.toUpperCase()]: 1,
           ...(promenade || freeHands(kit) ? { PROMENADE: 1 } : {}),
           ...(kit ? { KIT: 1 } : {}),
+          ...(name === 'passenger' ? { WAITING: 1 } : {}),
           ...(moving || ragdoll ? { WALKER: 1 } : {}),
           ...(ragdoll ? poseDefines : {}),
           ...(distant ? { PLATFORM: 1 } : {}),
@@ -609,11 +652,17 @@ export class Pedestrians {
       })
 
       const batch = new Batch(scene, geometry, 1, capacity, shader)
-      if (moving)
-        geometry.setAttribute(
-          'attention',
-          new T.InstancedBufferAttribute(new Float32Array(batch.instanceMatrix.count * 4), 4),
-        )
+      if (moving || name === 'passenger')
+        for (const key of poseKeys) {
+          const size = key === 'attention' ? 4 : 3
+          geometry.setAttribute(
+            key,
+            new T.InstancedBufferAttribute(
+              new Float32Array(batch.instanceMatrix.count * size),
+              size,
+            ),
+          )
+        }
       batch.name = name
       batch.setColorAt(0, new T.Color())
       return batch
@@ -698,6 +747,7 @@ export class Pedestrians {
     sheltered = false,
     gesture = 0,
     setting?: 'tea',
+    surface?: WalkSurface,
   ) {
     const scale = pedestrianSize(variant, this.bodyScale)
     const teaMarket = setting === 'tea'
@@ -723,6 +773,14 @@ export class Pedestrians {
     if (role === 'fedora' || role === 'cloche') style = teaMarket ? 2 : 3
     else if (role && isStreetLook(role)) style = teaMarket ? 5 : 4
     const wardrobe = variant + style
+    this.groundPose.sample(
+      p,
+      rotation,
+      scale,
+      reach,
+      surface,
+      model === this.commuter ? stance.commuter : stance.walker,
+    )
     this.putWalker(model, p, rotation, scale, reach, lift, wardrobe, look, time, gesture, weight)
     if (kit)
       this.putWalker(kit, p, rotation, scale, reach, lift, wardrobe, look, time, gesture, weight)
@@ -747,6 +805,7 @@ export class Pedestrians {
       p = this.seatOrigin.set(0, 0, shift).applyQuaternion(rotation).add(p)
     }
     if (!this.isVisible(this.stroller, p, rotation, this.activityEnd.value, scale)) return
+    this.groundPose.sample(p, rotation, scale, 0)
     this.putWalker(
       this.stroller,
       p,
@@ -779,6 +838,12 @@ export class Pedestrians {
     batch.put(rig.centre, unit, this.instanceState.setRGB(0, 0, variant))
   }
 
+  private putFeet(model: Batch) {
+    const { left, right } = this.groundPose
+    model.geometry.attributes.leftFoot.setXYZ(model.count, left.x, left.y, left.z)
+    model.geometry.attributes.rightFoot.setXYZ(model.count, right.x, right.y, right.z)
+  }
+
   /** Append a walker with gaze, bob, gesture and distant weight (negative for local seat height in metres). */
   private putWalker(
     model: Batch,
@@ -796,6 +861,7 @@ export class Pedestrians {
     const seed = variant % 1
     const breath = time * (1.45 + seed * 0.6) + seed * 31
     const glance = Math.sin(breath * 0.53) * Math.max(0, Math.sin(breath * 0.27 + seed * 17)) ** 4
+    this.putFeet(model)
     model.geometry.attributes.attention.setXYZW(
       model.count,
       look + 0.105 * glance * Math.max(0, 1 - Math.abs(look) * 2),
@@ -820,7 +886,11 @@ export class Pedestrians {
     if (!this.isVisible(this.passenger, p, rotation, end, scale)) return
     const weight = this.distantWeight(p)
     this.instanceState.setRGB(end, weight, variant)
-    if (weight < 1) this.passenger.put(p, scale, this.instanceState, rotation)
+    if (weight < 1) {
+      this.groundPose.sample(p, rotation, scale, 0, 'street', stance.commuter)
+      this.putFeet(this.passenger)
+      this.passenger.put(p, scale, this.instanceState, rotation)
+    }
     if (weight > 0) this.platform.put(p, scale, this.instanceState, rotation)
   }
 
@@ -849,10 +919,8 @@ export class Pedestrians {
   /** Upload this frame's instances and attention attributes. */
   flush() {
     for (const model of this.walking)
-      uploadInstances(
-        model.geometry.attributes.attention as T.InstancedBufferAttribute,
-        model.count,
-      )
+      for (const key of poseKeys)
+        uploadInstances(model.geometry.attributes[key] as T.InstancedBufferAttribute, model.count)
     for (const batch of this.batches) batch.flush()
   }
 }

@@ -60,6 +60,7 @@ export class Mist {
       transparent: true,
       depthWrite: false,
       vertexShader: `
+#define RIGID_GRADE
 vec3 P;
 ${displayLightShader}
 uniform float time,strength,range,roofEnd;
@@ -141,7 +142,7 @@ void main(){
     t: number,
     world: World,
     vents: Vent[],
-    roofs: T.Vector3[],
+    roofs: (T.Vector3 & { seedHeight?: number })[],
     stalls: T.Vector3[],
   ) {
     const street = scenery.street
@@ -195,12 +196,12 @@ void main(){
           if (smoke && (x - eye.x) ** 2 + (z - eye.z) ** 2 < manholeRange ** 2)
             emit(x, y, z, 0, 0, Math.sin(x + z) > 0 ? cool : warm)
         }
-    for (const { x, y, z, dx, dz, light } of vents) {
+    for (const { x, y, z, dx, dz, light, rise = 0 } of vents) {
       if ((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 > (ventRange + uploadStep) ** 2)
         continue
       if (fraction(hash(Math.round(x), Math.round(y), Math.round(z)), ventSalt) < this.chance) {
-        emit(x, y, z, dx, dz, light)
-        this.outlets.push(new T.Vector3(x, y, z))
+        emit(x, y + rise, z, dx, dz, light)
+        this.outlets.push(new T.Vector3(x, y + rise, z))
       }
     }
     for (const stall of stalls) {
@@ -210,7 +211,11 @@ void main(){
     // Cooler placements already account for terraces, model scale and streamed roofs.
     for (const cooler of roofs) {
       if (cooler.distanceToSquared(eye) > (scenery.visibility.model_end + uploadStep) ** 2) continue
-      const seed = hash(Math.round(cooler.x), Math.round(cooler.y), Math.round(cooler.z))
+      const seed = hash(
+        Math.round(cooler.x),
+        Math.round(cooler.seedHeight ?? cooler.y),
+        Math.round(cooler.z),
+      )
       if (fraction(seed, coolerSalt) < this.chance)
         emit(cooler.x, cooler.y, cooler.z, 0, 0, cool, 1)
     }

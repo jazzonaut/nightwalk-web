@@ -19,6 +19,11 @@ test('island controls stay inside bounded placement ranges', () => {
   for (const invalid of [
     { grass_patches_per_m2: -1 },
     { grass_patches_per_m2: Infinity },
+    { lake_groves: 0 },
+    { lake_groves: 1.5 },
+    { lake_groves: Infinity },
+    { lake_plank_width_m: 0 },
+    { lake_plank_width_m: NaN },
     { shore_rock_spacing_m: 0 },
     { shore_rock_spacing_m: NaN },
     { trail_width_m: worldgen.waterways.sample_step },

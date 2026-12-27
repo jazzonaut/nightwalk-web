@@ -6,7 +6,7 @@ import { MathUtils } from 'three'
 
 import { physics, roadTraffic, skycraft } from './config.ts'
 import type { Game } from './game.ts'
-import { groundHeight } from './terrain.ts'
+import { localFloor } from './terrain.ts'
 import type { Craft } from './traffic.ts'
 
 /** +1 when only `positive` is held, -1 when only `negative` is held, otherwise 0. */
@@ -56,7 +56,7 @@ function blocked(game: Game, craft: Craft, previousY = craft.p.y) {
   const bottom = y - craft.height / 2,
     top = craft.roof + physics.body.height
 
-  if (bottom < groundHeight(x, z, true) && y <= previousY) return true
+  if (bottom < localFloor(x, z, true, false, previousY) && y <= previousY) return true
 
   const world = game.world
   for (const group of [world.near, world.obstacles, ...world.skywalks.map((s) => s.parts)])

@@ -4,7 +4,8 @@
 import { Vector3 } from 'three'
 
 import type { generate } from './buildings.ts'
-import { skycraft } from './config.ts'
+import { skycraft, worldgen } from './config.ts'
+import { upland } from './uplands.ts'
 import { ceiling } from './motorways.ts'
 import { chunkSize } from './roads.ts'
 import { firstOwner, lastOwner } from './regional-plan.ts'
@@ -105,7 +106,18 @@ export function destinations(cell: Cell) {
   }
 
   const corridor = cell.corridor
-  const clear = (p: Vector3) => ceiling(corridor, p.x, p.z, p.x, p.z) === Infinity
+  // A pad needs a clear descent column, including the cabin and treeline.
+  const clear = (p: Vector3) => {
+    const span = worldgen.roads.major_spacing
+    const h = upland(Math.floor(p.x / span), Math.floor(p.z / span))
+    if (
+      h &&
+      Math.max(Math.abs(p.x - h.x), Math.abs(p.z - h.z)) <
+        worldgen.uplands.radius_m + worldgen.waterways.island_clearance
+    )
+      return false
+    return ceiling(corridor, p.x, p.z, p.x, p.z) === Infinity
+  }
   return {
     rooftops: rooftops.filter(({ point }) => clear(point)),
     roads: roads.filter(

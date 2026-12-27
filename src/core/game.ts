@@ -1,7 +1,12 @@
 // City simulation, player movement, equipment and scoring.
 import { clickAction } from './interactions.ts'
+import { streetElevation } from './street-elevation.ts'
+import { weatherModes, type WeatherMode } from './weather-mode.ts'
 import { actions } from './actions.ts'
 import { courtSeat } from './sky-courts.ts'
+import { lakeSeat } from './lakes.ts'
+import { scopeAt, magnification } from './ridge-lookout.ts'
+import { cabinAt, inclineSeat, type Incline } from './incline.ts'
 import { Euler, Line3, MathUtils, Ray, Vector3 } from 'three'
 
 import type { Cue } from '../audio/synth.ts'
@@ -100,6 +105,7 @@ export class Game {
     this.street.leaveVehicle()
     this.immersive = false
     this.resting = undefined
+    this.incline = undefined
     this.camera = new PlayerCamera()
     this.vertical = new VerticalTravel()
     this.flight = false
@@ -298,6 +304,15 @@ export class Game {
 
   attachTime = 0
 
+  /** Session-local selection, reset by New Game. */
+  weatherMode: WeatherMode = 'Auto'
+
+  /** Change weather without advancing the simulation or resetting the clock. */
+  setWeather(mode: WeatherMode) {
+    this.weatherMode = mode
+    this.say('Weather · ' + mode)
+  }
+
   /** Notice text and the game time until which it shows. */
   message = ''
   messageUntil = 0
@@ -307,6 +322,14 @@ export class Game {
 
   /** Seat position while sitting, otherwise undefined. */
   resting?: Vector3
+
+  /** Occupied hillside cabin, following the simulation clock. */
+  incline?: Incline
+
+  /** Active valley telescope. Its eye stays beyond the rail until the player steps away. */
+  get lookout() {
+    return this.resting && !this.incline ? scopeAt(this.position)?.lookout : undefined
+  }
 
   /** Hides the HUD. */
   immersive = false
@@ -353,6 +376,9 @@ export class Game {
     )
       return
     return (
+      lakeSeat(this.world.lakes, this.position) ??
+      scopeAt(this.position) ??
+      inclineSeat(this.position, this.time) ??
       courtSeat(this.world.courts, this.position) ??
       lastStopSeat(this.world, this.position) ??
       this.vertical.bench(this) ??
@@ -399,7 +425,10 @@ export class Game {
 
   /** Moves the player on foot and updates footstep, bob and landing state. */
   private walk(dt: number) {
-    if (this.resting && !this.seat) this.resting = undefined
+    if (this.incline && this.resting) {
+      cabinAt(this.incline, this.time, this.resting)
+      this.position.copy(this.resting)
+    } else if (this.resting && !this.seat) this.resting = undefined
     const grounded = this.ground,
       fallSpeed = -this.velocity.y
     const oldY = this.position.y
@@ -441,6 +470,11 @@ export class Game {
         gameplay.on_foot.bob_m *
         Math.sin((Math.PI * 2 * (this.time - this.lastStep)) / this.stepInterval)
     } else this.stopping = Math.min(gameplay.on_foot.bob_stop_s, this.stopping + dt)
+  }
+
+  /** Physical foot altitude above the quay datum in metres, including the street grade. */
+  get altitude() {
+    return this.position.y + streetElevation(this.position.x, this.position.z)
   }
 
   /** Camera eye position. Allocates; prefer caching in hot loops. */
@@ -522,6 +556,10 @@ export class Game {
   look(dx: number, dy: number) {
     if (this.kinesis.rewinding) return
     if (dx || dy) this.wallRun.look()
+    if (this.lookout) {
+      dx /= magnification
+      dy /= magnification
+    }
     if (this.range) {
       if (this.range.tracking) return this.range.steer(dx, dy)
       dx /= this.range.zoom
@@ -573,6 +611,10 @@ export class Game {
 
   /** Handles a key press by `KeyboardEvent.code`. An empty code only stands up a seated player. */
   key(key: string) {
+    if (key === actions.weather)
+      return this.setWeather(
+        weatherModes[(weatherModes.indexOf(this.weatherMode) + 1) % weatherModes.length],
+      )
     if (key === actions.immersive) {
       this.immersive = !this.immersive
       return
@@ -632,6 +674,14 @@ export class Game {
     // Sitting: any key stands up; KeyX only stands.
     if (this.resting) {
       if (!key) return
+      if (this.incline) {
+        if (!cabinAt(this.incline, this.time, this.resting)) {
+          this.say('Ridge lift · Exit at the next stop')
+          return
+        }
+        this.incline = undefined
+        this.ground = false
+      }
       this.resting = undefined
       if (key === actions.rest) return
     }
@@ -674,6 +724,7 @@ export class Game {
     if (!place) return
     this.velocity.setScalar(0)
     this.resting = place.seat
+    this.incline = inclineSeat(this.position, this.time)?.line
     this.renderOffset.setScalar(0)
     this.yaw =
       'yaw' in place && typeof place.yaw === 'number'
@@ -681,7 +732,8 @@ export class Game {
         : this.vertical.bench(this)
           ? (place.side * Math.PI) / 2
           : -place.side * Math.PI * REFUGE_SEATED_YAW_FRACTION
-    this.pitch = SEATED_PITCH
+    const deck = this.lookout
+    this.pitch = deck ? -Math.atan2(deck.drop + deck.y, worldgen.roads.major_spacing) : SEATED_PITCH
   }
 
   /** Space on foot: transfer to an aimed cable, jump off the ridden cable, or jump. */
@@ -715,7 +767,7 @@ export class Game {
     const eye = this.eye,
       direction = this.dir,
       normal = new Vector3()
-    const point = this.world.hit(eye, direction, range, normal)
+    const point = this.world.sight(eye, direction, range, normal)
     return { point, normal, range, eye, d: direction }
   }
 

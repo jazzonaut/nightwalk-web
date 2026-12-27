@@ -5,6 +5,8 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
+import { frameHalfWidth } from './plinth.ts'
+import { worldgen } from '../core/config.ts'
 import { basket } from '../core/streetball.ts'
 import { Rng } from '../core/seed.ts'
 
@@ -101,6 +103,8 @@ export class Model {
  */
 export function stopClock() {
   const model = new Model()
+  const depth = 0.205 * Math.SQRT2 * worldgen.relief.max_grade
+  model.drum(0, -depth / 2, 0, 0.181, depth, black)
   model.drum(0, 0.32, 0, 0.181, 0.64, black, 0.119)
   model.drum(0, 1.41, 0, 0.067, 1.61, steel)
   for (const [y, r] of [
@@ -128,7 +132,19 @@ export function stopClock() {
     )
   disc(0.345, 0, 0.208, black)
   disc(0.316, 0.11, 0.042, brass)
-  disc(0.288, 0.134, 0.018, new T.Color(1.26, 0.723, 0.284))
+  disc(0.302, 0.128, 0.018, black)
+  disc(0.286, 0.134, 0.018, new T.Color(1.016, 0.743, 0.429))
+  for (let i = 0; i < 60; i++) {
+    if (i % 5 === 0) continue
+    const a = (i * Math.PI) / 30
+    model.part(
+      new T.BoxGeometry(0.007, 0.018, 0.009).rotateZ(-a),
+      black,
+      0.262 * Math.sin(a),
+      2.31 + 0.262 * Math.cos(a),
+      0.149,
+    )
+  }
   // Hour ticks, longer at the quarters, then the two hands.
   for (let i = 0; i < 12; i++) {
     const angle = (i * Math.PI) / 6
@@ -140,15 +156,19 @@ export function stopClock() {
       0.15,
     )
   }
-  model.rod(new V(0, 2.31, 0.17), new V(-0.132, 2.38, 0.17), 0.017, black)
-  model.rod(new V(0, 2.31, 0.17), new V(0.167, 2.448, 0.17), 0.012, black)
+  model.rod(new V(0, 2.31, 0.17), new V(-0.132, 2.38, 0.17), 0.011, black)
+  model.rod(new V(0, 2.31, 0.17), new V(0.167, 2.448, 0.17), 0.007, black)
   disc(0.032, 0.184, 0.025, brass)
   model.drum(0, 2.676, 0, 0.059, 0.064, brass)
   model.ball(0, 2.741, 0, 0.066, 0.064, 0.066, black)
-  // A takeaway cup on the paving and a folded ticket.
-  model.drum(0.252, 0.088, 0.133, 0.048, 0.176, 0xa94b2f, 0.069)
-  model.drum(0.252, 0.179, 0.133, 0.074, 0.019, 0xc9b898)
-  model.box(0.23, 0.012, 0.295, 0.116, 0.009, 0.087, 0xb19f86)
+  // A small shelf under the timetable keeps the cup and ticket level on hills.
+  const ledge = 0.77
+  model.box(0, ledge - 0.024, 0.18, 0.61, 0.048, 0.36, steel)
+  for (const side of [-1, 1])
+    model.rod(new V(0, 0.57, 0.05), new V(side * 0.22, ledge - 0.05, 0.27), 0.022, brass)
+  model.drum(0.16, ledge + 0.088, 0.27, 0.048, 0.176, 0xa94b2f, 0.069)
+  model.drum(0.16, ledge + 0.179, 0.27, 0.074, 0.019, 0xc9b898)
+  model.box(-0.15, ledge + 0.0045, 0.21, 0.116, 0.009, 0.087, 0xb19f86)
   return model.build()
 }
 
@@ -535,7 +555,11 @@ export function tableware() {
 export function entrance() {
   const model = new Model()
   model.joint = 15
-  model.box(0, 1.2, 0.035, 1.62, 2.4, 0.07, black)
+  model.box(0, 1.2, 0.035, 2 * frameHalfWidth, 2.4, 0.07, black)
+  // Extend the threshold below the lower jamb on either hand of a hill.
+  const footing = (frameHalfWidth + 0.22) * worldgen.relief.max_grade
+  model.box(0, -footing / 2, 0.11, 2 * frameHalfWidth, footing, 0.22, steel)
+  model.box(0, 0.016, 0.133, 1.63, 0.032, 0.265, brass)
   model.joint = 14
   model.box(0, 1.15, 0.078, 1.38, 2.3, 0.025, 0x4c3231)
   model.joint = 0

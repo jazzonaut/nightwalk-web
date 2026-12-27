@@ -2,7 +2,9 @@
 // brackets, street notices, corner columns, fan guards and balcony brackets. Placement follows
 // the wall shader's window grid; meshes come from facade-models.ts.
 
+import { streetElevation } from '../core/street-elevation.ts'
 import * as T from 'three'
+import { RoofSet } from './rain-cover.ts'
 
 import type { Block } from '../core/buildings.ts'
 import { scenery, worldgen } from '../core/config.ts'
@@ -14,6 +16,7 @@ import { hash } from '../core/seed.ts'
 import {
   windowSizes,
   frameRange,
+  FRAME_CLEARANCE,
   frameModel,
   shopBracket,
   streetNotices,
@@ -50,9 +53,6 @@ const UINT32_RANGE = 4294967296
 const PAIRED_FAN = 5
 const BALCONY = 7
 
-/** Clearance in metres kept between a window frame and a sign or fixture. */
-const FRAME_CLEARANCE = 0.15
-
 /**
  * Yaw in radians for each face index: 0 = +x (max.x), 1 = -x (min.x), 2 = +z (max.z),
  * 3 = -z (min.z). Faces 0 and 1 are the "side" faces whose normal runs along x.
@@ -79,6 +79,7 @@ export function hasDivider(face: number, index: number, bays: number, width: num
  * Keep the padded set across uploads and filter it for both cameras each frame.
  */
 class Casting {
+  datum?: number
   private pages: { batch: T.InstancedMesh; visible: StaticInstances }[] = []
   private page = 0
   private matrix = new T.Matrix4()
@@ -114,7 +115,17 @@ class Casting {
   }
 
   /** Append one instance. `scale` is the depth (z) scale; height and width default to it. */
-  put(x: number, y: number, z: number, angle: number, scale = 1, height = scale, width = scale) {
+  put(
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    scale = 1,
+    height = scale,
+    width = scale,
+    datum = this.datum,
+  ) {
+    if (datum !== undefined) y += datum - streetElevation(x, z)
     if (!this.pages[this.page]) {
       const batch = new T.InstancedMesh(this.geometry, this.material, PAGE_SIZE)
       batch.frustumCulled = false
@@ -130,6 +141,12 @@ class Casting {
       .setPosition(x, y, z)
     batch.setMatrixAt(batch.count++, this.matrix)
     if (batch.count === batch.instanceMatrix.count) this.page++
+  }
+
+  /** Register the same placement used by the last instance, before frustum culling. */
+  shelter(roofs: RoofSet) {
+    if (!this.geometry.boundingBox) this.geometry.computeBoundingBox()
+    roofs.model(this.geometry.boundingBox!, this.matrix)
   }
 
   capture() {
@@ -188,6 +205,20 @@ export function visitWindows(
     )
     if (firstColumn > lastColumn) continue
 
+    // Test both jambs so a stepped fascia never cuts through a window.
+    const bays = Math.max(1, Math.round(width / scenery.shops.bay_width))
+    const bayWidth = width / bays
+    const datum = streetElevation((min.x + max.x) / 2, (min.z + max.z) / 2)
+    const heights: number[] = []
+    if (min.y === 0)
+      for (let k = 0; k < bays; k++) {
+        const centre = min[along] + (k + 0.5) * bayWidth
+        heights.push(
+          base + floorHeight + streetElevation(side ? face : centre, side ? centre : face) - datum,
+        )
+      }
+    const hoodAt = (u: number) =>
+      heights[T.MathUtils.clamp(Math.floor((u - min[along]) / bayWidth), 0, bays - 1)]
     const signs = block.panels?.filter((p) => p.angle === angle)
     const mural =
       faceId === 3 &&
@@ -210,6 +241,12 @@ export function visitWindows(
       for (let column = firstColumn; column <= lastColumn; column++) {
         const u = origin + column * windowSpacing
         if ((u - eye[along]) ** 2 > remaining) continue
+        if (
+          min.y === 0 &&
+          y - windowHeight / 2 <
+            Math.max(hoodAt(u - windowWidth / 2), hoodAt(u + windowWidth / 2)) + FRAME_CLEARANCE
+        )
+          continue
         if (
           signs?.some(
             (p) =>
@@ -247,6 +284,7 @@ export function visitWindows(
  * each block, then `capture`; `filter` then selects instances for both cameras each frame.
  */
 export class FacadeParts {
+  readonly roofs = new RoofSet()
   /** Potential acoustic sources, rebuilt with the actual unobstructed frames. */
   readonly homes: Home[] = []
   /** Selected first-storey window heads in the current padded upload, in world metres. */
@@ -326,6 +364,7 @@ export class FacadeParts {
 
   /** Clear all instances and start a new upload centred on `eye`. */
   reset(eye: T.Vector3) {
+    this.roofs.reset()
     this.cafe = undefined
     this.homes.length = 0
     this.drops.length = 0
@@ -344,7 +383,16 @@ export class FacadeParts {
       const x = center.x + side * 4.05
       const d2 = (x - this.eye.x) ** 2 + (center.y - this.eye.y) ** 2 + (center.z - this.eye.z) ** 2
       if (d2 <= (this.range + screen.radius) ** 2)
-        screen.put(x, center.y, center.z, (side * Math.PI) / 2)
+        screen.put(
+          x,
+          center.y,
+          center.z,
+          (side * Math.PI) / 2,
+          1,
+          1,
+          1,
+          streetElevation(center.x, center.z),
+        )
     }
   }
 
@@ -353,6 +401,7 @@ export class FacadeParts {
     if (center.distanceToSquared(this.eye) > (this.range + this.marquee.radius) ** 2) return
     this.cafe = center
     this.marquee.put(center.x, center.y, center.z, 0)
+    this.marquee.shelter(this.roofs)
   }
 
   /** Fit up to six floors to the existing windows on bowed elevations.
@@ -401,7 +450,8 @@ export class FacadeParts {
   }
 
   /** Add the detail for one block section within range of the upload eye. */
-  add(block: Block, plan: Frontage, fixtures: Fitting[]) {
+  add(block: Block, plan: Frontage, fixtures: Fitting[], datum?: number) {
+    for (const casting of this.all) casting.datum = datum
     // Only the ground section owns the shop row. Reuse these four choices
     // for the canopy, bay dividers and the unobstructed windows above.
     for (let face = 0; face < 4; face++) {
@@ -415,6 +465,7 @@ export class FacadeParts {
     }
     if (block.indigo) {
       if (block.box.min.y === 0) this.addShopfronts(block, plan)
+      for (const casting of this.all) casting.datum = undefined
       return
     }
     const frames = this.frames[block.seed & 3]
@@ -456,7 +507,11 @@ export class FacadeParts {
           new T.Matrix4()
             .makeRotationY(angle)
             .scale(new T.Vector3((width + 0.14) / 2, Math.min(1, room / 0.47), 0.87))
-            .setPosition(x, y + height / 2 + 0.116, z),
+            .setPosition(
+              x,
+              y + height / 2 + 0.116 + (datum ?? streetElevation(x, z)) - streetElevation(x, z),
+              z,
+            ),
         )
       },
       (x, y, z, angle, key) =>
@@ -465,6 +520,7 @@ export class FacadeParts {
     if (block.box.min.y === 0) this.addShopfronts(block, plan)
     this.addCornerColumns(block)
     this.addFixtureTrim(block, plan, fixtures)
+    for (const casting of this.all) casting.datum = undefined
   }
 
   /** Eaves, bay brackets and street notices along every non-service ground-floor face. */
@@ -486,10 +542,19 @@ export class FacadeParts {
         block.id === nightOwlLot && faceId === 2 ? undefined : this.fronts.get(this.styles[faceId])
       const eave = kit?.roof ?? this.eaves[plan.area]
       const depth = kit ? Math.max(1.34, canopyReach(!!(plan.boulevardMask & (1 << faceId)))) : 1
-      const sections = Math.ceil(width / eaveWidth),
+      const level = (u: number) => streetElevation(side ? face : u, side ? u : face)
+      const stepped =
+        level(min[along]) !== level(max[along]) ||
+        level((min[along] + max[along]) / 2) !== level(max[along])
+      const sections = stepped
+          ? bays * Math.ceil(width / bays / eaveWidth)
+          : Math.ceil(width / eaveWidth),
         sectionWidth = width / sections
       for (let i = 0; i < sections; i++) {
         const u = min[along] + (i + 0.5) * sectionWidth
+        const datum = level(
+          min[along] + ((Math.floor(((i + 0.5) * bays) / sections) + 0.5) * width) / bays,
+        )
         if (
           (eye[along] - u) ** 2 +
             (eye[normal] - face) ** 2 +
@@ -504,14 +569,20 @@ export class FacadeParts {
             depth,
             1,
             sectionWidth / eaveWidth,
+            datum,
           )
+          eave.shelter(this.roofs)
           if (!kit && plan.area === 0 && plan.streetMask & (1 << faceId) && i % 3 === 1) {
             const outward = faceId % 2 ? -1 : 1
             const lip = face + outward * 1.11
             this.drops.push(
               new T.Matrix4()
                 .makeScale(0.61, 0.61, 0.61)
-                .setPosition(side ? lip : u, shopTop - 0.21, side ? u : lip),
+                .setPosition(
+                  side ? lip : u,
+                  shopTop - 0.21 + datum - streetElevation(side ? lip : u, side ? u : lip),
+                  side ? u : lip,
+                ),
             )
           }
         }
@@ -528,13 +599,25 @@ export class FacadeParts {
           z = side ? u : face
         const horizontal = (eye.x - x) ** 2 + (eye.z - z) ** 2
         if (horizontal + (eye.y - shopTop) ** 2 <= (this.range + bracket.radius) ** 2)
-          bracket.put(x, shopTop, z, angle)
+          bracket.put(
+            x,
+            shopTop,
+            z,
+            angle,
+            1,
+            1,
+            1,
+            Math.max(
+              level(min[along] + ((Math.max(0, i - 1) + 0.5) * width) / bays),
+              level(min[along] + ((Math.min(bays - 1, i) + 0.5) * width) / bays),
+            ),
+          )
         if (
           plan.streetMask & (1 << faceId) &&
           horizontal + (eye.y - sidewalkTop) ** 2 <= (this.range + notice.radius) ** 2 &&
           hash(block.seed, faceId, i, 0x8ac1) / UINT32_RANGE < scenery.street.clutter_chance
         )
-          notice.put(x, sidewalkTop, z, angle)
+          notice.put(x, sidewalkTop, z, angle, 1, 1, 1, level(u))
       }
     }
   }
@@ -567,6 +650,13 @@ export class FacadeParts {
       const width = side ? part.d : part.w
       const mid = side ? part.z : part.x
       if (balcony) {
+        this.roofs.add(
+          part.x,
+          part.z,
+          part.w,
+          part.d,
+          part.y - part.h / 2 + (this.braces.datum ?? streetElevation(part.x, part.z)),
+        )
         const face = (sign > 0 ? max : min)[side ? 'x' : 'z']
         for (const u of [mid - width * 0.37, mid + width * 0.37])
           this.braces.put(

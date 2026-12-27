@@ -2,10 +2,13 @@
 // steering around other bodies, door visits and getting in or out of a car.
 // Walkers tick one at a time, so per-step scratch state lives at module scope.
 
+import { gradeAlong } from './street-elevation.ts'
 import { MathUtils, Vector3 } from 'three'
 
 import { activity, dayPhase, trainPulse } from './city-life.ts'
 import { cityCombat, scenery, worldgen, roadTraffic, physics, cityLife } from './config.ts'
+import { marketFloor } from './market-terrace.ts'
+import { lakeFloor } from './lakes.ts'
 import { kerbSetback, sidewalkTop } from './crosswalks.ts'
 import type { Rider } from './cycles.ts'
 import {
@@ -312,7 +315,15 @@ export class Walker {
   ) {
     this.id = id
     this.from = from
-    this.p = new Vector3(from.x, sidewalkTop, from.z)
+    this.p = new Vector3(
+      from.x,
+      from.lake
+        ? lakeFloor(from.lake, from.x, from.z)
+        : from.market
+          ? marketFloor(from.market, from.x, from.z)
+          : sidewalkTop,
+      from.z,
+    )
     this.beforeStep.copy(this.p)
     this.variant = fraction(hash(id, 741), 41)
     this.role = roleFor(id, this.variant)
@@ -598,7 +609,7 @@ export class Walker {
     for (const r of riders)
       if (Math.abs(r.x - this.p.x) < avoidBox && Math.abs(r.z - this.p.z) < avoidBox)
         this.avoid(r, riderRadius, undefined, dx, dz, onCrossing, blocks)
-    pace = state.pace
+    pace = state.pace / Math.hypot(1, gradeAlong(this.p.x, this.p.z, dx, dz))
     const shift = state.shift
 
     // Nominal position along the edge with a sideways offset.
@@ -640,7 +651,17 @@ export class Walker {
     // across very short graph edges. Ease both feet down at a real stop.
     const moved = Math.hypot(x - this.p.x, z - this.p.z)
     this.phase += (moved * 2 * Math.PI) / this.stride
-    this.p.set(x, y, z)
+    const lake = this.from.lake ?? to.lake
+    const market = this.from.market ?? to.market
+    this.p.set(
+      x,
+      lake
+        ? Math.max(y, lakeFloor(lake, x, z))
+        : market
+          ? Math.max(y, marketFloor(market, x, z))
+          : y,
+      z,
+    )
     const moving = MathUtils.smoothstep(
       Math.min(this.speed, moved / Math.max(dt, Number.EPSILON)),
       0,
@@ -904,7 +925,7 @@ export class Walker {
         ? cityLife.delivery_seconds
         : cityLife.visit_seconds * (0.75 + this.variant)
       this.visitDuration = 2 * (walk + 2 * scenery.fleet.door_seconds) + stay
-      this.p.set(here.x, sidewalkTop, here.z)
+      this.p.set(here.x, here.lake ? lakeFloor(here.lake, here.x, here.z) : sidewalkTop, here.z)
     } else if (this.car && !this.returning) {
       this.returning = true
       this.path = [this.previous!]

@@ -29,6 +29,7 @@ export const actions = {
   gravity_well: 'KeyZ',
   spectral: 'KeyU',
   fold: 'KeyI',
+  weather: 'KeyO',
   wall_run: 'KeyP',
   ability_labels: 'AltLeft',
   courier: 'KeyC',

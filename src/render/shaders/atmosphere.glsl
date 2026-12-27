@@ -211,8 +211,21 @@ vec3 surfaceFog(vec3 c,vec3 ray,float d,bool pavement,out vec3 sky){
     return mix(surface,sky,distant*blend.y*matchSky);
 }
 
+// Material coordinates stay local to the parcel. The air follows the actual
+// line of sight to the elevated surface in both cameras.
+#ifdef CITY_RELIEF
+varying float cityRise;
+#endif
+vec3 surfaceVector(){
+    vec3 v=P-cameraPosition;
+    #ifdef CITY_RELIEF
+    v.y+=cityRise;
+    #endif
+    return v;
+}
+
 vec3 fog(vec3 c){
-    vec3 v=P-cameraPosition,sky;
+    vec3 v=surfaceVector(),sky;
     float d=max(length(v),.001);
     return surfaceFog(c,v/d,d,false,sky);
 }

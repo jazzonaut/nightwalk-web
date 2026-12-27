@@ -7,7 +7,8 @@ import * as T from 'three'
 import { core, worldgen } from '../core/config.ts'
 import { crosswalkDirection, sidewalkTop } from '../core/crosswalks.ts'
 import { networkNear } from '../core/motorways.ts'
-import { chunkSize, roadsBetween, type Road } from '../core/roads.ts'
+import { streetStep } from '../core/street-elevation.ts'
+import { clearance, chunkSize, roadsBetween, type Road } from '../core/roads.ts'
 import {
   crossingDepth,
   bend,
@@ -62,6 +63,10 @@ const tableSize =
 
 /** Road grid pitch in metres used to index the junction tables. Mirrored as `grid` in GLSL. */
 const gridSpacing = roads.minor_spacing
+// Allow a partial cell at both ends of the widest gap between road edges.
+export const pavementCuts =
+  Math.ceil((gridSpacing + clearance - (roads.major_width + roads.minor_width) / 2) / streetStep) +
+  1
 
 /** Instance capacity of the pavement tile batch. */
 const tileCapacity = 4096
@@ -240,7 +245,9 @@ export class Pavement {
       crossings: { value: this.stripes },
       streetBends: { value: this.angles },
     })
-    const geometry = new T.BoxGeometry()
+    // Split long pavement edges so the kerb follows changes of grade.
+    const cuts = pavementCuts
+    const geometry = new T.BoxGeometry(1, 1, 1, cuts, 1, cuts)
     geometry.setAttribute('roadEdges', this.edges)
     this.tiles = new T.InstancedMesh(geometry, material, this.edges.count)
     this.tiles.frustumCulled = false
@@ -497,8 +504,17 @@ export class Pavement {
   }
 }
 
+/** GLSL to align tileUV with the street triangles and keep both outer edges. */
+export const snapPaving = `   const float grid=${streetStep.toFixed(5)},cuts=${pavementCuts.toFixed(1)};
+   vec2 lower=instanceMatrix[3].xz-.5*size;
+   vec2 knot=round(tileUV*cuts);
+   vec2 snapped=clamp((floor(lower/grid)+knot)*grid,lower,lower+size);
+   snapped=mix(snapped,lower+size,step(vec2(cuts),knot));
+`
+
 /** Vertex shader shared by the road plane, pavement tiles, curb wings and quays (`QUAY`). */
 export const pavementVertex = `
+#define PAVEMENT_GRADE
 varying vec3 P, surfaceNormal;
 uniform mat4 mirrorVP;
 uniform float waterDrop;
@@ -526,7 +542,17 @@ void main(){
  surfaceNormal=normalize(vec3(normal.x-normal.z*instanceMatrix[0].z/instanceMatrix[0].x,normal.yz));
  #endif
  vec2 size=vec2(instanceMatrix[0].x,instanceMatrix[2].z);
- edgeDistance=mix(vec4(100.),(vec4(.5)+position.xxzz*vec4(1.,-1.,1.,-1.))*size.xxyy,max(vec4(0.),vec4(roadEdges.xyz,mod(roadEdges.w,2.))));
+ vec2 tileUV=position.xz+.5;
+ #ifndef QUAY
+ // Match the elevation lattice, preserving ramp shear and exact tile boundaries.
+ if(roadEdges.z!=-4.){
+   ${snapPaving}
+   P.y+=(snapped.y-P.z)*instanceMatrix[2].y/size.y;
+   P.xz=snapped;
+   tileUV=(snapped-lower)/size;
+ }
+ #endif
+ edgeDistance=mix(vec4(100.),vec4(tileUV.x,1.-tileUV.x,tileUV.y,1.-tileUV.y)*size.xxyy,max(vec4(0.),vec4(roadEdges.xyz,mod(roadEdges.w,2.))));
  #ifndef QUAY
  if(roadEdges.z==-4.){
    surfaceNormal=normalize(mat3(instanceMatrix)*(normal/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),1.,1.)));

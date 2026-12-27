@@ -1,4 +1,4 @@
-// Civic squares and skyline crowns: one instanced box batch holds the paved squares with
+// Civic squares and skyline crowns. Separate batches hold paved squares,
 // their arcades and the rooftop crowns of landmark buildings, and drives the river
 // landmark models. The fragment shader paints the clock dials and square inlays.
 
@@ -8,12 +8,13 @@ import type { Block } from '../core/buildings.ts'
 import { scenery, worldgen, core } from '../core/config.ts'
 
 import { chunkSize } from '../core/roads.ts'
-import { civicKind } from '../core/public-spaces.ts'
+import { lakeFor } from '../core/lakes.ts'
+import { civicKind, fountainOffset, furnitureAxis } from '../core/public-spaces.ts'
 import type { World } from '../core/world.ts'
 import { Batch } from './batch.ts'
 import { addRoofCrown } from './crowns.ts'
 import { type Crown, civicPlots, landmarks } from './hierarchy.ts'
-import { sidewalkTop } from './pavement.ts'
+import { sidewalkTop, pavementCuts, snapPaving } from './pavement.ts'
 import { RiverLandmarks } from './river-landmarks.ts'
 import type { CityShadows } from './shadows.ts'
 import { StaticInstances } from './visibility.ts'
@@ -38,12 +39,15 @@ const slate = new T.Color(scenery.facades.graphite)
  * Instance colour markers read by the fragment shader. A negative green channel paints a
  * clock dial; a negative red channel paints square paving, with the square kind in blue.
  */
+const timber = new T.Color(0, 0, -1)
 const clockDial = new T.Color(0, -1, 0)
 
 /** Civic squares, skyline crowns and river landmarks around the loaded city. */
 export class Landmarks {
   /** The camera draws a compact subset while shadows retain every loaded piece. */
   readonly visible: StaticInstances
+  readonly visiblePaving: StaticInstances
+  private paving: Batch
   private pieces: Batch
   private river: RiverLandmarks
 
@@ -64,9 +68,18 @@ export class Landmarks {
         vertexShader: `
  varying vec3 P,local,tint;
  flat out vec3 wallNormal;
+ flat out vec2 squareCentre;
  void main(){
  P=(instanceMatrix*vec4(position,1.)).xyz;
  local=position;
+ squareCentre=instanceMatrix[3].xz;
+ if(instanceColor.r<0.){
+   vec2 size=vec2(instanceMatrix[0].x,instanceMatrix[2].z);
+   vec2 tileUV=position.xz+.5;
+   ${snapPaving}
+   P.xz=snapped;
+   local.xz=(snapped-lower)/size-.5;
+ }
  wallNormal=normalize(mat3(instanceMatrix)*normal);
  tint=instanceColor*(.81+.19*normal.y+.12*normal.x);
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
@@ -78,6 +91,7 @@ export class Landmarks {
           `
  varying vec3 local,tint;
  flat in vec3 wallNormal;
+ flat in vec2 squareCentre;
  uniform float squareLight,squareEnd;
  void main(){
  // The blue sky fills the shaded canopy and roof steel.
@@ -124,16 +138,34 @@ export class Landmarks {
  if(kind==4)line=min(abs(edge-.461),abs(max(abs(p.x),abs(p.y))-.235));
  if(kind==5)line=min(abs(edge-.461),abs(abs(p.x)+abs(p.y)-.3));
  if(kind==6)line=min(abs(edge-.461),abs(abs(p.x)-.291)+step(.045,mod(p.y+.5,.08)));
- float brass=1.-smoothstep(.001,.001+pixel,line);
+ float brass=1.-smoothstep(.00045,.00045+pixel,line);
  vec2 joints=abs(fract((p+.5)*24.)-.5);
- float seam=1.-smoothstep(.012,.012+24.*pixel,min(joints.x,joints.y));
- c=vec3(.01,.022,.075)*(.76+.4*noise(P.xz*1.4))*(1.-.48*seam);
+ float seam=1.-smoothstep(.004,.004+15.*pixel,min(joints.x,joints.y));
+ float grit=texture2D(aggregate,P.xz*.6).r;
+ float fleck=texture2D(mineral,P.xz*.31).g;
+ float slab=noise(floor((p+.5)*24.+.5)*3.1);
+ vec3 stone=mix(vec3(.034,.036,.044),vec3(.077,.071,.066),slab)*(.36+.51*grit+.48*fleck);
+ vec3 viewDir=normalize(-surfaceVector());
+ c=finishSurface(stone,wallNormal,viewDir,P.xz,.22,1.)*(1.-.52*seam);
  if(kind==6)c=mix(c,vec3(.042,.043,.059)*(.6+noise(P.xz*3.)),.74);
- if(kind==2)c+=vec3(.0,.094,.16)*squareLight*exp(-14.*length(abs(p)-vec2(.31,.2)));
- if(kind==0)c+=vec3(.013,.043,.018)*exp(-12.*abs(abs(p.x)-.32));
- c+=(kind==2?vec3(.1,.45,.56):vec3(.38,.19,.067))*brass/(1.+115.*pixel);
+ vec2 metres=abs(P.xz-squareCentre);
+ float axis=${furnitureAxis};
+ if(kind==2){
+    float basin=distance(metres,vec2(axis,${fountainOffset}));
+    c*=.39+.61*smoothstep(1.75,2.38,basin);
+    c+=vec3(.12,.066,.026)*squareLight*exp(-2.3*abs(basin-1.95))*grit;
+ }
+ if(kind==0){
+   float bed=length(max(vec2(abs(metres.x-axis),metres.y)-vec2(1.25,5.75),vec2(0.)));
+   c*=.42+.58*smoothstep(.0,.79,bed);
+ }
+ c+=foundryBrass(P.xz,wallNormal,viewDir)*(.12+.37*grit)*brass/(1.+115.*pixel);
  vec2 lamps=vec2(abs(p.x)-.376,mod(p.y+.0875,.175)-.0875);
- c+=vec3(.18,.128,.094)*squareLight*exp(-12.*length(lamps))*(1.-smoothstep(.35,.46,abs(p.y)));
+ if(kind==1)c+=vec3(.19,.091,.038)*squareLight*exp(-21.*length(lamps))*(1.-smoothstep(.35,.46,abs(p.y)))*(.4+grit);
+ }else if(tint.b<0.){
+   vec2 wood=vec2(P.z,abs(wallNormal.y)>.5?P.x:P.y);
+   float grain=texture2D(aggregate,wood*vec2(.38,5.4)).r;
+   c=finishSurface(vec3(.091,.045,.021)*(.39+grain),wallNormal,normalize(-surfaceVector()),wood,.38,1.);
  }else if(max(tint.r,max(tint.g,tint.b))<.5){
     vec2 metres=faceMetres(P,wallNormal);
     vec3 eye=normalize(cameraPosition-P);
@@ -145,6 +177,16 @@ export class Landmarks {
  }`,
       }),
     )
+    // The thin inlay follows every street grade break. Keep crown boxes coarse.
+    this.paving = new Batch(
+      scene,
+      new T.BoxGeometry(1, 1, 1, pavementCuts, 1, pavementCuts),
+      1,
+      1024,
+      this.pieces.material as T.ShaderMaterial,
+    )
+    this.paving.name = 'Civic square paving'
+    this.visiblePaving = new StaticInstances(this.paving)
     this.visible = new StaticInstances(this.pieces)
     shadows.addCasters(scene, this.pieces, this.visible)
     this.pieces.name = 'Civic squares and skyline crowns'
@@ -156,7 +198,7 @@ export class Landmarks {
    */
   update(world: World) {
     const plots = []
-    this.pieces.count = 0
+    this.paving.count = this.pieces.count = 0
     steel.set(scenery.facades.alloy)
     slate.set(scenery.facades.graphite)
 
@@ -173,6 +215,7 @@ export class Landmarks {
       if (Math.max(Math.abs(cell.i - world.center.x), Math.abs(cell.j - world.center.z)) > reach)
         continue
       for (const plot of civicPlots(cell)) {
+        if (lakeFor(cell, plot)) continue
         const [minX, minZ, maxX, maxZ] = plot
         const centerX = (minX + maxX) / 2
         const centerZ = (minZ + maxZ) / 2
@@ -188,6 +231,7 @@ export class Landmarks {
     }
 
     this.river.update((world.center.x + 0.5) * chunkSize, (world.center.z + 0.5) * chunkSize, plots)
+    this.visiblePaving.capture()
     this.visible.capture()
     return winners
   }
@@ -373,7 +417,11 @@ export class Landmarks {
       depth: number,
       color: T.Color,
     ) => this.pieces.put(new V(x + u, sidewalkTop + y, z + v), new V(width, height, depth), color)
-    box(0, 0.016, 0, size, 0.032, size, new T.Color(-1, 0, kind))
+    this.paving.put(
+      new V(x, sidewalkTop + 0.016, z),
+      new V(size, 0.032, size),
+      new T.Color(-1, 0, kind),
+    )
     if (kind !== 1) return
 
     const lamp = new T.Color(core.graphics.waterways.quay_light).multiplyScalar(
@@ -395,24 +443,30 @@ export class Landmarks {
         box(u + s * 0.82, 0.43, v, 0.67, 0.85, 0.67, slate)
         box(u + s * 0.82, 3.66, v, 1.61, 0.18, 0.34, bronze)
         box(u, 3.57, v, 0.065, 0.66, 0.065, bronze)
-        box(u, 2.99, v, 0.45, 0.78, 0.45, lamp)
+        box(u, 2.99, v, 0.34, 0.65, 0.34, lamp)
         for (const edge of [-1, 1]) {
-          box(u - s * 0.23, 2.99, v + edge * 0.2, 0.045, 0.78, 0.04, slate)
-          box(u, 2.99 + edge * 0.27, v, 0.47, 0.036, 0.47, bronze)
+          for (const face of [-1, 1])
+            box(u + face * 0.17, 2.99, v + edge * 0.17, 0.031, 0.68, 0.031, slate)
+          box(u, 2.99 + edge * 0.26, v, 0.37, 0.026, 0.37, bronze)
         }
-        for (const cap of [-1, 1]) box(u, 2.99 + cap * 0.408, v, 0.56, 0.09, 0.56, slate)
+        for (const cap of [-1, 1]) box(u, 2.99 + cap * 0.35, v, 0.43, 0.076, 0.43, slate)
         if (i === 0) continue
 
         // A slatted bench between each pair of posts.
         const seat = v - Math.sign(v) * size * 0.0875
         for (const end of [-1, 1]) {
           const leg = seat + end * size * 0.054
-          box(u, 0.27, leg, 0.69, 0.48, 0.15, steel)
+          box(u, 0.44, leg, 0.71, 0.086, 0.102, steel)
+          box(u, 0.08, leg, 0.69, 0.096, 0.178, slate)
+          for (const d of [-1, 1]) {
+            box(u + d * 0.267, 0.261, leg, 0.078, 0.31, 0.093, steel)
+            box(u + d * 0.267, 0.116, leg, 0.124, 0.068, 0.136, bronze)
+          }
           box(u + s * 0.38, 0.66, leg, 0.09, 0.78, 0.11, steel)
         }
         for (let slat = -2; slat <= 2; slat++)
-          box(u + slat * 0.165, 0.52, seat, 0.147, 0.08, size * 0.15, bronze)
-        for (const y of [0.75, 0.95]) box(u + s * 0.29, y, seat, 0.09, 0.16, size * 0.15, bronze)
+          box(u + slat * 0.165, 0.52, seat, 0.147, 0.08, size * 0.15, timber)
+        for (const y of [0.75, 0.95]) box(u + s * 0.29, y, seat, 0.09, 0.16, size * 0.15, timber)
       }
     }
   }

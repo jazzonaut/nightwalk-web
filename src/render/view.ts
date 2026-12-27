@@ -4,7 +4,10 @@
  * mirror and runs the HDR composer (anti-aliasing, bloom, tone mapping, grade).
  */
 
+import { WeatherVolume } from './weather-volume.ts'
 import * as T from 'three'
+import { magnification } from '../core/ridge-lookout.ts'
+import { gradeAlong, gradeStep, streetElevation } from '../core/street-elevation.ts'
 import { CityFold } from './fold.ts'
 import { courtCover } from '../core/sky-courts.ts'
 import { courtResidents } from './court-residents.ts'
@@ -25,7 +28,7 @@ import type { Game } from '../core/game.ts'
 import { jamb, lintel, windowRoom, type Room } from '../core/interior.ts'
 import { Lightning } from '../core/lightning.ts'
 import { MotorTraffic } from '../core/motor.ts'
-import { covered, nearestRefuge } from '../core/refuges.ts'
+import { covered, nearestRefuge, booth, refuges, marketBooth } from '../core/refuges.ts'
 import { bankDistance } from '../core/waterways.ts'
 
 import { HdrOutput } from './hdr-output.ts'
@@ -34,7 +37,11 @@ import { City, litSurface } from './city.ts'
 import { Effects } from './effects.ts'
 import { InteriorView } from './interior.ts'
 import { Mist } from './mist.ts'
-import { platformRoof } from './motor-models.ts'
+import { lakeRoof } from '../core/world.ts'
+import { courtRoof } from '../core/sky-courts.ts'
+import { RainCover, RoofSet } from './rain-cover.ts'
+import type { Platform } from '../core/transit.ts'
+import { platformHeight, platformRoof } from './motor-models.ts'
 import { Motors } from './motors.ts'
 import { Thread, followRound } from './models/thread.ts'
 import { Pedestrians } from './pedestrians.ts'
@@ -106,6 +113,24 @@ export class View {
   mirror = this.camera.clone()
 
   antiAlias = new AntiAlias(this.renderer)
+  private cover = new RainCover()
+  private stops = new RoofSet()
+  private stopList?: Platform[]
+  private stopCount = 0
+  private boothRoofs = new RoofSet()
+  private coverWorld?: Game['world']['cells']
+  private roofSets = [
+    this.stops,
+    this.boothRoofs,
+    this.city.roofs,
+    this.city.furnishings.roofs,
+    this.viaduct.roofs,
+  ]
+  private weatherVolume = new WeatherVolume(
+    this.city.uniforms,
+    this.antiAlias.input.material,
+    this.effects.rain.material,
+  )
   grade = gradingPass()
   private ledges = new KineticLedges(this.scene)
   private powerEffects = new PowerEffects(this.grade)
@@ -166,6 +191,8 @@ export class View {
       tint.set(1 + spread, 1 - 0.14 * spread, 1 - 0.29 * spread)
     })
 
+    this.city.uniforms.roofGrid.value = this.cover.uniforms.roofGrid.value
+    Object.assign(this.effects.rain.material.uniforms, this.cover.uniforms)
     // The light volumes sample resolved scene depth from the AA target.
     this.composer.renderTarget1.depthBuffer = this.composer.renderTarget2.depthBuffer = false
     this.composer.addPass(
@@ -260,19 +287,23 @@ export class View {
       if (!tracking) game.world.update(game.position)
     }
     this.placeCamera(game, dt, screen)
-    this.fold.update(camera, player ? game.powers.fold : 0)
+    if (screen !== 'game' || tracking) game.world.update(camera.position)
+    this.fold.update(
+      camera,
+      player ? game.powers.fold : 0,
+      game.world,
+      player && game.room?.inside ? game.room.door : undefined,
+    )
     this.city.foldGround(this.fold.active)
     this.updateProjection()
 
-    if (screen !== 'game' || tracking) game.world.update(camera.position)
     this.traffic = screen === 'tour' ? this.tourTraffic : game.street.traffic
     this.traffic.world = game.world
     if (screen === 'tour') this.traffic.tick(dt, camera.position)
     else if (!this.traffic.cars.length) this.traffic.stream(game.position)
     this.traffic.cityOffset = t - this.traffic.time
     this.city.configureSurfaces(wet)
-    this.city.update(game, camera.position, t)
-    this.updateStopRoof()
+    this.city.update(game, camera.position, t, this.traffic.foot.entrances)
     this.viaduct.update(game.world)
     if (screen === 'game') game.railTime = t
     this.city.corridor.update(camera.position, t)
@@ -286,11 +317,18 @@ export class View {
       this.city.stalls,
     )
     this.city.sky.position.copy(camera.position)
-    this.city.ground.position.set(camera.position.x, worldgen.roads.road_height, camera.position.z)
+    // Keep the triangle grid stationary under the moving eye.
+    this.city.ground.position.set(
+      Math.round(camera.position.x / gradeStep) * gradeStep,
+      worldgen.roads.road_height,
+      Math.round(camera.position.z / gradeStep) * gradeStep,
+    )
 
+    this.updateRoofs(game)
     const room = this.updateShelter(game, player)
     this.updatePlayerUniforms(game, t, player)
     const { showRain, reflect } = this.updateWeather(
+      game.weatherMode,
       t,
       wet,
       tracking ? cityCombat.zoom_min : player ? game.range?.zoom : undefined,
@@ -335,9 +373,10 @@ export class View {
         camera.fov +=
           physics.flight.max_fov_increase * Math.max(run.strength, run.kick ? run.pulse : 0)
       }
-      if (game.range)
+      const zoom = game.lookout ? magnification : game.range?.zoom
+      if (zoom)
         camera.fov = T.MathUtils.radToDeg(
-          2 * Math.atan(Math.tan(T.MathUtils.degToRad(camera.fov) / 2) / game.range.zoom),
+          2 * Math.atan(Math.tan(T.MathUtils.degToRad(camera.fov) / 2) / zoom),
         )
       // A short lens pull settles the view after the cut back to the rooftop.
       if (game.range?.returnTime) {
@@ -397,7 +436,7 @@ export class View {
       Math.max(surge, pulse),
       ride && shot ? shot.rideTime : 0,
     )
-    const displaced = range && core.graphics.bullet_rain_effects && showRain
+    const displaced = !this.sheltered && range && core.graphics.bullet_rain_effects && showRain
     grade.optics.value.set(this.camera.aspect, displaced ? this.weather.rain : 0)
     const rain = this.effects.rain.material.uniforms
     rain.slow.value = ride ? 1 : (range?.focus ?? 0)
@@ -425,6 +464,16 @@ export class View {
       const delta = Math.atan2(Math.sin(car.lastYaw - car.yaw), Math.cos(car.lastYaw - car.yaw))
       camera.rotation.y += delta * game.interpolationLag
     }
+    if (!game.street.air) {
+      const slope = gradeAlong(
+        camera.position.x,
+        camera.position.z,
+        -Math.sin(camera.rotation.y),
+        -Math.cos(camera.rotation.y),
+        car.length,
+      )
+      camera.rotation.x += Math.atan(slope)
+    }
     camera.getWorldDirection(backward).negate()
     const desired = car.length + roadTraffic.driver_view_gap
     const hit = game.world.hit(camera.position, backward, desired)
@@ -444,24 +493,60 @@ export class View {
     this.antiAlias.jitter(camera)
   }
 
-  /** Align the dry patch with the local -X offset of the closest platform canopy. */
-  private updateStopRoof() {
-    const eye = this.camera.position
-    const roof = this.city.uniforms.stopRoof.value
-    roof.set(0, 0, 0, 0)
-    let nearest = Infinity
-    for (const { kerb, lane } of this.traffic.transit.platforms) {
-      const distance = kerb.distanceToSquared(eye)
-      if (distance < nearest) {
-        nearest = distance
-        roof.set(
-          kerb.x + platformRoof.x * lane.Z,
-          kerb.z - platformRoof.x * lane.X,
-          lane.Z,
-          -lane.X,
+  /** Keep cover from every nearby placement, even when its model is off screen. */
+  private updateRoofs(game: Game) {
+    const platforms = this.traffic.transit.platforms
+    if (this.stopList !== platforms || this.stopCount !== platforms.length) {
+      this.stopCount = platforms.length
+      this.stopList = platforms
+      this.stops.reset()
+      for (const stop of platforms) {
+        const { kerb, lane } = stop
+        const { width, length, x, crown } = platformRoof
+        this.stops.add(
+          kerb.x + x * lane.Z,
+          kerb.z - x * lane.X,
+          lane.Z ? width : length,
+          lane.Z ? length : width,
+          streetElevation(kerb.x, kerb.z) + platformHeight(stop) + crown,
         )
       }
     }
+    const world = game.world
+    if (this.coverWorld !== world.cells) {
+      this.coverWorld = world.cells
+      this.boothRoofs.reset()
+      const add = ({ x, y, z }: T.Vector3) =>
+        this.boothRoofs.add(
+          x,
+          z,
+          2 * booth.halfWidth,
+          2 * booth.halfDepth,
+          streetElevation(x, z) + y + booth.height,
+        )
+      for (const cell of world.cells.values()) {
+        if (Math.abs(cell.i - world.center.x) > 2 || Math.abs(cell.j - world.center.z) > 2) continue
+        for (const site of refuges(cell)) add(site.center)
+      }
+      for (const station of world.skywalks) {
+        add(marketBooth(station).center)
+        for (const part of station.parts)
+          if (part.role === 'deck' || part.role === 'canopy') this.boothRoofs.deck(part.box)
+      }
+      for (const court of world.courts)
+        for (const part of court.contacts) if (courtRoof(part)) this.boothRoofs.deck(part.box)
+      for (const lake of world.lakes)
+        for (const seat of lake.seats)
+          this.boothRoofs.add(
+            seat.x,
+            seat.z,
+            2 * lakeRoof.halfWidth,
+            2 * lakeRoof.halfDepth,
+            seat.y + lakeRoof.height + streetElevation(seat.x, seat.z),
+          )
+    }
+    this.cover.update(this.camera.position, this.roofSets)
+    this.city.uniforms.roofMap.value = this.cover.uniforms.roofMap.value
   }
 
   /**
@@ -488,6 +573,7 @@ export class View {
       )
     else this.previewRoom = undefined
     const room = active ?? this.previewRoom
+    this.fold.setRoom(room)
     this.interior.update(room)
 
     uniforms.glassFade.value = 0
@@ -498,15 +584,20 @@ export class View {
         room.inwardX ? doorwayCutHalfDepth : jamb,
         room.inwardZ ? doorwayCutHalfDepth : jamb,
       )
-      uniforms.portalY.value.set(sidewalkTop, sidewalkTop + lintel)
+      const bounds = room.block.box
+      const threshold =
+        sidewalkTop +
+        streetElevation(room.door.x, room.door.z) -
+        streetElevation((bounds.min.x + bounds.max.x) / 2, (bounds.min.z + bounds.max.z) / 2)
+      uniforms.portalY.value.set(threshold, threshold + lintel)
       if (room.glass) {
         const { left, right, sill, head } = room.glass
         const sign = room.inwardZ - room.inwardX
         uniforms.shopGlass.value.set(
           sign > 0 ? left : -right,
           sign > 0 ? right : -left,
-          sidewalkTop + sill,
-          sidewalkTop + head,
+          threshold + sill,
+          threshold + head,
         )
         const interior = worldgen.buildings.interior
         uniforms.glassFade.value = active
@@ -520,7 +611,11 @@ export class View {
       }
     } else uniforms.portal.value.setScalar(0)
 
-    this.sheltered = !!room?.inside || !!shelter || covered(site, camera.position)
+    this.sheltered =
+      !!room?.inside ||
+      !!shelter ||
+      covered(site, camera.position) ||
+      this.cover.covered(camera.position, this.fold.eyeDatum)
     const rainUniforms = this.effects.rain.material.uniforms
     if (shelter) rainUniforms.cover.value.fromArray(shelter)
     rainUniforms.coverHeight.value = shelter?.[4] ?? -1000
@@ -563,10 +658,10 @@ export class View {
    * Sample the weather at the camera and apply it to fog, mist, rain and
    * wetness. Positions the mirror camera when the road reflection is needed.
    */
-  private updateWeather(t: number, wet: boolean, zoom = 1) {
+  private updateWeather(mode: Game['weatherMode'], t: number, wet: boolean, zoom = 1) {
     const camera = this.camera
     const uniforms = this.city.uniforms
-    const weather = (this.weather = weatherAt(t, camera.position.x, camera.position.z))
+    const weather = (this.weather = weatherAt(t, camera.position.x, camera.position.z, mode))
 
     uniforms.flash.value = this.lightning.sample(t) * weather.lightning
     // Open water thins the street haze and fog.
@@ -599,6 +694,7 @@ export class View {
     uniforms.baseWetness.value = this.city.wetness * weather.wet
 
     const rain = this.effects.rain
+    rain.selectWeather(mode === 'Rain' || mode === 'Storm')
     const showRain =
       rain.visible &&
       core.weather.rain_enabled &&
@@ -606,7 +702,11 @@ export class View {
       rain.geometry.instanceCount > 0
     this.traffic.rain = showRain ? weather.rain : 0
     uniforms.rainFilm.value = this.traffic.rain
-    uniforms.stratus.value.w = scenery.blocks.cloud_cover * weather.fog
+    uniforms.stratus.value.w =
+      mode === 'Clear'
+        ? 0
+        : scenery.blocks.cloud_cover *
+          (mode === 'Cloudy' || mode === 'Storm' ? core.weather.overcast_multiplier : weather.fog)
     uniforms.waterFlow.value = showRain ? scenery.blocks.runoff_strength * weather.rain : 0
     rain.material.uniforms.opacity.value = core.weather.rain_alpha * weather.rain
 
@@ -757,6 +857,7 @@ export class View {
     const camera = this.camera
     const uniforms = this.city.uniforms
     const rain = this.effects.rain
+    this.weatherVolume.update(game.world, this.fold.eyeDatum)
     this.city.skyMap.update(this.renderer, t)
     this.city.shadows.update(
       this.renderer,
@@ -775,13 +876,19 @@ export class View {
     const shafts = this.city.life.shafts
     const visible = shafts.visible
     shafts.visible = false
+    // Only the mirror needs the single-sample cloud approximation.
+    const cover = uniforms.stratus.value.w
+    uniforms.stratus.value.w = 0
     try {
       this.antiAlias.render(this.renderer, this.scene, camera)
     } finally {
+      uniforms.stratus.value.w = cover
       shafts.visible = visible
     }
     rain.visible = rainVisible
     this.powerEffects.update(this, game, player, this.pedestrians?.batches)
+
+    this.weatherVolume.render(this.renderer, camera, this.antiAlias)
 
     // Fullscreen passes overwrite every pixel.
     const autoClear = this.renderer.autoClear

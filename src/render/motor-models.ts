@@ -3,10 +3,13 @@
 // markings, roadworks barriers and delivery robots. Each builder bakes its parts into
 // one merged geometry whose `joint` and `label` attributes drive the vehicle shader.
 import * as T from 'three'
+import type { Platform } from '../core/transit.ts'
+import { streetElevation } from '../core/street-elevation.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { roadTraffic } from '../core/config.ts'
+import { axlesFor } from './road-pose.ts'
+import { roadTraffic, worldgen } from '../core/config.ts'
 import type { Kind } from '../core/motor.ts'
 import {
   Joint,
@@ -603,11 +606,7 @@ function bodyPlan(kind: RoadKind, style: Kind | BodyStyle): BodyPlan {
   const wheelRadius = car ? 0.345 : truck || bus ? 0.48 : 0.39
   const belt = classic ? 0.81 : sport ? 0.89 : cab ? 1.01 : 1.16
   // Set the bus axle behind the boarding step.
-  const axles = truck
-    ? [-z + 0.85, -z + 1.9, z - 0.95]
-    : bus
-      ? [-2.83, 2.26]
-      : [-z * 0.64, z * 0.64]
+  const axles = axlesFor(kind, length)
   const rear = truck ? z - 2.32 : -z
 
   const roof = estate
@@ -1618,15 +1617,22 @@ export function signalModel() {
  * `length` in metres. The kerb is to the right of travel (local -X). Keep the centre
  * of the boarding area clear and the roof behind the road edge.
  */
-export const platformRoof = { x: -0.62, width: 1.85, length: 5.15 }
+export const platformRoof = { x: -0.62, width: 1.85, length: 5.15, base: 3.21, crown: 3.51 }
+
+/** Bus seat footing in local metres. The kerb is on the negative X side. */
+export const seatBase = { x: -0.735, z: -0.83, length: 1.9, width: 0.63 }
 
 /** Bus (`air` false) or skycraft (`air` true) stop shelter, lit amber or ice blue. */
 export function platformModel(air: boolean) {
   const model = new Model(),
     light = air ? ice : amber
 
+  const rearReach = Math.abs(seatBase.z) + seatBase.length / 2
   // Posts with collars, feet and the canopy beams at each end.
   for (const z of [-2.2, 2.2]) {
+    // The downhill post continues through the paving to its footing.
+    const footing = (Math.abs(z) + 1 + (air ? 0 : rearReach)) * worldgen.relief.max_grade
+    model.drum(-1, -footing / 2, z, 0.135, footing, steel)
     model.drum(-1, 1.57, z, 0.084, 3.14, brass, 0.069, 16)
     model.drum(-1, 0.053, z, 0.197, 0.106, steel, 0.166, 16)
     for (const y of [0.44, 0.51, 2.47, 2.59])
@@ -1640,7 +1646,7 @@ export function platformModel(air: boolean) {
     casting(platformRoof.width, 0.15, platformRoof.length, 0.073),
     ink,
     platformRoof.x,
-    3.21,
+    platformRoof.base,
     0,
   )
 
@@ -1707,6 +1713,15 @@ export function platformModel(air: boolean) {
   model.part(casting(0.23, 0.062, 3.96, 0.03), steel, -0.35, 3.12, 0)
   model.part(casting(0.116, 0.035, 3.86, 0.016), light, -0.35, 3.08, 0)
   for (const z of [-1.85, -0.63, 0.63, 1.85]) model.drum(-0.99, 1.52, z, 0.035, 1.94, brass)
+
+  if (!air) {
+    // A recessed cast footing below both seat runners, behind the tactile strip.
+    const { x, z, width, length } = seatBase
+    const depth = worldgen.relief.max_grade * (2 * rearReach + Math.abs(x) + width / 2)
+    model.box(x, -depth / 2, z, width, depth, length, steel)
+    model.box(x, -0.034, z, width + 0.02, 0.076, length + 0.04, ink)
+    model.box(x + width / 2 + 0.012, -0.056, z, 0.018, 0.024, length - 0.02, brass)
+  }
 
   // Dished varnished timber seat, tilted back and two continuous bent steel supports.
   model.joint = Joint.timber
@@ -1818,6 +1833,13 @@ export function platformModel(air: boolean) {
       0.269,
     )
   }
+  return labelled(model)
+}
+
+/** Tactile paving and kerb paint use the sidewalk grade independently of the shelter. */
+export function platformPaving(air: boolean) {
+  const model = new Model(),
+    light = air ? ice : amber
   for (let i = -3; i <= 3; i++) {
     model.box(-0.275, 0.011, i * 0.583, 0.088, 0.021, 0.54, brass)
     for (const z of [-0.19, 0, 0.19])
@@ -1828,7 +1850,7 @@ export function platformModel(air: boolean) {
     for (let i = 0; i < 4; i++) {
       model.box(-0.18, 0.025, end * (3.64 + 0.14 * i), 2.22, 0.025, 0.068, i === 0 ? light : ivory)
     }
-  return labelled(model)
+  return model.build()
 }
 
 /** Painted stopping bay outline, 3.4 m half length for skycraft and 5 m for buses. */
@@ -1935,4 +1957,21 @@ export function robot() {
     model.box(side * 0.354, 0.65, 0.27, 0.021, 0.024, 0.106, amber)
   }
   return model.build()
+}
+
+/** Local floor in metres of the rigid platform shell and its rain cover. */
+export function platformHeight(stop: Platform) {
+  const { x, y, z } = stop.kerb
+  if (stop.line === 'A02') return y
+  const { X, Z } = stop.lane
+  const base = streetElevation(x, z)
+  let height = y
+  for (let side = -1; side <= 1; side += 2) {
+    const along = seatBase.z + (side * seatBase.length) / 2
+    height = Math.max(
+      height,
+      y + streetElevation(x + along * X + seatBase.x * Z, z + along * Z - seatBase.x * X) - base,
+    )
+  }
+  return height
 }

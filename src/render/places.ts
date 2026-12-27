@@ -6,6 +6,7 @@ import { MathUtils, Vector3 as V } from 'three'
 
 import { scenery, worldgen } from '../core/config.ts'
 import { pocketGardens } from '../core/viaduct.ts'
+import { lakeFor } from '../core/lakes.ts'
 import { civicPlots, civicKind } from '../core/public-spaces.ts'
 import { localLinks } from '../core/street-plan.ts'
 import { chunkSize, roadsBetween } from '../core/roads.ts'
@@ -108,6 +109,7 @@ export function places(world: World, eye: V, radius: number): Places {
     for (const { x, z, across } of pocketGardens(cell))
       out.gardens.push(Object.assign(new V(x, sidewalkTop, z), { across }))
     for (const plot of civicPlots(cell)) {
+      if (lakeFor(cell, plot)) continue
       const [x, z, X, Z] = plot
       out.squares.push({
         x: (x + X) / 2,

@@ -5,7 +5,7 @@ import { sidewalkTop } from './crosswalks.ts'
 import type { Game } from './game.ts'
 import type { Motor } from './motor.ts'
 import { clearance } from './roads.ts'
-import { groundHeight } from './terrain.ts'
+import { localFloor } from './terrain.ts'
 
 const { driving } = roadTraffic
 const [coupeLength, coupeWidth] = roadTraffic.fleet.coupe
@@ -44,7 +44,7 @@ function inRoad(value: number, pavement?: Box3, axis = 0) {
 
 /** Road, pavement or terrain support under a pedestrian in world metres. */
 export function streetFloor(x: number, z: number) {
-  const floor = groundHeight(x, z) + worldgen.roads.road_height
+  const floor = localFloor(x, z) + worldgen.roads.road_height
   return floor >= 0 && !inRoad(x) && !inRoad(z) ? Math.max(floor, sidewalkTop) : floor
 }
 
@@ -277,7 +277,7 @@ export class RagdollContacts {
   // A low joint can strike the vertical curb. Snapping it to the sidewalk top
   // would turn a quarter-metre correction into a huge upwards velocity.
   prepareFloor(j: Joint) {
-    j.floor = groundHeight(j.p.x, j.p.z) + worldgen.roads.road_height
+    j.floor = localFloor(j.p.x, j.p.z, false, false, j.p.y) + worldgen.roads.road_height
     j.nearCurb = j.floor >= 0 && j.floor < sidewalkTop && j.p.y <= sidewalkTop + j.radius
     if (j.nearCurb) {
       inRoad(j.p.x, j.pavement, 0)

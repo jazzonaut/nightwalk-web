@@ -3,6 +3,11 @@
 // relief from relief.ts. Details are generated once per block, cached, and packed into paged
 // instanced boxes whenever the camera moves one architecture step.
 
+import type { Waypoint } from '../core/foot-traffic-graph.ts'
+import { masonry, coping, copingDepth, plinthRuns, indexDoors, sameDoors } from './plinth.ts'
+import { footing } from './footing.ts'
+import { sidewalkTop } from '../core/crosswalks.ts'
+import { streetElevation } from '../core/street-elevation.ts'
 import * as T from 'three'
 
 import type { Block } from '../core/buildings.ts'
@@ -70,11 +75,11 @@ type Workshop = { p: T.Vector3; phase: number; kind: number }
 type Display = { p: T.Vector3; tile: number; branch: number; closure: number; power: number }
 
 /** A takeaway or market stall position; `yaw` faces the customer side in radians. */
-export type Stall = T.Vector3 & { yaw: number; vendor?: number }
+export type Stall = T.Vector3 & { yaw: number; vendor?: number; datum?: number }
 
 /**
  * One axis-aligned detail box: centre and size in metres, colour, and the artwork code read
- * by the prop shader (`blade`; 1-4 are blade signs, 5 and 6 wall fans, 7 balcony guard panels, negatives boards).
+ * by the prop shader (`blade`; 1-4 are blade signs, 5 and 6 wall fans, 7 balcony guard panels, 8 masonry, 9 coping, negatives boards).
  * `tier` names the visibility setting that fades it out.
  */
 type Detail = {
@@ -85,6 +90,7 @@ type Detail = {
   h: number
   d: number
   color: T.Color
+  datum?: number
   closure?: number
   blade: number
   tier: 'aerial_end' | 'trim_end' | 'facade_end'
@@ -122,6 +128,8 @@ type Palette = ReturnType<typeof palette>
 
 /** Everything generated for one block section, cached until the palette is rebuilt. */
 type BlockDetails = {
+  doorRevision?: number
+  doors: number[][]
   boxes: Detail[]
   vents: Vent[]
   stalls: Stall[]
@@ -220,6 +228,20 @@ function addShopfronts(
       const face = (side ? size.x : size.z) / 2
       // Signed direction of increasing bay index along this face.
       const facing = sign * (side ? -1 : 1)
+      // Tenants own horizontal floors. Sample the wall plane once per bay,
+      // including its projecting signs, recessed details and drip rail.
+      const level = (offset: number) =>
+        streetElevation(
+          centre.x + (side ? sign * face : offset),
+          centre.z + (side ? offset : sign * face),
+        )
+      const bayWidth = width / bays
+      const floorAt = (offset: number) =>
+        level(
+          (T.MathUtils.clamp(Math.floor((offset + width / 2) / bayWidth), 0, bays - 1) + 0.5) *
+            bayWidth -
+            width / 2,
+        )
       const trim: FaceTrim = (offset, y, outward, w, h, d, color, blade = 0) => {
         const depth = sign * (face + outward)
         box(
@@ -233,6 +255,7 @@ function addShopfronts(
           false,
           blade,
         )
+        out.boxes[out.boxes.length - 1].datum = floorAt(offset)
       }
       const faceId = (side ? 0 : 2) + Number(sign < 0)
       const code = shopCode(seed, faceId)
@@ -264,23 +287,103 @@ function addShopfronts(
           })
         }
 
+      // Whole stone runs meet the jambs, with a projecting coping over
+      // the exposed downhill foundation. End returns close both corners.
+      const wall = side ? centre.x : centre.z
+      const origin = side ? centre.z : centre.x
+      for (let bay = 0; bay < bays; bay++) {
+        const start = bay * bayWidth - width / 2
+        const base = level(start + bayWidth / 2)
+        plinthRuns(
+          side,
+          wall + sign * face,
+          sign,
+          origin + start,
+          origin + start + bayWidth,
+          base,
+          out.doors[faceId],
+          (u, span, bottom, top) => {
+            const offset = u - origin
+            const stone = copingDepth - 0.032
+            trim(
+              offset,
+              (top + bottom) / 2 - base,
+              stone / 2 - 0.005,
+              span - 0.004,
+              top - bottom,
+              stone + 0.01,
+              colors.alloy,
+              masonry,
+            )
+            trim(
+              offset,
+              top - base + 0.035,
+              copingDepth / 2 - 0.005,
+              span - 0.003,
+              0.07,
+              copingDepth + 0.01,
+              colors.enamel,
+              coping,
+            )
+          },
+        )
+      }
+      if (!side) {
+        for (const end of [-1, 1]) {
+          const offset = (end * width) / 2
+          const x = centre.x + offset,
+            z = centre.z + sign * face
+          const { low, high } = footing(x, z, 0.53, 0.53)
+          const base = floorAt(offset)
+          const bottom = sidewalkTop + low - 0.07
+          const returnWidth = size.z / Math.max(1, Math.round(size.z / shops.bay_width))
+          const adjacent = streetElevation(x, z - (sign * returnWidth) / 2)
+          const top = sidewalkTop + Math.max(high, base, adjacent) + facades.plinth_height_m + 0.14
+          trim(
+            offset,
+            (bottom + top) / 2 - base,
+            0,
+            0.48,
+            top - bottom,
+            0.48,
+            colors.graphite,
+            masonry,
+          )
+          trim(offset, top - base + 0.045, 0, 0.53, 0.09, 0.53, colors.enamel, coping)
+        }
+      }
+
       if (faceId === plan.service) {
-        trim(0, hoodTop - 0.08, 0.19, width, 0.22, 0.5, steel)
+        for (let i = 0; i < bays; i++)
+          trim((i + 0.5) * bayWidth - width / 2, hoodTop - 0.08, 0.19, bayWidth, 0.22, 0.5, steel)
         continue
       }
 
       // Projecting rain hood, its illuminated lip and the recessed bay dividers.
       const avenue = !!(plan.boulevardMask & (1 << faceId))
       const projection = canopyReach(avenue)
-      trim(0, hoodTop - 0.01, (projection - 0.04) / 2, width + 0.36, 0.24, projection + 0.04, steel)
-      trim(0, hoodTop - 0.05, projection + 0.01, width - 0.38, 0.075, 0.045, neon)
-      if (avenue) {
-        // A deeper enamel marquee follows the public pavement, in register
-        // with each tenant. Keep the kerb and the pedestrian path clear.
-        trim(0, hoodTop + 0.17, projection - 0.08, width, 0.19, 0.23, colors.enamel)
-        trim(0, hoodTop + 0.28, projection - 0.08, width + 0.08, 0.06, 0.29, accent)
-        for (let bay = 0; bay < bays; bay++) {
-          const u = width * ((bay + 0.5) / bays - 0.5)
+      const stepped = level(-width / 2) !== level(width / 2) || level(0) !== level(width / 2)
+      for (let bay = 0; bay < bays; bay++) {
+        const u = (bay + 0.5) * bayWidth - width / 2
+        if (stepped || !bay) {
+          const mid = stepped ? u : 0,
+            span = stepped ? bayWidth : width
+          trim(
+            mid,
+            hoodTop - 0.01,
+            (projection - 0.04) / 2,
+            span + (stepped ? 0 : 0.36),
+            0.24,
+            projection + 0.04,
+            steel,
+          )
+          trim(mid, hoodTop - 0.05, projection + 0.01, span - 0.38, 0.075, 0.045, neon)
+          if (avenue) {
+            trim(mid, hoodTop + 0.17, projection - 0.08, span, 0.19, 0.23, colors.enamel)
+            trim(mid, hoodTop + 0.28, projection - 0.08, span + 0.08, 0.06, 0.29, accent)
+          }
+        }
+        if (avenue) {
           trim(u, hoodTop - 0.145, projection * 0.69, (width / bays) * 0.57, 0.052, 0.23, neon)
           trim(
             width * (bay / bays - 0.5) + 0.1,
@@ -295,7 +398,15 @@ function addShopfronts(
       }
       for (let k = 0; k <= bays; k++) {
         if (!hasDivider(faceId, k, bays, width, seed)) continue
-        trim(width * (k / bays - 0.5), 2.65, 0.08, 0.24, 4.5, 0.34, steel)
+        const offset = width * (k / bays - 0.5)
+        const foot = level(offset)
+        const head = Math.max(floorAt(offset - bayWidth / 2), floorAt(offset + bayWidth / 2))
+        trim(offset, 2.65, 0.08, 0.24, 4.5, 0.34, steel)
+        out.boxes[out.boxes.length - 1].datum = foot
+        if (head > foot) {
+          trim(offset, hoodTop - (head - foot) / 2, 0.08, 0.24, head - foot + 0.25, 0.34, steel)
+          out.boxes[out.boxes.length - 1].datum = head
+        }
       }
 
       // Match the face numbering and left-to-right bay order in shopfront().
@@ -345,17 +456,26 @@ function addShopfronts(
         ) {
           const center = facing * width * ((k + 0.74) / bays - 0.5)
           const stallOut = sign * (face + 1.8)
+          // The takeaway projects several metres from its tenant. Survey the
+          // counter itself so its serving shelf stays usable across the slope.
+          const sx = centre.x + (side ? stallOut : center),
+            sz = centre.z + (side ? center : stallOut)
+          const { low, high } = footing(sx, sz, side ? 1.2 : 4, side ? 4 : 1.2)
+          const datum = high
           out.stalls.push(
-            Object.assign(
-              new T.Vector3(
-                centre.x + (side ? stallOut : center),
-                1.6,
-                centre.z + (side ? center : stallOut),
-              ),
-              { yaw: side ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI },
-            ),
+            Object.assign(new T.Vector3(sx, 1.6 + datum - streetElevation(sx, sz), sz), {
+              datum,
+              yaw: side ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI,
+            }),
           )
+          const first = out.boxes.length
           addTakeawayCounter(trim, center, colors)
+          if (high - low > 0.01) {
+            const depth = high - low + 0.21
+            trim(center, 0.45 - depth / 2, 1.91, 4, depth, 0.89, colors.graphite)
+            trim(center, 0.41, 1.91, 4.04, 0.08, 0.92, colors.alloy)
+          }
+          for (let index = first; index < out.boxes.length; index++) out.boxes[index].datum = datum
         }
 
         // A projecting blade sign on its bracket; the sign carries the bay's closure id.
@@ -469,12 +589,19 @@ function addTerraceCaps(
  * frontage of the block's ground section and `above` the next section in the same cell.
  * Box order is the instance order, so keep the phases in sequence.
  */
-function generate(block: Block, colors: Palette, plan: Frontage, above?: Block): BlockDetails {
+function generate(
+  block: Block,
+  colors: Palette,
+  plan: Frontage,
+  doors: number[][],
+  above?: Block,
+): BlockDetails {
   const { box: bounds, roof } = block
   const size = bounds.getSize(new T.Vector3()),
     centre = bounds.getCenter(new T.Vector3())
   const accent = colors.inlays[plan.quarter]
   const out: BlockDetails = {
+    doors,
     boxes: [],
     vents: [],
     stalls: [],
@@ -513,6 +640,15 @@ function generate(block: Block, colors: Palette, plan: Frontage, above?: Block):
     y < bounds.max.y - 1;
     y += floorHeight
   ) {
+    // A continuous cornice through a stepped tenant would bisect its sign.
+    if (
+      bounds.min.y === 0 &&
+      y === groundFloorHeight + floorHeight &&
+      (streetElevation(bounds.min.x, bounds.min.z) !==
+        streetElevation(bounds.max.x, bounds.max.z) ||
+        streetElevation(bounds.max.x, bounds.min.z) !== streetElevation(bounds.min.x, bounds.max.z))
+    )
+      continue
     const attached = block.stationFace ?? 0
     box(
       centre.x - (attached * ledgeDepth) / 2,
@@ -557,6 +693,9 @@ export class Architecture {
   workshops: Workshop[] = []
   records: T.Vector3[] = []
 
+  private doorRevision = 0
+  private doors = indexDoors([])
+  private entrances?: readonly Waypoint[]
   private cache = new WeakMap<Block, BlockDetails>()
 
   /** Eye position of the last upload; x = Infinity forces the next update. */
@@ -610,16 +749,23 @@ export class Architecture {
   }
 
   /** Rebuild the instance pages once the eye has moved an architecture step since the last upload. */
-  update(world: World, eye: T.Vector3) {
+  update(world: World, eye: T.Vector3, entrances: readonly Waypoint[]) {
+    const changed = this.entrances !== entrances
     // Buffer one step of camera travel beyond the last visible pixel.
     const { architecture_step: step, facade_end: silhouette, aerial_end: aerial } = visibility
     const scale = detailFraction()
     if (
+      !changed &&
       scale === this.detailScale &&
       this.world === world &&
       this.anchor.distanceToSquared(eye) < step * step
     )
       return
+    if (changed) {
+      this.entrances = entrances
+      this.doors = indexDoors(entrances)
+      this.doorRevision++
+    }
     this.detailScale = scale
     this.world = world
     this.anchor.copy(eye)
@@ -654,11 +800,13 @@ export class Architecture {
       }
 
       // Three stalls per market bay under the viaduct.
-      for (const { x, z, side } of markets(cell))
+      for (const { x, z, side, levels } of markets(cell))
         for (const k of [-1, 0, 1]) {
           const position = new T.Vector3(
             x - side * marketLayout.counter,
-            1.6,
+            1.6 +
+              levels[k + 1] -
+              streetElevation(x - side * marketLayout.counter, z + k * marketLayout.pitch),
             z + k * marketLayout.pitch,
           )
           if (
@@ -668,6 +816,7 @@ export class Architecture {
             this.stalls.push(
               Object.assign(position, {
                 yaw: (-side * Math.PI) / 2,
+                datum: levels[k + 1],
                 vendor: fraction(hash(worldgen.seed, x * 100, z * 100, k), 927),
               }),
             )
@@ -679,12 +828,23 @@ export class Architecture {
         const reach = block.roof ? aerial + AERIAL_REACH : silhouette + COUNTER_REACH
         if (block.box.distanceToPoint(eye) > reach + step) continue
         let details = this.cache.get(block)
-        if (!details) {
-          details = generate(block, this.colors, frontage(ground), cell.blocks[index + 1])
+        const datum = streetElevation(
+          (ground.box.min.x + ground.box.max.x) / 2,
+          (ground.box.min.z + ground.box.max.z) / 2,
+        )
+        const doors =
+          block === ground && details?.doorRevision !== this.doorRevision
+            ? this.doors(block)
+            : (details?.doors ?? [])
+        if (!details || !sameDoors(details.doors, doors)) {
+          details = generate(block, this.colors, frontage(ground), doors, cell.blocks[index + 1])
+          for (const d of details.boxes) d.y += (d.datum ?? datum) - streetElevation(d.x, d.z)
+          for (const vent of details.vents) vent.rise = datum - streetElevation(vent.x, vent.z)
           this.cache.set(block, details)
         }
+        details.doorRevision = this.doorRevision
         if (!block.roof && block.box.distanceToPoint(eye) <= frameRange() + step + 3)
-          this.parts.add(block, frontage(ground), details.fixtures)
+          this.parts.add(block, frontage(ground), details.fixtures, datum)
         this.vents.push(...details.vents)
         this.stalls.push(...details.stalls)
         this.displays.push(...details.displays)

@@ -4,6 +4,7 @@
 import { berthRails } from './sky-links.ts'
 import { portRide } from './port-transit.ts'
 import { carriageX, trainProgress } from './rail.ts'
+import { streetElevation, gradeAlong } from './street-elevation.ts'
 import { actions } from './actions.ts'
 import { Euler, MathUtils, Vector3 } from 'three'
 
@@ -12,7 +13,8 @@ import { sidewalkTop } from './crosswalks.ts'
 import type { Game } from './game.ts'
 import { jamb } from './interior.ts'
 import { carriageCount, carriageLength, lineAt, linePhase } from './rail.ts'
-import { deckAt, groundHeight } from './terrain.ts'
+import { deckAt, localFloor } from './terrain.ts'
+import { uplandAt, rimHeight } from './uplands.ts'
 import { boxContact, type Contact } from './viaduct.ts'
 
 const { movement, flight, jetpack, body } = physics
@@ -168,6 +170,17 @@ export function move(game: Game, dt: number) {
               ? movement.run_speed
               : movement.walk_speed,
         )
+        // Walking speed is measured along the incline, not in map distance.
+        if (game.ground && !game.flight && active) {
+          const speed = wish.length()
+          if (speed > 0)
+            wish.divideScalar(
+              Math.hypot(
+                1,
+                gradeAlong(game.position.x, game.position.z, wish.x / speed, wish.z / speed),
+              ),
+            )
+        }
         // Keep scoped strafing proportional to the visible field of view.
         if (game.range) wish.divideScalar(game.range.zoom)
         if (game.ground && !game.flight && game.position.y < -worldgen.waterways.water_drop_m)
@@ -319,6 +332,9 @@ function gather(game: Game, p: Vector3, dt: number) {
 const probe = new Vector3()
 /** Test a teleport destination in metres against the same contacts as player motion. */
 export function canStand(game: Game, p: Vector3) {
+  const land = uplandAt(p.x, p.z)
+  if (land && p.y + body.height > worldgen.uplands.clearance_m && p.y < land.height(p.x, p.z))
+    return false
   const contacts = gather(game, probe.copy(p), 0)
   if (!probe.equals(p)) return false
   for (const {
@@ -365,11 +381,13 @@ function collide(game: Game, dt: number) {
   // Protect the first-person eye under suspended structures.
   const clearance = Math.max(height, game.eyeHeight + radius / 4)
   const grounded = game.ground
+  const oldDatum = streetElevation(p.x, p.z)
 
   const close = gather(game, p, dt)
   const room = game.room
   // Horizontal sweep, one axis at a time.
   const thickness = worldgen.waterways.deck_thickness
+  const vault = worldgen.uplands.clearance_m
   const oldDeck = deckAt(p.x, p.z)
   const under = oldDeck && p.y + height <= oldDeck.height(p.z) - thickness + 1e-6
   for (const axis of ['x', 'z'] as const) {
@@ -381,6 +399,17 @@ function collide(game: Game, dt: number) {
     // Step onto a ramp from the bank, or pass under the raised span. Do not push a wading
     // player up through the deck as the gap closes.
     const next = deckAt(p.x, p.z)
+    // Entering from a cut must hit the retaining face, not snap up to its crest.
+    const ridge = p.y + clearance > vault + 1e-6 ? uplandAt(p.x, p.z) : undefined
+    if (
+      ridge &&
+      p.y < ridge.height(p.x, p.z) - radius &&
+      (p.y < rimHeight || !ridge.contains(axis === 'x' ? before : p.x, axis === 'z' ? before : p.z))
+    ) {
+      p[axis] = before
+      vel[axis] = 0
+      continue
+    }
     if (
       next &&
       (under || !oldDeck) &&
@@ -411,18 +440,26 @@ function collide(game: Game, dt: number) {
   }
 
   // Vertical: deck ceilings, then the floor from terrain, room, contacts and street.
+  // Airborne bodies keep their absolute altitude over a changing street datum.
+  if (game.flight || !grounded) p.y += oldDatum - streetElevation(p.x, p.z)
   const previous = p.y
   game.street.separate(game, previous)
   p.y += vel.y * dt
   const deck = deckAt(p.x, p.z)
   const ceiling = deck ? deck.height(p.z) - thickness : Infinity
+  if (previous + clearance <= vault + 1e-6 && p.y + clearance > vault && uplandAt(p.x, p.z)) {
+    p.y = vault - clearance
+    vel.y = 0
+  }
   const below = !!deck && previous + height <= ceiling + 1e-6
   if (below && p.y + height > ceiling) {
     p.y = ceiling - height
     vel.y = 0
   }
-  let floor = groundHeight(p.x, p.z, game.flight, below),
+  let floor = localFloor(p.x, p.z, game.flight, below, previous),
     roof: string | undefined
+  if (game.world.marketRows.length) floor = Math.max(floor, game.world.marketGround(p.x, p.z))
+  if (game.world.lakes.length) floor = Math.max(floor, game.world.lakeGround(p.x, p.z))
   if (room?.passable) {
     const across = room.across(p),
       inward = room.inward(p)

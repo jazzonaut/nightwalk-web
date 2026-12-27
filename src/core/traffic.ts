@@ -3,7 +3,8 @@
 
 import { MathUtils, Vector3 as V } from 'three'
 
-import { skycraft, worldgen } from './config.ts'
+import { core, skycraft, worldgen } from './config.ts'
+import { upland } from './uplands.ts'
 import { Destinations, type Destination, type Profile } from './destinations.ts'
 import { landing as landingGear } from './flight-height.ts'
 import { lineAt } from './rail.ts'
@@ -456,6 +457,13 @@ function flightClearance(world: World, craft: Craft) {
     margin = worldgen.waterways.island_clearance
   const radius = (craft.profile === 'express' ? 5 : 3.6) * craft.scale
   let lift = 0
+  const spacing = worldgen.roads.major_spacing
+  const ridge = upland(Math.floor(x / spacing), Math.floor(z / spacing))
+  if (ridge) {
+    const gap = Math.max(Math.abs(x - ridge.x), Math.abs(z - ridge.z)) - worldgen.uplands.radius_m
+    const above = ridge.bounds.max.y + core.graphics.waterways.island_tree_height[1] + radius
+    lift = Math.max(0, above - y) * (1 - MathUtils.smoothstep(gap, radius, radius + margin))
+  }
 
   if (craft.profile !== 'drifter')
     for (const { lines } of world.skyLinks ?? []) {

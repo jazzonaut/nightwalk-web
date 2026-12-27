@@ -49,6 +49,13 @@
     "fog_density": 0.0044,
     "cloud_layer_m": [85, 155],
     "cloud_drift_mps": 1.25,
+    "weather_volume": {
+      "downsample": 4,
+      "fog_steps": 10,
+      "cloud_steps": 20,
+      "cloud_extinction_per_m": 0.042,
+      "fog_gain": 0.48
+    },
     "skyline_trim_fraction": 0.31,
     "skyline_glass_tint": "#435875",
     "waterways": {
@@ -56,6 +63,7 @@
       "island_rock": "#594e68",
       "island_moss": "#356361",
       "island_pine": "#184344",
+      "ridge_silverleaf": "#54daca",
       "island_tree_height": [3.5, 9],
       "island_path_glow": 0.115,
       "quay_stone": "#817979",
@@ -131,6 +139,7 @@
     "dynamic_weather": true,
     "cycle_seconds": 210,
     "storm_rain_multiplier": 1.6,
+    "overcast_multiplier": 1.6,
     "fog_peak_multiplier": 2.35,
     "clear_fog_multiplier": 0.48,
     "rain_enabled": true,

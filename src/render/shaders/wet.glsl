@@ -17,7 +17,8 @@ uniform vec2 wetNoise;
 uniform vec2 rainContact;
 uniform vec4 footfall;
 uniform vec3 refuge;
-uniform vec4 stopRoof;
+uniform vec4 roomFootprint;
+
 varying vec3 surfaceNormal;
 varying vec4 edgeDistance;
 
@@ -152,7 +153,7 @@ vec4 impact(vec2 grid,float pixel){
 }
 
 vec3 groundFog(vec3 color){
-    vec3 v=P-cameraPosition;
+    vec3 v=surfaceVector();
     // Only the aerial view still needs the outer pavement-to-sky fade.
     float blend=(1.-streetLayer())*smoothstep(610.,950.,length(v));
     float d=max(length(v),.001);
@@ -165,6 +166,8 @@ vec3 groundFog(vec3 color){
 void main(){
     vec2 p=P.xz,tex=p*asphalt.x;
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
+    // A continuous street slab would pierce the uphill side of a level room.
+    if(all(greaterThan(p,roomFootprint.xy))&&all(lessThan(p,roomFootprint.zw)))discard;
     #ifndef SIDEWALK
     vec2 shore=shoreDistances(p);
     #ifdef WATER
@@ -302,11 +305,7 @@ void main(){
     vec3 room=P-refuge;
     float cover=(1.-smoothstep(3.95,4.28,abs(room.x)))*(1.-smoothstep(1.2,1.49,abs(room.z)))*(1.-smoothstep(.03,.18,abs(room.y)));
     #ifdef SIDEWALK
-    vec2 stopOffset=p-stopRoof.xy;
-    vec2 overhang=abs(vec2(dot(stopOffset,stopRoof.zw),dot(stopOffset,vec2(-stopRoof.w,stopRoof.z))));
-    vec2 margin=1.-smoothstep(canopyHalf-.28,canopyHalf+.06,overhang);
-    float canopy=margin.x*margin.y*dot(stopRoof.zw,stopRoof.zw);
-    cover=max(cover,canopy*(1.-smoothstep(6.,10.,distance(detailEye,vec3(stopRoof.x,shopWalkHeight,stopRoof.y))))*(1.-smoothstep(.4,1.,P.y)));
+    if(P.y<1.&&roofAt(p)>=0.)cover=1.;
     #endif
     // Windblown mist reaches the edges of a shelter. The centre dries first.
     moisture*=1.-cover*(1.-.31*baseWetness);

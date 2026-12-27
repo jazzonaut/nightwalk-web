@@ -1,14 +1,103 @@
 // Bend the completed vertex, including instance, skin and billboard offsets.
 // xy is horizontal forward, z is inverse radius in metres, w is the flat reach.
+varying float cityRise;
 uniform vec4 cityFold;
+uniform vec4 roomFootprint;
+uniform vec2 roomLevel;
+uniform vec4 streetGrid;
+
+uniform highp sampler2D streetDatum;
+
+uniform highp sampler2D terraces;
+uniform vec4 parcelGrid;
+// Convert road-relative metres into a frame centred on the physical eye.
+// Use the exact diagonal of PlaneGeometry and the CPU street sampler.
+float gradeHeight(vec2 xz){
+    vec2 g=xz/streetGrid.w-streetGrid.xy;
+    ivec2 cell=ivec2(floor(g));
+    if(any(lessThan(cell,ivec2(0)))||any(greaterThanEqual(cell,textureSize(streetDatum,0)-1)))return 0.;
+    vec2 f=fract(g);
+    float s=f.x+f.y;
+    bool upper=s>1.;
+    float corner=texelFetch(streetDatum,cell+(upper?ivec2(1):ivec2(0)),0).r;
+    float east=texelFetch(streetDatum,cell+ivec2(1,0),0).r;
+    float south=texelFetch(streetDatum,cell+ivec2(0,1),0).r;
+    return corner*abs(1.-s)+dot(vec2(east,south),upper?1.-f.yx:f);
+}
 void main(){
+    cityRise=0.;
     flatCityVertex();
-    if(cityFold.z<=0.) return;
+    if(projectionMatrix[3].w!=0.)return;
 
     // Recover view space without inverting depth. Include temporal jitter.
     vec2 xy=(gl_Position.xy+projectionMatrix[2].xy*gl_Position.w)/
             vec2(projectionMatrix[0].x,projectionMatrix[1].y);
     vec3 relative=vec3(xy,-gl_Position.w)*mat3(viewMatrix);
+    vec2 locationXZ=cameraPosition.xz+relative.xz;
+    #ifdef ANCHORED_GRADE
+    locationXZ=instanceMatrix[3].xz;
+    #endif
+    #ifdef PUBLIC_SPACE
+    // Fountain assemblies carry the bowl centre in pivot. Leaf UVs stay in [-1,1].
+    if(abs(pivot.x)>2.) locationXZ=modelMatrix[3].xz+pivot;
+    #endif
+    #if !defined(RIGID_GRADE) && !defined(WALL_GRADE)
+    if(cityFold.z<=0.&&streetGrid.z==0.&&dot(locationXZ,locationXZ)<FLAT_SQUARED)return;
+    #endif
+    #ifdef WALL_GRADE
+    float altitude=tint0.w-streetGrid.z;
+    #elif defined(ROOM_GRADE)
+    float altitude=roomLevel.x-streetGrid.z;
+    #elif defined(RIGID_GRADE)
+    // One translation for the entire posed instance, including all moving joints.
+    float altitude=gradeHeight(instanceMatrix[3].xz)-streetGrid.z;
+    #else
+    float datum=gradeHeight(locationXZ);
+    #ifdef PUBLIC_SPACE
+    if(abs(pivot.x)>2.){
+        // Keep fittings and water level as one unit. Raise only on the high side.
+        vec2 span=vec2(1.86,0.);
+        float high=max(max(gradeHeight(locationXZ+span),gradeHeight(locationXZ-span)),
+                       max(gradeHeight(locationXZ+span.yx),gradeHeight(locationXZ-span.yx)));
+        datum+=max(0.,(high-datum)*1.414214-.29);
+    }
+    #endif
+    float altitude=datum-streetGrid.z;
+    #ifndef NATURAL_TERRAIN
+    #ifdef ANCHORED_GRADE
+    float above=instanceMatrix[3].y-parcelGrid.w;
+    #else
+    float above=cameraPosition.y+relative.y-parcelGrid.w;
+    #endif
+    if(above>0.){
+        vec2 uv=(locationXZ-parcelGrid.xy)/vec2(textureSize(terraces,0));
+        if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
+            vec4 lot=textureLod(terraces,uv,0.);
+            float delta=dot(lot.rg,vec2(256.,1.))*SUMMIT_SCALE-datum*lot.a;
+            float roof=(127.5*lot.b+1.)*parcelGrid.z;
+            float base=smoothstep(0.,max(parcelGrid.z,2.*abs(delta)),above);
+            altitude+=delta*base*(1.-smoothstep(roof,roof+2.*parcelGrid.z,above));
+        }
+    }
+    #endif
+    #endif
+    #if defined(ANCHORED_GRADE) || defined(CONTACT_GRADE)
+    // Staff, visitors and carried items stand on the finished floor, even at
+    // the back of a steep lot. Keep rooftop actors on their usual datum.
+    vec3 anchor=instanceMatrix[3].xyz;
+    if(anchor.y<roomLevel.y+parcelGrid.w&&all(greaterThanEqual(anchor.xz,roomFootprint.xy))
+        &&all(lessThanEqual(anchor.xz,roomFootprint.zw)))altitude=roomLevel.x-streetGrid.z;
+    #endif
+    #ifdef FITTING_GRADE
+    if(spec.z>=0.)altitude=spec.z-streetGrid.z;
+    #endif
+    cityRise=altitude;
+    #ifdef PAVEMENT_GRADE
+    mirrorClip+=mirrorVP[1].xyw*altitude;
+    #endif
+    gl_Position+=projectionMatrix*viewMatrix[1]*altitude;
+    relative.y+=altitude;
+    if(cityFold.z<=0.)return;
     float run=dot(relative.xz,cityFold.xy)-cityFold.w;
     if(run<=0.) return;
 

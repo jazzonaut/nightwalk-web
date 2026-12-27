@@ -24,6 +24,7 @@
   },
   "on_foot": {
     "seat_reach_m": 1.65,
+    "lookout_magnification": 3,
     "seated_eye_m": 1.24,
     "bob_m": 0.024,
     "bob_stop_s": 0.12,

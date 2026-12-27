@@ -74,6 +74,7 @@ export class Street {
       lampGeometry(),
       new T.ShaderMaterial({
         uniforms,
+        defines: { RIGID_GRADE: 1 },
         vertexColors: true,
         vertexShader,
         // Bright vertex colours (red >= 0.8) mark the lit lens; the dark cast body gets the

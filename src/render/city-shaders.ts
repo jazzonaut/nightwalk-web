@@ -12,13 +12,14 @@ import { frontagePaletteSize } from '../core/frontage.ts'
 import { bedtime, homeSlots } from '../core/window-life.ts'
 import { closingTime } from '../core/shop-hours.ts'
 
+import { masonry, coping } from './plinth.ts'
 import { rollerShiftEdges } from './architecture.ts'
 import { vehicleLightShader } from './craft-lights.ts'
-import { fanProfiles, hoopRadius, leafWind, windowSizes } from './facade-models.ts'
+import { FRAME_CLEARANCE, fanProfiles, hoopRadius, leafWind, windowSizes } from './facade-models.ts'
 import { crownRange } from './landmarks.ts'
 import { recordPalettes } from './lettering.ts'
 import { mirrorConstants } from './mirror-coverage.ts'
-import { platformRoof } from './motor-models.ts'
+import { roofLookup } from './rain-cover.ts'
 import { counterLightShader, displayLightShader, objectLightShader } from './object-lights.ts'
 import { lampConstants, pavementConstants, sidewalkTop } from './pavement.ts'
 import { shadowShader } from './shadows.ts'
@@ -73,6 +74,11 @@ float weathering(vec2 position){
 // Use the same position calculation in the depth and colour draws.
 const wallPosition = `
 P=(instanceMatrix*vec4(position,1.)).xyz;
+// Extend only the foundation below the lowest corner. Never scale the storeys.
+if(P.y<.001){
+ float lowest=min(min(groundCorners.x,groundCorners.y),min(groundCorners.z,groundCorners.w));
+ P.y+=min(0.,lowest-tint0.w);
+}
 gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);`
 
 // Depth and colour must leave exactly the same opening for the room behind the facade.
@@ -102,6 +108,8 @@ const float floorHeight=${worldgen.facades.floor_height.toFixed(3)};`
  * `panel0..2` and `tint0..2` carry up to three sign blockers and their spill.
  */
 export const wallVertexShader = `
+#define WALL_GRADE
+attribute vec4 groundCorners;
 invariant gl_Position;
 uniform vec4 wallMaterials[${variants.length}];
 ${wallGrid}
@@ -109,9 +117,13 @@ const vec2 windowSize[4]=vec2[4](${windowSizes.map(([w, h]) => `vec2(${w.toFixed
 flat out vec4 material;
 flat out vec2 pane;
 attribute vec4 facade;
+float gradeHeight(vec2 xz);
+uniform float shopBayWidth;
+flat out vec4 shopLevels;
 attribute vec4 panel0,panel1,panel2;
 flat out vec4 blockers[3];
-attribute vec3 tint0,tint1,tint2;
+attribute vec4 tint0;
+attribute vec3 tint1,tint2;
 flat out vec3 spill[3];
 flat out vec4 detail;
 flat out uint towerSeed;
@@ -129,10 +141,24 @@ detail=facade;
 // Material and pane dimensions are constant across each tower.
 material=wallMaterials[int(facade.w)%${variants.length}];
 pane=.5*windowSize[int(mod(facade.x,4.))]/vec2(spacingX,floorHeight);
-spill[0]=tint0;spill[1]=tint1;spill[2]=tint2;
+spill[0]=tint0.rgb;spill[1]=tint1;spill[2]=tint2;
 blockers[0]=facePanel(panel0);blockers[1]=facePanel(panel1);blockers[2]=facePanel(panel2);
 towerSeed=uint(facade.x)|(uint(facade.y)<<16u);
-${wallPosition}}`
+${wallPosition}
+if(P.y<0.)L.y=P.y;
+shopLevels=vec4(0.);
+if(instanceMatrix[3].y-.5*D.y<.001&&abs(N.y)<.5){
+ vec2 axis=abs(N.x)>.5?vec2(0.,1.):vec2(1.,0.);
+ float width=dot(D.xz,axis);
+ float bays=max(1.,floor(width/shopBayWidth+.5));
+ vec2 center=instanceMatrix[3].xz+.5*N.xz*D.xz;
+ for(int k=0;k<4;k++){
+   if(float(k)>=bays)break;
+   vec2 point=center+axis*width*((float(k)+.5)/bays-.5);
+   shopLevels[k]=gradeHeight(point)-tint0.w;
+ }
+}
+}`
 
 /**
  * Wall shading: procedural windows with interiors and silhouettes, shop
@@ -185,6 +211,7 @@ const float darkChance=${worldgen.windows.variation.dark_floor_chance.toFixed(4)
 const float fullChance=darkChance+${worldgen.windows.variation.fully_lit_floor_chance.toFixed(4)};
 const float checkerChance=fullChance+${worldgen.windows.variation.checkerboard_floor_chance.toFixed(4)};
 varying vec3 L;
+flat in vec4 shopLevels;
 flat in vec3 N,D,info;
 ${doorway}
 void main(){
@@ -271,22 +298,29 @@ if(detail.z<0.){
     // centre beyond the roof. Use distance so the glow can only decay.
     c+=accent*trim*(strip(crown-.34,.065,pixel.y)+.06*exp(-abs(crown)));
     gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);return;}
-if(ground>0.&&L.y<shopTop){
+float units=max(1.,floor(w/shopBayWidth+.5));
+float shopY=L.y-shopLevels[clamp(int(columnX*units/w),0,3)];
+if(ground>0.&&shopY<shopTop){
+    if(shopY<shopBase){
+      float course=fract(shopY*3.);
+      vec3 stone=vec3(.048,.05,.065)*(.63+.45*stain)*(.48+.52*smoothstep(0.,.07,course));
+      gl_FragColor=vec4(fog(stone+direct),1.);return;
+    }
     int service=(flags>>2)&7;
     uint branches=uint((flags>>5)&255);
     int anchor=int(info.z)/${frontagePaletteSize}-1;
-    c+=shopfront(u,w,L.y,towerSeed,N,service,area,branches,anchor)*(apartmentBlock?.74:1.);
+    c+=shopfront(u,w,shopY,towerSeed,N,service,area,branches,anchor)*(apartmentBlock?.74:1.);
     // Diffuse spill from the district lamps at the bay divisions.
     int faceId=abs(N.x)>.5?(N.x>0.?1:2):(N.z>0.?3:4);
     if(faceId!=service){
       float bays=max(1.,floor(w/shopBayWidth+.5));
       float dx=abs(fract(u*bays/w+.5)-.5)*w/bays;
-      vec2 d=vec2(dx,max(0.,abs(L.y-ground-floorHeight+1.59)-.36));
+      vec2 d=vec2(dx,max(0.,abs(shopY-ground-floorHeight+1.59)-.36));
       float reach=1.-smoothstep(frameEnd*detailFadeStart,frameEnd,distance(P,detailEye));
       vec3 glow=area==0?vec3(.39,.078,.014):area==1?vec3(.021,.165,.32):vec3(.21,.125,.27);
       // Rain boards shade the wall. Let the individual shop lamps graze
       // the trim without bleaching the painted lettering on the shutters.
-      float crook=abs(shopTop-L.y-.41);
+      float crook=abs(shopTop-shopY-.41);
       float patinaMask=clamp(.65+.44*stain,.4,1.);
       vec3 spillTint=mix(glow,enamel*.32,districtStrength);
       c+=spillTint*reach*exp(-dot(d,d)*2.65);
@@ -466,6 +500,13 @@ if(hero>0.){
 c+=accent*trim*(run*(1.8*strip(rail,.065,trace)+.052*exp(-abs(rail)*2.))
     +1.6*strip(crown-.48,.09,pixel.y)+.065*exp(-abs(crown-.48)));
 bool blocked=painted;
+if(ground>0.){
+    // Match visitWindows across both ends of a pane over a stepped shop.
+    vec2 ends=(start+(cell.x+.5+vec2(-pane.x,pane.x))*spacingX)*units/w;
+    ivec2 bays=clamp(ivec2(ends),ivec2(0),ivec2(3));
+    float fascia=max(shopLevels[bays.x],shopLevels[bays.y])+floorHeight;
+    blocked=blocked||(cell.y+.5-pane.y)*floorHeight<fascia+${FRAME_CLEARANCE.toFixed(3)};
+}
 // Signs suppress whole overlapping windows, including the visible edges.
 vec2 windowCenter=vec2((abs(N.x)>.5?P.z:P.x)-q.x*spacingX,P.y-q.y*floorHeight);
 // Three expands literal indices so ANGLE never dynamically indexes a varying.
@@ -672,7 +713,11 @@ gl_FragColor=vec4(fog(c+direct+craftLight(N)+objectLight(N)),1.);
 }`
 
 /** Depth-only prepass for the walls. It cuts the same doorway as the colour pass. */
-export const wallDepthVertexShader = `invariant gl_Position; varying vec3 P; void main(){${wallPosition}}`
+export const wallDepthVertexShader = `
+#define WALL_GRADE
+attribute vec4 groundCorners;
+attribute vec4 tint0;
+invariant gl_Position; varying vec3 P; void main(){${wallPosition}}`
 
 export const wallDepthFragmentShader = `varying vec3 P; ${doorway}
         void main(){cutDoorway(P);gl_FragColor=vec4(0.);}`
@@ -721,7 +766,7 @@ varying vec3 mirrorClip;
 uniform sampler2D reflection;
 uniform vec2 resolution;
 uniform float wet;
-const vec2 canopyHalf=vec2(${platformRoof.width / 2},${platformRoof.length / 2});
+${roofLookup}
 ${pavementConstants}
 ${mirrorConstants}
 float grain(vec2 uv);
@@ -746,6 +791,7 @@ ${wetSurface}`
 export function propShaders() {
   return {
     vertexShader: `
+      #define RIGID_GRADE
       attribute float fadeEnd;
       uniform float time;
       uniform vec2 cityWind;
@@ -764,7 +810,7 @@ export function propShaders() {
         tint=instanceColor;
         signUV=uv;
         bool side=instanceMatrix[0].x<instanceMatrix[2].z;
-        blade=vec2((side?abs(normal.x):abs(normal.z))*bladeId.x,dot(instanceMatrix[3].xz,vec2(.37,.61)));
+        blade=vec2(bladeId.x>=${masonry}.?bladeId.x:(side?abs(normal.x):abs(normal.z))*bladeId.x,dot(instanceMatrix[3].xz,vec2(.37,.61)));
         endDistance=fadeEnd;closure=bladeId.y;
         // Projecting enamel signs pivot from their top clevis. Move both faces together.
         if(bladeId.x>=1.&&bladeId.x<5.){
@@ -798,6 +844,34 @@ export function propShaders() {
         vec2 footprint=fwidth(signUV)*vec2(textureSize(blades,0))*vec2(.25,1.);
         vec3 rolled=rolledNormal(N,offset,halfSize);
         fadeDetail(endDistance);
+        if(blade.x>=${masonry}.){
+          // Bed joints start under the coping, independent of the street slope.
+          bool cap=blade.x==${coping}.;
+          vec2 uv=faceMetres(P,N);
+          float down=halfSize.y-offset.y;
+          vec3 viewDir=normalize(cameraPosition-P);
+          vec3 stone=tint*vec3(1.46,1.19,.88);
+          vec3 light=lampLight(rolled,viewDir,stone,cap?.38:.73,.5);
+          vec3 c=stone*ambientScale+light+displayLight(rolled);
+          if(abs(N.y)<.5){
+            vec2 block=vec2(uv.x,down)/vec2(.86,.27);
+            block.x+=.5*mod(floor(block.y),2.);
+            vec2 joint=abs(fract(block+.5)-.5)*vec2(.86,.27);
+            vec2 aa=max(fwidth(vec2(uv.x,down)),vec2(.001));
+            vec2 seam=1.-smoothstep(vec2(.003),vec2(.012)+aa,joint);
+            if(cap){
+              float line=1.-smoothstep(.004,.008+aa.y,abs(down-.047));
+              c+=foundryBrass(uv,rolled,viewDir)*.38*line;
+            }else{
+              c*=.81+.34*noise(floor(block)*.87);
+              c*=1.-.73*max(seam.x,seam.y)*(1.-smoothstep(.02,.09,max(aa.x,aa.y)));
+              c*=.48+.52*smoothstep(0.,.09,down);
+            }
+          }
+          c=finishSurface(c,rolled,viewDir,uv,cap?.48:.12,1.);
+          gl_FragColor=vec4(fog(c),1.);
+          return;
+        }
         if(blade.x<0.){
           vec2 st=signUV;
           if(blade.x==-6.)st.x+=sin(time*1.24+blade.y+st.x*6.)*.016*(1.-st.y);
@@ -937,6 +1011,7 @@ export function propShaders() {
 export function trimShaders() {
   return {
     vertexShader: `
+        #define RIGID_GRADE
         attribute float joint;
         uniform float time;
         uniform vec2 cityWind;

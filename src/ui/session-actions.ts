@@ -1,4 +1,5 @@
 // Shared snapshot of available actions for the pause panel and in-game wheel.
+import { weatherModes } from '../core/weather-mode.ts'
 import { toolIcon } from './tool-icons.ts'
 import { type Tool } from '../core/tool-registry.ts'
 import { interactions } from '../core/interactions.ts'
@@ -35,6 +36,15 @@ export function sessionActions(game: Game, resume: () => void) {
     }
     panel.append(button)
   }
+  const weather = document.createElement('label')
+  weather.className = 'weather-choice'
+  weather.textContent = hintKey('weather') + ' · Weather'
+  const select = document.createElement('select')
+  for (const mode of weatherModes) select.add(new Option(mode, mode))
+  select.value = game.weatherMode
+  select.onchange = () => game.setWeather(weatherModes[select.selectedIndex])
+  weather.append(select)
+  help.after(weather)
   return panel
 }
 

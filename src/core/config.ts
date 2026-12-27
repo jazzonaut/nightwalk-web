@@ -508,7 +508,23 @@ export function validateVisualSettings(
   clouds = core.graphics.cloud_layer_m,
   bloomPeak = core.graphics.bloom_peak_limit,
   halation = core.graphics.halation_strength,
+  air = core.graphics.weather_volume,
 ) {
+  if (
+    !(core.weather.overcast_multiplier >= 1 && core.weather.overcast_multiplier <= 3) ||
+    ![air.cloud_steps, air.fog_steps].every((n) => Number.isInteger(n) && n >= 4 && n <= 48) ||
+    !Number.isInteger(air.downsample) ||
+    air.downsample < 2 ||
+    air.downsample > 6 ||
+    !(
+      air.cloud_extinction_per_m >= 0 &&
+      air.cloud_extinction_per_m <= 1 &&
+      air.fog_gain >= 0 &&
+      air.fog_gain <= 4 &&
+      Math.abs(core.graphics.volumetric_fog_anisotropy) < 1
+    )
+  )
+    throw RangeError('Invalid weather volume')
   const fleet = scenery.fleet
 
   if (!Number.isFinite(scenery.shops.branch_spacing_m) || scenery.shops.branch_spacing_m < 1)

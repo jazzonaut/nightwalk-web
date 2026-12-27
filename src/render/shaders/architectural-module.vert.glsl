@@ -1,3 +1,4 @@
+#define RIGID_GRADE
 // A single module draw across all tiers. The transform includes non-uniform bay scaling.
 attribute vec2 uv1;
 varying vec3 P,worldNormal,pigment;

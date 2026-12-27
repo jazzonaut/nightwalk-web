@@ -29,7 +29,8 @@ test('legacy defaults split Overclock from overhead while custom keys survive', 
     assert.equal(action('KeyQ'), actions.overclock)
     assert.equal(action('KeyB'), actions.overhead)
     assert.equal(drivingHint('range_focus'), 'Q Overclock')
-    restoreBindings({ KeyQ: 'KeyJ' })
+    restoreBindings({ KeyQ: 'KeyJ', [actions.ability_labels]: 'KeyY' })
+    assert.equal(drivingHint('ability_labels'), 'Hold Y to expand')
     assert.equal(action('KeyJ'), actions.overhead)
     assert.equal(action('KeyQ'), actions.overclock)
   } finally {

@@ -13,7 +13,7 @@ import {
   type FallenPedestrian,
 } from './pedestrian-motion.ts'
 import { StreetShots } from './street-shots.ts'
-import { groundHeight } from './terrain.ts'
+import { localFloor } from './terrain.ts'
 import { canStand } from './movement.ts'
 
 const cfg = tools.kinesis
@@ -224,7 +224,10 @@ export class Kinesis {
     direction.set(-Math.sin(game.yaw) * cos, Math.sin(game.pitch), -Math.cos(game.yaw) * cos)
     target.copy(game.position).addScaledVector(direction, this.span)
     target.y += game.eyeHeight
-    target.y = Math.max(target.y, groundHeight(target.x, target.z) + this.radius)
+    target.y = Math.max(
+      target.y,
+      localFloor(target.x, target.z, false, false, this.centre.y) + this.radius,
+    )
     velocity
       .subVectors(target, this.centre)
       .multiplyScalar(-Math.expm1(-dt / cfg.follow_s) / dt)
@@ -253,7 +256,7 @@ export class Kinesis {
 
   private ledge(game: Game) {
     const { world } = game
-    const point = world.hit(game.eye, game.dir, cfg.reach_m, normal, game.room)
+    const point = world.sight(game.eye, game.dir, cfg.reach_m, normal, game.room)
     const old = world.ledges.findIndex((l) => l.box.distanceToPoint(point) < skin)
     if (old >= 0) {
       world.ledges.splice(old, 1)
@@ -296,7 +299,7 @@ export class Kinesis {
     if (game.walkingOnly) return game.say('Leave walking mode to blink')
     const eye = game.eye,
       dir = game.dir
-    const hit = game.world.hit(eye, dir, cfg.reach_m, normal, game.room)
+    const hit = game.world.sight(eye, dir, cfg.reach_m, normal, game.room)
     const ledge = game.world.ledges.find((l) => l.box.distanceToPoint(hit) < skin)
     if (ledge) {
       ledge.box.getCenter(target)
@@ -306,7 +309,7 @@ export class Kinesis {
       if (normal.y <= 0) target.y -= game.eyeHeight
       if (normal.y < 0) target.y -= body.height - game.eyeHeight + skin
       else if (!normal.y) target.addScaledVector(normal, body.radius + skin)
-      target.y = Math.max(target.y, groundHeight(target.x, target.z, game.flight))
+      target.y = Math.max(target.y, localFloor(target.x, target.z, game.flight, false, target.y))
     }
     // Back away from tight corners toward the starting pose until the full capsule fits.
     const distance = target.distanceTo(game.position)

@@ -1,6 +1,7 @@
 // Manual driving: the player's free-steering car model on top of the rigid-body
 // suspension, plus helpers to look ahead and rejoin the lane network.
 
+import { gradeAlong } from './street-elevation.ts'
 import { actions } from './actions.ts'
 import { MathUtils, Vector3 as V } from 'three'
 
@@ -300,6 +301,15 @@ export class FreeDrive extends Suspension {
       )
     } else forward = approach(forward, 0, driving.coast_mps2 * dt)
 
+    // Gravity along the carriageway opposes a climb and assists a descent.
+    // Static tyre grip holds a stopped car until the driver sets off.
+    const grade = gradeAlong(v.p.x, v.p.z, sin, cos, v.length)
+    const roadLength = Math.hypot(1, grade)
+    if (traction && forward && !hand) {
+      const adjusted = forward - (physics.movement.gravity * grade * dt) / roadLength
+      forward = forward * adjusted < 0 ? 0 : adjusted
+    }
+
     // Bicycle steering with less lock at speed. Rotate the body separately
     // from momentum so the tyres must actually recover the slide.
     // Lateral acceleration scales with speed squared. Let the extra tyre
@@ -362,7 +372,7 @@ export class FreeDrive extends Suspension {
     for (let i = 0; i < steps; i++) {
       const x = v.p.x,
         z = v.p.z
-      v.p.addScaledVector(this.velocity, dt / steps)
+      v.p.addScaledVector(this.velocity, dt / (steps * roadLength))
       const substep = dt / steps
       // Bounce back off ground the wheels cannot climb.
       if (!this.sample(v)) {

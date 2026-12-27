@@ -1,6 +1,7 @@
 /** GPU rain: seeded drops animated entirely in the vertex shader. */
 
 import * as T from 'three'
+import { roofLookup } from './rain-cover.ts'
 
 import { core, presets } from '../core/config.ts'
 import { booth } from '../core/refuges.ts'
@@ -11,6 +12,8 @@ import { random } from '../core/world.ts'
  * The view sets the `cover`, `coverHeight` and `refuge` uniforms to keep rain
  * out of the room, skywalk or booth around the camera. */
 export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
+  private presetCount = 0
+
   constructor() {
     const weather = core.weather
     const geometry = new T.InstancedBufferGeometry()
@@ -90,7 +93,11 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
  uniform vec3 wind,refuge;
  uniform vec4 cover,wake;
  uniform float slow;
+ ${roofLookup}
+ float gradeHeight(vec2 xz);
  uniform float coverHeight;
+ uniform sampler2D weatherField;
+ uniform vec4 fieldGrid;
  uniform vec2 dropSize;
  varying float alpha;
  void main(){
@@ -112,6 +119,14 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
     gl_Position=vec4(2.,2.,2.,1.);
     alpha=0.;
     if(center.z>=0.||center.z<=-radius)return;
+    float roof=roofAt(p.xz);
+    // Keep the leading edge of each streak above the roof.
+    if(roof>=0.&&p.y+gradeHeight(p.xz)-.5*dropSize.y<roof)return;
+    vec2 gridUV=(p.xz-fieldGrid.xy)*fieldGrid.z;
+    if(all(lessThan(abs(gridUV-.5),vec2(.5)))){
+      vec3 site=textureLod(weatherField,gridUV,0.).rgb;
+      if(p.y+site.r<max(site.g,site.b))return;
+    }
     if(p.y<coverHeight&&all(lessThan(abs(p.xz-cover.xy),cover.zw)))return;
     vec3 local=p-refuge;
     if(local.y>=0.&&local.y<${booth.height}&&abs(local.x)<${booth.halfWidth}&&abs(local.z)<${booth.halfDepth})return;
@@ -140,6 +155,7 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
  `,
       }),
     )
+    this.presetCount = geometry.instanceCount
     this.frustumCulled = false
     this.visible = weather.rain_enabled
   }
@@ -153,7 +169,14 @@ export class Rain extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
       count > this.geometry.getAttribute('emit').count
     )
       throw new RangeError('Invalid rain intensity')
-    this.geometry.instanceCount = count
+    this.geometry.instanceCount = this.presetCount = count
+  }
+
+  /** Wet overrides can bring rain to a dry look. Auto restores the preset's count. */
+  selectWeather(forceRain: boolean) {
+    this.geometry.instanceCount =
+      this.presetCount ||
+      (forceRain ? Math.floor(core.weather.rain_particle_count * core.weather.rain_intensity) : 0)
   }
 
   /** `time` in seconds, lightning `flash` from 0 upwards and the render height in pixels. */

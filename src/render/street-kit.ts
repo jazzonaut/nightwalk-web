@@ -50,7 +50,10 @@ const maxSway = sway[0] + sway[1]
  * - 13-20, 26-27 wayfinding rows; 21-23 board rows
  */
 export class StreetKit extends Batch {
-  /** Per-box `spec` (tag, fade range). */
+  /** Absolute base in metres for a rigid assembly. Negative selects the ordinary grade. */
+  datum = -1
+
+  /** Per-box `spec` (tag, fade range, assembly base). */
   readonly details: T.InstancedBufferAttribute
 
   /** Fade range in metres stamped on every part added from now on. */
@@ -78,7 +81,7 @@ export class StreetKit extends Batch {
     capacity: number,
   ) {
     const geometry = new T.BoxGeometry()
-    const details = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2)
+    const details = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     geometry.setAttribute('spec', details)
     super(
       scene,
@@ -91,7 +94,8 @@ export class StreetKit extends Batch {
  uniform vec3 detailEye;
  uniform float time;
  uniform vec2 cityWind;
- attribute vec2 spec;
+ #define FITTING_GRADE
+ attribute vec3 spec;
  varying vec3 P,tint,local;
  centroid out vec3 worldNormal;
  varying vec2 metres;
@@ -103,7 +107,7 @@ export class StreetKit extends Batch {
  // Narrow the shoulder to the bottle neck without changing the shared cylinder.
  if(spec.x==141.)shape.xz*=mix(1.,.1/.247,position.y+.5);
  P=(instanceMatrix*vec4(shape,1.)).xyz;
- tag=spec;local=position;
+ tag=spec.xy;local=position;
  // Keep curtain rods and planter roots fixed.
  if(spec.x==11.||spec.x==25.||(spec.x>=142.&&spec.x<146.)){
     float phase=time*2.1+dot(P.xz,vec2(1.36,.68));
@@ -333,7 +337,7 @@ export class StreetKit extends Batch {
     this.windReach = maxSway * uniforms.cityWind.value.length()
     this.details = details
     const drum = new T.CylinderGeometry(0.5, 0.5, 1, 12)
-    this.roundSpec = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2)
+    this.roundSpec = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     drum.setAttribute('spec', this.roundSpec)
     this.rounds = new Batch(scene, drum, 1, capacity, this.material as T.ShaderMaterial)
     this.visibleRounds = new StaticInstances(this.rounds, this.roundSpec)
@@ -343,14 +347,19 @@ export class StreetKit extends Batch {
   /** Stamp the next box slot with `tag` and the current range. */
   private tagBox(tag: number) {
     if (this.count >= this.details.count) throw RangeError('Street scenery capacity exceeded')
-    this.details.setXY(this.count, tag, this.range)
+    this.details.setXYZ(this.count, tag, this.range, this.datum)
   }
 
   /** Stamp the next round fitting slot, using the timber tag for `wood`. */
   private tagRound(color: T.Color, finish = 0) {
     if (this.rounds.count >= this.roundSpec.count)
       throw RangeError('Round fitting capacity exceeded')
-    this.roundSpec.setXY(this.rounds.count, color === wood ? timberTag : finish, this.range)
+    this.roundSpec.setXYZ(
+      this.rounds.count,
+      color === wood ? timberTag : finish,
+      this.range,
+      this.datum,
+    )
   }
 
   /**
@@ -453,7 +462,7 @@ export class StreetKit extends Batch {
     if (merchandise) {
       const { mesh, spec } = (this.merchandise ??= this.makeStockBatch())
       if (mesh.count >= spec.count) throw RangeError('Display fitting capacity exceeded')
-      spec.setXY(mesh.count, color === wood ? timberTag : finish, this.range)
+      spec.setXYZ(mesh.count, color === wood ? timberTag : finish, this.range, this.datum)
       mesh.putMatrix(matrix, color)
       return
     }
@@ -464,7 +473,7 @@ export class StreetKit extends Batch {
   private makeStockBatch() {
     const geometry = new T.CylinderGeometry(0.5, 0.5, 1, 32)
     const capacity = this.roundSpec.count
-    const spec = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2)
+    const spec = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     geometry.setAttribute('spec', spec)
     const mesh = new Batch(this.scene, geometry, 1, capacity, this.material as T.ShaderMaterial)
     mesh.name = 'Turned shop fittings'

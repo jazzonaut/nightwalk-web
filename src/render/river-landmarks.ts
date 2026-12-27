@@ -5,6 +5,7 @@
 import * as T from 'three'
 
 import { riverSites, monuments, spaces } from '../core/places.ts'
+import { furnitureAxis } from '../core/public-spaces.ts'
 import { chunkSize } from '../core/roads.ts'
 import { sidewalkTop } from './pavement.ts'
 import { courtModel } from './public-spaces.ts'
@@ -41,6 +42,9 @@ export class RiverLandmarks {
       vertexShader: `
 attribute vec4 paint;
 attribute vec2 pivot;
+#ifdef PUBLIC_SPACE
+varying vec2 detail;
+#endif
 uniform float time,wheelPeriod;
 varying vec3 P,N,metres;
 flat out vec4 coating;
@@ -49,6 +53,9 @@ void main(){
  N=normal;
  metres=position;
  coating=paint;
+ #ifdef PUBLIC_SPACE
+ detail=pivot;
+ #else
  if(pivot!=vec2(0.)){
  float a=time*6.2831853/max(1.,wheelPeriod);
  mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -58,6 +65,7 @@ void main(){
  N.xy=turn*N.xy;
  }else p.xy+=turn*pivot-pivot;
  }
+ #endif
  P=(modelMatrix*vec4(p,1.)).xyz;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`,
@@ -72,7 +80,7 @@ void main(){
     })
     this.publicMaterial = new T.ShaderMaterial({
       uniforms,
-      defines: { PUBLIC_SPACE: 1 },
+      defines: { PUBLIC_SPACE: 1, NATURAL_TERRAIN: 1, FURNITURE_AXIS: furnitureAxis.toFixed(5) },
       vertexShader: this.material.vertexShader,
       fragmentShader: this.material.fragmentShader,
     })

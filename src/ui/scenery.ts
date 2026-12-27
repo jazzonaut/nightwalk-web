@@ -53,6 +53,8 @@ const labels: Record<string, string> = {
   mist_gain: 'Ground mist',
   tint_mix: 'Fog tint mix',
   grass_patches_per_m2: 'Grass patches per m²',
+  lake_groves: 'Lake groves',
+  lake_plank_width_m: 'Lake bridge plank width · m',
   shore_rock_spacing_m: 'Shore rock spacing · m',
   trail_width_m: 'Trail width · m',
   night_cycle_seconds: 'Night cycle · s',

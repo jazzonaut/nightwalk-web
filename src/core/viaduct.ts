@@ -4,11 +4,22 @@
 
 import { Box3, Vector3 as V } from 'three'
 
+import { streetElevation } from './street-elevation.ts'
+import {
+  marketBase,
+  marketDepth,
+  marketLayout,
+  marketRow,
+  lampPoint,
+  type Market,
+} from './market-terrace.ts'
+export { marketLayout, cord, type Market } from './market-terrace.ts'
 import type { generate } from './buildings.ts'
 import { worldgen, skycraft, scenery, roadTraffic } from './config.ts'
 import { bridgeStyle, bridgeSide, railRuns, portals, type BridgeParts } from './bridges.ts'
 import { railX, lineAt, railSpan } from './rail.ts'
 import { chunkSize, nearestRoad, nextRoad, type Road } from './roads.ts'
+import { lakeFor, lakeRails, bridgeFloor } from './lakes.ts'
 import { spaces } from './places.ts'
 import { lampHead } from './street.ts'
 import { laneHalf, approachClearance } from './street-plan.ts'
@@ -143,12 +154,6 @@ export function supports(i: number) {
   return out
 }
 
-/** Metres from the lantern market centre and between adjacent serving hatches. */
-export const marketLayout = { row: 7.5, stagger: 4.7, pitch: 4.6, counter: 2.08 }
-
-/** A market stall row centre in metres. `side` (-1 or 1) selects which way it faces. */
-export type Market = { x: number; z: number; side: number }
-
 /** Whether an empty plot spanning [x, X] by [z, Z] metres is large enough for a market. */
 export function marketLot(x: number, z: number, X: number, Z: number) {
   return Math.min(X - x, Z - z) >= motorway.market_min_m
@@ -161,26 +166,19 @@ export function markets(cell: Cell) {
     const [x, z, X, Z] = cell.plots[plot]
     const planned = cell.civicSpaces?.get(cell.plots[plot])
     if (planned !== undefined && spaces[planned] !== 'Lantern market') continue
-    if (!marketLot(x, z, X, Z)) continue
+    if (!marketLot(x, z, X, Z) || lakeFor(cell, cell.plots[plot])) continue
     // Paired rows face inwards. The original pickup aisle and the four
     // sidewalks remain clear, even at the smallest permitted courtyard.
     for (const side of [-1, 1])
-      out.push({
-        x: (x + X) / 2 + side * marketLayout.row,
-        z: (Z + z) / 2 + side * marketLayout.stagger,
-        side,
-      })
+      out.push(
+        marketRow(
+          (x + X) / 2 + side * marketLayout.row,
+          (Z + z) / 2 + side * marketLayout.stagger,
+          side,
+        ),
+      )
   }
   return out
-}
-
-/**
- * Point `n` (0 to 12) along festoon cord `k` (-1, 0 or 1) of the market at
- * (x, z). Opposing counters are staggered so the diagonal from the junction
- * to the centre pickup stays open; the cord sags between both eaves.
- */
-export function cord(x: number, z: number, k: number, n: number) {
-  return new V(x + 0.42 + n * 1.18, 4.98 - (0.095 * n * (12 - n)) / 3, z + k * 5.6 + (n * 9.4) / 12)
 }
 
 /** A static collision box. `grade` marks drivable deck surfaces handled by the suspension. */
@@ -203,37 +201,75 @@ export function boxContact(
 }
 
 /** Collision boxes for a market stall row, matching the model in src/render/viaduct.ts. */
-function marketSolids(out: Contact[], { x, z, side }: Market) {
-  out.push(
-    boxContact(x + side * 0.17, 1.72, z, 3.69, 3.44, 14.16),
-    boxContact(x - side * 0.68, 3.8, z, 5.32, 0.76, 14.2),
-  )
+function marketSolids(out: Contact[], m: Market) {
+  const { x, z, side, levels } = m
+  const opposite =
+    side < 0 ? marketRow(x + marketLayout.row * 2, z + marketLayout.stagger * 2, 1) : undefined
+  if (!m.stepped)
+    out.push(
+      boxContact(x + side * 0.17, 1.72, z, 3.69, 3.44, 14.16),
+      boxContact(x - side * 0.68, 3.8, z, 5.32, 0.76, 14.2),
+    )
   for (const k of [-1, 0, 1]) {
-    // Festoon lanterns hang from one side only.
-    if (side < 0)
+    const middle = z + k * marketLayout.pitch
+    const contact = (x: number, y: number, z: number, w: number, h: number, d: number) => {
+      const shift = levels[k + 1] - streetElevation(x, z)
+      return boxContact(x, y + shift, z, w, h, d)
+    }
+    if (m.stepped)
+      out.push(
+        contact(
+          x + side * 0.17,
+          1.72 - marketDepth / 2,
+          middle,
+          3.69,
+          3.44 + marketDepth,
+          marketLayout.pitch,
+        ),
+        contact(x - side * 0.68, 3.8, middle, 5.32, 0.76, marketLayout.pitch),
+      )
+    if (opposite)
       for (let n = 0; n < 12; n++) {
-        const p = cord(x, z, k, n + 0.5)
+        const p = lampPoint(m, opposite, k, n + 0.5)
+        p.y -= streetElevation(p.x, p.z)
         out.push(boxContact(p.x, p.y - 0.12, p.z, 1.24, 0.43, 0.88))
       }
     out.push(
-      boxContact(
-        x - side * marketLayout.counter,
-        0.78,
-        z + k * marketLayout.pitch,
-        0.95,
-        1.56,
-        4.45,
-      ),
+      contact(x - side * marketLayout.counter, 0.78, z + k * marketLayout.pitch, 0.95, 1.56, 4.45),
     )
     for (const a of [-1, 1]) {
+      if (m.stepped) {
+        const width = worldgen.market_terraces.stair_width_m
+        const length = (marketLayout.pitch - width) / 2 - 0.09
+        out.push(
+          contact(
+            x - (side * (marketLayout.landing + 2.7)) / 2,
+            marketBase + 0.43,
+            middle + a * (marketLayout.pitch / 2 - 0.14),
+            marketLayout.landing - 2.7,
+            0.94,
+            0.095,
+          ),
+        )
+        out.push(
+          contact(
+            x - side * (marketLayout.landing - 0.09),
+            marketBase + 0.43,
+            middle + a * (width / 2 + length / 2),
+            0.095,
+            0.94,
+            length,
+          ),
+        )
+      }
       out.push(
-        boxContact(x - side * 2.7, 1.78, z + k * marketLayout.pitch + a * 2.17, 0.22, 3.56, 0.22),
+        contact(x - side * 2.7, 1.78, z + k * marketLayout.pitch + a * 2.17, 0.22, 3.56, 0.22),
       )
       out.push(
-        boxContact(x - side * 2.74, 2.91, z + k * marketLayout.pitch + a * 1.68, 0.46, 0.9, 0.46),
+        contact(x - side * 2.74, 2.91, z + k * marketLayout.pitch + a * 1.68, 0.46, 0.9, 0.46),
       )
       out.push(
-        boxContact(x - side * 3.15, 0.46, z + k * marketLayout.pitch + a * 0.82, 0.56, 0.92, 0.56),
+        contact(x - side * 3.15, 0.46, z + k * marketLayout.pitch + a * 0.82, 0.56, 0.92, 0.56),
       )
     }
   }
@@ -317,6 +353,35 @@ export function* pocketGardens(cell: Cell) {
 /** All street-level collision fixtures of a cell, in a fixed order. */
 export function fixtures(cell: Cell) {
   const out: Contact[] = []
+  for (const n of cell.empty ?? []) {
+    const lake = lakeFor(cell, cell.plots[n])
+    if (!lake) continue
+    const { north, south, spans, halfWidth } = lakeRails(lake)
+    const length = (south - north) / spans
+    for (const side of [-1, 1])
+      for (let i = 0; i < spans; i++) {
+        const x = lake.x + side * halfWidth,
+          z = north + (i + 0.5) * length
+        out.push(boxContact(x, bridgeFloor(lake, x, z) - 0.1, z, 0.125, 2, length))
+      }
+    for (const p of lake.seats) {
+      out.push(
+        boxContact(p.x, p.y + 0.23, p.z, 0.6, 0.46, 2.52),
+        boxContact(p.x, p.y + 2.7, p.z, 2.14, 0.16, 3.86),
+      )
+      for (const side of [-1, 1])
+        out.push(
+          boxContact(
+            p.x + Math.sign(p.x - lake.x) * 0.47,
+            p.y + 1.35,
+            p.z + side * 1.52,
+            0.13,
+            2.7,
+            0.13,
+          ),
+        )
+    }
+  }
   for (const market of markets(cell)) marketSolids(out, market)
   for (const { x, z, across } of pocketGardens(cell)) {
     const ground = roads.road_height + roads.curb_height

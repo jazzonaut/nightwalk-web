@@ -69,6 +69,7 @@ Equip the **Rifle** to shoot. **F** arms Thread for the next shot. With the scop
 | Shift+G             | Start guided driving as a passenger                                  |
 | M                   | Request or cancel a motorway ramp                                    |
 | P                   | Toggle Parkour for wall runs, climbs and wall jumps                  |
+| O                   | Cycle weather or choose a mode directly from the pause menu          |
 | Z                   | Gravity Well lifts cars and pedestrians. Press again to release      |
 | C                   | Toggle Spectral Vision to see traffic and people through buildings   |
 | I                   | Fold the city 180° over your head. Press again to unfold             |
@@ -78,6 +79,10 @@ Equip the **Rifle** to shoot. **F** arms Thread for the next shot. With the scop
 | F2                  | Open or close the live scenery editor                                |
 | ↑ / ↓               | Previous / next visual preset                                        |
 | Escape              | Pause or release the pointer                                         |
+
+### Weather
+
+Press **O** to cycle through Auto, Clear, Cloudy, Rain, Storm and Fog. Pause and use **Weather** to choose a mode directly. Auto returns to the current point in the weather cycle and respects the Dynamic weather setting. The Rain switch still controls precipitation. Each new game starts in Auto. Rebind the shortcut in **Controls & help**.
 
 ### Parkour
 

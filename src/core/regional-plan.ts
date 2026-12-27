@@ -1,4 +1,5 @@
 // Street-bounded blocks and their parcels. Chunks own whole plans by dry block centre.
+import { influence } from './clusters.ts'
 import { worldgen } from './config.ts'
 import { blockUse, type BlockUse } from './neighbourhoods.ts'
 import { quarter, quarters } from './places.ts'
@@ -161,6 +162,19 @@ function subdivide(x: Span, z: Span, seed: number) {
   for (const [left, right] of columns)
     for (const [front, back] of rows) parcels.push({ left, front, right, back })
   return parcels
+}
+
+/** Resolve the first plot draw once so ridge excavation and tower generation
+ * reserve identical park space without advancing the tower stream. */
+export function parkPlot(x: number, z: number, roll: number) {
+  const { scale, originWeight } = influence(x, z)
+  return (
+    roll <
+    Math.fround(
+      buildings.empty_plot_chance *
+        (scale + originWeight * (buildings.clusters.origin.empty_plot_chance_multiplier - 1)),
+    )
+  )
 }
 
 type Region = Map<string, PlotPlan[]>

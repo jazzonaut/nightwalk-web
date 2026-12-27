@@ -3,8 +3,11 @@
 // one instanced batch with a contact shadow, refilled near the eye.
 
 import * as T from 'three'
+import { RoofSet } from './rain-cover.ts'
 
-import { modelEffects, scenery } from '../core/config.ts'
+import { streetElevation } from '../core/street-elevation.ts'
+import { propBase, restOnPaving, standOnSlab } from './prop-support.ts'
+import { modelEffects, scenery, worldgen } from '../core/config.ts'
 import { lastStop } from '../core/last-stop.ts'
 import { kerbProps } from '../core/obstacles.ts'
 import { refuges } from '../core/refuges.ts'
@@ -14,6 +17,9 @@ import { footways, clear, clearShelterAt, clearKioskAt } from '../core/reservati
 import type { World } from '../core/world.ts'
 import { uploadInstances } from './batch.ts'
 
+import { addStreetHardware } from './models/street-hardware.ts'
+import { streetPrint } from './textures/street-print.ts'
+import hardware from './shaders/street-hardware.glsl?raw'
 import { refineProp } from './refine-prop.ts'
 import { type CityShadows, shadowShader } from './shadows.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
@@ -59,18 +65,29 @@ const propNames = Object.keys(modelUrls) as PropModel[]
 /** Instances per model batch. */
 const batchCapacity = 128
 
+const rooftop = new Set<PropModel>(['cooling', 'dish', 'duct'])
+const loose = new Set<PropModel>(['parcels', 'sacks'])
+
 /** Scratch for distance checks while refilling batches. */
 const instancePosition = new T.Vector3()
 
 // Scales the GLB by `scaleFactor` (scene scale over effect-space scale) and
 // passes a tangent frame for the normal map.
 const vertexShader = `
+#define RIGID_GRADE
 attribute vec4 tangent;
+#ifdef STREET_HARDWARE
+attribute float fitting;
+flat out float fittingId;
+#endif
 uniform float scaleFactor;
 varying vec3 P,N,U,B,local;
 varying vec2 st;
 varying float height;
 void main(){
+  #ifdef STREET_HARDWARE
+  fittingId=fitting;
+  #endif
   local=position;
   st=uv;
   height=position.y;
@@ -90,12 +107,23 @@ uniform float fanSpeed;
 varying vec3 N,U,B,local;
 varying vec2 st;
 varying float height;
+${hardware}
 void main(){
   vec3 base=texture2D(paint,st).rgb;
   vec3 normal=normalize(mat3(U,B,N)*(texture2D(relief,st).xyz*2.-1.));
   vec2 metal=texture2D(finish,st).gb;
   fadeDetail(modelEnd);
-  vec3 eye=normalize(cameraPosition-P);
+  vec3 eye=-normalize(surfaceVector());
+  #ifdef STREET_HARDWARE
+  if(fittingId>0.){
+    float wet=smoothstep(.0,.28,height);
+    #ifdef SHELTER
+    wet*=smoothstep(3.2,3.55,height);
+    #endif
+    gl_FragColor=vec4(fog(fittingSurface(normalize(N),eye,wet)),1.);
+    return;
+  }
+  #endif
   vec3 key=normalize(vec3(-.5,.7,.4));
   float light=.16+.38*max(0.,dot(normal,key));
   float gloss=pow(max(0.,dot(normal,normalize(eye+key))),mix(80.,8.,metal.x));
@@ -115,17 +143,25 @@ void main(){
   float screen=smoothstep(.06,.32,min(base.g,base.b)-base.r);
   // The right tube at Last Stop has failed, leaving a little light from the left.
   float tube=distance(P.xz,faultyMachine.xz)<1.5 ? smoothstep(-.05,.14,-local.x) : 1.;
-  col+=base*(.14+screen*.87*tube);
+  // A shaded interior with two fluorescent shelf lights. Preserve the cans' printed colours.
+  float inside=step(1.38,height)*step(height,2.9)*step(abs(local.x),.555)*step(-.345,local.z);
+  float nearTube=exp(-6.*min(abs(height-2.84),abs(height-2.16)));
+  vec3 face=mix(base,vec3(.41,.44,.416),screen*.91);
+  vec3 caseLight=face*(.39+.74*nearTube)*(.19+.81*tube);
+  col=mix(col+base*.083,caseLight+col*.15,inside);
+  col+=inside*min(streetReflection(reflect(-eye,normalize(N)),2.),vec3(1.))*.14;
   #elif defined(KIOSK)
   float glass=smoothstep(.06,.28,min(base.g,base.b)-base.r);
   vec2 p=local.xy-vec2(0.,1.95);
   float ring=abs(length(p)-.26);
   float sweep=fract(height*.69-time*.35);
   float pattern=1.-smoothstep(.006,.018,min(ring,min(abs(p.x),abs(p.y))));
-  col+=base*(.22+glass*(.13+1.9*pattern+.56*pow(sweep,9.)));
+  col+=base*(.085+glass*(.08+.45*pattern+.16*pow(sweep,9.)));
   #elif defined(SHELTER)
-  float map=smoothstep(.19,.5,min(base.r,base.g));
-  col+=base*(.17+map*1.55);
+  float canopy=smoothstep(3.11,3.31,height);
+  col=mix(col,col*vec3(.56,.52,.57)+vec3(.018,.021,.022),canopy);
+  col+=vec3(.093,.061,.031)*exp(-4.*abs(height-3.18));
+  if(height<1.27)col*=.53;
   #elif defined(COOLING)
   // Twin fan centres in the cooling GLB's original effect space.
   vec2 deck=local.xz-vec2(.1,-.07);
@@ -147,8 +183,10 @@ void main(){
   #elif defined(SACKS)
   col+=base*.23+vec3(.035,.055,.094)*pow(1.-max(0.,dot(normal,eye)),2.);
   #elif defined(CABINET)
-  col+=base*.22;
-  col.r+=smoothstep(.22,.45,base.r-base.g)*.58;
+  col=mix(col,vec3(dot(col,vec3(.25,.62,.13))),.36)+base*.076;
+  col.r+=smoothstep(.22,.45,base.r-base.g)*.31;
+  #elif defined(BIN)
+  col*=vec3(.88,.72,.76);
   #else
   // Remaining props (dish, duct, bin, parcels): a cool skylight rim on upward faces.
   col+=vec3(.022,.042,.08)*pow(1.-max(0.,dot(normal,eye)),3.)*max(normal.y,0.);
@@ -181,7 +219,10 @@ function footprint(
     .rotateX(-Math.PI / 2)
     .translate(0, 0.012, litDisplay ? 1 : name === 'shelter' ? -0.65 : 0)
   const material = new T.ShaderMaterial({
-    defines: litDisplay ? { DISPLAY: 1 } : {},
+    defines: {
+      ...(litDisplay ? { DISPLAY: 1 } : {}),
+      ...(rooftop.has(name) ? { RIGID_GRADE: 1 } : { NATURAL_TERRAIN: 1 }),
+    },
     uniforms: {
       ...uniforms,
       extent: { value: half },
@@ -200,7 +241,12 @@ function footprint(
       void main(){
         coverage=1.-smoothstep(modelEnd*detailFadeStart,modelEnd,distance(detailEye,instanceMatrix[3].xyz));
         local=position.xz;
-        gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position*scaleFactor,1.);
+        vec4 p=instanceMatrix*vec4(position*scaleFactor,1.);
+        #ifndef RIGID_GRADE
+        // Leave the soft shadow and display spill on the pavement under the slab.
+        p.y=${sidewalkTop.toFixed(5)}+position.y*scaleFactor;
+        #endif
+        gl_Position=projectionMatrix*viewMatrix*p;
       }`,
     fragmentShader: `
       varying float coverage;
@@ -226,6 +272,55 @@ function footprint(
   return plane
 }
 
+/** Cast concrete support with a metal rim. The buried skirt reaches below the steepest crossfall. */
+function slab(
+  batch: T.InstancedMesh,
+  base: T.Box3,
+  uniforms: Record<string, T.IUniform>,
+  lighting: string,
+) {
+  const size = base.getSize(new T.Vector3()),
+    center = base.getCenter(new T.Vector3())
+  const depth = (size.x + size.z) * worldgen.relief.max_grade + 0.02
+  const geometry = new T.BoxGeometry(size.x, depth, size.z).translate(
+    center.x,
+    -depth / 2,
+    center.z,
+  )
+  geometry.computeBoundingBox()
+  const material = new T.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+   #define RIGID_GRADE
+   uniform float scaleFactor;
+   varying vec3 P;
+   varying float drop;
+   void main(){
+     P=(instanceMatrix*vec4(position*scaleFactor,1.)).xyz;
+     // Avoid coplanar faces where the whole base sits on level paving.
+     if(abs(instanceMatrix[3].y-${sidewalkTop.toFixed(5)})<.0001) P.y-=.002;
+     drop=-position.y*scaleFactor;
+     gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+   }`,
+    fragmentShader:
+      lighting +
+      `
+    varying float drop;
+    uniform float modelEnd;
+    ${detailFade}
+    void main(){
+      fadeDetail(modelEnd);
+      float rim=1.-smoothstep(.028,.035,drop);
+      float grain=fract(sin(dot(floor(P.xy*72.+P.z*53.),vec2(12.9898,78.233)))*43758.5453);
+      gl_FragColor=vec4(fog(vec3(.026,.032,.049)*(.65+.4*grain+rim)*ambientScale),1.);
+    }`,
+  })
+  const mesh = new T.InstancedMesh(geometry, material, batch.instanceMatrix.count)
+  mesh.instanceMatrix = batch.instanceMatrix
+  mesh.frustumCulled = false
+  batch.add(mesh)
+}
+
 /** A transparent latitude-longitude grid that spins and bobs above the kiosk projector. */
 function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
   const material = new T.ShaderMaterial({
@@ -235,6 +330,7 @@ function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
     blending: T.AdditiveBlending,
     vertexShader: `
       uniform float time;
+      #define RIGID_GRADE
       uniform vec4 orbMotion;
       uniform vec3 orbShape;
       uniform vec3 detailEye;
@@ -253,7 +349,7 @@ function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
       void main(){
         vec2 edge=abs(fract(grid+.5)-.5);
         vec2 line=1.-smoothstep(vec2(.012),vec2(.03)+fwidth(grid),edge);
-        float strength=.055+max(line.x,line.y)*.82;
+        float strength=.018+max(line.x,line.y)*.48;
         gl_FragColor=vec4(.035,1.4,2.1,strength*fade);
       }`,
   })
@@ -274,13 +370,15 @@ function globe(batch: T.InstancedMesh, uniforms: Record<string, T.IUniform>) {
  * world's cells change and batches refill whenever the eye moves `model_step`.
  */
 export class Furnishings {
+  readonly roofs = new RoofSet()
   /** World positions of each cooling unit's fan deck, where the mist plumes rise. */
-  coolingOutlets: T.Vector3[] = []
+  coolingOutlets: (T.Vector3 & { seedHeight: number })[] = []
   /** Optional hook to compile each batch before it joins the scene. */
   prepare?: (mesh: T.InstancedMesh) => Promise<unknown>
   /** Resolves once every model has loaded and joined the scene. */
   readonly ready: Promise<void[]>
 
+  private bases = new Map<PropModel, T.Box3>()
   private placements = new Map(propNames.map((name) => [name, [] as T.Matrix4[]]))
   private batches = new Map<PropModel, T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>>()
   private selection = new Map<PropModel, { visible: StaticInstances; bounds: T.Box3 }>()
@@ -343,6 +441,10 @@ export class Furnishings {
       const plane = (batch.children[0] as T.Mesh).geometry
       if (!plane.boundingBox) plane.computeBoundingBox()
       bounds.copy(batch.geometry.boundingBox!).union(plane.boundingBox!)
+      if (this.bases.has(name)) {
+        const pad = batch.children.at(-1) as T.Mesh
+        bounds.union(pad.geometry.boundingBox!)
+      }
       bounds.min.multiplyScalar(ratio)
       bounds.max.multiplyScalar(ratio)
       if (name === 'kiosk') {
@@ -376,22 +478,27 @@ export class Furnishings {
       const scale = effectSpace[name]
       const { scene: asset } = await loader.loadAsync(modelUrls[name])
       const mesh = asset.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
-      const { geometry, material } = mesh
+      const { geometry: original, material } = mesh
       // Stand the model on y = 0 in effect space.
-      geometry.computeBoundingBox()
-      geometry.translate(0, -geometry.boundingBox!.min.y, 0)
-      geometry.scale(scale, scale, scale)
-      const size = geometry.boundingBox!.getSize(new T.Vector3())
+      original.computeBoundingBox()
+      original.translate(0, -original.boundingBox!.min.y, 0)
+      original.scale(scale, scale, scale)
+      const size = original.boundingBox!.getSize(new T.Vector3())
       this.sizes.set(name, size.length())
-      refineProp(geometry)
+      refineProp(original)
+      const geometry = addStreetHardware(name, original)
       geometry.computeTangents()
 
       const shader = new T.ShaderMaterial({
-        defines: { [name.toUpperCase()]: 1 },
+        defines: {
+          [name.toUpperCase()]: 1,
+          ...(geometry === original ? {} : { STREET_HARDWARE: 1 }),
+        },
         uniforms: {
           ...uniforms,
           ...this.live,
           scaleFactor: { value: 1 },
+          streetPrint: { value: streetPrint() },
           paint: { value: material.map },
           relief: { value: material.normalMap },
           finish: { value: material.metalnessMap },
@@ -408,6 +515,11 @@ export class Furnishings {
       }
       footprint(batch, name, size, shader.uniforms)
       if (name === 'kiosk') globe(batch, shader.uniforms)
+      if (!rooftop.has(name) && !loose.has(name)) {
+        const base = propBase(geometry)
+        this.bases.set(name, base)
+        slab(batch, base, shader.uniforms, lighting)
+      }
       if (this.prepare) await this.prepare(batch)
 
       this.batches.set(name, batch)
@@ -444,8 +556,10 @@ export class Furnishings {
   private placeModels(world: World) {
     const { model_end: modelEnd, model_step: modelStep } = visibility
     this.coolingOutlets = []
+    this.roofs.reset()
     for (const list of this.placements.values()) list.length = 0
     // Reserved pavement areas in the current cell, including props placed so far.
+    let roofDatum = 0
     let occupied: ReturnType<typeof footways>
     const put = (name: PropModel, x: number, y: number, z: number, angle: number) => {
       const matrix = new T.Matrix4().makeRotationY(angle).setPosition(x, y, z)
@@ -461,14 +575,23 @@ export class Furnishings {
           halfDepth = Math.max(orb, bounds.max.z - z, z - bounds.min.z)
         if (name !== 'shelter' && !clear(occupied, x, z, halfWidth, halfDepth)) return
         occupied.push({ x, z, w: halfWidth, d: halfDepth })
+        const scale = scenery.model_scale[name] / effectSpace[name]
+        const base = this.bases.get(name)
+        if (base) standOnSlab(matrix, base, scale)
+        if (name === 'shelter') this.roofs.model(box, matrix, scale)
+        else if (loose.has(name)) restOnPaving(matrix, this.batches.get(name)!.geometry, scale)
+      } else if (rooftop.has(name)) {
+        matrix.elements[13] += roofDatum - streetElevation(x, z)
       }
       this.placements.get(name)!.push(matrix)
       if (name === 'cooling' && box) {
         // Fan deck centre in the cooling GLB's effect space (see the COOLING shader).
         const scale = scenery.model_scale.cooling / effectSpace.cooling
-        this.coolingOutlets.push(
-          new T.Vector3(0.1, box.max.y, -0.07).multiplyScalar(scale).applyMatrix4(matrix),
-        )
+        const outlet = new T.Vector3(0.1, box.max.y, -0.07)
+          .multiplyScalar(scale)
+          .applyMatrix4(matrix)
+        outlet.y += streetElevation(x, z) - streetElevation(outlet.x, outlet.z)
+        this.coolingOutlets.push(Object.assign(outlet, { seedHeight: y + box.max.y * scale }))
       }
     }
 
@@ -488,6 +611,7 @@ export class Furnishings {
         const { min, max } = box
         const width = max.x - min.x,
           depth = max.z - min.z
+        if (min.y === 0) roofDatum = streetElevation((min.x + max.x) / 2, (min.z + max.z) / 2)
         kerbProps(cell.blocks[i], put)
         // Sections are contiguous. Only the top one has an unobstructed roof.
         if (

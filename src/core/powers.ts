@@ -67,7 +67,7 @@ export class Powers {
     }
     const eye = game.eye
     const normal = new Vector3()
-    this.centre.copy(game.world.hit(eye, game.dir, cfg.well_range_m, normal, game.room))
+    this.centre.copy(game.world.sight(eye, game.dir, cfg.well_range_m, normal, game.room))
     // Float above the road and keep the event horizon clear of a targeted wall.
     if (normal.y <= 0) this.centre.addScaledVector(normal, cfg.core_radius_m)
     this.centre.y = Math.max(

@@ -14,6 +14,7 @@ import lampShader from './shaders/vehicle-lamps.glsl?raw'
 
 /** Shared vertex shader; `DISTANT` selects the low-detail vertex-colour path. */
 const vertexShader = `
+#define RIGID_GRADE
 attribute vec4 state;
 #ifndef DISTANT
 attribute vec4 tangent;

@@ -9,7 +9,7 @@ import type { Motor } from './motor.ts'
 import { wayHeight } from './skyway-network.ts'
 import { motorwayCell, motorwayHeight, type Chord } from './motorways.ts'
 import { chunkSize } from './roads.ts'
-import { groundHeight } from './terrain.ts'
+import { localFloor } from './terrain.ts'
 
 const driving = roadTraffic.driving,
   gravity = physics.movement.gravity
@@ -456,7 +456,7 @@ export class Suspension {
     const x = v.p.x + offset.x,
       z = v.p.z + offset.z
     return Math.max(
-      roadLevel + groundHeight(x, z),
+      roadLevel + localFloor(x, z, false, false, v.p.y),
       wayHeight(x, z, v.p.y + v.height / 2),
       motorwayHeight(this.decks, x, z, v.p.y + v.height / 2),
     )

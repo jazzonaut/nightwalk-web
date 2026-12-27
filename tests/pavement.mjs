@@ -36,6 +36,41 @@ try {
       g.world.update(g.position)
       v.draw(g, 0, 4, 'game', wet)
     }
+    // Inspect the actual packed signs in a steep three-metre lane. Both
+    // faces and the metalwork must step together between consecutive bays.
+    const { dressPassage } = await import('/src/render/laneways.ts')
+    const { StreetKit } = await import('/src/render/street-kit.ts')
+    const { streetElevation } = await import('/src/core/street-elevation.ts')
+    const kit = new StreetKit(new v.scene.constructor(), '', v.city.uniforms, 256)
+    const lane = {
+      across: true,
+      line: 933.16,
+      start: -465.5,
+      end: -441,
+      width: 3,
+      ward: 7,
+      seed: 1576552141,
+      covered: false,
+    }
+    dressPassage(kit, lane, [], [])
+    let beam,
+      faces = 0
+    const m = kit.instanceMatrix.array
+    for (let i = 0; i < kit.count; i++) {
+      const j = 16 * i
+      const datum = kit.details.getZ(i)
+      if (Math.abs(m[j + 10] - lane.width) < 1e-5) {
+        beam = datum
+        if (Math.abs(beam - streetElevation(m[j + 12], lane.line)) > 1e-4)
+          throw Error('Crossbeam missed its bay')
+      }
+      const tag = kit.details.getX(i)
+      if (tag >= 42 && tag < 74) {
+        if (datum !== beam) throw Error('Detached sign face')
+        faces++
+      }
+    }
+    if (faces !== 8 || kit.datum !== -1) throw Error('Missing sign or leaked passage elevation')
     // Look along the slats at the end of the riverwalk bench.
     window.pose([42, 1.12, -69.8, -2.04, -0.29])
     const { checkBoxEnds } = await import('/tests/boxEnds.mjs')

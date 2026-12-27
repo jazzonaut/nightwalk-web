@@ -19,6 +19,8 @@ import {
 import { Batch, uploadInstances } from './batch.ts'
 import { paintBridgeSide, bridgeStyle, paintPortals, quayInterval } from './bridges.ts'
 import { pavementVertex, sidewalkTop } from './pavement.ts'
+import type { Lake } from '../core/lakes.ts'
+import { LakeSurface } from './lake-surface.ts'
 import { RiverTerrain } from './river-terrain.ts'
 import { StaticInstances, type CameraVolumes } from './visibility.ts'
 import fade from './shaders/detail-fade.glsl?raw'
@@ -201,6 +203,7 @@ export class Waterways {
   private table = new T.DataTexture(this.data, cols, rows / 2, T.RGBAFormat, T.FloatType)
   /** Table origin as (first knot index, first bank id). */
   private origin = new T.Vector2()
+  private lakes: LakeSurface
   private terrain: RiverTerrain
   private furniture: Batch
   private hardware: Batch
@@ -245,6 +248,7 @@ export class Waterways {
     groundFragment: string,
   ) {
     // Creation order sets scene order, which sets draw order. Keep it stable.
+    this.lakes = new LakeSurface(plots, atmosphereShader, uniforms)
     this.terrain = new RiverTerrain(scene, atmosphereShader, uniforms)
 
     // Parent the walk to the pavement so both leave the mirror pass together.
@@ -327,10 +331,11 @@ export class Waterways {
    * new chunk. Instances are written row by row (channel id), then column by
    * column (knot), then bridges for that row, so instance order is stable.
    */
-  update(eye: T.Vector3) {
+  update(eye: T.Vector3, time = 0, lakes: Lake[] = []) {
+    this.lakes.update(lakes)
     const chunkX = Math.floor(eye.x / chunkSize),
       chunkZ = Math.floor(eye.z / chunkSize)
-    if (chunkX === this.chunkX && chunkZ === this.chunkZ) return
+    if (chunkX === this.chunkX && chunkZ === this.chunkZ) return this.terrain.moveCabins(time)
     this.chunkX = chunkX
     this.chunkZ = chunkZ
     this.walk.count = this.walls.count = 0
@@ -343,7 +348,8 @@ export class Waterways {
     const start = Math.floor(x / river.sample_step) - halfColumns,
       first = pairAt(z) - 2 * Math.ceil(halfRows / 2)
     this.origin.set(start, first)
-    this.terrain.update(x, z)
+    this.terrain.update(x, z, lakes)
+    this.terrain.moveCabins(time)
 
     this.seats.length = 0
     this.placeWalls(first, start)

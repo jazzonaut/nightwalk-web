@@ -1,7 +1,4 @@
 // The same transforms as the city pass, including each vehicle's interpolated roll.
-#ifdef RAGDOLL
-attribute float _rig;
-#endif
 #ifdef FRAME
 attribute mat4 frame;
 #else
@@ -15,12 +12,8 @@ void main(){
 #ifdef FRAME
     vec4 world=frame*vec4(position,1.);
 #else
-    vec3 p=position,n=normal;
-    #ifdef RAGDOLL
-    skinPedestrian(p,n,_rig);
-    #endif
-    vec4 world=instanceMatrix*vec4(p,1.);
-    surface=mat3(instanceMatrix)*n;
+    vec4 world=instanceMatrix*vec4(position,1.);
+    surface=mat3(instanceMatrix)*normal;
 #endif
     point=world.xyz;
     distanceToEye=distance(point,cameraPosition);

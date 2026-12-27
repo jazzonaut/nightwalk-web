@@ -351,7 +351,8 @@ export class InteriorArt extends Batch {
       128,
       new T.ShaderMaterial({
         uniforms: { atlas: { value: artwork() } },
-        vertexShader: `varying vec2 st;varying float light;
+        vertexShader: `#define ROOM_GRADE
+varying vec2 st;varying float light;
     void main(){
      float i=instanceColor.x;
      st=(vec2(mod(i,4.),4.-floor(i/4.))+.012+uv*.976)/vec2(4.,5.);

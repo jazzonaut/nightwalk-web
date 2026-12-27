@@ -1,6 +1,7 @@
 // Merged Metalwork models for the civic public spaces listed in core/places.ts `spaces`.
 // Each design is built once per side of the court's centre line (x = 0); most halves mirror.
 
+import { winterGarden, cascadeFountain } from './models/civic-gardens.ts'
 import { furnitureAxis } from '../core/public-spaces.ts'
 import { basket } from '../core/streetball.ts'
 import {
@@ -12,7 +13,6 @@ import {
   steel,
   brass,
   porcelain,
-  copper,
   warm,
   ice,
   red,
@@ -21,8 +21,8 @@ import {
 const { sin, cos } = Math
 
 // Negative paint indices select optical finishes in the river shader (see metalwork.ts).
-const water = -8,
-  court = -9
+const court = -9,
+  timber = -15
 
 /** Distance in metres from the court centre line to each half's furniture axis. */
 const halfOffset = furnitureAxis
@@ -37,59 +37,6 @@ const Space = {
   CraneYard: 6,
   QuayPromenade: 7,
 } as const
-
-/** Glasshouse arches with a slate planting bed and copper-stemmed foliage. */
-function winterGarden(m: Metalwork, x: number) {
-  m.box([x, 0.33, 0], [2.48, 0.58, 11.48], slate)
-  for (const s of sides) m.box([x + s * 1.22, 0.64, 0], [0.065, 0.093, 11.56], brass)
-  for (let i = -3; i <= 3; i++) {
-    const z = i * 1.62
-    for (let j = 0; j < 13; j++) {
-      const angle = (tau * j) / 13 + i,
-        radius = 0.54 + 0.23 * cos(j * 4)
-      const leafAt: Point = [
-        x + radius * cos(angle),
-        1.53 + 0.61 * sin(j * 7 + i),
-        z + radius * sin(angle),
-      ]
-      m.rod([x, 0.62, z], leafAt, 0.023, copper)
-      m.box(leafAt, [0.16, 0.049, 0.52], j % 3 ? 0x499969 : 0x70b689, -0.62, -angle + 0.5)
-      if (j % 4 === 0) m.orb(leafAt, [0.071, 0.12, 0.071], warm)
-    }
-    for (let j = 0; j < 16; j++) {
-      const arch = (k: number): Point => [
-        x + 1.52 * cos((k * Math.PI) / 16),
-        2.62 + 1.48 * sin((k * Math.PI) / 16),
-        z,
-      ]
-      m.rod(arch(j), arch(j + 1), 0.061, brass)
-    }
-    for (const s of sides) m.rod([x + 1.52 * s, 0, z], [x + 1.52 * s, 2.62, z], 0.065, steel)
-  }
-  m.rod([x, 4.1, -5], [x, 4.1, 5], 0.093, brass)
-}
-
-/** Two tiered basins per side with a ring of parabolic water jets. */
-function cascadeFountain(m: Metalwork, x: number) {
-  for (const s of sides) {
-    const z = s * 3.74
-    m.drum([x, 0.26, z], 1.68, 0.46, slate, 1.85)
-    m.ring([x, 0.51, z], 1.8, 0.102, brass, true)
-    m.drum([x, 0.51, z], 1.74, 0.05, water)
-    m.drum([x, 1.05, z], 0.51, 1.13, copper, 0.17)
-    m.drum([x, 1.75, z], 0.2, 0.41, brass, 0.87)
-    m.ring([x, 1.96, z], 0.87, 0.062, ice, true)
-    for (let i = 0; i < 12; i++) {
-      const angle = (i * tau) / 12
-      const jet = (t: number): Point => [
-        x + (1.52 - t * 1.46) * cos(angle),
-        0.52 + t * 1.49 + 5.5 * t * (1 - t),
-        z + (1.52 - t * 1.46) * sin(angle),
-      ]
-      for (let j = 0; j < 12; j++) m.rod(jet(j / 12), jet((j + 1) / 12), 0.026, water)
-    }
-  }
-}
 
 /** Basketball hoop facing the court centre. `side` is -1 or 1. */
 function streetballHoop(m: Metalwork, x: number, side: number) {
@@ -197,19 +144,22 @@ function craneYard(m: Metalwork, x: number, side: number) {
 
 /** Timber boardwalk with lamp bollards, swagged chains, life rings and benches. */
 function quayPromenade(m: Metalwork, x: number, side: number) {
-  for (let j = -8; j <= 8; j++) m.box([x, 0.067, j * 0.72], [3, 0.063, 0.698], 0x87513a)
+  for (let j = -25; j <= 25; j++) m.box([x, 0.067, j * 0.24], [3, 0.063, 0.233], timber)
   for (let i = -3; i <= 3; i++) {
     const z = i * 1.84
     m.drum([x + side, 0.64, z], 0.18, 1.21, steel)
     m.drum([x + side, 1.25, z], 0.22, 0.12, brass)
     m.drum([x + side, 1.37, z], 0.12, 0.18, warm)
+    m.drum([x + side, 1.49, z], 0.17, 0.064, slate)
+    m.drum([x + side, 0.155, z], 0.239, 0.13, slate)
     if (i === 3) continue
     const chain = (t: number): Point => [x + side, 1.13 - 0.32 * sin(t * Math.PI), z + t * 1.84]
     for (let j = 0; j < 8; j++) m.rod(chain(j / 8), chain((j + 1) / 8), 0.031, brass)
   }
   for (const s of sides) {
     m.ring([x + side * 0.78, 0.73, s * 3.68], 0.41, 0.113, 0xff631f)
-    m.box([x, 0.44, s * 3.68], [0.6, 0.15, 2.13], brass)
+    for (let i = -2; i <= 2; i++)
+      m.box([x + i * 0.124, 0.464, s * 3.68], [0.112, 0.105, 2.13], timber)
     for (const t of sides) m.box([x, 0.28, s * 3.68 + t * 0.84], [0.39, 0.37, 0.13], slate)
   }
 }

@@ -111,6 +111,7 @@ export function applyVehicleBlast(game: Game, origin: Vector3) {
   game.takeBlast(amount)
   if (game.range?.health.dead || game.street.aboard || game.vertical.riding) return
   game.resting = undefined
+  game.incline = undefined
   game.riddenCable = undefined
   game.street.surf = undefined
   game.ground = false

@@ -3,7 +3,9 @@
 
 import { Box3, Ray, Triangle, Vector3 } from 'three'
 
+import { streetElevation } from './street-elevation.ts'
 import { worldgen } from './config.ts'
+import { uplandAt, uplandHit } from './uplands.ts'
 import { hash, Rng } from './seed.ts'
 import {
   bankExtent,
@@ -256,6 +258,7 @@ export function retainingWalls(
  * `range` when nothing is hit. Writes the surface normal to `normal` on a hit.
  */
 export function terrainHit(ray: Ray, range: number, normal?: Vector3) {
+  range = uplandHit(ray, range, normal)
   const end = ray.at(range, new Vector3())
   if (Math.min(ray.origin.y, end.y) > Math.max(waterways.deck_rise, waterways.island_height[1]))
     return range
@@ -315,9 +318,15 @@ const down = new Ray(new Vector3(), new Vector3(0, -1, 0))
 /**
  * Walkable ground height at (x, z) in metres: street level, a deck, an island, or the wading
  * riverbed below the water line. In `flight` water counts as street level; `below` ignores
- * decks for a player underneath one.
+ * decks for a player underneath one. Pass the previous elevation in metres to select the
+ * hillside above a street gallery. The default keeps pedestrians on the street.
  */
-export function groundHeight(x: number, z: number, flight = false, below = false) {
+export function localFloor(x: number, z: number, flight = false, below = false, elevation = 0) {
+  // Streets pass beneath the hills. Only bodies above the vault use the ridge.
+  if (elevation >= worldgen.uplands.clearance_m) {
+    const hill = uplandAt(x, z)
+    if (hill) return hill.height(x, z)
+  }
   const id = pairAt(z)
   const edge = shoreDistance(x, z)
   const road = bridgeDistance(x)
@@ -340,7 +349,13 @@ export function groundHeight(x: number, z: number, flight = false, below = false
     : -waterways.water_drop_m - Math.min(-edge, road, waterways.wading_depth)
 }
 
+/** Surface elevation above the river datum, in metres. Optional altitude selects the upper trail. */
+export function groundHeight(x: number, z: number, flight = false, below = false, altitude = 0) {
+  const datum = streetElevation(x, z)
+  return datum + localFloor(x, z, flight, below, altitude - datum)
+}
+
 /** Water depth in metres at (x, z), 0 on land. */
 export function waterDepth(x: number, z: number) {
-  return Math.max(0, -waterways.water_drop_m - groundHeight(x, z))
+  return Math.max(0, -waterways.water_drop_m - localFloor(x, z))
 }

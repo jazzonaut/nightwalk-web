@@ -1,6 +1,7 @@
 // Screen-space contact shadows in creases, applied as the scene enters the composer.
 // projectionInfo holds projection[14], projection[10] and the vertical focal length in pixels.
-uniform sampler2D tDiffuse,sceneDepth;
+uniform sampler2D tDiffuse,sceneDepth,airMap;
+uniform bool weatherVisible;
 uniform vec3 projectionInfo;
 uniform float contactRadius,contactStrength;
 varying vec2 vUv;
@@ -15,6 +16,24 @@ float valley(vec2 stepUV,float z,float span){
     float gap=max(abs(dz.x),abs(dz.y));
     vec2 slope=dz*inversesqrt(dz*dz+span*span);
     return max(0.,slope.x+slope.y-.08)*(1.-smoothstep(.45,1.,gap/contactRadius));
+}
+// Reject sky samples across a foreground edge, including sub-texel railings.
+vec4 weather(float z){
+    vec2 size=vec2(textureSize(airMap,0));
+    vec2 p=vUv*size-.5;
+    vec2 f=fract(p);
+    vec4 air=vec4(0.);
+    float total=0.;
+    for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+        vec2 offset=vec2(i,j);
+        vec2 uv=(floor(p)+offset+.5)/size;
+        vec2 w=mix(1.-f,f,offset);
+        float delta=12.*(distanceAt(uv)-z)/max(1.,z);
+        float weight=w.x*w.y/(1.+delta*delta);
+        air+=texture2D(airMap,uv)*weight;
+        total+=weight;
+    }
+    return air/max(total,.03);
 }
 void main(){
     vec3 color=texture2D(tDiffuse,vUv).rgb;
@@ -35,5 +54,6 @@ void main(){
     #ifdef SEARCHLIGHT
     color+=searchlight(vUv,distanceAt(vUv),color);
     #endif
-    gl_FragColor=vec4(color,1.);
+    vec4 air=weatherVisible?weather(distanceAt(vUv)):vec4(0.);
+    gl_FragColor=vec4(color*(1.-air.a)+air.rgb,1.);
 }

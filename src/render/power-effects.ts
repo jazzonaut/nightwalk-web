@@ -7,8 +7,6 @@ import { hall } from '../core/skywalks.ts'
 import { Batch } from './batch.ts'
 import type { View } from './view.ts'
 import { bodyStyles } from './motor-models.ts'
-import { poseDefines } from './ragdoll-poses.ts'
-import ragdollSkin from './shaders/ragdoll.glsl?raw'
 import vertexShader from './shaders/spectral.vert.glsl?raw'
 import fragmentShader from './shaders/spectral.frag.glsl?raw'
 import wallField from './shaders/wall-run.glsl?raw'
@@ -73,6 +71,7 @@ class Scan {
   }
 
   constructor(walls: T.InstancedMesh) {
+    this.vehicle.defines.RIGID_GRADE = 1
     const edges = new T.EdgesGeometry(walls.geometry)
     this.lines.setAttribute('position', edges.getAttribute('position'))
     this.lines.setAttribute('frame', walls.instanceMatrix)
@@ -85,14 +84,19 @@ class Scan {
     if (!batch.count || !batch.visible) return
     let mesh = this.copies.get(batch)
     if (!mesh) {
-      if (batch.name === 'ragdoll' && batch.material instanceof T.ShaderMaterial) {
+      // Share the complete pedestrian rig, including shoes, hats and solved ragdolls.
+      if (material === this.human && batch.material instanceof T.ShaderMaterial) {
+        const source = batch.material
         material = this.material(0xff9546)
-        material.vertexShader = ragdollSkin + vertexShader
-        Object.assign(material.defines, poseDefines)
-        material.uniforms.jointFrames = batch.material.uniforms.jointFrames
+        material.vertexShader = source.vertexShader
+        material.vertexColors = source.vertexColors
+        material.side = source.side
+        material.defines = { ...source.defines, SPECTRAL: 1 }
+        if (source.uniforms.jointFrames) material.uniforms.jointFrames = source.uniforms.jointFrames
       }
       mesh = new T.InstancedMesh(batch.geometry, material, 0)
       mesh.instanceMatrix = batch.instanceMatrix
+      mesh.instanceColor = batch.instanceColor
       mesh.frustumCulled = false
       this.scene.add(mesh)
       this.copies.set(batch, mesh)

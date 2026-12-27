@@ -3,6 +3,8 @@
 // jets, tyre spray and garage effects drawn around them. Rebuilt from simulation state each frame.
 
 import * as T from 'three'
+
+import { alignToRoad, axlesFor } from './road-pose.ts'
 import motorDetail from './shaders/motor-detail.glsl?raw'
 import { firstPanel, paintFleet, panelHeight } from './textures/fleet.ts'
 
@@ -28,6 +30,8 @@ import {
   vehicleBody,
   signalModel,
   platformModel,
+  platformHeight,
+  platformPaving,
   bayMark,
   worksModel,
   robot,
@@ -44,6 +48,12 @@ import { TyreSpray } from './tyre-spray.ts'
 import type { CameraVolumes } from './visibility.ts'
 
 const V = T.Vector3
+const contacts = Object.fromEntries(
+  Object.entries(roadTraffic.fleet).map(([kind, [length]]) => [
+    kind,
+    axlesFor(kind as Kind, length),
+  ]),
+)
 
 // Both courier LODs were authored in a 1.45 m envelope with the origin at tyre contact.
 const bikeScale = roadTraffic.fleet.bike[2] / 1.45
@@ -525,6 +535,7 @@ export class Motors {
     air: { shader: string; uniforms: Record<string, T.IUniform> },
   ) {
     const material = new T.ShaderMaterial({
+      defines: { RIGID_GRADE: 1 },
       vertexColors: true,
       uniforms: {
         ...air.uniforms,
@@ -544,9 +555,16 @@ export class Motors {
     for (const style of bodyStyles) this.addPool(material, style, motorModel(style))
     this.addPool(material, 'stopSign', stopSign())
     this.addPool(material, 'signal', signalModel())
+    const marking = new T.ShaderMaterial({
+      vertexColors: true,
+      uniforms: material.uniforms,
+      vertexShader: vertex,
+      fragmentShader: material.fragmentShader,
+    })
     for (const airborne of [false, true]) {
       this.addPool(material, airborne ? 'skyStop' : 'busStop', platformModel(airborne))
-      this.addPool(material, airborne ? 'skyMark' : 'busMark', bayMark(airborne))
+      this.addPool(marking, airborne ? 'skyPaving' : 'busPaving', platformPaving(airborne))
+      this.addPool(marking, airborne ? 'skyMark' : 'busMark', bayMark(airborne))
     }
     this.addPool(material, 'works', worksModel())
     this.addPool(material, 'rider', commuter(false))
@@ -807,6 +825,9 @@ export class Motors {
       position.add(scratchPoint.set(0, -car.height / 2, 0).applyQuaternion(rotation))
     } else orient(yaw, car.pitch)
 
+    const axles = contacts[car.kind]
+    position.y += alignToRoad(position, yaw, rotation, axles[0], axles[axles.length - 1])
+
     // Lamp mode: -1 parked (off), 2 reversing, else 1 when braking. Indicator: -1 or 1 for a
     // side, 2 for hazards; a lane change signals towards the inner lane.
     const indicator =
@@ -873,11 +894,9 @@ export class Motors {
     }
 
     // Ground patches lie flat on the road surface under a tilted physics vehicle.
-    if (suspension) {
-      orient(yaw)
-      position.lerpVectors(car.p, car.prev, lag)
-      position.y = suspension.surface
-    }
+    orient(yaw)
+    position.lerpVectors(car.p, car.prev, lag)
+    if (suspension) position.y = suspension.surface
     if (energy > 0)
       this.glowPatches.put(
         onVehicle(0, 0.05, rear - jetLength / 2),
@@ -998,6 +1017,8 @@ export class Motors {
         time,
         true,
         travel,
+        undefined,
+        'street',
       )
     else this.placeRider(worker, van.id)
 
@@ -1072,9 +1093,14 @@ export class Motors {
       const air = stop.line === 'A02'
       orient(Math.atan2(stop.lane.X, stop.lane.Z))
       this.put(air ? 'skyMark' : 'busMark', stop.p)
+      this.put(air ? 'skyPaving' : 'busPaving', stop.kerb)
+      // Raise the rigid shelter where the rear bench faces uphill. The
+      // timetable, shell and seat move together, leaving paint at road height.
+      const shelter = scratchPoint.copy(stop.kerb)
+      shelter.y = platformHeight(stop)
       this.put(
         air ? 'skyStop' : 'busStop',
-        stop.kerb,
+        shelter,
         white,
         0,
         stop.line === 'A02' ? 0 : coaches.indexOf(stop.line) * 4,
@@ -1178,6 +1204,7 @@ export class Motors {
     for (const rider of this.traffic.cycles.riders) {
       rotation.setFromEuler(euler.set(0, rider.yaw, rider.lean, 'YXZ'))
       scratchPoint.set(rider.x, sidewalkTop, rider.z)
+      scratchPoint.y += alignToRoad(scratchPoint, rider.yaw, rotation, -0.55, 0.55)
       if (this.people) this.people.ride(scratchPoint, rotation, rider.wheelDistance, rider.variant)
       else this.put('cycle', scratchPoint)
       orient(rider.yaw)
