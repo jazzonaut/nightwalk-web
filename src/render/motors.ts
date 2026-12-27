@@ -535,7 +535,7 @@ export class Motors {
     air: { shader: string; uniforms: Record<string, T.IUniform> },
   ) {
     const material = new T.ShaderMaterial({
-      defines: { RIGID_GRADE: 1 },
+      defines: { RIGID_GRADE: 1, MOTOR_GRADE: 1 },
       vertexColors: true,
       uniforms: {
         ...air.uniforms,
@@ -826,7 +826,14 @@ export class Motors {
     } else orient(yaw, car.pitch)
 
     const axles = contacts[car.kind]
-    position.y += alignToRoad(position, yaw, rotation, axles[0], axles[axles.length - 1])
+    position.y += alignToRoad(
+      position,
+      yaw,
+      rotation,
+      axles[0],
+      axles[axles.length - 1],
+      this.view.fold?.courts,
+    )
 
     // Lamp mode: -1 parked (off), 2 reversing, else 1 when braking. Indicator: -1 or 1 for a
     // side, 2 for hazards; a lane change signals towards the inner lane.

@@ -37,6 +37,8 @@ const span = roads.major_spacing,
 /** Platform and shaft dimensions in metres. Car floors butt into the outer edge. */
 export const courtKit = {
   half: 6,
+  pierBase: 5,
+  wingDepth: 5.8,
   edge: 13,
   lift: 11.2,
   width: 2.6,
@@ -234,7 +236,7 @@ function highStreet(c: Court, put: Put, y: number) {
 // The homes behind the market support Lantern Row. The recess leaves the
 // existing west rail and its lamp columns outside the shop windows.
 function atrium(c: Court, put: Put, y: number) {
-  const base = c.market - 5.8
+  const base = c.market - courtKit.wingDepth
   const cap = y - 9.8
   put('arcade', -11.52, (base + cap) / 2, 0, 4.24, cap - base, 36)
   for (const level of terraceLevels(c)) {
@@ -488,7 +490,15 @@ function residential(c: Court, put: Put, s: number) {
         : c.upper + storey * (2 + (hash(c.seed, s, a) % 5))
     let low = c.market - storey - 1.02
     // Piers are inset from the original doors at the street corners.
-    put('pier', a * 13.87, (low + 5) / 2, v + s * 3.72, 1.08, low - 5, 1.38)
+    put(
+      'pier',
+      a * 13.87,
+      (low + courtKit.pierBase) / 2,
+      v + s * 3.72,
+      1.08,
+      low - courtKit.pierBase,
+      1.38,
+    )
     for (const y of c.middle ? [c.market, c.middle, c.upper] : [c.market, c.upper]) {
       put('wing', u, (low + y - 1.02) / 2, v, 5.84, y - 1.02 - low, 11.98)
       for (const t of signs) put('post', a * 8.98, y + 2.8, v + t * 4.94, 0.56, 5.6, 0.56)

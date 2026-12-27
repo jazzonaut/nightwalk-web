@@ -1,5 +1,6 @@
 // Rigid road poses for vehicles whose original model origin is at tyre contact.
 import { Quaternion, Vector3 } from 'three'
+import type { CourtSurface } from './court-surface.ts'
 import { streetElevation } from '../core/street-elevation.ts'
 import type { Kind } from '../core/motor.ts'
 
@@ -19,17 +20,22 @@ export function alignToRoad(
   rotation: Quaternion,
   rear: number,
   front: number,
+  courts?: CourtSurface,
 ) {
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw)
-  const base = streetElevation(p.x, p.z)
+  function sample(x: number, z: number) {
+    const ground = streetElevation(x, z)
+    return courts?.datum(x, p.y, z, ground) ?? ground
+  }
+  const base = sample(p.x, p.z)
   let run = 1,
     grade = 0,
     back = 0
   // Project the rigid wheelbase onto the horizontal plane at a change of grade.
   for (let i = 0; i < 3; i++) {
-    back = streetElevation(p.x + rear * run * dx, p.z + rear * run * dz) - base
-    const ahead = streetElevation(p.x + front * run * dx, p.z + front * run * dz) - base
+    back = sample(p.x + rear * run * dx, p.z + rear * run * dz) - base
+    const ahead = sample(p.x + front * run * dx, p.z + front * run * dz) - base
     grade = (ahead - back) / ((front - rear) * run)
     if (!grade) break
     run = 1 / Math.hypot(1, grade)

@@ -2,6 +2,8 @@
 import type { Room } from '../core/interior.ts'
 import type { World } from '../core/world.ts'
 import * as T from 'three'
+import { CourtSurface, courtBase, courtHalfWidth } from './court-surface.ts'
+import { courtKit } from '../core/sky-courts.ts'
 import { StreetSurface } from './street-surface.ts'
 import { streetElevation } from '../core/street-elevation.ts'
 import { gameplay, worldgen } from '../core/config.ts'
@@ -12,6 +14,10 @@ const cfg = gameplay.powers
 const flatRadius = Math.max(0, worldgen.relief.downtown_radius_m - worldgen.roads.major_spacing)
 const flatSquared = flatRadius ** 2
 const foldVertex = shader
+  .replaceAll('COURT_SPAN', worldgen.roads.major_spacing.toFixed(6))
+  .replaceAll('COURT_WIDTH', courtHalfWidth.toFixed(6))
+  .replaceAll('COURT_BASE', courtBase.toFixed(6))
+  .replaceAll('COURT_KERB', courtKit.pierBase.toFixed(6))
   .replace('FLAT_SQUARED', flatSquared.toFixed(5))
   .replace('SUMMIT_SCALE', (Math.max(1, worldgen.relief.summit_m) / 257).toFixed(10))
   .replace('FOLD_ROAD_Y', worldgen.roads.road_height.toFixed(6))
@@ -20,6 +26,7 @@ const foldVertex = shader
 /** Curvature follows camera yaw. Simulation, shadow maps and sky stay in flat space. */
 export class CityFold {
   private streets = new StreetSurface()
+  readonly courts = new CourtSurface()
   private roomFootprint = { value: new T.Vector4(1, 1, -1, -1) }
   private roomLevel = { value: new T.Vector2() }
 
@@ -62,6 +69,11 @@ export class CityFold {
   update(camera: T.Camera, phase: number, world?: World, door?: { x: number; z: number }) {
     this.eye.copy(camera.position)
     this.streets.update(this.eye, world)
+    if (world) {
+      this.courts.update(world.courts, this.eye.x, this.eye.z)
+      const origin = this.streets.origin.value
+      origin.z = this.courts.eyeDatum(this.eye.x, this.eye.y, this.eye.z, origin.z)
+    }
     if (door) this.streets.origin.value.z = streetElevation(door.x, door.z)
     const direction = camera.getWorldDirection(this.forward)
     direction.y = 0
@@ -98,6 +110,8 @@ export class CityFold {
       program.uniforms.roomFootprint = this.roomFootprint
       program.uniforms.roomLevel = this.roomLevel
       program.uniforms.cityFold = this.uniform
+      program.uniforms.courtLevels = this.courts.texture
+      program.uniforms.courtOrigin = this.courts.origin
       program.uniforms.streetDatum = this.streets.texture
       program.uniforms.terraces = this.streets.terrace
       program.uniforms.parcelGrid = this.streets.limits
@@ -120,7 +134,11 @@ export class CityFold {
       Math.hypot(p.x, p.z) + sphere.radius < flatRadius
     )
       return sphere
-    p.y += streetElevation(p.x, p.z) - this.streets.origin.value.z
+    const ground = streetElevation(p.x, p.z)
+    // Keep both the surrounding buildings and the displaced court visible.
+    const delta = this.courts.datum(p.x, p.y, p.z, ground) - ground
+    p.y += ground + delta / 2 - this.streets.origin.value.z
+    sphere.radius += Math.abs(delta) / 2
     // A slope can move the far side of the object by at most its horizontal
     // radius times the terrain gradient. Both axes can slope simultaneously.
     sphere.radius *= 1 + Math.SQRT2 * worldgen.relief.max_grade

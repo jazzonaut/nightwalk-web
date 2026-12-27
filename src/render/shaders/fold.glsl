@@ -24,6 +24,31 @@ float gradeHeight(vec2 xz){
     float south=texelFetch(streetDatum,cell+ivec2(0,1),0).r;
     return corner*abs(1.-s)+dot(vec2(east,south),upper?1.-f.yx:f);
 }
+#if defined(COURT_GRADE) || defined(ANCHORED_GRADE) || defined(MOTOR_GRADE) || defined(CONTACT_GRADE)
+uniform highp sampler2D courtLevels;
+uniform vec2 courtOrigin;
+// Mirror CourtSurface. Only the approaches and ground-level supports take up relief.
+float courtHeight(vec3 p,float datum){
+    if(p.y<=COURT_KERB)return datum;
+    vec2 address=floor(p.xz/vec2(2.*COURT_SPAN,COURT_SPAN)+vec2(.5,0.));
+    #if !defined(COURT_GRADE) || defined(APPROACH_GRADE) || defined(CABIN_GRADE)
+    if(abs(p.x-address.x*2.*COURT_SPAN)>=COURT_WIDTH)return datum;
+    #endif
+    ivec2 cell=ivec2(address-courtOrigin);
+    if(any(lessThan(cell,ivec2(0)))||any(greaterThanEqual(cell,textureSize(courtLevels,0))))return datum;
+    vec4 c=texelFetch(courtLevels,cell,0);
+    if(c.w==0.)return datum;
+    #if defined(COURT_GRADE) && !defined(APPROACH_GRADE) && !defined(CABIN_GRADE)
+    // The projecting arches, wings and eaves belong to the same rigid shell.
+    return mix(datum,c.z,clamp((p.y-COURT_KERB)/(COURT_BASE-COURT_KERB),0.,1.));
+    #else
+    float edge=(address.y+step(c.x,p.z))*COURT_SPAN;
+    float along=1.-smoothstep(c.y,abs(edge-c.x),abs(p.z-c.x));
+    float base=clamp((p.y-COURT_KERB)/(COURT_BASE-COURT_KERB),0.,1.);
+    return mix(datum,c.z,along*base*(1.-smoothstep(c.w,c.w+parcelGrid.z,p.y)));
+    #endif
+}
+#endif
 void main(){
     cityRise=0.;
     flatCityVertex();
@@ -90,6 +115,16 @@ void main(){
     #endif
     #ifdef FITTING_GRADE
     if(spec.z>=0.)altitude=spec.z-streetGrid.z;
+    #endif
+    #ifdef COURT_GRADE
+    vec3 site=cameraPosition+relative;
+    #ifdef CABIN_GRADE
+    site=modelMatrix[3].xyz;
+    altitude=gradeHeight(site.xz)-streetGrid.z;
+    #endif
+    altitude=courtHeight(site,altitude+streetGrid.z)-streetGrid.z;
+    #elif defined(ANCHORED_GRADE) || defined(MOTOR_GRADE) || defined(CONTACT_GRADE)
+    altitude=courtHeight(instanceMatrix[3].xyz,altitude+streetGrid.z)-streetGrid.z;
     #endif
     cityRise=altitude;
     #ifdef PAVEMENT_GRADE

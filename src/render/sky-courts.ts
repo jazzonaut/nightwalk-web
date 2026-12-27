@@ -47,11 +47,25 @@ const gardenGlass = new T.MeshBasicMaterial({
   depthWrite: false,
   side: T.DoubleSide,
 })
+gardenGlass.onBeforeCompile = (shader) => {
+  shader.vertexShader = '#define COURT_GRADE\n' + shader.vertexShader
+}
+// Glass and guard vertices keep the car origin, including on the moving street lifts.
+const glassCentre = 1.96
 const footPlane = new T.PlaneGeometry(1.8, 1.26).rotateX(-Math.PI / 2)
 const visitor = new TeaVisitor(),
   footMatrix = new T.Matrix4()
 
 type Mesh = T.Mesh<T.BufferGeometry, T.ShaderMaterial>
+const guards = new WeakMap<T.BufferGeometry, Map<number, T.BufferGeometry>>()
+function guardGeometry(bar: T.BufferGeometry, offset: number) {
+  let pair = guards.get(bar)
+  if (!pair) guards.set(bar, (pair = new Map()))
+  let geometry = pair.get(offset)
+  if (!geometry) pair.set(offset, (geometry = bar.clone().translate(0, 0, offset)))
+  return geometry
+}
+
 // The same gate transforms work on a building-local platform and a world-space through service.
 class Service {
   readonly cars: Mesh[]
@@ -78,7 +92,8 @@ class Service {
     for (const sign of [-1, 1]) {
       const end = sign === 1
       const gate = new T.Mesh(bar, material)
-      const guard = new T.Mesh(nose ?? bar, material)
+      const offset = sign * (line.length / this.cars.length / 2 - safetyBar.inset)
+      const guard = new T.Mesh(nose ?? guardGeometry(bar, offset), material)
       if (nose && sign < 0) guard.rotation.y = Math.PI
       const dir = platformSide(line, end, centre)
       gate.position.set(
@@ -86,7 +101,7 @@ class Service {
         line.y + (end ? line.rise : 0),
         line.z - z + (end ? line.run : 0) + dir * (line.length / 2 + safetyBar.offset),
       )
-      guard.position.z = sign * (line.length / this.cars.length / 2 - safetyBar.inset)
+      if (nose) guard.position.z = offset
       this.cars[end ? this.cars.length - 1 : 0].add(guard)
       parent.add(gate)
       this.bars.push({ gate, guard, sign })
@@ -161,6 +176,7 @@ function air(c: Court, shell: PortShell) {
 
 /** Static and moving surfaces share the Moonport palette and the physical eye. */
 export class SkyCourts {
+  private approach: T.ShaderMaterial
   private roads = new Map<WayBlock, StaticSections>()
   private lastWays?: readonly WayBlock[]
   private streamRoads(ways: readonly WayBlock[]) {
@@ -174,7 +190,7 @@ export class SkyCourts {
     }
     for (const b of ways) {
       if (this.roads.has(b)) continue
-      const mesh = new StaticSections(wayMesh(b), this.main, b.x, b.z)
+      const mesh = new StaticSections(wayMesh(b), this.approach, b.x, b.z)
       mesh.position.set(b.x, 0, b.z)
       mesh.name = 'S30 · Elevated street'
       mesh.renderOrder = -1
@@ -191,6 +207,7 @@ export class SkyCourts {
   private lifts = [observationCar(false), observationCar(true), observationCar(true, true)]
   private gates = [threshold(worldgen.moonport.car_width_m), threshold(courtKit.width)]
   private nose = tramNose(worldgen.moonport.car_width_m)
+  private cabin: T.ShaderMaterial
   private glazing: T.ShaderMaterial
   private panes = new Map<string, T.BoxGeometry>()
   private trim: T.ShaderMaterial
@@ -203,12 +220,33 @@ export class SkyCourts {
     private main: T.ShaderMaterial,
     plants: T.ShaderMaterial,
   ) {
+    // The Moonport also uses this palette at street grade. Keep its shader independent.
+    this.approach = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1, APPROACH_GRADE: 1 },
+      uniforms: main.uniforms,
+      vertexShader: main.vertexShader,
+      fragmentShader: main.fragmentShader,
+    })
+    this.main = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1 },
+      uniforms: main.uniforms,
+      vertexShader: main.vertexShader,
+      fragmentShader: main.fragmentShader,
+    })
     this.trim = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1 },
       uniforms: { ...main.uniforms, riverEnd: { value: scenery.visibility.facade_end } },
       vertexShader: main.vertexShader,
       fragmentShader: main.fragmentShader,
     })
+    this.cabin = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1, CABIN_GRADE: 1 },
+      uniforms: this.trim.uniforms,
+      vertexShader: main.vertexShader,
+      fragmentShader: main.fragmentShader,
+    })
     this.glazing = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1, CABIN_GRADE: 1 },
       uniforms: { ...this.trim.uniforms, carLength: { value: worldgen.moonport.car_length_m } },
       transparent: true,
       blending: T.AdditiveBlending,
@@ -216,19 +254,21 @@ export class SkyCourts {
       vertexShader: `
       varying vec3 P,local;
       void main(){
-       local=position;
+       local=position-vec3(0.,${glassCentre},0.);
        P=(modelMatrix*vec4(position,1.)).xyz;
        gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
       fragmentShader: paneFragment,
     })
     this.foliage = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1 },
       uniforms: { ...plants.uniforms, gardenEnd: { value: scenery.visibility.facade_end } },
       side: T.DoubleSide,
       vertexShader: plants.vertexShader,
       fragmentShader: plants.fragmentShader,
     })
     this.shadows = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1 },
       uniforms: { detailEye: main.uniforms.detailEye, endDistance: { value: 0 } },
       vertexShader: `
        varying vec3 P;
@@ -244,6 +284,7 @@ export class SkyCourts {
       depthWrite: false,
     })
     this.steam = new T.ShaderMaterial({
+      defines: { COURT_GRADE: 1 },
       uniforms: main.uniforms,
       transparent: true,
       depthWrite: false,
@@ -261,7 +302,7 @@ export class SkyCourts {
       map.premultiplyAlpha = true
       this.botanical = new T.ShaderMaterial({
         uniforms: { ...this.foliage.uniforms, gardenMap: { value: map } },
-        defines: { GARDEN_COLUMNS: 4 },
+        defines: { GARDEN_COLUMNS: 4, COURT_GRADE: 1 },
         side: T.DoubleSide,
         vertexShader: this.foliage.vertexShader,
         fragmentShader: this.foliage.fragmentShader,
@@ -320,7 +361,7 @@ export class SkyCourts {
         group,
         model,
         this.gates[index],
-        this.trim,
+        this.cabin,
         c.x,
         c.z,
         l.width ? undefined : this.nose,
@@ -335,12 +376,12 @@ export class SkyCourts {
           l.length / service.cars.length - 0.38,
         )
         // The two X faces only. Leave both boarding doors completely clear.
+        pane.translate(0, glassCentre, 0)
         pane.setDrawRange(0, 12)
         this.panes.set(key, pane)
       }
       for (const car of service.cars) {
         const glass = new T.Mesh(pane, this.glazing)
-        glass.position.y = 1.96
         car.add(glass)
       }
       return service
@@ -389,7 +430,7 @@ export class SkyCourts {
       if (!service) {
         const style = link.seed % 3
         const liner = (this.liners[style] ??= skyLiner(style))
-        service = new Service(link.lines[0], link.z, this.scene, liner, this.jetty, this.trim)
+        service = new Service(link.lines[0], link.z, this.scene, liner, this.jetty, this.cabin)
         this.through.set(link, service)
       }
       service.move(time)

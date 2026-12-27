@@ -117,7 +117,7 @@
   },
   "blocks": {
     "masonry_detail": 1,
-    "cloud_cover": 0.48,
+    "cloud_cover": 0.24,
     "runoff_strength": 0.8,
     "ferry_seconds": 160,
     "terrace_chance": 0.48,
